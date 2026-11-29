@@ -50,6 +50,13 @@ func TestRegistryInvariants(t *testing.T) {
 			t.Errorf("%s: Upstream 应形如 module/<op>.rs，实际 %q", e.Op, e.Upstream)
 		}
 		wantFile := "module/" + e.SnakeName + ".rs"
+		// 上游少数 operation 名与 module 文件名不一致（历史遗留，见 03-api-catalog.md）。
+		upstreamOverrides := map[string]string{
+			"artist_songs": "module/artist_audios_new.rs", // Request::ArtistSongs → module/artist_audios_new.rs
+		}
+		if override, ok := upstreamOverrides[e.SnakeName]; ok {
+			wantFile = override
+		}
 		if e.Upstream != wantFile {
 			t.Errorf("%s: Upstream=%q，期望 %q（若属历史遗留请更新本测试白名单）", e.Op, e.Upstream, wantFile)
 		}
