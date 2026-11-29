@@ -9,9 +9,7 @@ mygo_windows_*.syso
 # 架构与开发规范（随仓库走，指导后续模块化开发）——只放行 docs/architecture/
 /docs/*
 !/docs/architecture/
-# 本地工程纪律文档（只在本机看，不入库）
-/AGENTS.md
-/LESSON.md
+# 工程纪律文档（AGENTS.md / LESSON.md）入库，随 clone 走
 # Python 缓存
 __pycache__/
 *.pyc

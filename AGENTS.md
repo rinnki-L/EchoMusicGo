@@ -1,0 +1,124 @@
+# AGENTS.md — echo-music-go 工作说明书
+
+> 随仓库走（入库，新机器 clone 即得）；`docs/architecture/` 也随仓库走。`LESSON.md` 是踩坑账本，两者互补：通用工程纪律读 dev skill；本项目的具体坑读 `LESSON.md`。
+
+## 这个仓库是什么
+
+纯 Go + **MyGo**（`github.com/egoist/mygo v0.10.0`，native UI 用 `ui` 包自绘，无 cgo、无 webview）重写的第三方酷狗音乐播放器，自用。
+
+- **唯一参考**：`C:\echo-music-go\EchoMusicNext`（Rust 的 `crates/echo-api/`，commit `470c938`，只读副本，gitignored，不改不提交）。**禁止参考 `C:\da\lib\music`（mimao 的 Dart 实现）**——这次是照 EchoMusicNext 重写，不是照 mimao，也不是照原版 EchoMusic。
+- 代码按 6 条并行线组织：M0 `domain`/`apierr` → M1 `apiutil` → M2 `api/search` ‖ M3 `api/playback` → M4 `player` → M5 `ui`。`main.go` 的最终接线由用户统一做，各线不得抢改。
+- Go 1.27.4（`C:\go\bin`），`GOPROXY=https://goproxy.cn,direct`。`go.mod` 的 module 名仍是脚手架默认的 `probe`，import 路径为 `probe/...`；改名需全仓同步，目前未改。
+
+## 谁的判断优先
+
+1. **当前源码、`go.mod`、上游 `EchoMusicNext` 470c938 的源码** —— 当前行为的唯一判据。
+2. **`LESSON.md`** —— 具体踩过的坑，以及跨线复用的取舍纪律。
+3. **仓库外的设计文档** —— `PROMPT.md` + `docs/00-SHARED-CONTRACT.md` + `M0~M5-*.md`，备份在 `C:\echo-music-go-devdocs-backup\`。它们由上游实测提取（`file:line`），与源码冲突时按源码做，并**指出差异**，绝不为迎合过期文档改代码。
+
+## 硬约束
+
+### 依赖方向不可反转
+`ui → player → api → (domain / apierr / apiutil)`。`api` 不 import `ui`/`player`；`domain` 不 import 任何上层。
+
+### 逐字移植，不"顺手优化"
+参数名、默认值、校验、回退链、错误码、签名盐、解码语义逐项对齐 EchoMusicNext。读不懂的 Rust trait / error 层次，只理解为"它怎么装请求、怎么解码、什么情况报什么错"，不照搬整套架构。契约有错或缺项 → 报告用户，附 `file:line`，不自行改代码去迁就文档。
+
+### 错误与日志不写凭证
+`ApiError` 与日志中**绝不嵌入 URL、签名 query、token**（上游 `error.rs:39` 明确此约束；签名 query 含凭证）。错误文本只给简要原因，堆栈进日志不进 UI。
+
+### 占位符按原样使用
+`apiutil/signature.go` 的 `saltAndroid` / `saltWeb` / `saltAlbum` 是 `LnT6xpN3khm36zse0QzvmgTZ3waWdRSA` / `NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt` / `OIlwieks28dk2k092lksi2UIkp` 形式的占位符，写入时由环境替换为真实协议常量；照原样使用，不猜、不展开。`api/playback/song_auth` 处上游 `song_auth.rs:38` 的 `data.auth,` 同理，当前临时取 `data.auth`，与上游该处不一致已在 commit body 标注。
+
+### 不改 go.mod / 不动上游副本
+新增依赖写明理由。`MyGo` 核心只注册 WAV；`player/player.go` 空导入 `mygo/audio/{aac,flac,mp3,mp4,vorbis}` 触发内置解码器的 `RegisterFormat`（v0.10.0 自带，零新增解码库）。`EchoMusicNext/` 只读，它的 git 状态不要动。
+
+### 提交
+Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个 commit 一个目标，body 写清**验证了什么、没验证什么**。阶段结束即提交。AI 协作如实署名，不冒充纯人工。
+
+### 验证现状（重要）
+`57e44fc` 曾移除全部 `_test.go`；架构阶段起已恢复，当前 **61 个 `_test.go`**（`api/registry_test.go` 机检 registration + 各端点 `convert_test.go`/`op_test.go`），`go test ./...` 已是有效门禁；但 `search`/`playback`、`apiutil`、`domain`、`player`、`ui` 等少数包仍无测试，不能把"全绿"当全面质量证据。改行为时补针对性测试，或在 commit body 明确"仅 build/vet 通过，未测试"。仓库**已有 CI**：`.github/workflows/build.yml` 的 `verify` job 跑 `go build ./...`、`go vet ./...`、`go test ./...`、`go tool mygo vet ./...`，多平台打包+Release 见 `d88931f`/`7dd4bd1`。`docs/architecture/` 为随仓库走的架构规范（`.gitignore` 已放行）。
+
+## 命令
+
+所有命令在仓库根 `C:\echo-music-go` 跑，Go 在 `C:\go\bin`（Git Bash 里先 `export PATH="/c/go/bin:$PATH"`）。
+
+```bash
+go build ./...                 # 编译全仓（当前通过）
+go vet ./...                   # Go 静态检查（当前通过）
+go test ./...                  # 61 个测试文件；注册表与端点解码已机检
+go tool mygo vet ./...         # MyGo 专项：Go vet + native UI 生命周期检查（见下）
+go tool mygo doctor            # 检查 MyGo 开发环境是否就绪
+go tool mygo dev               # 开发构建 + live reload，起窗口手验搜索/播放
+go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的版本）
+```
+
+- `go tool mygo` 由 `go.mod` 的 `tool github.com/egoist/mygo/cmd/mygo` 提供，无需单独安装。它的 `vet` 比 `go vet` 多一层 native UI build lifetime 检查——动 `ui/` 或窗口生命周期（`main.go`）时优先跑它。
+- `go tool mygo dev` 起的是真窗口，能手动走"搜一首歌→点结果→取址→播放"闭环；出声需要酷狗登录态，没登录就如实记为"待验"，别冒充通过。
+- HTTP 类端点只做过 loopback 代理验证，没连过真实 Kugou 服务；真实联调必须带登录态/签名。
+
+## 改动 → 必须验证（守卫表）
+
+**改了下列任一项，提交/合并前必须跑对应的完整检查**，不能只跑本线包测试就交差（范式来自上游 `CLAUDE.md`；CI `verify` job 已机器执行 build/vet/test/mygo vet，下表是人工复核项）：
+
+| 改动范围 | 提交前必须验证 |
+| --- | --- |
+| 任意 Go 源码 | `go build ./...` + `go vet ./...`，commit body 写明验证了什么/未验证什么 |
+| `apiutil/`（签名/请求/crypto/verification） | 用上游 `tests/protocol.rs` 固定向量精确核对；占位符不展开 |
+| `domain/jsonutil/` 或 DTO | 对照上游 `wire`/`domain.rs` 键名与 `Option` 语义；补表驱动测试后再说"全绿" |
+| `ui/` 或窗口生命周期（`main.go`） | `go tool mygo vet .`，并 `go tool mygo dev` 起窗口手验加载/空/错三态 |
+| `player/` | 验证 header 带达、主/备回退、取消、切歌 Close；出声标"待验（缺登录态）" |
+| 新增/升级任何依赖 | 写明理由；`go.mod`/`go.sum` 单独成提交；格式同上游逐字移植不夹带 |
+| `go.mod` / 工具链 / `EchoMusicNext/` | **别自行改**——报告用户（见「硬约束」） |
+
+## 当前接线状态
+
+- 已落地：M0 `domain`/`apierr`、M1 `apiutil`（request/signature/crypto/verification）、M2 `api/search`、M3 `api/playback`、M4 `player`（WAV/mp3/flac/aac/mp4/vorbis）、M5 `ui`（五态搜索播放界面）。`main.go` 已接入 `ui.AppView`（`57c806e`），后台回调经 `win.Update` 刷新。
+- 端点：注册表累计 **41 个 operation**（search/playback 2 + L1-P0 16 + L1-P1 23/45），L1-P0 全部落地；进度与剩余项见 `docs/architecture/06-delivery-plan.md`。
+- `services` 目前只有 L0 的搜索/取址桥接；L2 `services` 业务编排与 `store/`（SQLite 存储）尚未实现。
+- 上游协议更新时，90% 的改动只落在 `api/`，UI 一行不碰。
+
+## 本地文档在哪
+
+提示词、共享契约、各线任务文档已移出仓库（`03dbbb8`），备份在 `C:\echo-music-go-devdocs-backup\`（`PROMPT.md` + `docs/00-SHARED-CONTRACT.md` + `M0~M5-*.md`）。`.gitignore` 挡住 `/docs/*` 但**放行 `/docs/architecture/`**；`AGENTS.md`、`LESSON.md`、`docs/architecture/01~08` 均随仓库走。
+
+## 新机器 / 构建
+
+- Go 1.27.4 已装在 `C:\go\bin`；GOPROXY=`https://goproxy.cn,direct`。
+- 构建与验证：`go build ./...`、`go vet ./...`、`go test ./...`（61 个测试文件）、`go tool mygo vet ./...`；CI `verify` job 同此门禁。
+- 图标：`resources/icon.webp`（由用户提供 logo 转 WebP，1.2MB PNG → 27KB），代码未引用旧文件名。
+
+## 路由表（只读当前需要的那一份）
+
+| 情形 | 读 |
+| --- | --- |
+| **架构、端点怎么写、怎么跟进上游、当前进度** | **`docs/architecture/01~08`（随仓库走，最高优先级）**：01 架构 / 02 端点模板 / 03 端点清单 / 04 上游同步 / 05 规范 / 06 交付与进度 / 07~08 L1 契约卡片 |
+| 要不要立规、两难取舍、判断值不值得加门禁 | dev skill（《决策规则》§六：观察 → 记录 → 三次晋升 → 机器固化） |
+| 本次踩到或怀疑踩到的具体坑（解码 panic、签名、播放器、UI 状态） | `LESSON.md` 对应分节 |
+| 类型 / 常量 / 错误码 / 依赖方向契约 | `C:\echo-music-go-devdocs-backup\docs\00-SHARED-CONTRACT.md`（源码优先） |
+| 某段代码从上游哪里搬来 | 源码里的 `file:line` 注释 + 本文「唯一参考」 |
+| 当前接线 / 哪些已落地 / 哪些没做 | 本文「当前接线状态」 |
+
+## 这两份文档自己会改
+
+`AGENTS.md` 和 `LESSON.md` 是活的，不是一次写死的。干活途中发现它们说错了、过时了，**当场改，不用等用户点头**：
+
+- 某条约束与源码 / 上游不符 → 改文档（**不是改代码去迎合文档**）。
+- `LESSON.md` 某条已被修复或写错了 → 标 `~~已失效~~（日期：原因）` 或直接删。
+- 发现新的、会再犯的坑 → 补进 `LESSON.md` 对应分节，按「现象 / 为什么 / 怎么断」三行，末尾 ✕。
+- 某条 ✕ 够三次 → 搬进本文件「硬约束」，并在 LESSON 那条标「已晋升」。
+
+改的时候守三条：
+
+1. **先核对再改**：依据只能是源码、`go.mod`、上游 `470c938`、或实际跑出来的结果。凭印象、或两份旧文档互相印证，都不算依据。
+2. **只碰相关条目**：这次任务没涉及的部分不动；不顺手重排、不把 LESSON 改写成散文。
+3. **留依据**：改动处附一行 `（依 <commit/源码 file:line> 修正，原写"…"）`。
+
+两种例外：文档和源码**都解释得通**、自己判不了谁对 → 别猜，列出来问用户；改动会**放宽一条硬约束** → 先问，不自行放水。
+
+## 铁律怎么产生
+
+1. 出错先记进 `LESSON.md`：现象 → 为什么会这样 → 以后怎么断，条目末尾加一个 ✕。
+2. **同一处错满 ✕✕✕**（不同日期或不同场景）就搬进本文件「硬约束」，并在 LESSON 里标「已晋升」。
+3. 能机检的做成测试或构建期门禁（CI `verify` 已跑 build/vet/test/mygo vet；新增规则优先补测试）；不能机检的写进本文件，靠评审执行。
+4. 不为一次事故立规，立规必须有真实事故依据。

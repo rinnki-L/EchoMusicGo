@@ -1,0 +1,231 @@
+# LESSON.md — echo-music-go 踩坑账本
+
+> 随仓库走（入库，新机器 clone 即得）。只记**会再犯、犯了会痛**的具体坑；每条 ≤4 行：现象 / 为什么 / 怎么断。
+> 条目末尾的 ✕ 是复发计数：**同一处错满 ✕✕✕ 就搬进 `AGENTS.md` 硬约束**，这里标「已晋升」。
+> 不收：交付流水、commit 号、"某某已交付"、进度快照——那些 git 记得更准。
+>
+> **这份账本自己会改**：干活时发现某条已被修复或写错了，直接改——标 `~~已失效~~（日期：原因）` 或删除；踩到新坑就按格式补一条。改前先核对源码，只碰相关条目，改完在条目里留一行依据（见 `AGENTS.md`「这两份文档自己会改」）。
+>
+> **两种条目格式**：前面「现象 / 为什么 / 怎么断」记具体坑；第八节「决策记录（ADR）」用「背景 / Considered Options / Consequences」记已拍板的取舍——**决策一旦写进去就是结论，不要重开辩论**；要改须带新证据并注明取代了哪条。
+
+---
+
+## 一、解码与契约（jsonutil / domain）
+
+### 反射填指针字段漏 .Addr()，uint64 → *uint64 当场 panic　复发：✕
+**现象**：`domain` 的 TestSongSummaryDecode panic；多条并行线同时报告 `go test ./...` 不绿，各自以为是别人文件的问题。
+**为什么**：`domain/jsonutil/decode.go:51` 给指针字段赋值时取了值而非地址；`reflect.Value.Set` 收到非地址值直接 panic。
+**怎么断**：填指针字段走 `v.Addr()`；`api/search`、`api/playback` 曾各自写本地 `decodeFrom` 绕过（见下条），根因修复后应统一回 `jsonutil.Decode`。
+（2026-11-29 依 `fe4b585` commit body 与 `decode.go:51` 修正记录；M0 已修）
+
+### 用 map 值类型去取 Key 会 panic　复发：✕
+**现象**：`assignMap` 解码时 panic，与指针字段那条独立。
+**为什么**：取 map 的 key 类型应用 `dv.Type().Key()`，误用了值类型。
+**怎么断**：map 解码取 key 类型固定用 `Type().Key()`；配一条 map 字段的表驱动测试。
+（依 `fe4b585` commit body）
+
+### 可选字段坏值吞成 nil，与数值越界混为一谈　复发：✕
+**现象**：坏值静默变 nil，但真正越界的数也被吞，上游要求越界必须报错。
+**为什么**：`strict=false` 的宽容逻辑盖住了所有错误，没区分「可选字段解析失败」与「数值溢出」。
+**怎么断**：新增 `overflowError`，溢出走硬错误不被吞；可选字段坏值才落 nil。Text/Unsigned 支持原生整数类型，Float 检查 `ParseFloat` 错误（`'abc'` 不再当 0）。
+（依 `fe4b585` commit body）
+
+### strict 只约束当前节点，容器元素另算　复发：✕
+**现象**：顶层放宽后，列表元素里的坏字段也被静默吞掉，与上游 `Vec` 语义不符。
+**为什么**：`strict` 是节点级参数，不是全局开关；子节点的宽容性由其种类决定。
+**怎么断**：顶层 `FromValue` 传 `strict=false`；结构体指针字段宽容（对应 `response::optional`），slice/map 元素严格（对应 `list/Vec`）。Envelope 类走自带严格校验，用 `decodeEnvelope` 标记接口避免与 DTO 的 `UnmarshalJSON` 递归。
+（依 `fe4b585` commit body）
+
+### wire 键与 DTO 键不同名时解码拿到空值　复发：✕
+**现象**：`Page` 解码后分页字段为空——上游 wire 用 `pagesize`，Go DTO 用 `page_size`。
+**为什么**：数组成员名按 DTO 直觉写，没对齐上游实际键名。
+**怎么断**：解码兼容 wire 键与 DTO 键两套；新增 DTO 时逐个字段对照上游 `wire` 结构，不按直觉拼写。
+（依 `fe4b585` commit body）
+
+### M0 修完后，绕开 bug 的 `decodeFrom` 还留在各线　复发：✕
+**现象**：`api/search/decode.go`、`api/playback/decode.go` 各有一份 `decodeFrom`，手动复用 `jsonutil.Parse/Unsigned/...` 再修正指针赋值；根因 `decode.go:51` 已在 `fe4b585` 修复，临时的 workaround 没删。
+**为什么**：当时为"不触碰别人目录"的并行纪律，各线自行绕过；M0 修复后没人回头收口。
+**怎么断**：清理时确认 `jsonutil.Decode` 已能正确处理指针字段，再逐步移除 `decodeFrom` 改回统一入口；别让两套解码路径长期并存。
+（2026-11-30 实测 `grep decodeFrom` 仍有 13 处，源码佐证）
+
+---
+
+## 二、签名与请求装配（apiutil）
+
+### 签名盐是占位符，不能猜、不能展开　复发：✕
+**现象**：`apiutil/signature.go` 的 `saltAndroid` / `saltWeb` / `saltAlbum` 写成 `LnT6xpN3khm36zse0QzvmgTZ3waWdRSA` / `NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt` / `OIlwieks28dk2k092lksi2UIkp`，与上游 `signature.rs` 的字节序列不一致风险。
+**为什么**：契约 §4 约定占位符由环境在写入前替换为真实协议常量；擅自填值等于臆造协议。
+**怎么断**：占位符按原样使用，不猜、不展开；验证签名用上游 `tests/protocol.rs` 的固定向量，精确匹配才算对。
+（依 `00-SHARED-CONTRACT.md` §4 与 `signature.go:13`；向量验证见 `7ec16cf` commit body）
+
+### loopback 代理通过 ≠ 连上真实 Kugou 服务　复发：✕
+**现象**：`apiutil` 的 18 个 origin→host、签名/验证全绿，但从未连过真实服务。
+**为什么**：测试走本地回环代理，线上真实响应形态未实测。
+**怎么断**：commit body 明确"未连真实 Kugou 服务，线上响应形态未经实测"；真实联调必须带登录态/签名，不冒充通过。
+（依 `7ec16cf` commit body）
+
+---
+
+## 三、协议移植（api/search / api/playback）
+
+### 上游占位符 `data.auth,` 照原样保留，别猜真实赋值　复发：✕
+**现象**：`song_auth.rs:38` 是占位符，Go 侧临时取 `data.auth`，与上游该处不一致。
+**为什么**：提示词要求占位符原样保留，真实赋值表达式运行时替换；猜值就是臆造协议。
+**怎么断**：在代码注释中原样标注 TODO，commit body 说明"与上游该处不一致"；占位符按原样使用，不展开。
+（依 `f0efe29` commit body 与 `api/playback/playback.go:236`）
+
+### tracker_key 里的 hash 必须先转小写　复发：✕
+**现象**：用原样 hash 算 `tracker_key`，结果对不上上游固定向量。
+**为什么**：上游 `song_url_auth.rs:135-163` 明确要求小写化再拼盐。
+**怎么断**：hash 先 `strings.ToLower` 再拼；用固定向量 `8f19054f7ee833dcf695433c4c6815c9` 钉住。
+（依 `00-SHARED-CONTRACT.md` §4 与 `f0efe29` commit body）
+
+### 业务成功判定与错误码不可自行预判　复发：✕
+**现象**：匿名态 `user_verify` 返回 `business/35002`，展示层容易说成版权问题；上游只把 `35005` 单列 authentication。
+**为什么**：端点层只给 `business`，没做错误码→语义的收敛映射。
+**怎么断**：映射收敛在 `api/playback`：匿名 business → authentication，已登录保持 business（文案"该曲目暂不可播（错误码 N）"）；原始 code 留在异常里，UI 不裸暴露 code。
+（依 mimao LESSON §十一的可迁移纪律 + 本项目 `f0efe29` 的 35002/35005 分支）
+
+### 错误文本只给简要原因，签名/auth/URL 不进错误　复发：✕
+**现象**：失败时把 msg/auth/URL 拼进错误文本，可能泄露凭证。
+**为什么**：上游 `error.rs:39` 明确 `ApiError` 与日志不得含 URL/签名 query/token。
+**怎么断**：`ApiError` 只带 kind/code/诊断；错误文本用固定模板，配一条"错误文本不含 msg/auth/URL/token"的断言。
+（依 `00-SHARED-CONTRACT.md` §0 与 `f0efe29` commit body）
+
+---
+
+## 四、播放器（MyGo audio）
+
+### `audio.OpenStream` 要 `io.ReadSeeker`，`http.Response.Body` 不可 Seek　复发：✕
+**现象**：想把带酷狗 header 的网络流直接喂给 MyGo 播放器，类型不匹配。
+**为什么**：`audio/audio.go:225` 签名是 `io.ReadSeeker`，而 `http.Response.Body` 只有 Read。
+**怎么断**：第一刀选 C——全量下载到 `[]byte` 用 `bytes.NewReader` 作 `io.ReadSeeker`。零新依赖、可完整验证链路；代价是下完整首歌才播、占内存。方案 A 临时文件、B 内存 range reader 未采用。
+（依 `d171a46` commit body 与 `player/player.go:1-17`）
+
+### 本地 httptest 假音源通过 ≠ 酷狗真流通过　复发：✕
+**现象**：`player` 全绿（header 带达、回退、取消、播放控制），但真流没验过。
+**为什么**：真流需登录态与真实签名，且多为 mp3/flac（需额外解码依赖）。
+**怎么断**：commit body 写清"不能证明什么"；出声必须在登录态下真机复测，不拿假音源结果冒充。
+（依 `d171a46` commit body）
+
+### ~~MyGo 核心只注册 WAV，别擅自加解码依赖~~　已失效（2026-11-30：v0.10.0 已内置各格式子包）
+**现象**：mp3/flac/aac 播放不了，想直接 `go get` 解码库改 `go.mod`。
+**为什么**：核心 `audio/wav.go:10` 只注册 WAV，但 **v0.10.0 的 `audio/` 已自带 mp3/flac/aac/mp4/vorbis 子包**，其 `init()` 均调用 `RegisterFormat`，空导入即可启用，无需新增依赖。
+**怎么断**：用空导入 `_ "github.com/egoist/mygo/audio/mp3"` 等启用对应格式（见 `docs/architecture/05-conventions.md` §7）；随后 `go mod tidy` 补 go.sum——这些子包依赖 mygo 已声明的可选解码库（go-mp3/mewkiz-flac/go-aac/oggvorbis），会新增 indirect 依赖但无新增直接依赖（commit `b079b3f`）。原条目"需 go get 新解码库"的判断不成立（库随 mygo 分发），但"需补依赖（indirect）"部分成立。
+（依 `d171a46` commit body、`player/player.go:11-16`、MyGo `v0.10.0/audio/*` 源码与 `b079b3f` 实测修正）
+
+### 换代时旧 player 必须 Close，否则泄漏　复发：✕
+**现象**：切歌后旧播放器实例仍持有资源。
+**为什么**：`Player` 持有 `mygoaudio.Player`，切歌时若只换 source 不 Close 旧的，实例泄漏。
+**怎么断**：`Open` 内切歌先 `Close` 旧 player；配"切歌 Close 旧 player"的测试。
+（依 `d171a46` commit body）
+
+---
+
+## 五、UI 与状态机（ui）
+
+### 用空 slice 推断"加载完成"，空结果与未加载混淆　复发：✕
+**现象**：搜索无结果时界面分不清"还没搜 / 搜索中 / 加载完为空 / 出错"。
+**为什么**：`nil`/空 slice 没有区分能力。
+**怎么断**：显式五态 `idle/loading/loaded/empty/error`（`ui/ui.go:33-40`），不靠空 slice；空态文案含原因+下一步，不写"暂无数据"。
+（依 `fb53d15` commit body 与 `ui/ui.go`）
+
+### 后台回调直接改 UI 状态不安全　复发：✕
+**现象**：搜索/播放的后台 goroutine 回调里更新界面状态，真窗口可能出问题。
+**为什么**：MyGo 的 UI 状态需在 UI 线程改。
+**怎么断**：`update` 钩子由接线层传 `win.Update`，后台回调走它；Tester 默认直接执行便于无窗口测试。
+（依 `fb53d15` commit body 与 `ui/ui.go`）
+
+### 依赖注入用接口，便于 Tester 注入假实现　复发：✕
+**现象**：UI 直接依赖 `*player.Player`，测试要碰真实播放器。
+**为什么**：具体类型无法替换为假实现。
+**怎么断**：定义本地 `MusicPlayer` 接口，`*player.Player` 满足；search/resolve/player 全由构造函数注入，`go test ./ui/` 不碰网络与真实播放器。
+（依 `fb53d15` commit body）
+
+---
+
+## 六、工程与仓库卫生
+
+### ~~移除测试后 `go test ./...` 全绿是"空绿"~~　已失效（2026-11-30）
+**原现象**：`go test ./...` 显示全绿，但每个包都是 `[no test files]`——14 个 `_test.go` 曾被 `57e44fc` 删除。
+**原委**：当时仓库无 CI 配置，按用户要求移除测试；`go test` 对无测试的包照样报绿。
+**现状**：测试已恢复（`api/registry_test.go` + 各端点 `convert_test.go`/`op_test.go`，共 61 个），
+CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet ./...`；`go test` 的绿已可作机检证据。
+仅 `search`/`playback`、`apiutil`、`domain`、`player`、`ui` 等少数包仍无测试。
+（依 2026-11-30 实测 61 个 `_test.go` 与 `.github/workflows/build.yml` 修正，原写"仓库无 CI 配置"）
+
+### 设计文档移出仓库后只剩外部备份　复发：✕（2026-11-29）
+**现象**：`PROMPT.md` 与 `docs/` 被移除（`03dbbb8`），新 clone 拿不到契约与提示词。
+**为什么**：这些是写代码时的本地工作文档，不属于交付内容；用户要求仅保留代码与构建文件。
+**怎么断**：备份在 `C:\echo-music-go-devdocs-backup\`；需要契约时去备份查。
+**现状（2026-11-30）**：`docs/architecture/01~08`、`AGENTS.md`、`LESSON.md` 均已入库，随 clone 走
+（`.gitignore` 只挡 `/docs/*` 并放行 `/docs/architecture/`）。原“入库”表述已按此修正。
+（依 `03dbbb8` commit body）
+
+### 图标从 PNG 换 WebP 别改文件名引用　复发：✕（2026-11-29）
+**现象**：软件图标替换为 WebP，担心代码里引用了旧文件名。
+**为什么**：压缩格式变了但文件名引用需保持一致。
+**怎么断**：`resources/icon.webp`（27KB），代码未引用旧文件名；换资源时 `go build ./...` 验一遍就行。
+（依 `d9980a1` commit body）
+
+---
+
+## 七、并行线与协作
+
+### 一条线的 bug 会让所有线误判"全仓不绿"　复发：✕
+**现象**：M0 的 `domain` panic + `value_test.go:57` 常量溢出，导致 M1~M5 每条线的 commit body 都写"go test ./... 仍不绿（非本线文件，未改）"。
+**为什么**：并行线共享同一棵工作树，全量测试被一处失败拖垮，单线无法独立证明自己绿。
+**怎么断**：单线验证用 `go test ./<本线包>/` + `go vet ./<本线包>/`；commit body 写明"本线全绿、全仓因 X 不绿（非本线）"，不把别人的失败背到自己账上，也不擅自改别人目录。
+（依 `7ec16cf`/`a6bec98`/`f0efe29`/`d171a46`/`fb53d15` 五条 commit body）
+
+### ~~`main.go` 接线只有用户能做，各线别抢~~　已失效（2026-11-30）
+**原现象**：`ui.AppView(a)` 已提供，`main.go` 却仍是 M0 占位 view，界面接不上。
+**原委**：共享契约规定 `main.go` 由用户统一接线，各线不得抢改。
+**现状**：`main.go` 已接线（`57c806e`，`Content: mygoui.View(appui.AppView(app))`，后台回调走 `win.Update`）。
+协作约束仍有效：后续各线不要抢改 `main.go`、`go.mod`、契约文档、`EchoMusicNext/`。
+（依 `57c806e` 与当前 `main.go:36-44` 修正，原写"仍为占位 view"）
+
+### 逐字移植与"顺手优化"冲突时，以 src 为准　复发：✕
+**现象**：Rust 端参数名、默认值、回退链看着别扭，容易顺手改"更合理"的写法。
+**怎么断**：照 EchoMusicNext 一行一行对，不优化参数/默认值/校验/回退；读不懂的 trait/error 层次只理解行为不照搬架构。契约与源码冲突时按源码，并指出差异。
+（依 `PROMPT.md` 工程纪律 §1/§3 与 `00-SHARED-CONTRACT.md` §7）
+
+---
+
+## 八、决策记录（ADR）
+
+> 格式借自上游 `ffmpeg-audio/docs/adr/`：背景 → Considered Options（含否决理由）→ Consequences。
+> 这里记的是**已拍板的取舍**，不是坑；写进来就是为了不再重开同一个辩论。
+
+### ADR-001 · 在线音源用「全量下载到 []byte + bytes.NewReader」喂给 MyGo 播放器
+**背景**：MyGo `audio.OpenStream` 要 `io.ReadSeeker`（`audio/audio.go:225`），而带酷狗 header 的 `http.Response.Body` 只能 Read 不能 Seek。
+**Considered Options**：
+- **A 下到临时文件再开**：能 Seek，但引入临时文件生命周期与清理，第一刀不值得。
+- **B 自己写内存 range reader**：按 Range 请求按需读，零内存峰值但实现复杂、要处理并发与边界。
+- **C 全量下载到 `[]byte` + `bytes.NewReader`**（采用）：零新依赖、最简单可靠，能完整验证下载→header→回退→取消→播放控制链路。
+**Consequences**：必须下完整首歌才开始播、占内存，长歌弱网体验差；本地 httptest 通过 ≠ 酷狗真流通过（真流需登录态/真实签名，mp3/flac 还需解码依赖）。改用 A/B 前先重新评估这些代价。
+（依 `d171a46` commit body 与 `player/player.go:1-17`）
+
+### ADR-002 · `main.go` 的最终接线只由用户做，各线不得抢改
+**背景**：六条并行线共享一棵工作树，M0~M5 各自产出，`main.go` 是所有线的汇合点。
+**Considered Options**：
+- **各线各自接线**：同时改 `main.go` 必然冲突，且谁都无法独立证明自己那块可用。
+- **用户统一接线**（采用）：各线只交付自己的包 + 注入接口，`main.go` 由用户在所有线完成后一次接好。
+**Consequences**：`main.go` 已于 `57c806e` 接线（`Content` 指向 `ui.AppView`），ADR 的协作约束继续有效：后续需要接线/改接线时报告用户，别自行改 `main.go`、`go.mod`、契约文档或 `EchoMusicNext/`。
+（依 `57c806e` 与当前 `main.go:36-44` 修正，原写"`main.go:36` 仍是 M0 占位 view"）
+
+### ~~ADR-003 · 测试文件全部移除，验证只认 build/vet~~　已失效（2026-11-30）
+**背景**：当时无 CI 配置，14 个 `_test.go` 按用户要求移除（`57e44fc`）。
+**Considered Options**：
+- **保留测试但不接 CI**：测试在本地能跑，但无 CI 门禁，且当时用户明确要求仅保留代码与构建文件。
+- **全部移除**（采用）：仓库只留代码与构建文件；需要时从 git 历史找回。
+**Consequences（已反转）**：测试已恢复（61 个 `_test.go`），CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet ./...`；`go test` 的绿已有效。原"验证退化为 build/vet"不再适用。
+（依 2026-11-30 实测与 `.github/workflows/build.yml` 修正）
+
+### ADR-004 · 逐字移植上游，不"顺手优化"
+**背景**：EchoMusicNext 的 Rust 实现里有些参数名、默认值、回退链看着别扭；契约文档也由上游实测提取，可能与源码有出入。
+**Considered Options**：
+- **按 Go 习惯优化可读性**：短期看着干净，但与上游固定向量、错误码、解码语义对不上，联调时无法定位差异。
+- **逐字对齐上游**（采用）：参数/默认值/校验/回退/错误码/签名盐逐项照抄；读不懂的 trait/error 层次只理解行为，不照搬架构。
+**Consequences**：契约与源码冲突时按源码做并指出差异，绝不为迎合过期文档改代码；需要偏离时必须在 commit body 与代码注释里标注"与上游该处不一致"（如 `data.auth,` 临时取 `data.auth`）。
+（依 `PROMPT.md` 工程纪律 §1/§3、`00-SHARED-CONTRACT.md` §7 与 `f0efe29` commit body）
