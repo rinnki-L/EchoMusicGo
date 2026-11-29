@@ -1,0 +1,21 @@
+{
+  "upstream_repo": "https://github.com/hoowhoami/EchoMusicNext.git",
+  "baseline_commit": "470c938694f85168c43f5e038469e4ef6b214e76",
+  "baseline_version": "0.1.10",
+  "sampled_at": "2026-11-29",
+  "note": "协议基准快照。上游本地副本为 shallow clone（深度1），做历史 diff 前需 git fetch --unshallow。见 docs/architecture/04-upstream-sync.md。",
+  "watch_files": {
+    "crates/echo-api/src/lib.rs": "3cfe830c2196522e5c9ef9cbeb39b722c7ccc0ae09f4743d5cdb68270e206460",
+    "crates/echo-api/src/util/request.rs": "8dfadcf09f36e3ed1b3e2a33db66552e32f823c2443eae30e96299b5053d6350",
+    "crates/echo-api/src/util/signature.rs": "4d9ba428402dd2842c0d962b17591727bbac96b89b74aa12d179d163e594bc69",
+    "crates/echo-api/src/util/crypto.rs": "77893323c84159308e9167ccba684739e4737a971f3ae1f823a91a9e12057056",
+    "crates/echo-api/src/util/response.rs": "c4a2267301ec991894873cd934b8182cd27cf9f6db945b71e84994db038789b7",
+    "crates/echo-api/src/domain.rs": "8d928fdd304b63118cc8a244312855439e44a85e72c09a770f72afb147ad52d0",
+    "crates/echo-api/src/module/mod.rs": "9fbe051eeea48e5b491dcfd238830b0f08296c0a6e1eb2965258d31d4d210b41"
+  },
+  "counts_at_baseline": {
+    "request_operations": 134,
+    "module_rs_files": 136,
+    "endpoint_modules": 135
+  }
+}

@@ -1,0 +1,113 @@
+# 05 · 命名与工程规范
+
+> 本文固化跨文档、跨端点、跨阶段的统一约定，避免"每个端点一套写法"。来源：上游
+> `docs/formatting.md` 的工程纪律 + 本项目 `AGENTS.md`/`LESSON.md` 的踩坑记录 + 本次架构决策。
+
+---
+
+## 1. 命名约定
+
+| 对象 | 规则 | 示例 |
+| --- | --- | --- |
+| 端点目录 | `snake_case`，= 上游 `module/<op>.rs` 文件名 | `api/login_qr_key/` |
+| Operation 常量 | `Op` + PascalCase | `api.OpLoginQrKey` |
+| 注册表 SnakeName | 上游 serde operation 值（snake_case） | `"login_qr_key"` |
+| Query 类型 | `Query`（端点内唯一） | `lyric.Query` |
+| wire 类型 | `wire` 前缀 + 语义，私有 | `wireEnvelope`、`wireData` |
+| Convert 函数 | `Convert(raw []byte) (DTO, error)` | `lyric.Convert` |
+| Execute 函数 | `Execute(ctx, client, id, q)` | `lyric.Execute` |
+| DTO | 共享放 `domain/`，端点独有放 `api/<op>/dto.go` | `domain.Lyric`、`fm.FmSongs` |
+| 测试文件 | `convert_test.go` / `op_test.go` | — |
+| 上游证据注释 | `// 对齐 module/<op>.rs:<line>` | `// 对齐 lib.rs:264-267` |
+
+**不按 Go 直觉改上游字段名**：wire 结构里的 `jumpurl`、`r#type`、`mixsongid` 等照抄，
+只在 convert 里映射到语义 DTO。
+
+---
+
+## 2. 依赖方向（编译期机检）
+
+```
+ui / services / player → api → apiutil / domain / apierr
+```
+
+- 禁止反向 import；`api/` 不得 import 上层。
+- `api/` 只做网络请求 + 解码，**不写文件、不读配置、不碰全局时钟**（时间通过参数注入）。
+- 用 `tools/check-imports.sh`（可选）扫描 `api/` 的 import 白名单；或 `go list -deps` 机检。
+
+---
+
+## 3. 错误与凭证（硬约束）
+
+- `ApiError` 与日志绝不嵌入 URL、签名 query、token；只含 kind/code/计数。
+- `apiutil.Identity` 不实现 `String()`。
+- 错误文本固定模板，堆栈进日志不进 UI。
+- 签名盐照抄上游（`signature.rs` 已实测，非占位符）；`song_auth` 的 `data.auth,` 保持 TODO 标注。
+
+---
+
+## 4. 解码纪律
+
+见 `02-endpoint-template.md` §4。核心：数字字符串精确解码（不经 float64）、可选字段宽容、
+列表字段 null→空 slice、strict 只约束当前节点、Envelope 走 `decodeEnvelope` 标记接口。
+
+**禁止**：新端点再写本地 `decodeFrom`；统一用 `jsonutil.Decode`。
+
+---
+
+## 5. 测试策略
+
+- 上游契约测试依赖本地 fixture（不入库）；Go 版用 `api/<op>/testdata/` 自造样本。
+- **恢复测试**：`57e44fc` 删除了全部 14 个 `_test.go`，`go test ./...` 是"空绿"。
+  本架构阶段起，每个新端点必须带测试；`go test ./...` 重新成为质量证据。
+- 验证命令（在 `C:\echo-music-go` 跑，Go 在 `C:\go\bin`）：
+  ```bash
+  go build ./...
+  go vet ./...
+  go test ./...
+  go tool mygo vet .        # 动 ui/ 或窗口生命周期时必跑
+  ```
+- 真机出声需登录态；未验证就在 commit body 明写，**不冒充通过**。
+
+---
+
+## 6. 提交纪律
+
+- Conventional Commits + scope：`feat(api): 歌词端点`、`fix(apiutil): 签名盐对齐`、
+  `chore(arch): 固化 baseline`。
+- 一个 commit 一个目标；body 写清**验证了什么、没验证什么**。
+- 重构（纯结构）与行为变更分开提交。
+- 阶段结束即提交，保持历史可回滚。
+- AI 协作如实署名，不冒充纯人工。
+
+---
+
+## 7. 模块导入（player 层的技术更正）
+
+**已实测**：MyGo v0.10.0 `audio/` 自带 mp3/flac/aac/mp4/vorbis 解码器，只需空导入触发：
+
+```go
+import (
+    _ "github.com/egoist/mygo/audio/mp3"
+    _ "github.com/egoist/mygo/audio/flac"
+    _ "github.com/egoist/mygo/audio/aac"
+    _ "github.com/egoist/mygo/audio/mp4"
+    _ "github.com/egoist/mygo/audio/vorbis"
+)
+```
+
+证据：`mygo@v0.10.0/audio/{mp3,flac,aac,mp4,vorbis}/*.go` 均在 `init()` 调
+`audio.RegisterFormat`。**无需新增 go.mod 依赖**。
+
+> 这更正了 `LESSON.md` 旧条目「MyGo 核心只注册 WAV，需新增解码库」——该判断不准确，
+> v0.10.0 已内置各格式子包，只是核心 `audio.go` 默认只注册 WAV，需显式空导入。
+> 按 `AGENTS.md`「文档自己会改」纪律，同步修正 `LESSON.md` 对应条目。
+
+---
+
+## 8. 文档维护
+
+- `docs/architecture/` 随仓库走（已调整 `.gitignore` 放行）。
+- 上游 `PROMPT.md`/`docs/` 等临时契约文档仍在仓库外备份，不入库。
+- 本文与源码冲突时**按源码做**，并指出差异（继承 `AGENTS.md` 纪律）。
+- 架构决策变更需更新对应文档并留依据，不静默改。
