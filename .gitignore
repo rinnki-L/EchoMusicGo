@@ -1,0 +1,5 @@
+/build/
+/.mygo/
+mygo_windows_*.syso
+# 只读上游参考副本（EchoMusicNext commit 470c938），不入库
+/EchoMusicNext/
