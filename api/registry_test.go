@@ -28,6 +28,9 @@ import (
 	_ "probe/api/user_playlist"
 	_ "probe/api/user_verify"
 	_ "probe/api/user_vip_detail"
+
+	// L1-P1（逐批登记）
+	_ "probe/api/search_hot"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -80,6 +83,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpUserDetail, api.OpUserInfo, api.OpUserVipDetail, api.OpLyric,
 		api.OpUserPlaylist, api.OpPlaylistDetail, api.OpPlaylistTrackAllNew,
 		api.OpPlaylistTrackAll, api.OpGetVerifyInfo, api.OpUserVerify,
+		api.OpSearchHot,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)
