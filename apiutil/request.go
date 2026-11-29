@@ -127,11 +127,16 @@ func endpointHost(origin Origin, baseURL string) (string, bool) {
 type Endpoint struct {
 	Origin  Origin
 	Path    string
-	Router  string
+	Router  string // x-router 头（路由转发），不是 host
 	Method  string
 	Params  map[string]string
 	Body    []byte
 	Headers map[string]string
+
+	// Host 非空时覆盖 Origin 映射的 host，对齐上游 client.request(host=...)
+	// 的"直接指定目标 host"模式（如 login.user.kugou.com/usercenter.kugou.com）。
+	// 注意与 Router 的区别：Router 走 x-router 头由网关转发，Host 直接改请求目标。
+	Host string
 }
 
 // HttpRequest 是装配结果的可检视形态（只暴露非敏感字段的脱敏副本）。
@@ -286,6 +291,10 @@ func (c *Client) assembleEndpoint(id Identity, ep Endpoint, cloud, clearDefaults
 	host, ok := endpointHost(ep.Origin, c.base())
 	if !ok {
 		return nil, apierr.New(apierr.KindInput, "无效接口 origin")
+	}
+	// 上游 client.request(host=...) 直接指定目标 host；非空时覆盖 Origin 映射。
+	if ep.Host != "" {
+		host = ep.Host
 	}
 
 	timestamp, clockErr := unixSeconds()

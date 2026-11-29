@@ -10,8 +10,24 @@ import (
 	"probe/api"
 
 	// 空导入触发各端点的 init() 注册。
+	_ "probe/api/captcha_sent"
+	_ "probe/api/get_verify_info"
+	_ "probe/api/login"
+	_ "probe/api/login_cellphone"
+	_ "probe/api/login_qr_check"
+	_ "probe/api/login_qr_key"
+	_ "probe/api/login_token"
+	_ "probe/api/lyric"
 	_ "probe/api/playback"
+	_ "probe/api/playlist_detail"
+	_ "probe/api/playlist_track_all"
+	_ "probe/api/playlist_track_all_new"
 	_ "probe/api/search"
+	_ "probe/api/user_detail"
+	_ "probe/api/user_info"
+	_ "probe/api/user_playlist"
+	_ "probe/api/user_verify"
+	_ "probe/api/user_vip_detail"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -47,10 +63,17 @@ func TestRegistryInvariants(t *testing.T) {
 	}
 }
 
-// TestLookupKnownOperations 验证已实现的两个端点能被查到。
+// TestLookupKnownOperations 验证已实现的端点都能被查到。
 // 后续每搬一个端点，在此加一条断言即可获得"注册生效"的机检。
 func TestLookupKnownOperations(t *testing.T) {
-	for _, op := range []api.Operation{api.OpSearch, api.OpSongUrlAuthMerge} {
+	for _, op := range []api.Operation{
+		api.OpSearch, api.OpSongUrlAuthMerge,
+		api.OpLoginQrKey, api.OpLoginQrCheck, api.OpLoginToken, api.OpLoginCellphone,
+		api.OpCaptchaSent, api.OpLogin,
+		api.OpUserDetail, api.OpUserInfo, api.OpUserVipDetail, api.OpLyric,
+		api.OpUserPlaylist, api.OpPlaylistDetail, api.OpPlaylistTrackAllNew,
+		api.OpPlaylistTrackAll, api.OpGetVerifyInfo, api.OpUserVerify,
+	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)
 		}

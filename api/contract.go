@@ -15,10 +15,28 @@ import (
 // 值采用上游 serde operation 的 snake_case，便于与上游对照。
 type Operation string
 
-// Operation 常量。首批只登记已实现的两个；后续按 03-api-catalog.md 逐批补充。
+// Operation 常量。按 03-api-catalog.md / 07-l1-p0-contracts.md 分批补充。
 const (
 	OpSearch           Operation = "search"
 	OpSongUrlAuthMerge Operation = "song_url_auth_merge"
+
+	// L1-P0：登录 6 + 用户信息 3 + 歌词 1 + 歌单链路 6。
+	OpLoginQrKey          Operation = "login_qr_key"
+	OpLoginQrCheck        Operation = "login_qr_check"
+	OpLoginToken          Operation = "login_token"
+	OpLoginCellphone      Operation = "login_cellphone"
+	OpCaptchaSent         Operation = "captcha_sent"
+	OpLogin               Operation = "login"
+	OpUserDetail          Operation = "user_detail"
+	OpUserInfo            Operation = "user_info"
+	OpUserVipDetail       Operation = "user_vip_detail"
+	OpLyric               Operation = "lyric"
+	OpUserPlaylist        Operation = "user_playlist"
+	OpPlaylistDetail      Operation = "playlist_detail"
+	OpPlaylistTrackAllNew Operation = "playlist_track_all_new"
+	OpPlaylistTrackAll    Operation = "playlist_track_all"
+	OpGetVerifyInfo       Operation = "get_verify_info"
+	OpUserVerify          Operation = "user_verify"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。
