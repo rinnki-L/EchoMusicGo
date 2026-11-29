@@ -58,7 +58,7 @@ const (
 	OpAlbumSongs Operation = "album_songs"
 	OpAlbumDycover Operation = "album_dycover"
 	OpArtistDetail Operation = "artist_detail"
-	OpArtistAudiosNew Operation = "artist_audios_new"
+	OpArtistSongs Operation = "artist_songs" // 上游 operation=artist_songs，module=artist_audios_new.rs
 	OpArtistAlbums Operation = "artist_albums"
 	OpArtistLists Operation = "artist_lists"
 	OpImagesAudio Operation = "images_audio"
