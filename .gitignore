@@ -4,3 +4,6 @@ mygo_windows_*.syso
 /probe.exe
 # 只读上游参考副本（EchoMusicNext commit 470c938），不入库
 /EchoMusicNext/
+# 本地开发用的提示词/契约文档，不入库
+/PROMPT.md
+/docs/
