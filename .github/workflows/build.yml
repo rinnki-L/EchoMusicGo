@@ -18,8 +18,6 @@ permissions:
 
 env:
   GO_VERSION: '1.27.4'
-  MYGO_VERSION: 'v0.10.0'
-  APP_NAME: echo-music-go
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -42,11 +40,11 @@ jobs:
       - name: go vet
         run: go vet ./...
 
-      - name: go test (当前无测试文件；空绿仅作记录)
+      - name: go test
         run: go test ./...
 
-      - name: mygo vet (native UI 生命周期)
-        run: go tool mygo vet .
+      - name: mygo vet (native UI 生命周期，全仓)
+        run: go tool mygo vet ./...
 
   # ---------------------------------------------------------------------------
   # 打包：每个平台独立 runner，分 amd64 / arm64 架构。

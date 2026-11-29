@@ -23,8 +23,7 @@ def version_from_env() -> str:
         return ref[len("refs/tags/"):].lstrip("v")
     sha = os.environ.get("GITHUB_SHA", "")[:7]
     if ref.startswith("refs/heads/") and sha:
-        branch = ref[len("refs/heads/"):]
-        return f"0.1.0-dev.{sha}" if branch == "main" else f"0.1.0-dev.{sha}"
+        return f"0.1.0-dev.{sha}"
     return ""
 
 
