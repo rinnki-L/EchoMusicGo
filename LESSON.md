@@ -150,9 +150,15 @@
 **原现象**：`go test ./...` 显示全绿，但每个包都是 `[no test files]`——14 个 `_test.go` 曾被 `57e44fc` 删除。
 **原委**：当时仓库无 CI 配置，按用户要求移除测试；`go test` 对无测试的包照样报绿。
 **现状**：测试已恢复（`api/registry_test.go` + 各端点 `convert_test.go`/`op_test.go`，共 61 个），
-CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet ./...`；`go test` 的绿已可作机检证据。
+CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet .`；`go test` 的绿已可作机检证据。
 仅 `search`/`playback`、`apiutil`、`domain`、`player`、`ui` 等少数包仍无测试。
 （依 2026-11-30 实测 61 个 `_test.go` 与 `.github/workflows/build.yml` 修正，原写"仓库无 CI 配置"）
+
+### `go tool mygo vet ./...` 在 Windows 假绿、Linux 直接失败　复发：✕（2026-11-30）
+**现象**：CI `verify` 在 ubuntu 报 `chdir ./...: no such file or directory`；同一命令在 Windows 上退出码 0 且无输出。
+**为什么**：`mygo vet` 的参数是「一个 app 目录」，内部才执行 `go vet ./...`；Windows 会把路径末尾的点归一化，`./...` 意外落到当前目录，Linux 不会。
+**怎么断**：统一写 `go tool mygo vet .`（仓库根），不要传 `./...`；跨平台命令以 CI 的 Linux 结果为准。
+（依 2026-11-30 Actions run 46359926552 与 mygo `cmd/mygo/vet_ui.go:32-40` 修正）
 
 ### 设计文档移出仓库后只剩外部备份　复发：✕（2026-11-29）
 **现象**：`PROMPT.md` 与 `docs/` 被移除（`03dbbb8`），新 clone 拿不到契约与提示词。
@@ -219,7 +225,7 @@ CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet ./...`；`go test` �
 **Considered Options**：
 - **保留测试但不接 CI**：测试在本地能跑，但无 CI 门禁，且当时用户明确要求仅保留代码与构建文件。
 - **全部移除**（采用）：仓库只留代码与构建文件；需要时从 git 历史找回。
-**Consequences（已反转）**：测试已恢复（61 个 `_test.go`），CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet ./...`；`go test` 的绿已有效。原"验证退化为 build/vet"不再适用。
+**Consequences（已反转）**：测试已恢复（61 个 `_test.go`），CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet .`；`go test` 的绿已有效。原"验证退化为 build/vet"不再适用。
 （依 2026-11-30 实测与 `.github/workflows/build.yml` 修正）
 
 ### ADR-004 · 逐字移植上游，不"顺手优化"

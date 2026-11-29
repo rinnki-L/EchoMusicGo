@@ -43,8 +43,9 @@ jobs:
       - name: go test
         run: go test ./...
 
-      - name: mygo vet (native UI 生命周期，全仓)
-        run: go tool mygo vet ./...
+      # mygo vet 只接受一个 app 目录（内部再跑 go vet ./...），不能传包模式 ./...。
+      - name: mygo vet (native UI 生命周期)
+        run: go tool mygo vet .
 
   # ---------------------------------------------------------------------------
   # 打包：每个平台独立 runner，分 amd64 / arm64 架构。

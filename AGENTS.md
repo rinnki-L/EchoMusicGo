@@ -37,7 +37,7 @@
 Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个 commit 一个目标，body 写清**验证了什么、没验证什么**。阶段结束即提交。AI 协作如实署名，不冒充纯人工。
 
 ### 验证现状（重要）
-`57e44fc` 曾移除全部 `_test.go`；架构阶段起已恢复，当前 **61 个 `_test.go`**（`api/registry_test.go` 机检 registration + 各端点 `convert_test.go`/`op_test.go`），`go test ./...` 已是有效门禁；但 `search`/`playback`、`apiutil`、`domain`、`player`、`ui` 等少数包仍无测试，不能把"全绿"当全面质量证据。改行为时补针对性测试，或在 commit body 明确"仅 build/vet 通过，未测试"。仓库**已有 CI**：`.github/workflows/build.yml` 的 `verify` job 跑 `go build ./...`、`go vet ./...`、`go test ./...`、`go tool mygo vet ./...`，多平台打包+Release 见 `d88931f`/`7dd4bd1`。`docs/architecture/` 为随仓库走的架构规范（`.gitignore` 已放行）。
+`57e44fc` 曾移除全部 `_test.go`；架构阶段起已恢复，当前 **61 个 `_test.go`**（`api/registry_test.go` 机检 registration + 各端点 `convert_test.go`/`op_test.go`），`go test ./...` 已是有效门禁；但 `search`/`playback`、`apiutil`、`domain`、`player`、`ui` 等少数包仍无测试，不能把"全绿"当全面质量证据。改行为时补针对性测试，或在 commit body 明确"仅 build/vet 通过，未测试"。仓库**已有 CI**：`.github/workflows/build.yml` 的 `verify` job 跑 `go build ./...`、`go vet ./...`、`go test ./...`、`go tool mygo vet .`，多平台打包+Release 见 `d88931f`/`7dd4bd1`。`docs/architecture/` 为随仓库走的架构规范（`.gitignore` 已放行）。
 
 ## 命令
 
@@ -47,7 +47,7 @@ Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个
 go build ./...                 # 编译全仓（当前通过）
 go vet ./...                   # Go 静态检查（当前通过）
 go test ./...                  # 61 个测试文件；注册表与端点解码已机检
-go tool mygo vet ./...         # MyGo 专项：Go vet + native UI 生命周期检查（见下）
+go tool mygo vet .             # MyGo 专项：Go vet + native UI 生命周期检查（见下）
 go tool mygo doctor            # 检查 MyGo 开发环境是否就绪
 go tool mygo dev               # 开发构建 + live reload，起窗口手验搜索/播放
 go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的版本）
@@ -85,7 +85,7 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 ## 新机器 / 构建
 
 - Go 1.27.4 已装在 `C:\go\bin`；GOPROXY=`https://goproxy.cn,direct`。
-- 构建与验证：`go build ./...`、`go vet ./...`、`go test ./...`（61 个测试文件）、`go tool mygo vet ./...`；CI `verify` job 同此门禁。
+- 构建与验证：`go build ./...`、`go vet ./...`、`go test ./...`（61 个测试文件）、`go tool mygo vet .`；CI `verify` job 同此门禁。
 - 图标：`resources/icon.webp`（由用户提供 logo 转 WebP，1.2MB PNG → 27KB），代码未引用旧文件名。
 
 ## 路由表（只读当前需要的那一份）

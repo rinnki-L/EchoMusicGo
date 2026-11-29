@@ -73,7 +73,7 @@ export PATH="/c/go/bin:$PATH"; cd /c/echo-music-go
 go build ./...                  # 编译
 go vet ./...                    # 静态检查
 go test ./...                   # 测试（每个新端点必须有测试）
-go tool mygo vet ./...          # 动 ui/ 或窗口生命周期时
+go tool mygo vet .              # 动 ui/ 或窗口生命周期时（参数是目录）
 bash tools/check-upstream.sh    # 上游协议面是否变化（起步应为 0）
 ```
 
