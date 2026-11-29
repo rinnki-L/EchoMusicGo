@@ -5,6 +5,7 @@
 package apiutil
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -124,19 +125,16 @@ func endpointHost(origin Origin, baseURL string) (string, bool) {
 }
 
 // Endpoint 对齐 request.rs:103-111。
+// host 恒由 Origin 映射决定（上游 client.request 第三形参是 router，不是 host）；
+// login.user.kugou.com / usercenter.kugou.com 等是 x-router 值，填 Router。
 type Endpoint struct {
 	Origin  Origin
 	Path    string
-	Router  string // x-router 头（路由转发），不是 host
+	Router  string // x-router 头（网关转发目标），不是 host
 	Method  string
 	Params  map[string]string
 	Body    []byte
 	Headers map[string]string
-
-	// Host 非空时覆盖 Origin 映射的 host，对齐上游 client.request(host=...)
-	// 的"直接指定目标 host"模式（如 login.user.kugou.com/usercenter.kugou.com）。
-	// 注意与 Router 的区别：Router 走 x-router 头由网关转发，Host 直接改请求目标。
-	Host string
 }
 
 // HttpRequest 是装配结果的可检视形态（只暴露非敏感字段的脱敏副本）。
@@ -152,6 +150,9 @@ type HttpRequest struct {
 }
 
 // URL 只在测试内部使用，不进入任何错误路径。
+// 注意：url.Values.Encode() 会按 key 排序，而实际发送用 buildRawQuery 保序
+// （签名串与发送字节一致）。本方法只用于"包含哪些参数"的断言，不能用于
+// 断言原始 query 顺序；需验证顺序时直接断言 Query/Parameters 字段。
 func (r *HttpRequest) URL() string {
 	u := r.Host + r.Path
 	if len(r.Query) > 0 {
@@ -291,10 +292,6 @@ func (c *Client) assembleEndpoint(id Identity, ep Endpoint, cloud, clearDefaults
 	host, ok := endpointHost(ep.Origin, c.base())
 	if !ok {
 		return nil, apierr.New(apierr.KindInput, "无效接口 origin")
-	}
-	// 上游 client.request(host=...) 直接指定目标 host；非空时覆盖 Origin 映射。
-	if ep.Host != "" {
-		host = ep.Host
 	}
 
 	timestamp, clockErr := unixSeconds()
@@ -473,7 +470,7 @@ func (c *Client) RequestEndpointWithMetadata(ctx context.Context, id Identity, e
 	if rawQuery != "" {
 		fullURL += "?" + rawQuery
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, req.Method, fullURL, strings.NewReader(string(req.Body)))
+	httpReq, err := http.NewRequestWithContext(ctx, req.Method, fullURL, bytes.NewReader(req.Body))
 	if err != nil {
 		return nil, apierr.New(apierr.KindInput, "无效接口请求")
 	}

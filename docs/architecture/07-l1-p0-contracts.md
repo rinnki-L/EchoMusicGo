@@ -3,6 +3,8 @@
 > 从上游 `crates/echo-api/src/module/*.rs` 实测提取，供子代理实施 L1-P0 时直接引用。
 > 基准 commit `470c938`(v0.1.10)。每个端点按 `02-endpoint-template.md` 四件套落地。
 >
+> **重要纠正（2026-11-30）**：上游 `client.request(identity, path, router, ...)` 的第三形参是 **router**（写入 `x-router` 头），host 恒由 `Origin::Gateway→baseURL` 决定（`request.rs:338-356,594-617`），**没有 host 形参**。本文早期写的 `host=` 实为 router 值，已按源码纠正；Go 版统一用 `Endpoint.Router`，无 `Endpoint.Host`。
+>
 > 通用纪律：
 > - 成功判定 `status==1 && error_code==0`（`request.rs:1032-1038`）；歌词例外 `status==200`。
 > - 默认注入参数 `appid=3116, clientver=11440, clienttime, dfid, mid, uuid=-` + 签名（`request.rs:524-563`）。
@@ -25,7 +27,7 @@
 
 ## 3. login_token — token 登录
 - **Query**：无；前置校验 userid/token/guid/mac/device_name 齐全（`:63-70`）。
-- **传输**：host=`login.user.kugou.com` / POST `/v5/login_by_token`（`:94-103`，走 client.request 非 Origin）。
+- **传输**：router=`login.user.kugou.com`（x-router 头，host 仍为 gateway） / POST `/v5/login_by_token`（`:94-103`，走 client.request 非 Origin）。
 - **body**（`:71-92`）：`{dfid,p3,plat:1,t1,t2,t3:"MCww...",pk,params,userid,clienttime_ms,dev}`；p3/t1/t2 用 AES-256-CBC 加密，KEY/IV 常量见 `:115-120`。
 - **convert**（`:32-61`）：error_code==20017→authentication；校验 userid==expected；`decrypt_credentials` → `AccountSession`（`domain.rs:188-195`）。
 - **测试**：`contracts.rs:1385-1427`。
@@ -39,27 +41,27 @@
 
 ## 5. captcha_sent — 发送验证码
 - **Query**：`{mobile}`，复用手机号校验（`:23-25`）。
-- **传输**：host=`login.user.kugou.com` / POST `/v7/send_mobile_code`（`:34-44`）。匿名快照且 **dfid="-"**（`:27-31`）。
+- **传输**：router=`login.user.kugou.com`（x-router 头，host 仍为 gateway） / POST `/v7/send_mobile_code`（`:34-44`）。匿名快照且 **dfid="-"**（`:27-31`）。
 - **body**：`{"businessid":5,"mobile":<query.mobile>,"plat":3}`。
 - **convert**：`AckEnvelope`→`{"sent":true}`（`:13-17`）。
 
 ## 6. login — 密码登录
 - **Query**：`{username,password,code}`，校验非空≤256、code≤128（`:141-149`）。敏感字段不 Debug/Serialize。
-- **传输**：host=`login.user.kugou.com` / POST `/v9/login_by_pwd`（`:174-186`）。
+- **传输**：router=`login.user.kugou.com`（x-router 头，host 仍为 gateway） / POST `/v9/login_by_pwd`（`:174-186`）。
 - **body**（`:155-173`）：`login_parameter_envelope({pwd,code,clienttime_ms},ts)` + T1/T2/T3 常量（`:189-191`）。
 - **convert**（`:117-135`）：失败时从 data/error/message/msg 找 ≤1024 字符串覆盖 message（禁止展示对象/凭证）；成功走 `authorization()`。
 - **测试**：`contracts.rs:1327-1346`（challenge 来自 ssa-code 头，error_code=20028）。
 
 ## 7. user_detail — 用户详情
 - **Query**：无；要求 userid≠0 && token 非空（`:126-128`）。
-- **传输**：host=`usercenter.kugou.com` / POST `/v3/get_my_info` / params `plat=1`（`:140-149`）。
+- **传输**：router=`usercenter.kugou.com`（x-router 头） / POST `/v3/get_my_info` / params `plat=1`（`:140-149`）。
 - **body**（`:129-139`）：`{visit_time,usertype:1,p:crypto::user_portrait({token,clienttime}),userid}`。
 - **convert**（`:80-124`）：`status==0 && error_code==20018`→authentication；`loc→ip_location,hvisitors→visitors,p_grade→grade`；`singer = singer_status==1 || is_star==1`；三组 auth_info→`identity_labels`。DTO `Profile`（`domain.rs:143-162`）。
 - **测试**：`contracts.rs:1292-1309`（字符串"9"→visitors=Some(9)）、`1805-1835`（talent_bits 容错）。
 
 ## 8. user_info — 用户身份标签
 - **Query**：无；要求已登录（`:55-57`）。
-- **传输**：host=`relation.user.kugou.com` / POST `/v1/get_my_userinfo`（`:67-76`）。
+- **传输**：router=`relation.user.kugou.com`（x-router 头） / POST `/v1/get_my_userinfo`（`:67-76`）。
 - **body**（`:58-66`）：`p=user_portrait({clienttime_ms,token})` + `key=md5("3116LnT6xpN3khm36zse0QzvmgTZ3waWdRSA11440{time}")` 小写 hex（`:62-65`，源码实测：单占位符前缀直接拼 time，**不拼 3116/11440**；原写 `md5("3116"+salt+"11440"+time)` 是文档错误，依源码修正）。
 - **convert**（`:42-53`）：白名单 4 字段 `{student_status,student_school,student_expire_time,tags}`；`tags` 经 `identity_labels` 按 `,，、;；\n` 切分 trim 去重保序。DTO `UserIdentity`（`domain.rs:24-30`）。
 - **测试**：`contracts.rs:1528-1548`（序列化只 4 字段、无 phone/token）、模块单测 `user_info.rs:80-90`。
@@ -78,21 +80,21 @@
 
 ## 11. user_playlist — 我的歌单
 - **Query**：`{page,page_size}`，校验 page≠0 && 1≤page_size≤200；要求已登录（`:231-236`）。
-- **传输**：host=`cloudlist.service.kugou.com` / POST `/v7/get_all_list`；params `plat=1,userid,token`（`:245-258`）。
+- **传输**：router=`cloudlist.service.kugou.com`（x-router 头） / POST `/v7/get_all_list`；params `plat=1,userid,token`（`:245-258`）。
 - **body**：`{userid,token,total_ver:979,type:2,page,pagesize}`（`:217-244`）。
 - **convert**（`:144-216`）：error_code==20017→authentication；info null→空数组；`kind` 由 type:0→Owned/1→Collected/其他→Unknown；`total` 取 `list_count`（**不加 collection_count**）。DTO `UserPlaylists`（`:127-134`）。
 - **测试**：`contracts.rs:530-559`（total=32,collection_count=28,items=32）。
 
 ## 12. playlist_detail — 歌单详情
 - **Query**：`{global_ids:[]string}`，非空≤100，每个 id 非空≤256 且不含逗号（`:173-181`）。
-- **传输**：host=`pubsongs.kugou.com` / POST `/v3/get_list_info`（`:193-202`）。
+- **传输**：router=`pubsongs.kugou.com`（x-router 头） / POST `/v3/get_list_info`（`:193-202`）。
 - **body**：`{data:[{global_collection_id:id}...],userid,token}`（`:158-192`）。
 - **convert**（`:107-157`）：data==`{}`→空 vec；DTO `Vec<PlaylistDetail>`（`:61-89`）。**creator_list_id 是只读身份，不是可变 listid**。
 - **测试**：覆盖薄弱（无独立固定向量），需自造样本。
 
 ## 13. playlist_track_all_new — 云歌单曲目
 - **Query**：`{cloud_list_id:u64,page,page_size}`，校验 id≠0,page≠0,1≤page_size≤300；需登录（`:223-228`）。
-- **传输**：host=`cloudlist.service.kugou.com` / POST `/v4/get_list_all_file_v3`（`:240-249`）。
+- **传输**：router=`cloudlist.service.kugou.com`（x-router 头） / POST `/v4/get_list_all_file_v3`（`:240-249`）。
 - **body**：`{listid,userid,type:0,page,pagesize,area_code:1,allplatform:1,show_cover:1,token}`（`:206-239`）。
 - **convert**（`:96-205`）：error_code==20017→authentication；30+ key ALLOWLIST 白名单解码；`privilege` 用 `media_privilege`（**与公开歌单不同**）；DTO `CloudPlaylistTracks`（`:73-88`）。
 - **测试**：`contracts.rs:741-790,2182-2261`。
