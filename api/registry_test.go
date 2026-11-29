@@ -35,6 +35,14 @@ import (
 	_ "probe/api/search_suggest"
 	_ "probe/api/song_ranking"
 	_ "probe/api/song_ranking_filter"
+	_ "probe/api/comment_music"
+	_ "probe/api/comment_album"
+	_ "probe/api/comment_playlist"
+	_ "probe/api/comment_floor"
+	_ "probe/api/comment_music_classify"
+	_ "probe/api/comment_music_hotword"
+	_ "probe/api/comment_count"
+	_ "probe/api/favorite_count"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -89,6 +97,8 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpPlaylistTrackAll, api.OpGetVerifyInfo, api.OpUserVerify,
 		api.OpSearchHot, api.OpSearchSuggest, api.OpSearchLyric,
 		api.OpSongRanking, api.OpSongRankingFilter,
+		api.OpCommentMusic, api.OpCommentAlbum, api.OpCommentPlaylist, api.OpCommentFloor,
+		api.OpCommentMusicClassify, api.OpCommentMusicHotword, api.OpCommentCount, api.OpFavoriteCount,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)
