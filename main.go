@@ -2,39 +2,55 @@ package main
 
 import (
 	"log"
+	"sync/atomic"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	mygoui "github.com/egoist/mygo/ui"
+
+	"probe/apiutil"
+	"probe/player"
+	"probe/services"
+	appui "probe/ui"
 )
 
-// app 是窗口显示的状态。M0 阶段只放占位字段；M5 线会重写 view 与状态，
-// 这里只保证 window/生命周期骨架正确。
-type app struct {
-	title string
-}
-
-func (a *app) view(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Fill().Center().Gap(8).Padding(24).Children(func() {
-		ui.Text(c, a.title).FontSize(26).Bold()
-		ui.Text(c, "基础层占位界面（M0）— 正式界面由 M5 实现").TextColor(t.TextMuted)
-	})
-}
+// win 用 atomic.Pointer 发布/读取：WhenReady 内 Store，后台回调的 updater 里 Load。
+// 普通指针在"后台 goroutine 读 + WhenReady 写"之间是无保护的数据竞争（审查 H1）。
+var win atomic.Pointer[mygo.Window]
 
 func main() {
-	a := &app{title: "echo-music-go"}
+	client, err := apiutil.NewClient()
+	if err != nil {
+		log.Fatal(err)
+	}
+	id := services.AnonymousIdentity()
+
+	p := player.New()
+	app := appui.New(
+		services.SearchFunc(client, id),
+		services.ResolveFunc(client, id),
+		p,
+		// 后台回调改 UI 必须走 win.Update。窗口未就绪（含 Tester 无窗口）时
+		// 直接执行 fn——此时调用方即 UI 线程，无并发问题。
+		func(fn func()) {
+			if w := win.Load(); w != nil {
+				w.Update(fn)
+				return
+			}
+			fn()
+		},
+	)
+
 	mygo.App.WhenReady(func() {
-		mygo.NewWindow(mygo.WindowOptions{
+		w := mygo.NewWindow(mygo.WindowOptions{
 			Title:     "echo-music-go",
-			Width:     480,
-			Height:    360,
-			MinWidth:  320,
-			MinHeight: 280,
-			// Opens where the user left it last time.
-			StateKey: "main",
-			// The window shows the interface MyGo draws, not a web page.
-			Content: ui.View(a.view),
+			Width:     960,
+			Height:    640,
+			MinWidth:  640,
+			MinHeight: 480,
+			StateKey:  "main",
+			Content:   mygoui.View(appui.AppView(app)),
 		})
+		win.Store(w)
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

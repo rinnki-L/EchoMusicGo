@@ -43,6 +43,16 @@ const searchRouter = "complexsearch.kugou.com"
 // 返回的字节是 tagged 结构 {"kind":...,"page":...} 的 JSON（domain.SearchResults
 // 自身无 JSON 标签，故在本包统一按上游 serde 形状编码）。
 func Execute(ctx context.Context, client Client, identity apiutil.Identity, q SearchQuery) ([]byte, error) {
+	results, err := ExecuteDTO(ctx, client, identity, q)
+	if err != nil {
+		return nil, err
+	}
+	return marshalResults(results)
+}
+
+// ExecuteDTO 与 Execute 走同一条请求链，但直接返回 Convert 后的强类型结果，
+// 省去 marshal→unmarshal 往返。供 services 等上层消费（见 01-architecture.md §1.2）。
+func ExecuteDTO(ctx context.Context, client Client, identity apiutil.Identity, q SearchQuery) (*SearchResults, error) {
 	ep, apiErr := buildEndpoint(identity, q)
 	if apiErr != nil {
 		return nil, apiErr
@@ -51,11 +61,7 @@ func Execute(ctx context.Context, client Client, identity apiutil.Identity, q Se
 	if err != nil {
 		return nil, err
 	}
-	results, err := Convert(q.Kind, bytes)
-	if err != nil {
-		return nil, err
-	}
-	return marshalResults(results)
+	return Convert(q.Kind, bytes)
 }
 
 // buildEndpoint 对齐 search.rs:633-689：入参校验 + 公共/分支参数 + path/router。

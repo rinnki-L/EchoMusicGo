@@ -8,10 +8,11 @@
 // 体验差。不能证明什么：本地 httptest 假音源通过 ≠ 酷狗真流通过（真流需
 // 登录态与真实签名，且可能是 mp3/flac 等需额外解码依赖的格式）。
 //
-// 格式支持：MyGo 核心只注册 WAV（audio/wav.go:10），本包因此只用 WAV。
-// mp3/flac/aac/vorbis/mp4 需 go get 对应解码库后在本包加空导入
-//（_ "github.com/egoist/mygo/audio/mp3" 等）触发 RegisterFormat；当前
-// go.mod/go.sum 没有这些依赖，按纪律未改 go.mod。
+// 格式支持：MyGo 核心只注册 WAV（audio/wav.go:10），但 v0.10.0 自带
+// mp3/flac/aac/mp4/vorbis 解码子包，其 init() 均调用 audio.RegisterFormat。
+// 本包用空导入触发这些格式注册；这些子包依赖 mygo 已声明的可选解码库，
+// go mod tidy 后会新增 indirect 依赖（commit b079b3f，见
+// docs/architecture/05-conventions.md §7）。
 package player
 
 import (
@@ -25,10 +26,18 @@ import (
 	"time"
 
 	mygoaudio "github.com/egoist/mygo/audio"
+
+	// 空导入触发 MyGo 内置解码器的 RegisterFormat（零新依赖）。
+	_ "github.com/egoist/mygo/audio/aac"
+	_ "github.com/egoist/mygo/audio/flac"
+	_ "github.com/egoist/mygo/audio/mp3"
+	_ "github.com/egoist/mygo/audio/mp4"
+	_ "github.com/egoist/mygo/audio/vorbis"
 )
 
-// Source 是播放来源：URL + 必须携带的 header。酷狗 tracker 会给
-// url/backupUrl；授权 header 由 api/playback 线提供。
+// Source 是播放来源：URL + 可选 header。酷狗 tracker 会给 url/backupUrl，
+// URL 通常已自带 key/auth 查询参数，Headers 默认可为 nil；如需额外请求头
+// （如 Referer/UA）由编排层在此填入。
 type Source struct {
 	URL     string
 	Headers map[string]string
@@ -37,11 +46,10 @@ type Source struct {
 
 // Player 持有 MyGo audio.Player 与当前 source。切歌时 Close 旧的，避免泄漏。
 type Player struct {
-	mu      sync.Mutex
-	inner   *mygoaudio.Player
-	source  Source
-	volume  float64
-	closed  bool
+	mu     sync.Mutex
+	inner  *mygoaudio.Player
+	source Source
+	volume float64
 }
 
 // New 返回一个未打开音源的 Player。
@@ -80,7 +88,6 @@ func (p *Player) Open(ctx context.Context, src Source) error {
 		}
 		p.inner = inner
 		p.source = src
-		p.closed = false
 		v := p.volume
 		p.mu.Unlock()
 		inner.SetVolume(v)
@@ -217,7 +224,6 @@ func (p *Player) Close() {
 		p.inner.Close()
 		p.inner = nil
 	}
-	p.closed = true
 }
 
 // Source 返回当前音源（可能为零值）。
