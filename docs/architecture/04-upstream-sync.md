@@ -24,7 +24,11 @@ Go 版记录基准快照的精确坐标：
     "crates/echo-api/src/domain.rs":         "<sha256>",
     "crates/echo-api/src/module/mod.rs":     "<sha256>"
   },
-  "module_count_at_baseline": 135
+  "counts_at_baseline": {
+    "request_operations": 134,
+    "module_rs_files": 136,
+    "endpoint_modules": 135
+  }
 }
 ```
 

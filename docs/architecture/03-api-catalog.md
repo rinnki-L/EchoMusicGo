@@ -1,8 +1,10 @@
 # 03 · API 端点清单与分批路线
 
 > 上游基准 commit `470c938`（v0.1.10）。清单从 `lib.rs:31-541` 的 `Request` 枚举实测提取：
-> **134 个 operation**（含本地操作 `Capabilities`），`module/` 下 **135 个 .rs 文件**
-> （134 端点 + `mod.rs`）。Go 版当前已实现 **2 个模块**（search、playback）。
+> **134 个 operation**（含本地操作 `Capabilities`），`module/` 下 **136 个 .rs 文件**
+> （135 个端点模块 + `mod.rs`）。Go 版当前已实现 **41 个 operation**
+> （search/playback 2 + L1-P0 16 + L1-P1 23），另有 9 个共享 helper 包（`catalog`/`recommend`/
+> `comment`/`apivalidate`/`rankcatalog`/`playlistcard`/`playlistsong`/`loginkit`/`userkit`）支撑端点复用。
 >
 > 说明：部分 operation 名与 module 文件名不一致（上游自身的历史遗留，如
 > `ArtistSongs` ↔ `module/artist_audios_new.rs`），表中已标注。Go 版目录名**以 module 文件名为准**
@@ -24,50 +26,51 @@
 | --- | --- | --- | --- | --- |
 | 1 | `Search` | `api/search` ✅ | `search` | 六类搜索，已实现 |
 | 2 | `SongUrlAuthMerge` | `api/playback` ✅ | `song_url_auth_merge` | 播放取址三段链，已实现 |
-| 3 | `LoginQrKey` | `api/login_qr_key` | `login_qr_key` | 二维码 key（主登录方式） |
-| 4 | `LoginQrCheck` | `api/login_qr_check` | `login_qr_check` | 二维码轮询 |
-| 5 | `LoginToken` | `api/login_token` | `login_token` | token 登录 |
-| 6 | `LoginCellphone` | `api/login_cellphone` | `login_cellphone` | 验证码登录 |
-| 7 | `CaptchaSent` | `api/captcha_sent` | `captcha_sent` | 发送验证码 |
-| 8 | `Login` | `api/login` | `login` | 密码登录 |
-| 9 | `UserDetail` | `api/user_detail` | `user_detail` | 用户信息 |
-| 10 | `UserInfo` | `api/user_info` | `user_info` | 用户详情 |
-| 11 | `UserVipDetail` | `api/user_vip_detail` | `user_vip_detail` | 会员态（决定音质） |
-| 12 | `Lyric` | `api/lyric` | `lyric` | 歌词下载 |
-| 13 | `UserPlaylist` | `api/user_playlist` | `user_playlist` | 我的歌单列表 |
-| 14 | `PlaylistDetail` | `api/playlist_detail` | `playlist_detail` | 歌单详情 |
-| 15 | `PlaylistTrackAllNew` | `api/playlist_track_all_new` | `playlist_track_all_new` | 歌单歌曲（新） |
-| 16 | `PlaylistTrackAll` | `api/playlist_track_all` | `playlist_track_all` | 歌单歌曲（旧） |
-| 17 | `GetVerifyInfo` | `api/get_verify_info` | `get_verify_info` | 验证配置（取址链已用） |
-| 18 | `UserVerify` | `api/user_verify` | `user_verify` | 用户播放授权（取址链已用） |
+| 3 | `LoginQrKey` | `api/login_qr_key` ✅ | `login_qr_key` | 二维码 key（主登录方式） |
+| 4 | `LoginQrCheck` | `api/login_qr_check` ✅ | `login_qr_check` | 二维码轮询 |
+| 5 | `LoginToken` | `api/login_token` ✅ | `login_token` | token 登录 |
+| 6 | `LoginCellphone` | `api/login_cellphone` ✅ | `login_cellphone` | 验证码登录 |
+| 7 | `CaptchaSent` | `api/captcha_sent` ✅ | `captcha_sent` | 发送验证码 |
+| 8 | `Login` | `api/login` ✅ | `login` | 密码登录 |
+| 9 | `UserDetail` | `api/user_detail` ✅ | `user_detail` | 用户信息 |
+| 10 | `UserInfo` | `api/user_info` ✅ | `user_info` | 用户详情 |
+| 11 | `UserVipDetail` | `api/user_vip_detail` ✅ | `user_vip_detail` | 会员态（决定音质） |
+| 12 | `Lyric` | `api/lyric` ✅ | `lyric` | 歌词下载 |
+| 13 | `UserPlaylist` | `api/user_playlist` ✅ | `user_playlist` | 我的歌单列表 |
+| 14 | `PlaylistDetail` | `api/playlist_detail` ✅ | `playlist_detail` | 歌单详情 |
+| 15 | `PlaylistTrackAllNew` | `api/playlist_track_all_new` ✅ | `playlist_track_all_new` | 歌单歌曲（新） |
+| 16 | `PlaylistTrackAll` | `api/playlist_track_all` ✅ | `playlist_track_all` | 歌单歌曲（旧） |
+| 17 | `GetVerifyInfo` | `api/get_verify_info` ✅ | `get_verify_info` | 验证配置（取址链也复用） |
+| 18 | `UserVerify` | `api/user_verify` ✅ | `user_verify` | 用户播放授权（取址链也复用） |
 
-> 注：#17/#18 上游无独立 Go 端点，但取址链内部已内联对应逻辑（见 `api/playback`），
-> 若要独立暴露可单独成目录。
+> `GetVerifyInfo`/`UserVerify` 既有独立目录，也被 `api/playback` 取址链复用。
 
 ---
 
 ## 3. P1 · 常用（发现 / 专辑歌手 / 评论 / 搜索完善）
 
-### 3.1 发现与推荐（14）
-`TopSong` `TopAlbum` `TopPlaylist` `TopIp` `EverydayRecommend` `EverydayStyleRecommend`
-`PersonalFm` `HomeDiscover` `RankTop` `RankList` `RankAudio` `DiscoveryCardRecommend`
+> 当前已实现 **23/45**（标 ✅ 者），其余待搬。
+
+### 3.1 发现与推荐（15）
+`TopSong` `TopAlbum` `TopPlaylist`✅ `TopIp`✅ `EverydayRecommend`✅ `EverydayStyleRecommend`✅
+`PersonalFm` `HomeDiscover` `RankTop`✅ `RankList`✅ `RankAudio` `DiscoveryCardRecommend`
 `DiscoveryCardSingle` `DiscoveryCardTag` `AiRecommendSong`
 
-### 3.2 专辑与歌手（9）
-`AlbumDetail` `AlbumSongs` `AlbumDycover` `ArtistDetail` `ArtistSongs`*(module: `artist_audios_new`)*
+### 3.2 专辑与歌手（8）
+`AlbumDetail`✅ `AlbumSongs` `AlbumDycover` `ArtistDetail`✅ `ArtistSongs`*(module: `artist_audios_new`)*
 `ArtistAlbums` `ArtistLists` `ImagesAudio`
 
 ### 3.3 评论与收藏（12）
-`CommentMusic` `CommentAlbum` `CommentPlaylist` `CommentFloor` `CommentMusicClassify`
-`CommentMusicHotword` `CommentCount` `FavoriteCount` `SongBarrage` `SongBarrageSend`
+`CommentMusic`✅ `CommentAlbum`✅ `CommentPlaylist`✅ `CommentFloor`✅ `CommentMusicClassify`✅
+`CommentMusicHotword`✅ `CommentCount`✅ `FavoriteCount`✅ `SongBarrage` `SongBarrageSend`
 `VideoBarrage` `VideoBarrageSend`
 
 ### 3.4 搜索完善（4）
-`SearchHot` `SearchDefault` `SearchSuggest` `SearchLyric`
+`SearchHot`✅ `SearchDefault`✅ `SearchSuggest`✅ `SearchLyric`✅
 
 ### 3.5 歌曲元数据（6）
-`KrmAudio`*(module: `krm_audio`)* `KmrAudioMv` `PrivilegeLite` `SongClimax` `SongRanking`
-`SongRankingFilter`
+`KrmAudio`*(module: `krm_audio`)* `KmrAudioMv` `PrivilegeLite` `SongClimax`✅ `SongRanking`✅
+`SongRankingFilter`✅
 
 ---
 
@@ -112,7 +115,7 @@
 
 > 从 `lib.rs:31-541` 的 `Request` 枚举按声明顺序实测提取，共 **134 条**。⚠ 标记表示
 > operation 名与 module 文件名不一致（上游历史遗留，Go 版目录名以 module 文件名为准）。
-> 已实现的 2 个（Search / SongUrlAuthMerge）在本文前文标注 ✅。
+> 已实现的 41 条（search/playback 2 + L1-P0 16 + L1-P1 23）见 §2/§3 的 ✅；本节只做映射，不重复状态。
 
 | 1 | AudioMatch | audio_match |
 | 2 | TopSong | top_song |

@@ -201,3 +201,6 @@ func Lookup(op Operation) (Entry, bool) { ... }
 | **E · 长尾** | 其余端点、系统集成、UI P1/P2、插件 | 逐步逼近上游 |
 
 **纪律**：A 阶段完成并通过评审前，不启动 B 之后的批量端点搬迁。架构先稳，代码后铺。
+
+> 进度（2026-11-30）：B（L0 接线）、C（L1-P0 16 端点）已完成，L1-P1 已落地 23/45；D 尚未开始。
+> `search`/`playback` 仍用 `decode.go`/`register.go` 旧布局，四件套化未做。以 `06-delivery-plan.md` 进度表为准。

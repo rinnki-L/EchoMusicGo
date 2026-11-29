@@ -73,7 +73,7 @@ export PATH="/c/go/bin:$PATH"; cd /c/echo-music-go
 go build ./...                  # 编译
 go vet ./...                    # 静态检查
 go test ./...                   # 测试（每个新端点必须有测试）
-go tool mygo vet .              # 动 ui/ 或窗口生命周期时
+go tool mygo vet ./...          # 动 ui/ 或窗口生命周期时
 bash tools/check-upstream.sh    # 上游协议面是否变化（起步应为 0）
 ```
 
@@ -90,7 +90,7 @@ bash tools/check-upstream.sh    # 上游协议面是否变化（起步应为 0�
 | --- | --- | --- | --- | --- | --- |
 | L0 接线 | ✅ 完成 | 通过（H1/M2 打回已修） | 通过 | 完成（M1/L2/L3/L5/M6） | — |
 | L1-P0 端点 | ✅ 完成（16 端点） | 通过（CRITICAL Host/Router 回退 + HIGH 测试修复） | 通过（18 端点注册机检） | 完成（常量统一/userkit/死代码） | MD5 key 公式按源码修正；`07/08` 契约已校正 |
-| L1-P1 端点 | 🔄 进行中（20/45 落地，全绿） | 部分（主代理自查） | 通过（38 端点注册机检） | 部分（共享 helper 已提取） | 4 共享 helper + 20 端点；**子代理机制 stall 故障**，主代理接管；剩余 25 端点待续 |
+| L1-P1 端点 | 🔄 进行中（23/45 落地，全绿） | 部分（主代理自查） | 通过（41 端点注册机检） | 部分（共享 helper 已提取） | 9 共享 helper + 23 端点；**子代理机制 stall 故障**，主代理接管；剩余 22 端点待续 |
 | L1-P2/P3 端点 | 待开始 | — | — | — | — |
 | L2 服务/存储 | 待开始 | — | — | — | — |
 | L3-P0 UI | 待开始 | — | — | — | — |
@@ -100,7 +100,7 @@ bash tools/check-upstream.sh    # 上游协议面是否变化（起步应为 0�
 
 子代理机制在本会话发生 **stall 故障**：L1-P1 派出的 4 个端点开发代理 + 1 个 UI 调研代理
 全部"运行 19 分钟、15 分钟无进展"（系统 background-agent-stall 报告），停止后新派的单端点
-代理仍 stall。已通过 TaskStop 清理。改为**主代理手工批量落地**，已完成 L1-P1 的共享 helper
-（catalog/recommend/comment/apivalidate/rankcatalog/playlistcard）与 20 个端点，全仓门禁全绿。
-剩余 25 个 L1-P1 端点 + L2 + L3 待继续；复杂端点（top_song/personal_fm/discovery_card 等）
-需逐字段移植，工作量大。真机联调始终待登录态。
+代理仍 stall。已通过 TaskStop 清理。改为**主代理手工批量落地**，`api/` 下的共享 helper 已增至 9 个
+（catalog/recommend/comment/apivalidate/rankcatalog/playlistcard/playlistsong/loginkit/userkit），
+L1-P1 端点已落地 23 个，全仓门禁全绿。剩余 22 个 L1-P1 端点 + L2 + L3 待继续；复杂端点（top_song/personal_fm/
+discovery_card 等）需逐字段移植，工作量大。真机联调始终待登录态。
