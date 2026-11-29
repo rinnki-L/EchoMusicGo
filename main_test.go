@@ -6,22 +6,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The view runs without a window in tests, which click and type as a user
-// would.
+// The view runs without a window in tests. M0 只断言占位 view 渲染出标题；
+// 交互测试由 M5 重写 view 时补齐。
 func TestView(t *testing.T) {
-	a := &app{}
+	a := &app{title: "echo-music-go"}
 	tt := ui.NewTester(a.view, 480, 360)
-	if err := tt.Click("+"); err != nil {
-		t.Fatal(err)
+	if !tt.HasText("echo-music-go") {
+		t.Errorf("placeholder title missing, texts %q", tt.Texts())
 	}
-	if a.count != 1 || !tt.HasText("1") {
-		t.Errorf("count %d after a click, texts %q", a.count, tt.Texts())
-	}
-	if err := tt.Click("Name"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Type("Ada")
-	if !tt.HasText("Hello, Ada!") {
-		t.Errorf("texts %q after typing a name", tt.Texts())
+	if !tt.HasText("M0") {
+		t.Errorf("placeholder note missing, texts %q", tt.Texts())
 	}
 }

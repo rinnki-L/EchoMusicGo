@@ -1,48 +1,31 @@
 package main
 
 import (
-	"fmt"
 	"log"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
-// app is the state the window shows. Its view builds the interface from
-// it, on the main thread, whenever the window needs a frame: after input,
-// after Window.Update, and while something animates.
+// app 是窗口显示的状态。M0 阶段只放占位字段；M5 线会重写 view 与状态，
+// 这里只保证 window/生命周期骨架正确。
 type app struct {
-	name  string
-	count int
+	title string
 }
 
 func (a *app) view(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Center().Gap(16).Padding(24).Children(func() {
-		ui.Text(c, "probe").FontSize(26).Bold()
-		ui.TextInput(c, &a.name).Placeholder("Your name").Label("Name").Width(240)
-		greeting := "Hello!"
-		if a.name != "" {
-			greeting = fmt.Sprintf("Hello, %s!", a.name)
-		}
-		ui.Text(c, greeting).TextColor(t.TextMuted)
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "−").Width(44).Clicked() {
-				a.count--
-			}
-			ui.Textf(c, "%d", a.count).FontSize(20).Width(48).TextAlign(ui.Center)
-			if ui.PrimaryButton(c, "+").Width(44).Clicked() {
-				a.count++
-			}
-		})
+	ui.Column(c).Fill().Center().Gap(8).Padding(24).Children(func() {
+		ui.Text(c, a.title).FontSize(26).Bold()
+		ui.Text(c, "基础层占位界面（M0）— 正式界面由 M5 实现").TextColor(t.TextMuted)
 	})
 }
 
 func main() {
-	a := &app{}
+	a := &app{title: "echo-music-go"}
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
-			Title:     "probe",
+			Title:     "echo-music-go",
 			Width:     480,
 			Height:    360,
 			MinWidth:  320,
