@@ -430,6 +430,18 @@ func main() {
 			prefs.Volume = volume
 			return store.SavePreferences(st, prefs)
 		},
+		LoadPlayMode: func() (string, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.PlayMode, err
+		},
+		SavePlayMode: func(mode string) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.PlayMode = mode
+			return store.SavePreferences(st, prefs)
+		},
 		Quality: func() (string, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.Quality, err

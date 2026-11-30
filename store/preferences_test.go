@@ -38,7 +38,7 @@ func TestLoadPreferencesEmptyObjectUsesDefaults(t *testing.T) {
 
 func TestPreferencesRoundTrip(t *testing.T) {
 	st := openTemp(t)
-	want := Preferences{Volume: 0.35, Quality: "flac", Theme: "dark", LastPage: "library"}
+	want := Preferences{Volume: 0.35, Quality: "flac", Theme: "dark", LastPage: "library", PlayMode: "shuffle"}
 	if err := SavePreferences(st, want); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestPreferencesRoundTrip(t *testing.T) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 	// 显式静音必须保留，不能被缺省值覆盖。
-	muted := Preferences{Volume: 0, Quality: "higher"}
+	muted := Preferences{Volume: 0, Quality: "higher", PlayMode: "loop"}
 	if err := SavePreferences(st, muted); err != nil {
 		t.Fatal(err)
 	}
@@ -194,5 +194,108 @@ func TestSavePreferencesKeepsCloseToTray(t *testing.T) {
 	}
 	if final.CloseToTray || final.Volume != 0.2 {
 		t.Fatalf("保存音量时改动了关闭到托盘: %+v", final)
+	}
+}
+
+// 播放模式默认顺序播放：老版本偏好文件没有这个键时也不能变成非法值。
+func TestPlayModeDefaultsToSequence(t *testing.T) {
+	st := openTemp(t)
+	prefs, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prefs.PlayMode != PlayModeSequence {
+		t.Fatalf("缺省播放模式 = %q, want %q", prefs.PlayMode, PlayModeSequence)
+	}
+
+	legacy := `{"volume":0.5,"quality":"higher","close_to_tray":true}`
+	if err := os.WriteFile(filepath.Join(st.Dir(), PreferencesFile+".json"), []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prefs, err = LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prefs.PlayMode != PlayModeSequence {
+		t.Fatalf("旧偏好缺键时应回落顺序: %q", prefs.PlayMode)
+	}
+}
+
+// 四种模式都要能往返；非法值读出来收敛成顺序播放。
+func TestPlayModeRoundTrip(t *testing.T) {
+	st := openTemp(t)
+	for _, mode := range []string{PlayModeLoop, PlayModeSingle, PlayModeShuffle, PlayModeSequence} {
+		prefs := DefaultPreferences()
+		prefs.PlayMode = mode
+		if err := SavePreferences(st, prefs); err != nil {
+			t.Fatal(err)
+		}
+		got, err := LoadPreferences(st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.PlayMode != mode {
+			t.Fatalf("模式 %q 往返后 = %q", mode, got.PlayMode)
+		}
+	}
+
+	bad := DefaultPreferences()
+	bad.PlayMode = "nonsense"
+	if err := SavePreferences(st, bad); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.PlayMode != PlayModeSequence {
+		t.Fatalf("非法模式应写成顺序播放: %q", got.PlayMode)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(st.Dir(), PreferencesFile+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"play_mode": "sequence"`) {
+		t.Fatalf("播放模式必须写进文件（不能用 omitempty 省掉），实际 %s", raw)
+	}
+}
+
+// 改其他偏好不能顺手把播放模式改回缺省值。
+func TestSavePreferencesKeepsPlayMode(t *testing.T) {
+	st := openTemp(t)
+	prefs := DefaultPreferences()
+	prefs.PlayMode = PlayModeShuffle
+	if err := SavePreferences(st, prefs); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded.Volume = 0.3
+	if err := SavePreferences(st, loaded); err != nil {
+		t.Fatal(err)
+	}
+	final, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if final.PlayMode != PlayModeShuffle || final.Volume != 0.3 {
+		t.Fatalf("保存音量时改动了播放模式: %+v", final)
+	}
+}
+
+func TestNormalizePlayModeStore(t *testing.T) {
+	cases := map[string]string{
+		"loop": PlayModeLoop, "single": PlayModeSingle,
+		"shuffle": PlayModeShuffle, "sequence": PlayModeSequence,
+		"": PlayModeSequence, "SHUFFLE": PlayModeShuffle, " Shuffle ": PlayModeShuffle,
+		"x": PlayModeSequence,
+	}
+	for in, want := range cases {
+		if got := NormalizePlayMode(in); got != want {
+			t.Errorf("NormalizePlayMode(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
