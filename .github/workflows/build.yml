@@ -64,16 +64,12 @@ jobs:
       - name: go test -race
         run: go test -race ./...
 
-      # apiutil 的签名/协议固定向量测试（上游 tests/protocol.rs）由并行线补。
-      # 文件还没落地时打印跳过，不让 CI 因依赖顺序失败；落地后自动纳入门禁。
-      - name: apiutil protocol vectors (skip if no tests yet)
-        run: |
-          set -uo pipefail
-          if compgen -G "apiutil/*_test.go" > /dev/null; then
-            go test -race ./apiutil
-          else
-            echo "apiutil 下暂无 *_test.go，跳过协议向量测试"
-          fi
+      # 签名协议固定向量（上游 tests/protocol.rs:117-165）已入库为
+      # apiutil/signature_test.go，并由上面的 `go test -race ./...` 覆盖。
+      # 这里单独再跑一次只为在日志里显眼地标出「协议向量」这一项，
+      # 失败时能一眼看出是签名层而不是别的包。
+      - name: apiutil protocol vectors
+        run: go test -race -run 'Signature|TrackerKey' -v ./apiutil
 
       # mygo vet 只接受一个 app 目录（内部再跑 go vet ./...），不能传包模式 ./...。
       - name: mygo vet (native UI 生命周期)
