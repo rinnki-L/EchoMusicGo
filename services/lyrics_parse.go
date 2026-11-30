@@ -74,9 +74,11 @@ func decodeKRC(encoded string) (string, error) {
 
 // parseKRC 解析解包后的 KRC：时间行形如 [start,dur]<off,dur,0>词…
 // 元数据行（[id:…]、[ti:…]、[offset:…]）不进入歌词列表。
+// 逐字片段保留每段的起始偏移与时长（对齐 LyricParser.cpp:299-318）。
 func parseKRC(text string) (*Lyrics, error) {
 	lines := make([]LyricLine, 0, 64)
 	offset := time.Duration(0)
+	words := 0
 	for _, raw := range strings.Split(text, "\n") {
 		line := strings.TrimSpace(strings.TrimPrefix(raw, "\ufeff"))
 		if line == "" {
@@ -104,13 +106,19 @@ func parseKRC(text string) (*Lyrics, error) {
 		if !ok {
 			continue
 		}
-		content := stripKRCWords(body)
+		at := time.Duration(startMS)*time.Millisecond + offset
+		content, lineWords := parseKRCWords(body, at)
 		if strings.TrimSpace(content) == "" {
 			continue
 		}
+		words += len(lineWords)
+		if words > maxLyricWords {
+			return nil, resourceLimitLyrics()
+		}
 		lines = append(lines, LyricLine{
-			At:   time.Duration(startMS)*time.Millisecond + offset,
-			Text: content,
+			At:    at,
+			Text:  content,
+			Words: lineWords,
 		})
 		if len(lines) > maxLyricLines {
 			return nil, resourceLimitLyrics()
@@ -118,6 +126,83 @@ func parseKRC(text string) (*Lyrics, error) {
 	}
 	sortLines(lines)
 	return &Lyrics{Lines: lines, Synced: true}, nil
+}
+
+// parseKRCWords 拆出行体里的 <off,dur,flag>词 片段。
+// 对齐 LyricParser.cpp:299-318（krcRow）：
+//   - 只有 <数字,数字,数字> 形态的标签算片段；其它 <…> 原样跳过；
+//   - 片段文本取到下一个 '<' 或行尾，片段之前的游离文本不进入整行文本；
+//   - 有片段时整行文本由片段依次拼成，没有片段时退回原文（trim 后）。
+//
+// 返回的片段时间是绝对时间（行起始 + 片段偏移），与 LyricLine.At 同一时间轴。
+// 整行文本保留旧行为（拼好后 trim），片段文本原样保留——上游 krcRow 也不裁
+// 片段，裁整行只为沿用既有显示形态。
+func parseKRCWords(body string, lineStart time.Duration) (string, []LyricWord) {
+	var parsed []LyricWord
+	for i := 0; i < len(body); {
+		open := strings.IndexByte(body[i:], '<')
+		if open < 0 {
+			break
+		}
+		open += i
+		close := strings.IndexByte(body[open:], '>')
+		if close < 0 {
+			break
+		}
+		close += open
+		off, dur, ok := parseKRCWordTag(body[open+1 : close])
+		if !ok {
+			i = close + 1
+			continue
+		}
+		end := len(body)
+		if next := strings.IndexByte(body[close+1:], '<'); next >= 0 {
+			end = close + 1 + next
+		}
+		parsed = append(parsed, LyricWord{
+			At:       lineStart + time.Duration(off)*time.Millisecond,
+			Duration: time.Duration(dur) * time.Millisecond,
+			Text:     body[close+1 : end],
+		})
+		i = end
+	}
+	if len(parsed) == 0 {
+		return strings.TrimSpace(body), nil
+	}
+	var out strings.Builder
+	for _, word := range parsed {
+		out.WriteString(word.Text)
+	}
+	return strings.TrimSpace(out.String()), parsed
+}
+
+// parseKRCWordTag 解析片段标签的 "off,dur,flag" 三段；三段都必须是十进制
+// 非负整数（对齐 LyricParser.cpp:306 的正则 <(\d+),(\d+),\d+>）。
+func parseKRCWordTag(tag string) (offset, duration int64, ok bool) {
+	parts := strings.Split(tag, ",")
+	if len(parts) != 3 {
+		return 0, 0, false
+	}
+	offset, ok = parseKRCNonNegative(parts[0])
+	if !ok {
+		return 0, 0, false
+	}
+	duration, ok = parseKRCNonNegative(parts[1])
+	if !ok {
+		return 0, 0, false
+	}
+	if _, ok = parseKRCNonNegative(parts[2]); !ok {
+		return 0, 0, false
+	}
+	return offset, duration, true
+}
+
+func parseKRCNonNegative(value string) (int64, bool) {
+	n, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+	if err != nil || n < 0 {
+		return 0, false
+	}
+	return n, true
 }
 
 func parseKRCHeader(head string) (start, duration int64, ok bool) {
@@ -134,29 +219,6 @@ func parseKRCHeader(head string) (start, duration int64, ok bool) {
 		return 0, 0, false
 	}
 	return start, duration, true
-}
-
-// stripKRCWords 把 <off,dur,0>词 逐段拼成整行文本；没有时间标签时退回原文。
-func stripKRCWords(body string) string {
-	if !strings.Contains(body, "<") {
-		return strings.TrimSpace(body)
-	}
-	var out strings.Builder
-	rest := body
-	for {
-		open := strings.Index(rest, "<")
-		if open < 0 {
-			break
-		}
-		close := strings.Index(rest[open:], ">")
-		if close < 0 {
-			break
-		}
-		out.WriteString(rest[:open])
-		rest = rest[open+close+1:]
-	}
-	out.WriteString(rest)
-	return strings.TrimSpace(out.String())
 }
 
 // parseLRC 解析 [mm:ss.xx] 时间行；支持一行多个时间戳、[offset:ms] 与

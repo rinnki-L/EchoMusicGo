@@ -26,6 +26,17 @@ import (
 type LyricLine struct {
 	At   time.Duration
 	Text string
+	// Words 是行内逐字片段（KRC 的 <off,dur,flag>词），At 与 LyricLine.At
+	// 同一时间轴（绝对时间，含 [offset:]）。纯 LRC/纯文本没有逐字数据，为 nil。
+	Words []LyricWord
+}
+
+// LyricWord 是行内一个逐字片段，对齐上游 LyricParser.cpp:70-74 的 Word
+// （start/duration/text；上游 start 已是绝对毫秒）。
+type LyricWord struct {
+	At       time.Duration
+	Duration time.Duration
+	Text     string
 }
 
 // Lyrics 是解码后的歌词文档。Synced=false 表示没有时间轴（纯文本）。
@@ -104,10 +115,11 @@ func (s *LyricsService) identity() (apiutil.Identity, error) {
 	return Identity(s.st)
 }
 
-// 解析资源上限，对齐 LyricParser.cpp:16-18 的预算（4 MiB / 20000 行）。
+// 解析资源上限，对齐 LyricParser.cpp:16-18 的预算（4 MiB / 20000 行 / 100000 词）。
 const (
 	maxLyricEncodedBytes = 4 << 20
 	maxLyricLines        = 20000
+	maxLyricWords        = 100000
 	maxLyricDecodedBytes = 16 << 20
 )
 
