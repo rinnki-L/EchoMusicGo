@@ -50,7 +50,9 @@ go test ./...                  # 143 个测试文件；注册表、端点解码�
 go tool mygo vet .             # MyGo 专项：Go vet + native UI 生命周期检查（见下）
 go tool mygo doctor            # 检查 MyGo 开发环境是否就绪
 go tool mygo dev               # 开发构建 + live reload，起窗口手验搜索/播放
-go run ./tools/livecheck -smoke # 真机冒烟：设备注册 + 9 条关键链路（需先 -login 扫码）
+go run ./tools/livecheck -smoke   # 真机冒烟：设备注册 + 9 条关键链路（需先 -login 扫码）
+go run ./tools/livecheck -full    # 追加 S4 只读端点（共 27 条）
+go run ./tools/livecheck -write   # P2 写链路验收：新建临时歌单，跑完即删
 go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的版本）
 ```
 
@@ -79,6 +81,7 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 - S1（2026-11-30）播放内核：`player/stream.go` 用 Range 分块 `io.ReadSeeker`（256 KiB/块、16 块 LRU、Seek 不从头下），不支持 Range 才整首兜底；`Preload` 预取下一首、`SetNext` 自然播完自动续播；`Open` 的 ctx 贯穿读取期（见 LESSON §四）。
 - S3（2026-11-30）UI 外壳：`ui/shell.go` 三段式（侧栏/内容/播放栏）+ 发现/搜索/我的/歌单详情/歌词/登录遮罩 + 队列抽屉；`main.go` 已接 `ShellView`（扫码→榜单→歌单→播放链路接线完成，真窗口手验待做）。
 - S4（2026-11-30）端点补齐：L1-P1 45/45 全部落地（含 dycover/images/发现卡/弹幕），并落地 P2 写操作 9 个（playlist_add/del/update/tracks_*/user_history/user_preference）；`apiutil` 新增 cloud/clear_defaults 传输变体与 `OriginAlbumCover`，真网 livecheck 27/27。
+- P2 写链路（2026-11-30）真网验收通过：`livecheck -write` 走完建单/加歌/改名/排序/删曲/删单 7 步（临时歌单，跑完即删，账号歌单数不变）。
 - S5（2026-11-30）收尾：设置页（音质/音量/存储信息）、窗口快捷键、迷你播放器、桌面歌词（`services/lyrics` KRC/LRC 解码，真机《晴天》63 行）、托盘与多窗口；手验清单见 `docs/architecture/09-s5-manual-checklist.md`。
 - S2（2026-11-30）服务层：`services/{auth,library,discovery,playback}` + `store/library.go`（SQLite 主资料库，WAL/`user_version` 迁移）+ `store/preferences.go`（JSON 偏好）。自动续播/音量应用留给 S3 接线。
 - 端点：注册表累计 **73 个 operation**（search/playback 2 + L1-P0 16 + L1-P1 45 + register_dev 1 + P2 写操作/历史/偏好 9），L1 全部落地；进度与剩余项见 `docs/architecture/06-delivery-plan.md`。
