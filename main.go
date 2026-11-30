@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"log"
+	"os"
 	"path/filepath"
 	"runtime/debug"
 	"sync"
@@ -135,16 +136,19 @@ func main() {
 		winMu.Lock()
 		defer winMu.Unlock()
 		if miniWin == nil {
+			mx, my := placeWindow(380, 140, anchorBottomRight)
 			miniWin = mygo.NewWindow(mygo.WindowOptions{
 				Title:          "echo-music-go mini",
 				Width:          380,
 				Height:         140,
 				UseContentSize: true,
 				Frameless:      true,
-				DisableResize:  true,
-				AlwaysOnTop:    true,
-				StateKey:       "mini",
-				Content:        mygoui.View(appui.MiniView(app)),
+				X:              mx, Y: my,
+				DisableResize: true,
+				AlwaysOnTop:   true,
+				SkipTaskbar:   true, // 与歌词窗一致：Wayland 下只有 overlay 层能真正置顶
+				StateKey:      "mini",
+				Content:       mygoui.View(appui.MiniView(app)),
 			})
 			wins.add(miniWin)
 		}
@@ -159,6 +163,7 @@ func main() {
 		winMu.Lock()
 		defer winMu.Unlock()
 		if lyricWin == nil {
+			lx, ly := placeWindow(900, 120, anchorBottomCenter)
 			lyricWin = mygo.NewWindow(mygo.WindowOptions{
 				Title:          "echo-music-go lyrics",
 				Width:          900,
@@ -168,13 +173,11 @@ func main() {
 				Transparent:    true,
 				AlwaysOnTop:    true,
 				SkipTaskbar:    true,
-				DisableResize:  true,
-				StateKey:       "desktop-lyrics",
-				Content: mygoui.View(func(c *mygoui.Context) {
-					mygoui.Column(c).Fill().DragWindow().Children(func() {
-						appui.DesktopLyricsView(app)(c)
-					})
-				}),
+				X:              lx, Y: ly,
+				DisableResize: true,
+				StateKey:      "desktop-lyrics",
+				// 视图自带拖动区与关闭按钮，这里不再包一层。
+				Content: mygoui.View(appui.DesktopLyricsView(app)),
 			})
 			wins.add(lyricWin)
 		}
@@ -183,6 +186,9 @@ func main() {
 			return
 		}
 		lyricWin.Show()
+		// Wayland 下 keep-above 会被忽略，只有 gtk-layer-shell 的 overlay
+		// 层能真正压在其他窗口上；没有该库时每次显示都再声明一次。
+		lyricWin.SetAlwaysOnTop(true)
 	}
 
 	// 面板/托盘共用的播放控制。播放用的 ctx 必须长生命周期（S1：Open 的
@@ -382,6 +388,8 @@ func main() {
 		wins.add(w)
 		mainWin.Store(w)
 
+		warnOverlaySupport()
+
 		tray, err := mygo.NewTray(mygo.TrayOptions{
 			ID: "main", Icon: trayIcon, ToolTip: "echo-music-go",
 		})
@@ -422,4 +430,43 @@ func aboutString() string {
 		return "echo-music-go " + info.Main.Version
 	}
 	return "echo-music-go（自用构建）"
+}
+
+// 窗口落位：Wayland 下应用不能自己定位窗口（合成器决定），但 X11/Windows/
+// macOS 能。这里按主屏工作区给出初始位置，Wayland 会忽略 X/Y。
+type windowAnchor int
+
+const (
+	anchorBottomRight windowAnchor = iota
+	anchorBottomCenter
+)
+
+func placeWindow(width, height int, anchor windowAnchor) (int, int) {
+	area := mygo.Screen.PrimaryDisplay().WorkArea
+	x := area.X + (area.Width-width)/2
+	y := area.Y + area.Height - height - 24
+	if anchor == anchorBottomRight {
+		x = area.X + area.Width - width - 24
+	}
+	if x < area.X {
+		x = area.X
+	}
+	if y < area.Y {
+		y = area.Y
+	}
+	return x, y
+}
+
+// warnOverlaySupport 在 Wayland 且缺少 gtk-layer-shell 时提示一次：
+// 没有它，桌面歌词/迷你窗的"置顶"会被合成器忽略（MyGo 只有 overlay 层
+// 能压住其他窗口）。
+func warnOverlaySupport() {
+	if os.Getenv("WAYLAND_DISPLAY") == "" {
+		return
+	}
+	if _, err := os.Stat("/usr/lib/libgtk-layer-shell.so.0"); err == nil {
+		return
+	}
+	log.Printf("提示：未找到 libgtk-layer-shell.so.0，Wayland 下桌面歌词/迷你窗无法真正置顶；" +
+		"安装 gtk-layer-shell 后重启即可")
 }

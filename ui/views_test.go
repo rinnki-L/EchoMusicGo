@@ -26,12 +26,12 @@ func TestMiniViewSmoke(t *testing.T) {
 		t.Fatal("迷你播放器未显示进度")
 	}
 
-	// 点标题回主窗口。
-	if err := tt.Click("晴天"); err != nil {
-		t.Fatalf("点击标题失败: %v", err)
+	// 点「主界面」回主窗口（标题不挂点击，否则那一块拖不动窗口）。
+	if err := tt.Click("主界面"); err != nil {
+		t.Fatalf("点击主界面失败: %v", err)
 	}
 	if mains != 1 {
-		t.Fatalf("点标题应调用 ShowMain：%d", mains)
+		t.Fatalf("点主界面应调用 ShowMain：%d", mains)
 	}
 
 	// 播放/暂停按钮。

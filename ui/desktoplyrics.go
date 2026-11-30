@@ -19,6 +19,10 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 	s.syncQueueCurrent()
 	s.ensureLyrics()
 
+	// 根节点必须显式透明：ui 的根默认画主题背景，会把窗口填成实心色块
+	// （外窗口的 Transparent 只清窗口自身背景，不接管视图）。
+	c.Root().Background(ui.Transparent)
+
 	pos := time.Duration(0)
 	playing := false
 	if s.player != nil {
@@ -37,23 +41,33 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 		shadowColor = ui.RGBA(255, 255, 255, 0.75)
 	}
 
-	ui.Column(c).Fill().Justify(ui.Center).AlignItems(ui.Center).
-		Padding(10, 18).Gap(8).Children(func() {
-		switch {
-		case !s.hasPlaying:
-			ui.Text(c, "未在播放").FontSize(22).TextColor(nextColor).
-				TextShadow(0, 2, 10, shadowColor)
-		case !ok:
-			ui.Text(c, "还没有歌词").FontSize(22).TextColor(nextColor).
-				TextShadow(0, 2, 10, shadowColor)
-		default:
-			ui.Text(c, line).FontSize(30).Bold().TextAlign(ui.Center).MaxLines(2).
-				TextColor(lineColor).TextShadow(0, 2, 10, shadowColor)
-			if next != "" {
-				ui.Text(c, next).FontSize(15).TextAlign(ui.Center).MaxLines(1).
-					TextColor(nextColor).TextShadow(0, 2, 8, shadowColor)
+	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
+		// 歌词区：整块可拖动（无边框窗口靠它移动）。
+		ui.Column(c).Grow(1).Fill().Justify(ui.Center).AlignItems(ui.Center).
+			Padding(10, 18).Gap(8).DragWindow().Children(func() {
+			switch {
+			case !s.hasPlaying:
+				ui.Text(c, "未在播放").FontSize(22).TextColor(nextColor).
+					TextShadow(0, 2, 10, shadowColor)
+			case !ok:
+				ui.Text(c, "还没有歌词").FontSize(22).TextColor(nextColor).
+					TextShadow(0, 2, 10, shadowColor)
+			default:
+				ui.Text(c, line).FontSize(30).Bold().TextAlign(ui.Center).MaxLines(2).
+					TextColor(lineColor).TextShadow(0, 2, 10, shadowColor)
+				if next != "" {
+					ui.Text(c, next).FontSize(15).TextAlign(ui.Center).MaxLines(1).
+						TextColor(nextColor).TextShadow(0, 2, 8, shadowColor)
+				}
 			}
-		}
+		})
+
+		// 关闭按钮贴右边缘：用无底色的文字，避免透明窗口上出现一个实心块。
+		ui.Column(c).Width(32).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "×").FontSize(18).TextColor(nextColor).
+				TextShadow(0, 1, 6, shadowColor).
+				OnClick(func() { s.toggleDesktopLyrics() })
+		})
 	})
 
 	if playing {
