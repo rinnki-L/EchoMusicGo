@@ -42,7 +42,11 @@ ui / services / player → api → apiutil / domain / apierr
 - `ApiError` 与日志绝不嵌入 URL、签名 query、token；只含 kind/code/计数。
 - `apiutil.Identity` 不实现 `String()`。
 - 错误文本固定模板，堆栈进日志不进 UI。
-- 签名盐照抄上游（`signature.rs` 已实测，非占位符）；`song_auth` 的 `data.auth,` 保持 TODO 标注。
+- 签名盐随源码落库（`signature.go` 三个盐 32/32/26 字符，`timestamp.go` 的 `timestampKeySecret` 41 字符），
+  与上游 `util/signature.rs:6/31/46`、`util/cloudlist.rs:51-56` 逐字节一致，`tests/protocol.rs:117-165`
+  的固定向量已实跑匹配；不得展开、替换或"猜一个更像真的"。
+  `song_auth.rs:38` 的 `authorization` 直接绑定响应里的 `data.auth`（该行把 `authorization` 绑到响应 `data` 对象的 `auth` 字段；`grep -c SECRET` 为 0、`grep -c 'data\.auth'` 为 2），
+  Go 侧 `api/playback/playback.go` 的 `Authorization: auth` 同源，**与上游一致**，不是占位符。
 
 ---
 
@@ -58,16 +62,18 @@ ui / services / player → api → apiutil / domain / apierr
 ## 5. 测试策略
 
 - 上游契约测试依赖本地 fixture（不入库）；Go 版用 `api/<op>/testdata/` 自造样本。
-- **测试现状**：`57e44fc` 曾删除全部 `_test.go`；架构阶段起已恢复，当前 143 个测试文件
-  （`api/registry_test.go` + 各端点 `convert_test.go`/`op_test.go`），`go test ./...` 是有效门禁，
-  CI `verify` job 同跑。每个新端点必须带测试；`search`/`playback`、`apiutil`、`domain`、`player`、`ui`
-  等早期包仍待补。
+- **测试现状**：`57e44fc` 曾删除全部 `_test.go`；架构阶段起已恢复。数字口径的唯一来源是
+  `bash scripts/ci-stats.sh`（CI 的 `verify` job 把它写进 `$GITHUB_STEP_SUMMARY`），本文不抄具体计数。
+  `go test -race ./...` 是有效门禁，CI `verify` job 同跑。每个新端点必须带测试；`api/search`、
+  `api/playback`、`apierr`、`domain` 主体等目前仍是"无测试文件的包"，这份清单会随并行开发变化。
+  `domain` 主体测试见 `domain/*_test.go`。
 - 验证命令（在 `/home/rinnki/项目/EchoMusicGo` 跑，Go 在 `~/.local/go/bin`）：
   ```bash
   go build ./...
   go vet ./...
-  go test ./...
+  go test -race ./...       # 与 CI 门禁同一条命令
   go tool mygo vet .        # 动 ui/ 或窗口生命周期时必跑（参数是目录，不是包模式）
+  bash scripts/ci-stats.sh  # 打印测试文件/测试函数/包/operation 的实测数字
   ```
 - 真机出声需登录态；未验证就在 commit body 明写，**不冒充通过**。
 

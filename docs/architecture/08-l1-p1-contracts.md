@@ -3,7 +3,7 @@
 > 从上游 `crates/echo-api/src` 实测提取，供子代理实施 L1-P1 时引用。基准 `470c938`(v0.1.10)。
 > 纪律同 `07`：四件套、Convert 纯函数、jsonutil 解码、错误不含凭证、逐字对齐上游。
 >
-> **占位符纪律**：文中 `{{NAME_ab12cd34}}` 形式是上游真实协议常量的占位，原样保留，不猜、不展开。
+> **常量纪律**：文中出现的 `{{NAME_…}}` 形式是**工具输出层的遮蔽**，不是文件内容；真实协议常量已随源码落库，与上游逐字节一致。不得展开、替换或猜值，clone 到新机器也不需要重新注入。
 >
 > **最重要的复用建议（先读）**：45 个端点共享大量转换逻辑，务必抽 helper，不要各写一遍：
 > 1. `catalog.ApplyTrans(raw)` — trans_param 版权/音质映射（`util/catalog_rights.rs:118`），被 8+ 端点复用
@@ -22,7 +22,7 @@
 | --- | --- | --- | --- | --- |
 | **top_song** | 无 | POST `/musicadservice/container/v1/newsong_publish`, Gateway；body `{rank_id:21608,userid,page:1,pagesize:30,tags:[]}` | `NewSongs{songs:[]}`=SongSummary+Metadata{chart}；5 档资源；bit_rate=bps*1000。向量 30 首、含 flac、字符串 id `"123"` 仍保留 | `top_song.rs:220/433` |
 | **top_album** | 无 | POST `/musicadservice/v1/mobile_newalbum_sp`；body `{apiver:20,token,page:1,pagesize:30,withpriv:1}` | `Albums{regions:map}`；固定 4 键 chn/eur/jpn/kor；各 3 条 | `top_album.rs:81/123` |
-| **top_playlist** | `category_id:string`，十进制校验 | POST `/v2/special_recommend`, router=`specialrec.service.kugou.com`；body key=`md5("3116LnT6xpN3khm36zse0QzvmgTZ3waWdRSA11440{now}")`；withsong 字符串 `"0"` | `Vec<PlaylistCard>`；id=global_collection_id；song_count=None；空分类→空 Vec | `top_playlist.rs:95/133` |
+| **top_playlist** | `category_id:string`，十进制校验 | POST `/v2/special_recommend`, router=`specialrec.service.kugou.com`；body key=`md5(timestampKeySecret + {now})`（41 字符常量，= `"3116" + saltAndroid + "11440"`）；withsong 字符串 `"0"` | `Vec<PlaylistCard>`；id=global_collection_id；song_count=None；空分类→空 Vec | `top_playlist.rs:95/133` |
 | **top_ip** | 无 | POST `/v1/daily_recommend`, router=`musicadservice.kugou.com`；params `{clientver:12349,area_code:1}`；body `{"tags":{}}` | `Vec<PlaylistCard>`，仅 kind==1；id=extra.global_collection_id | `top_ip.rs:43/68` |
 | **everyday_recommend** | 无 | POST `/everyday_song_recommend`, router=`everydayrec.service.kugou.com`；params `{platform:ios}`；空 body | `DailyRecommendations{songs,date,subtitle}`；6 档资源；time_length 秒×1000 | `everyday_recommend.rs:29/43` |
 | **everyday_style_recommend** | `tag_ids:[]string`，≤128/每个≤32/ASCII 字母数字 | POST `/everydayrec.service/everyday_style_recommend`；params `{tagids:join(",")}`；body `{}` | `StyleRecommendations{songs,groups}`；status=0&code=152→business 152 | `everyday_style_recommend.rs:49/62` |

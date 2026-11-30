@@ -62,7 +62,7 @@
 ## 8. user_info — 用户身份标签
 - **Query**：无；要求已登录（`:55-57`）。
 - **传输**：router=`relation.user.kugou.com`（x-router 头） / POST `/v1/get_my_userinfo`（`:67-76`）。
-- **body**（`:58-66`）：`p=user_portrait({clienttime_ms,token})` + `key=md5("3116LnT6xpN3khm36zse0QzvmgTZ3waWdRSA11440{time}")` 小写 hex（`:62-65`，源码实测：单占位符前缀直接拼 time，**不拼 3116/11440**；原写 `md5("3116"+salt+"11440"+time)` 是文档错误，依源码修正）。
+- **body**（`:58-66`）：`p=user_portrait({clienttime_ms,token})` + `key=md5(timestampKeySecret + {time})` 小写 hex（`:62-65`）。`timestampKeySecret` 是 `apiutil/timestamp.go` 的 41 字符常量，**等于 `"3116" + saltAndroid + "11440"`**：用 Python 读 `util/cloudlist.rs:54` 的原始字节，`format!` 里是 47 字符字面量 = `"3116"` + 32 字符盐 + `"11440{time}"`，中间 32 字符与 `saltAndroid` 逐字节相同；因此 `md5("3116"+salt+"11440"+time)` 这个旧写法是对的，**不是**"单盐值直接拼 time"。本文不贴常量字面量，一律用「变量名 + 字符数 + 上游 file:line」描述（依 `util/cloudlist.rs:54` 原始字节与 `apiutil/signature.go`/`timestamp.go` 比对修正，原写"单占位符前缀直接拼 time，不拼 3116/11440"）
 - **convert**（`:42-53`）：白名单 4 字段 `{student_status,student_school,student_expire_time,tags}`；`tags` 经 `identity_labels` 按 `,，、;；\n` 切分 trim 去重保序。DTO `UserIdentity`（`domain.rs:24-30`）。
 - **测试**：`contracts.rs:1528-1548`（序列化只 4 字段、无 phone/token）、模块单测 `user_info.rs:80-90`。
 
@@ -127,7 +127,7 @@
 | --- | --- | --- | --- |
 | `login_parameter_envelope` / `aes256_hex` / `decrypt_credentials` | `util/crypto.rs:205-228,253-270` | login/login_cellphone/login_token | `apiutil/crypto.go` |
 | `login_protocol::proofs` | `util/login_protocol.rs:6-26` | login_cellphone | `apiutil` 或 `services/auth` |
-| `cloudlist::keyed_time` = MD5(`3116LnT6xpN3khm36zse0QzvmgTZ3waWdRSA11440{time}`) | `util/cloudlist.rs:51-56` | login_cellphone, user_info, user_protocol（**三处重复**） | 抽成 `TimestampKey(time)` 单一 helper，占位符名与上游一致 |
+| `cloudlist::keyed_time` = MD5(`timestampKeySecret` + `{time}`)，常量 41 字符 = `"3116" + saltAndroid + "11440"` | `util/cloudlist.rs:51-56` | login_cellphone, user_info, user_protocol（**三处重复**） | 抽成 `TimestampKey(time)` 单一 helper，常量与上游逐字节一致（随源码落库，不需注入） |
 | `crypto::user_portrait` | `util/crypto.rs:80` | user_detail, user_info | `apiutil/crypto.go` |
 | `identity_labels` | `module/user_info.rs:32-41` | user_detail, user_info | `services/user` 共享解析 |
 | `playlist_song::{Facts,Metadata,display_title,display_artists}` | `util/playlist_song.rs:13-83` | 两个 track 端点（**最大复用块**） | `services` 或 `apiutil` 共享转换 |
