@@ -315,8 +315,81 @@ func (s *Shell) searchPage(c *ui.Context) {
 		if s.searchState != stateLoaded {
 			return
 		}
-		s.trackRows(c, t, &s.searchList, s.results, false)
+		s.searchRows(c, t)
 	})
+}
+
+// searchRows 渲染搜索结果：整行点击播放，行内的歌手名/专辑名单独可点，
+// 分别进入歌手详情与专辑详情。其余曲目列表仍走 trackRows（整行一个标签）。
+//
+// 点击归属依赖 MyGo 的命中链（LESSON.md §五）：行容器只挂 RowClicked，
+// 可点的名字用独立 Text + Clicked；点击可点名字时容器不再收到行点击，
+// 所以「点名字进详情、点别处播放」不会同时触发。
+func (s *Shell) searchRows(c *ui.Context, t *ui.Theme) {
+	playingID := s.currentSongID()
+	ui.List(c, &s.searchList, len(s.results), func(i int) {
+		row := s.results[i]
+		idx := i
+		body := ui.Row(c).FillWidth().Gap(2).Padding(6, 8).
+			Background(rowBackground(t, row.Song.ID == playingID)).Radius(t.Radius)
+		body.Children(func() {
+			ui.Text(c, row.Title).MaxLines(1)
+			ui.Text(c, "  ·  ").TextColor(t.TextMuted)
+			s.searchArtistLinks(c, t, row)
+			if row.Album != "" {
+				ui.Text(c, "  ·  ").TextColor(t.TextMuted)
+				s.searchAlbumLink(c, t, row)
+			}
+			if row.Duration != "" {
+				ui.Text(c, "  ·  "+row.Duration).TextColor(t.TextMuted)
+			}
+		})
+		if body.RowClicked() {
+			s.playRows(s.results, idx)
+		}
+	}).Grow(1)
+}
+
+// searchArtistLinks 渲染行内歌手名；有 ID 的可点，没有的保持纯文本。
+func (s *Shell) searchArtistLinks(c *ui.Context, t *ui.Theme, row SearchRow) {
+	artists := row.Song.Artists
+	if len(artists) == 0 {
+		ui.Text(c, "未知歌手").TextColor(t.TextMuted)
+		return
+	}
+	for i, a := range artists {
+		if i > 0 {
+			ui.Text(c, "、").TextColor(t.TextMuted)
+		}
+		name := a.Name
+		if name == "" {
+			name = "未知歌手"
+		}
+		el := ui.Text(c, name)
+		if a.ID != nil && *a.ID != 0 {
+			el.TextColor(t.Accent)
+			id := *a.ID
+			if el.Clicked() {
+				s.openArtist(id, name)
+			}
+		} else {
+			el.TextColor(t.TextMuted)
+		}
+	}
+}
+
+// searchAlbumLink 渲染行内专辑名；AlbumID 可解析且非 0 时可点。
+func (s *Shell) searchAlbumLink(c *ui.Context, t *ui.Theme, row SearchRow) {
+	albumID, ok := parseAlbumID(row.Song.AlbumID)
+	el := ui.Text(c, row.Album)
+	if !ok {
+		el.TextColor(t.TextMuted)
+		return
+	}
+	el.TextColor(t.Accent)
+	if el.Clicked() {
+		s.openAlbum(albumID, row.Album)
+	}
 }
 
 // ---------------- 我的歌单 ----------------
