@@ -1,0 +1,119 @@
+package services
+
+// 专辑详情编排：详情元数据 + 分页曲目。
+//
+// 端点契约见 api/album_detail 与 api/album_songs；本层只做三件事：
+//  1. 归一化分页参数（0 → 默认值，超上限 → 上限），不把 UI 的越界输入当错误；
+//  2. 把 AlbumTrack 映射成 domain.SearchSong，供播放队列直接使用；
+//  3. 用 store 里的设备/账号身份合成一次请求快照。
+//
+// 分页结果复用 domain.Page（与 api 层同一形态），UI 直接读 Items/Total。
+// 错误纪律（AGENTS.md 硬约束）：只透传 api 层错误或返回固定文案，
+// 绝不把 URL、签名 query、token 拼进 error。
+
+import (
+	"context"
+	"fmt"
+
+	"probe/api/album_detail"
+	"probe/api/album_songs"
+	"probe/apierr"
+	"probe/domain"
+	"probe/store"
+)
+
+// 专辑曲目分页参数，对齐上游 album_songs.rs:172-186 与 :347：
+// 默认 PageSize=30，端点只接受 1..=100。
+const (
+	albumSongPageSize    = 30
+	albumSongMaxPageSize = 100
+)
+
+// AlbumService 是专辑详情/曲目的编排入口。零值不可用，必须用 NewAlbum。
+type AlbumService struct {
+	st     *store.Store
+	client EndpointCaller
+}
+
+// NewAlbum 构造专辑服务。st 用于合成身份，client 是端点传输。
+func NewAlbum(st *store.Store, client EndpointCaller) *AlbumService {
+	return &AlbumService{st: st, client: client}
+}
+
+func (s *AlbumService) ready() error {
+	if s == nil || s.st == nil {
+		return fmt.Errorf("services: 缺少存储")
+	}
+	if s.client == nil {
+		return fmt.Errorf("services: 缺少传输客户端")
+	}
+	return nil
+}
+
+// Detail 拉取专辑元数据。端点对空 data 返回 nil（上游 Option<AlbumDetail>），
+// 本函数原样透传，不伪造空对象。
+func (s *AlbumService) Detail(ctx context.Context, albumID uint64) (*album_detail.AlbumDetail, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	if albumID == 0 {
+		return nil, apierr.New(apierr.KindInput, "专辑 ID 无效")
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	return album_detail.Execute(ctx, s.client, id, album_detail.Query{ID: albumID})
+}
+
+// Songs 拉取一页专辑曲目并映射成 domain.SearchSong。
+// 分页越界（page=0、pageSize=0 或超过上限）归一化后照常请求，不报错。
+// AlbumTracks.DiscCount 不放进 Page（它不是分页字段），当前调用方不需要。
+func (s *AlbumService) Songs(ctx context.Context, albumID uint64, page, pageSize uint32) (*domain.Page[domain.SearchSong], error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	if albumID == 0 {
+		return nil, apierr.New(apierr.KindInput, "专辑 ID 无效")
+	}
+	page, pageSize = normalizePage(page, pageSize, albumSongPageSize, albumSongMaxPageSize)
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	tracks, err := album_songs.Execute(ctx, s.client, id, album_songs.Query{
+		ID: albumID, Page: page, PageSize: pageSize,
+	})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]domain.SearchSong, 0, len(tracks.Page.Items))
+	for _, track := range tracks.Page.Items {
+		items = append(items, domain.SearchSong{
+			SongSummary: track.Song,
+			Metadata:    track.Metadata,
+		})
+	}
+	return &domain.Page[domain.SearchSong]{
+		Page:     &page,
+		PageSize: &pageSize,
+		Total:    tracks.Page.Total,
+		Items:    items,
+	}, nil
+}
+
+// normalizePage 归一化分页参数：页码至少 1，PageSize 取默认值并夹到上限。
+// 与 api 层的 apivalidate.Page 分工：api 只做最后一道防线并报错，服务层面向
+// UI 的越界输入选择归一化，避免一次空表单就弹错误。artist.go 复用本函数。
+func normalizePage(page, pageSize, defaultSize, maxSize uint32) (uint32, uint32) {
+	if page == 0 {
+		page = 1
+	}
+	if pageSize == 0 {
+		pageSize = defaultSize
+	}
+	if pageSize > maxSize {
+		pageSize = maxSize
+	}
+	return page, pageSize
+}
