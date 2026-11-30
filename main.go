@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	_ "embed"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -108,6 +109,7 @@ func main() {
 	artist := services.NewArtist(st, client)
 	personalFM := services.NewPersonalFM(st, client)
 	playlistWrite := services.NewPlaylistWrite(st, client)
+	cloud := services.NewCloud(st, client)
 	queue := playback.Queue()
 
 	// 播放历史只存 song_id，最近播放页要显示歌名/歌手/封面，因此在开始播放时
@@ -577,6 +579,61 @@ func main() {
 			}
 			return &appui.LyricDoc{Lines: lines}, nil
 		},
+		// 云盘读侧：列表（分页 + 配额）+ 云盘自己的取址播放 + 可选删除。
+		// 云盘取址走 user_cloud_url 的普通签名 GET，不经过 playback 三段链。
+		CloudList: func(ctx context.Context, page, pageSize uint32) (*appui.CloudPage, error) {
+			res, err := cloud.List(ctx, page, pageSize)
+			if err != nil {
+				return nil, err
+			}
+			if res == nil {
+				return nil, nil
+			}
+			tracks := make([]appui.CloudTrack, 0, len(res.Files))
+			for _, f := range res.Files {
+				tracks = append(tracks, appui.CloudTrack{
+					Song:         domain.SearchSong{SongSummary: f.Song},
+					FileID:       f.FileID,
+					AlbumAudioID: f.AlbumAudioID,
+					AudioID:      f.AudioID,
+					Hash:         f.Hash,
+					Name:         f.SourceName,
+					Extension:    f.Extension,
+					SizeText:     formatCloudSize(f.SizeBytes),
+				})
+			}
+			return &appui.CloudPage{
+				Tracks:   tracks,
+				Page:     res.Page,
+				PageSize: res.PageSize,
+				Total:    res.Total,
+				Quota: appui.CloudQuota{
+					UsedBytes:      res.Quota.UsedBytes,
+					TotalBytes:     res.Quota.TotalBytes,
+					AvailableBytes: res.Quota.AvailableBytes,
+					FileCount:      res.Quota.FileCount,
+				},
+			}, nil
+		},
+		PlayCloud: func(ctx context.Context, track appui.CloudTrack) error {
+			src, err := cloud.Resolve(ctx, services.CloudTrack{
+				Hash:         track.Hash,
+				AlbumAudioID: track.AlbumAudioID,
+				AudioID:      track.AudioID,
+				Name:         track.Name,
+			})
+			if err != nil {
+				return err
+			}
+			if err := p.Open(ctx, src); err != nil {
+				return err
+			}
+			p.Play()
+			return nil
+		},
+		DeleteCloud: func(ctx context.Context, fileID, albumAudioID uint64) error {
+			return cloud.Delete(ctx, fileID, albumAudioID)
+		},
 		Login: appui.LoginDeps{
 			Start: func(ctx context.Context) (string, string, error) {
 				session, err := auth.Start(ctx)
@@ -783,6 +840,25 @@ func aboutString() string {
 		return "echo-music-go " + info.Main.Version
 	}
 	return "echo-music-go（自用构建）"
+}
+
+// formatCloudSize 把云盘文件字节数渲染成 B/KB/MB/GB（1024 进制，一位小数）。
+// nil 或 0 返回空串，界面上不显示「0 B」这种噪声。
+func formatCloudSize(size *uint64) string {
+	if size == nil || *size == 0 {
+		return ""
+	}
+	n := *size
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := uint64(unit), 0
+	for m := n / unit; m >= unit; m /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTPE"[exp])
 }
 
 // 窗口落位：Wayland 下应用不能自己定位窗口（合成器决定），但 X11/Windows/
