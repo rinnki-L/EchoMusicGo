@@ -255,7 +255,7 @@ CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet .`；`go test` 的�
 **Considered Options**：
 - **保留测试但不接 CI**：测试在本地能跑，但无 CI 门禁，且当时用户明确要求仅保留代码与构建文件。
 - **全部移除**（采用）：仓库只留代码与构建文件；需要时从 git 历史找回。
-**Consequences（已反转）**：测试已恢复（当前 101 个 `_test.go`），CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet .`；`go test` 的绿已有效。原"验证退化为 build/vet"不再适用。
+**Consequences（已反转）**：测试已恢复（当前 143 个 `_test.go`），CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet .`；`go test` 的绿已有效。原"验证退化为 build/vet"不再适用。
 （依 2026-11-30 实测与 `.github/workflows/build.yml` 修正）
 
 ### ADR-004 · 逐字移植上游，不"顺手优化"

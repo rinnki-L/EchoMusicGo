@@ -2,8 +2,8 @@
 
 > 上游基准 commit `470c938`（v0.1.10）。清单从 `lib.rs:31-541` 的 `Request` 枚举实测提取：
 > **134 个 operation**（含本地操作 `Capabilities`），`module/` 下 **136 个 .rs 文件**
-> （135 个端点模块 + `mod.rs`）。Go 版当前已实现 **55 个 operation**
-> （search/playback 2 + L1-P0 16 + L1-P1 36 + S0 的 `RegisterDev`），另有 9 个共享 helper 包（`catalog`/`recommend`/
+> （135 个端点模块 + `mod.rs`）。Go 版当前已实现 **73 个 operation**
+> （search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` + P2 写操作/历史/偏好 9），另有 9 个共享 helper 包（`catalog`/`recommend`/
 > `comment`/`apivalidate`/`rankcatalog`/`playlistcard`/`playlistsong`/`loginkit`/`userkit`）支撑端点复用。
 >
 > 说明：部分 operation 名与 module 文件名不一致（上游自身的历史遗留，如
@@ -49,7 +49,7 @@
 
 ## 3. P1 · 常用（发现 / 专辑歌手 / 评论 / 搜索完善）
 
-> 当前已实现 **36/45**（标 ✅ 者）；剩 9 个依赖 `apiutil` 的 cloud/clear_defaults 变体与 kmrcdn origin（见 06 §1.5）。
+> 当前已实现 **45/45**（全部标 ✅）；其中 9 个依赖 `apiutil` 的 cloud/clear_defaults 变体与 kmrcdn origin，已于 2026-11-30 补齐。
 
 ### 3.1 发现与推荐（15）
 `TopSong` `TopAlbum` `TopPlaylist`✅ `TopIp`✅ `EverydayRecommend`✅ `EverydayStyleRecommend`✅
@@ -77,6 +77,8 @@
 ## 4. P2 · 歌单写操作 / 云盘 / 历史 / 社交
 
 ### 4.1 歌单写操作（10）
+
+> 2026-11-30：`PlaylistAdd`/`PlaylistDel`/`PlaylistUpdate`/`PlaylistTracksAdd`/`PlaylistTracksDel`/`PlaylistTracksSort` 已落地；`PlaylistSort`/`PlaylistPicUpload`/`ImportPlaylist`/`PlaylistTags` 未搬。
 `PlaylistAdd` `PlaylistDel` `PlaylistUpdate` `PlaylistSort` `PlaylistTracksAdd`
 `PlaylistTracksDel` `PlaylistTracksSort` `PlaylistPicUpload` `ImportPlaylist` `PlaylistTags`
 
@@ -84,6 +86,8 @@
 `UserCloud` `UserCloudUrl` `UserCloudMatch` `UserCloudUpload` `UserCloudDel` `UserCloudMatch`
 
 ### 4.3 历史 / 已购 / 偏好（8）
+
+> 2026-11-30：`UserHistory`、`UserPreference`(+Update) 已落地；其余按需。
 `UserHistory` `UserPurchasedSongs` `UserPurchasedAlbums` `UserPreference` `UserPreferenceUpdate`
 `UserListenReport` `UserGradeInfo` `UserGradeProgress` `YouthListenLevelRank`
 
@@ -115,7 +119,7 @@
 
 > 从 `lib.rs:31-541` 的 `Request` 枚举按声明顺序实测提取，共 **134 条**。⚠ 标记表示
 > operation 名与 module 文件名不一致（上游历史遗留，Go 版目录名以 module 文件名为准）。
-> 已实现的 41 条（search/playback 2 + L1-P0 16 + L1-P1 36 + S0 的 `RegisterDev`）见 §2/§3 的 ✅；本节只做映射，不重复状态。
+> 已实现的 41 条（search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` + P2 写操作/历史/偏好 9）见 §2/§3 的 ✅；本节只做映射，不重复状态。
 
 | 1 | AudioMatch | audio_match |
 | 2 | TopSong | top_song |

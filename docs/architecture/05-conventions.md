@@ -58,7 +58,7 @@ ui / services / player → api → apiutil / domain / apierr
 ## 5. 测试策略
 
 - 上游契约测试依赖本地 fixture（不入库）；Go 版用 `api/<op>/testdata/` 自造样本。
-- **测试现状**：`57e44fc` 曾删除全部 `_test.go`；架构阶段起已恢复，当前 101 个测试文件
+- **测试现状**：`57e44fc` 曾删除全部 `_test.go`；架构阶段起已恢复，当前 143 个测试文件
   （`api/registry_test.go` + 各端点 `convert_test.go`/`op_test.go`），`go test ./...` 是有效门禁，
   CI `verify` job 同跑。每个新端点必须带测试；`search`/`playback`、`apiutil`、`domain`、`player`、`ui`
   等早期包仍待补。
