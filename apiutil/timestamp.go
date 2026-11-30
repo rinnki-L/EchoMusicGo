@@ -13,7 +13,8 @@ import (
 const timestampKeySecret = "3116" + saltAndroid + "11440"
 
 // TimestampKey 计算上游 keyed_time / timestamp_key：md5(secret + time) 小写 hex。
-// 上游实测（user_info.rs:62-65）：单占位符前缀直接拼 time，不拼 3116/11440。
+// 上游 util/cloudlist.rs:51-56 的 format! 字面量是 "3116"+saltAndroid+"11440"+{time}，
+// 前 41 字符已烘焙进 timestampKeySecret，所以这里只需再拼 time。
 func TimestampKey(timeMS uint64) string {
 	sum := md5.Sum([]byte(fmt.Sprintf("%s%d", timestampKeySecret, timeMS)))
 	return hex.EncodeToString(sum[:])
