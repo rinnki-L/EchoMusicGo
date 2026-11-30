@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"probe/domain"
 )
 
 func cloudTrackOf(id, hash, title string, fileID uint64) CloudTrack {
@@ -264,6 +266,37 @@ func TestCloudDeleteNeedsConfirmation(t *testing.T) {
 	}
 	if s.notice != "已删除云盘文件" {
 		t.Fatalf("删除成功提示不符：%q", s.notice)
+	}
+}
+
+// 进入云盘播放必须清空旧队列：否则这一首播完时 main.go 的 SetNext 会从旧队列
+// （如刚听过的歌单）取下一首并用 playback 三段链错误续播。语义：云盘单曲播完即停。
+func TestCloudPlayClearsQueueNoAutoNext(t *testing.T) {
+	up := newUpdates()
+	s := newTestShell(ShellDeps{
+		Update:    up.send,
+		Login:     LoginDeps{CurrentUser: func() (string, bool) { return "tester", true }},
+		PlayCloud: func(ctx context.Context, track CloudTrack) error { return nil },
+	})
+	// 先在队列里放两首（模拟刚从歌单播放），再清掉这次 Replace 的回调。
+	s.queue.Replace([]domain.SearchSong{song("p1", "歌单一"), song("p2", "歌单二")})
+	up.flush(t, 1)
+	if s.queue.Len() != 2 {
+		t.Fatalf("前置队列应为 2，实际 %d", s.queue.Len())
+	}
+
+	rows := []CloudTrack{cloudTrackOf("38232532", "HASH1", "云盘一", 101)}
+	s.playCloudRows(rows, 0)
+	up.flush(t, 3) // 清空队列的 OnChange + 立即重绘 + applyPlay
+
+	if s.queue.Len() != 0 {
+		t.Fatalf("进入云盘播放后队列应清空，实际 len=%d", s.queue.Len())
+	}
+	if _, ok := s.queue.Next(); ok {
+		t.Fatal("云盘播放后 SetNext 不应能从旧队列取到下一首")
+	}
+	if s.nowPlaying.ID != "38232532" {
+		t.Fatalf("nowPlaying 应为云盘曲目，实际 %q", s.nowPlaying.ID)
 	}
 }
 

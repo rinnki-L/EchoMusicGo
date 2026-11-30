@@ -153,6 +153,13 @@ func (s *Shell) playCloudRows(rows []CloudTrack, i int) {
 	}
 	track := rows[i]
 	s.cloudPlaying = true
+	// 云盘播放不进入播放队列：清空当前队列，避免这一首播完时 main.go 的
+	// SetNext 从旧队列（例如刚听过的歌单）取下一首、用 playback 三段链错误
+	// 续播。语义是「云盘单曲播完即停」——云盘列表本来就不是播放队列。
+	// 仅在队列非空时清，避免无谓的 OnChange 重绘。
+	if s.queue != nil && s.queue.Len() > 0 {
+		s.queue.Replace(nil)
+	}
 	gen := s.beginPlay(track.Song)
 	s.refresh()
 	if s.deps.PlayCloud == nil {
