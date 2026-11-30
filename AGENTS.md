@@ -37,7 +37,7 @@
 Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个 commit 一个目标，body 写清**验证了什么、没验证什么**。阶段结束即提交。AI 协作如实署名，不冒充纯人工。
 
 ### 验证现状（重要）
-`57e44fc` 曾移除全部 `_test.go`；架构阶段起已恢复，当前 **73 个 `_test.go`**（`api/registry_test.go` 机检 registration + 各端点 `convert_test.go`/`op_test.go`），`go test ./...` 已是有效门禁；`player` 另有 26 个测试（`go test -race ./player/`）；但 `apiutil`、`domain`、`ui` 仍无测试，不能把"全绿"当全面质量证据。改行为时补针对性测试，或在 commit body 明确"仅 build/vet 通过，未测试"。仓库**已有 CI**：`.github/workflows/build.yml` 的 `verify` job 跑 `go build ./...`、`go vet ./...`、`go test ./...`、`go tool mygo vet .`，多平台打包+Release 见 `d88931f`/`7dd4bd1`。`docs/architecture/` 为随仓库走的架构规范（`.gitignore` 已放行）。
+`57e44fc` 曾移除全部 `_test.go`；架构阶段起已恢复，当前 **101 个 `_test.go`**（`api/registry_test.go` 机检 registration + 各端点 `convert_test.go`/`op_test.go`），`go test ./...` 已是有效门禁；`player` 26 个、`ui` 21 个（均跑 `-race`）；但 `apiutil`、`domain` 仍无测试，不能把"全绿"当全面质量证据。改行为时补针对性测试，或在 commit body 明确"仅 build/vet 通过，未测试"。仓库**已有 CI**：`.github/workflows/build.yml` 的 `verify` job 跑 `go build ./...`、`go vet ./...`、`go test ./...`、`go tool mygo vet .`，多平台打包+Release 见 `d88931f`/`7dd4bd1`。`docs/architecture/` 为随仓库走的架构规范（`.gitignore` 已放行）。
 
 ## 命令
 
@@ -46,7 +46,7 @@ Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个
 ```bash
 go build ./...                 # 编译全仓（当前通过）
 go vet ./...                   # Go 静态检查（当前通过）
-go test ./...                  # 73 个测试文件；注册表、端点解码、player 流式、SQLite 均已机检
+go test ./...                  # 101 个测试文件；注册表、端点解码、player 流式、SQLite、UI 状态机均已机检
 go tool mygo vet .             # MyGo 专项：Go vet + native UI 生命周期检查（见下）
 go tool mygo doctor            # 检查 MyGo 开发环境是否就绪
 go tool mygo dev               # 开发构建 + live reload，起窗口手验搜索/播放
@@ -77,8 +77,10 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 - 已落地：M0 `domain`/`apierr`、M1 `apiutil`（request/signature/crypto/verification）、M2 `api/search`、M3 `api/playback`、M4 `player`（WAV/mp3/flac/aac/mp4/vorbis）、M5 `ui`（五态搜索播放界面）。`main.go` 已接入 `ui.AppView`（`57c806e`），后台回调经 `win.Update` 刷新。
 - S0（2026-11-30）真机联调首次跑通：设备注册/凭证持久化/9 条关键链路全绿，工具 `go run ./tools/livecheck -smoke`（`-login` 扫码）。登录态在 `store`，不进 git、不进日志。
 - S1（2026-11-30）播放内核：`player/stream.go` 用 Range 分块 `io.ReadSeeker`（256 KiB/块、16 块 LRU、Seek 不从头下），不支持 Range 才整首兜底；`Preload` 预取下一首、`SetNext` 自然播完自动续播；`Open` 的 ctx 贯穿读取期（见 LESSON §四）。
+- S3（2026-11-30）UI 外壳：`ui/shell.go` 三段式（侧栏/内容/播放栏）+ 发现/搜索/我的/歌单详情/歌词/登录遮罩 + 队列抽屉；`main.go` 已接 `ShellView`（扫码→榜单→歌单→播放链路接线完成，真窗口手验待做）。
+- S4（2026-11-30）端点第一批：13 个 L1-P1 落地（专辑/歌手/榜单/发现/单曲/FM/KRM/权限/推荐）；9 个（dycover/图片/MV 弹幕/discovery 卡/弹幕写）卡在 `apiutil` 缺 cloud+clear_defaults 变体与 kmrcdn origin。
 - S2（2026-11-30）服务层：`services/{auth,library,discovery,playback}` + `store/library.go`（SQLite 主资料库，WAL/`user_version` 迁移）+ `store/preferences.go`（JSON 偏好）。自动续播/音量应用留给 S3 接线。
-- 端点：注册表累计 **42 个 operation**（search/playback 2 + L1-P0 16 + L1-P1 23 + register_dev 1/S0），L1-P0 全部落地；进度与剩余项见 `docs/architecture/06-delivery-plan.md`。
+- 端点：注册表累计 **55 个 operation**（search/playback 2 + L1-P0 16 + L1-P1 36 + register_dev 1），L1-P1 剩 9 个待 apiutil 扩展；进度与剩余项见 `docs/architecture/06-delivery-plan.md`。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。
 - 上游协议更新时，90% 的改动只落在 `api/`，UI 一行不碰。
 
