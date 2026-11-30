@@ -5,8 +5,10 @@ import (
 	"testing"
 )
 
-// 共享 DTO 的 JSON 契约：键名与上游 top_playlist.rs:66-93 一致，
-// 可选字段 omitempty（nil 不出现），零值字符串保留。
+// 共享 DTO 的 JSON 契约：字段名与上游 top_playlist.rs:66-93 的 PlaylistCard /
+// PlaylistMetadata 一一对应。差异：上游 Option 字段无 skip_serializing_if，
+// 序列化出 `"song_count":null`；Go 侧带 omitempty，nil 时整键省略。已写入
+// 任务报告，这里钉住 Go 侧现状（消费方按"键可缺"读即可）。
 func TestPlaylistCardJSONShape(t *testing.T) {
 	card := PlaylistCard{
 		ID:        "g-1",
@@ -87,7 +89,7 @@ func TestPlaylistCardZeroValueJSON(t *testing.T) {
 	}
 }
 
-// 反序列化：缺字段 → 零值；null → nil 指针；未知键忽略。
+// 反序列化：缺字段 → 零值；null → nil 指针；未知键忽略（解码侧两版一致）。
 func TestPlaylistCardDecodeTolerance(t *testing.T) {
 	cases := []struct {
 		name string

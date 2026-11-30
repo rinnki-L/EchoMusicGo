@@ -16,8 +16,6 @@ type fakeClient struct {
 	endpoints []apiutil.Endpoint
 	byPath    map[string][]byte
 	errs      map[string]error
-	// fallback 在 path 未命中 byPath 时使用。
-	fallback []byte
 }
 
 func (f *fakeClient) RequestEndpoint(_ context.Context, _ apiutil.Identity, ep apiutil.Endpoint) ([]byte, error) {
@@ -28,14 +26,15 @@ func (f *fakeClient) RequestEndpoint(_ context.Context, _ apiutil.Identity, ep a
 	if raw, ok := f.byPath[ep.Path]; ok {
 		return raw, nil
 	}
-	return f.fallback, nil
+	return nil, nil
 }
 
 const (
 	fixtureHash  = "0A1B2C3D4E5F60718293A4B5C6D7E8F9"
 	userVerifyOK = `{"status":1,"error_code":0,"data":{"auth":"USER-AUTH","valid":1}}`
 	songAuthOK   = `{"status":1,"error_code":0,"data":{"auth":"SONG-AUTH","open_time":1700000000}}`
-	trackerOK    = `{"status":1,"error_code":0,"data":{"hash":"h","url":["https://cdn.example/1.mp3"],"backupUrl":["https://backup.example/1.mp3"],"fileSize":100,"bitRate":320,"timeLength":269,"extName":"mp3","fileName":"晴天.mp3","fileHead":1,"volume":-6.5,"volume_peak":0.9,"volume_gain":1.2}}`
+	// tracker 字段在根（上游 song_url_auth.rs:85 直接 decode Wire）。
+	trackerOK = `{"status":1,"error_code":0,"hash":"h","url":["https://cdn.example/1.mp3"],"backupUrl":["https://backup.example/1.mp3"],"fileSize":100,"bitRate":320,"timeLength":269,"extName":"mp3","fileName":"晴天.mp3","fileHead":1,"volume":-6.5,"volume_peak":0.9,"volume_gain":1.2}`
 )
 
 func fullClient() *fakeClient {
