@@ -2,7 +2,11 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"log"
+	"path/filepath"
+	"runtime/debug"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -18,9 +22,39 @@ import (
 	appui "probe/ui"
 )
 
-// win 用 atomic.Pointer 发布/读取：WhenReady 内 Store，后台回调的 updater 里 Load。
-// 普通指针在"后台 goroutine 读 + WhenReady 写"之间是无保护的数据竞争（审查 H1）。
-var win atomic.Pointer[mygo.Window]
+// trayIcon 是任务栏/菜单栏图标（由 resources/icon.webp 转出的 32×32 PNG）。
+//
+//go:embed resources/tray-icon.png
+var trayIcon []byte
+
+// windowRegistry 保存所有已创建的窗口，updater 需要把重绘送到每一个。
+type windowRegistry struct {
+	mu   sync.Mutex
+	list []*mygo.Window
+}
+
+var wins windowRegistry
+
+func (w *windowRegistry) add(win *mygo.Window) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.list = append(w.list, win)
+}
+
+func (w *windowRegistry) update(fn func()) {
+	w.mu.Lock()
+	list := append([]*mygo.Window(nil), w.list...)
+	w.mu.Unlock()
+	for _, win := range list {
+		if win != nil && !win.IsDestroyed() {
+			win.Update(fn)
+			return // 一次 Update 即可：所有窗口共享同一个视图状态，各自会重绘。
+		}
+	}
+	fn()
+}
+
+var mainWin atomic.Pointer[mygo.Window]
 
 func main() {
 	client, err := apiutil.NewClient()
@@ -52,17 +86,12 @@ func main() {
 	library := services.NewLibrary(st, lib, client)
 	discovery := services.NewDiscovery(st, client, nil)
 	playback := services.NewPlayback(st, lib, client, p)
+	lyrics := services.NewLyrics(st, client)
 	queue := playback.Queue()
 
-	// 后台回调改 UI 必须走 win.Update。窗口未就绪（含 Tester 无窗口）时
+	// 后台回调改 UI 必须走 windows.update。窗口未就绪（含 Tester 无窗口）时
 	// 直接执行 fn——此时调用方即 UI 线程，无并发问题。
-	updater := func(fn func()) {
-		if w := win.Load(); w != nil {
-			w.Update(fn)
-			return
-		}
-		fn()
-	}
+	updater := func(fn func()) { wins.update(fn) }
 
 	// 自动续播：自然播完取队列下一首，取址成功才续；播放历史在这里补记
 	// （自动续播不经过 PlaybackService.Play）。
@@ -90,7 +119,119 @@ func main() {
 		return services.SearchFunc(client, id)(ctx, keyword)
 	}
 
-	app := appui.NewShell(appui.ShellDeps{
+	// ---- 窗口：主窗口 / 迷你播放器 / 桌面歌词 ----
+	var app *appui.Shell
+	var winMu sync.Mutex
+	var miniWin, lyricWin *mygo.Window
+
+	showMain := func() {
+		if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
+			w.Show()
+			w.Focus()
+		}
+	}
+
+	toggleMini := func() {
+		winMu.Lock()
+		defer winMu.Unlock()
+		if miniWin == nil {
+			miniWin = mygo.NewWindow(mygo.WindowOptions{
+				Title:          "echo-music-go mini",
+				Width:          380,
+				Height:         140,
+				UseContentSize: true,
+				Frameless:      true,
+				DisableResize:  true,
+				AlwaysOnTop:    true,
+				StateKey:       "mini",
+				Content:        mygoui.View(appui.MiniView(app)),
+			})
+			wins.add(miniWin)
+		}
+		if miniWin.IsVisible() {
+			miniWin.Hide()
+			return
+		}
+		miniWin.Show()
+	}
+
+	toggleDesktopLyrics := func() {
+		winMu.Lock()
+		defer winMu.Unlock()
+		if lyricWin == nil {
+			lyricWin = mygo.NewWindow(mygo.WindowOptions{
+				Title:          "echo-music-go lyrics",
+				Width:          900,
+				Height:         120,
+				UseContentSize: true,
+				Frameless:      true,
+				Transparent:    true,
+				AlwaysOnTop:    true,
+				SkipTaskbar:    true,
+				DisableResize:  true,
+				StateKey:       "desktop-lyrics",
+				Content: mygoui.View(func(c *mygoui.Context) {
+					mygoui.Column(c).Fill().DragWindow().Children(func() {
+						appui.DesktopLyricsView(app)(c)
+					})
+				}),
+			})
+			wins.add(lyricWin)
+		}
+		if lyricWin.IsVisible() {
+			lyricWin.Hide()
+			return
+		}
+		lyricWin.Show()
+	}
+
+	// 面板/托盘共用的播放控制。播放用的 ctx 必须长生命周期（S1：Open 的
+	// ctx 贯穿整个流的读取期），所以统一用 Background。
+	playCtx := context.Background()
+	togglePlay := func() {
+		if p.Playing() {
+			p.Pause()
+			return
+		}
+		if p.Duration() > 0 && p.Position() < p.Duration() {
+			p.Play()
+			return
+		}
+		if err := playback.PlayCurrent(playCtx); err != nil {
+			log.Printf("继续播放失败: %v", err)
+		}
+	}
+	nextTrack := func() {
+		song, ok := queue.Next()
+		if !ok {
+			return
+		}
+		if err := playback.Play(playCtx, song); err != nil {
+			log.Printf("下一首播放失败: %v", err)
+		}
+	}
+	prevTrack := func() {
+		song, ok := queue.Prev()
+		if !ok {
+			return
+		}
+		if err := playback.Play(playCtx, song); err != nil {
+			log.Printf("上一首播放失败: %v", err)
+		}
+	}
+
+	quit := func() {
+		winMu.Lock()
+		for _, w := range []*mygo.Window{miniWin, lyricWin} {
+			if w != nil && !w.IsDestroyed() {
+				w.Close()
+			}
+		}
+		winMu.Unlock()
+		mygo.App.Quit()
+	}
+
+	app = appui.NewShell(appui.ShellDeps{
 		Search: search,
 		Play:   playback.Play,
 		Preload: func(ctx context.Context, song domain.SearchSong) error {
@@ -155,6 +296,17 @@ func main() {
 			}
 			return out, nil
 		},
+		Lyrics: func(ctx context.Context, song domain.SearchSong) (*appui.LyricDoc, error) {
+			doc, err := lyrics.Fetch(ctx, song)
+			if err != nil || doc == nil {
+				return nil, err
+			}
+			lines := make([]appui.LyricLine, 0, len(doc.Lines))
+			for _, line := range doc.Lines {
+				lines = append(lines, appui.LyricLine{At: line.At, Text: line.Text})
+			}
+			return &appui.LyricDoc{Lines: lines}, nil
+		},
 		Login: appui.LoginDeps{
 			Start: func(ctx context.Context) (string, string, error) {
 				session, err := auth.Start(ctx)
@@ -194,7 +346,27 @@ func main() {
 			prefs.Volume = volume
 			return store.SavePreferences(st, prefs)
 		},
-		Update: updater,
+		Quality: func() (string, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.Quality, err
+		},
+		SetQuality: func(quality string) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.Quality = quality
+			return store.SavePreferences(st, prefs)
+		},
+		StorageInfo: func() (string, string) {
+			return st.Dir(), filepath.Join(st.Dir(), store.LibraryFileName)
+		},
+		About:               aboutString,
+		ToggleMini:          toggleMini,
+		ToggleDesktopLyrics: toggleDesktopLyrics,
+		ShowMain:            showMain,
+		Quit:                quit,
+		Update:              updater,
 	})
 
 	mygo.App.WhenReady(func() {
@@ -207,9 +379,47 @@ func main() {
 			StateKey:  "main",
 			Content:   mygoui.View(appui.ShellView(app)),
 		})
-		win.Store(w)
+		wins.add(w)
+		mainWin.Store(w)
+
+		tray, err := mygo.NewTray(mygo.TrayOptions{
+			ID: "main", Icon: trayIcon, ToolTip: "echo-music-go",
+		})
+		if err != nil {
+			log.Printf("托盘创建失败（继续无托盘运行）: %v", err)
+			return
+		}
+		tray.OnClick(showMain)
+		tray.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
+			{ID: "show", Label: "显示主窗口", Click: func(*mygo.MenuItem, *mygo.Window) { showMain() }},
+			{Type: mygo.MenuItemSeparator},
+			{ID: "toggle", Label: "播放 / 暂停", Click: func(*mygo.MenuItem, *mygo.Window) {
+				togglePlay()
+				updater(func() {})
+			}},
+			{ID: "prev", Label: "上一首", Click: func(*mygo.MenuItem, *mygo.Window) {
+				prevTrack()
+				updater(func() {})
+			}},
+			{ID: "next", Label: "下一首", Click: func(*mygo.MenuItem, *mygo.Window) {
+				nextTrack()
+				updater(func() {})
+			}},
+			{Type: mygo.MenuItemSeparator},
+			{ID: "mini", Label: "迷你播放器", Click: func(*mygo.MenuItem, *mygo.Window) { toggleMini() }},
+			{ID: "lyrics", Label: "桌面歌词", Click: func(*mygo.MenuItem, *mygo.Window) { toggleDesktopLyrics() }},
+			{Type: mygo.MenuItemSeparator},
+			{ID: "quit", Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) { quit() }},
+		}))
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func aboutString() string {
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return "echo-music-go " + info.Main.Version
+	}
+	return "echo-music-go（自用构建）"
 }
