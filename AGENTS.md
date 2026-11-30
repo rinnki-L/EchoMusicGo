@@ -27,8 +27,11 @@
 ### 错误与日志不写凭证
 `ApiError` 与日志中**绝不嵌入 URL、签名 query、token**（上游 `error.rs:39` 明确此约束；签名 query 含凭证）。错误文本只给简要原因，堆栈进日志不进 UI。
 
-### 占位符按原样使用
-`apiutil/signature.go` 的 `saltAndroid` / `saltWeb` / `saltAlbum` 是 `LnT6xpN3khm36zse0QzvmgTZ3waWdRSA` / `NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt` / `OIlwieks28dk2k092lksi2UIkp` 形式的占位符，写入时由环境替换为真实协议常量；照原样使用，不猜、不展开。`api/playback/song_auth` 处上游 `song_auth.rs:38` 的 `data.auth,` 同理，当前临时取 `data.auth`，与上游该处不一致已在 commit body 标注。
+### 签名盐随源码落库，不得展开、替换或猜测
+`apiutil/signature.go` 的 `saltAndroid` / `saltWeb` / `saltAlbum`（32 / 32 / 26 字符）与 `apiutil/timestamp.go` 的 `timestampKeySecret`（41 字符）是**真实协议常量，已随源码入库**，与上游 `crates/echo-api/src/util/signature.rs:6/31/46`、`util/cloudlist.rs:51-56` 逐字节相同（`cmp` 实测；`timestampKeySecret` 恰好等于 `3116 + saltAndroid + 11440`）。clone 到新机器**不需要重新注入任何东西**；终端里看到 `{{SECRET_…}}` 形式是工具输出层的遮蔽，不是文件内容。这些常量不得展开成别的形式、不得替换、不得"猜一个更像真的"。
+签名正确性用上游 `tests/protocol.rs:117-165` 的固定向量钉住（android `d3bf3b33…`、二进制 body `309f8f75…`、web `1e8faf77…`、tracker `8f19054f…`），已按 Go 常量重算逐一匹配。
+唯一仍是占位符的是上游 `song_auth.rs:38` 的 `authorization: ICAgICAgICBhdXRob3JpemF0aW9uOiBkYXRhLmF1dGgs`（上游快照本身没给值）；Go 侧临时取响应的 `data.auth`，与上游该处不一致已在 commit body 标注。
+（依 `apiutil/signature.go:16-18`、`apiutil/timestamp.go:13`、上游 `util/signature.rs:6/31/46`、`tests/protocol.rs:117-165` 修正，原写"是 `{{SECRET_…}}` 形式的占位符，写入时由环境替换"）
 
 ### 不改 go.mod / 不动上游副本
 新增依赖写明理由。`MyGo` 核心只注册 WAV；`player/player.go` 空导入 `mygo/audio/{aac,flac,mp3,mp4,vorbis}` 触发内置解码器的 `RegisterFormat`（v0.10.0 自带，零新增解码库）。`../EchoMusicNext` 只读，它的 git 状态不要动。
@@ -37,7 +40,11 @@
 Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个 commit 一个目标，body 写清**验证了什么、没验证什么**。阶段结束即提交。AI 协作如实署名，不冒充纯人工。
 
 ### 验证现状（重要）
-`57e44fc` 曾移除全部 `_test.go`；架构阶段起已恢复，当前 **143 个 `_test.go`**（`api/registry_test.go` 机检 registration + 各端点 `convert_test.go`/`op_test.go`），`go test ./...` 已是有效门禁；`player` 26 个、`ui` 21 个（均跑 `-race`）；`apiutil` 与 `domain/jsonutil` 已有首批测试；`domain` 包本体仍无测试，不能把"全绿"当全面质量证据。改行为时补针对性测试，或在 commit body 明确"仅 build/vet 通过，未测试"。仓库**已有 CI**：`.github/workflows/build.yml` 的 `verify` job 跑 `go build ./...`、`go vet ./...`、`go test ./...`、`go tool mygo vet .`，多平台打包+Release 见 `d88931f`/`7dd4bd1`。`docs/architecture/` 为随仓库走的架构规范（`.gitignore` 已放行）。
+`57e44fc` 曾移除全部 `_test.go`；架构阶段起已恢复。**数字口径的唯一来源是 `bash scripts/ci-stats.sh`**（CI 每次跑完写进 `$GITHUB_STEP_SUMMARY`），别在别处再抄一份。截至 2026-11-30 的盘点快照：**148 个 `_test.go`、549 个测试函数、97 个 Go 包（86 个包有测试、11 个无测试文件）**，`api/registry_test.go` 机检 registration，各端点另有 `convert_test.go`/`op_test.go`；`go test -race ./...` 本地约 23s，已是 CI 门禁。
+
+按包看，`api/` 129 个测试文件、`services/` 7、`ui/` 5、`store/` 3、`player/` 2、`domain/` 1、`apiutil/` 1；测试函数数 `ui` 45、`services` 50、`player` 24、`store` 24、`apiutil` 9。`domain` 主体测试见 `domain/*_test.go`（并行线在补，当前只有 `domain/jsonutil` 的用例），`api/search`、`api/playback`、`apierr` 等仍是"无测试文件的包"——**这份清单会随并行开发变化，别写死**。
+
+所以"全绿"不等于全面覆盖：改行为时补针对性测试，或在 commit body 明确"仅 build/vet 通过，未测试"。仓库**已有 CI**：`.github/workflows/build.yml` 的 `verify` job 跑 `go build ./...`、`go vet ./...`、`gofmt -l`（非阻塞，只报告）、`go test -race ./...`、apiutil 协议向量（有测试文件才跑）、`go tool mygo vet .`，并把进度数字写进 step summary；多平台打包+Release 见 `d88931f`/`7dd4bd1`。`docs/architecture/` 为随仓库走的架构规范（`.gitignore` 已放行）。
 
 ## 命令
 
@@ -46,7 +53,9 @@ Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个
 ```bash
 go build ./...                 # 编译全仓（当前通过）
 go vet ./...                   # Go 静态检查（当前通过）
-go test ./...                  # 143 个测试文件；注册表、端点解码、player 流式、SQLite、UI、cloud 传输均已机检
+go test ./...                  # 全量测试；文件数等数字以 scripts/ci-stats.sh 为准
+go test -race ./...            # CI 门禁用的同一命令（本地约 23s）
+bash scripts/ci-stats.sh       # 打印测试文件/测试函数/包/operation 的实测数字（CI 写进 step summary）
 go tool mygo vet .             # MyGo 专项：Go vet + native UI 生命周期检查（见下）
 go tool mygo doctor            # 检查 MyGo 开发环境是否就绪
 go tool mygo dev               # 开发构建 + live reload，起窗口手验搜索/播放
@@ -58,7 +67,7 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 
 - `go tool mygo` 由 `go.mod` 的 `tool github.com/egoist/mygo/cmd/mygo` 提供，无需单独安装。它的 `vet` 比 `go vet` 多一层 native UI build lifetime 检查——动 `ui/` 或窗口生命周期（`main.go`）时优先跑它。
 - `go tool mygo dev` 起的是真窗口，能手动走"搜一首歌→点结果→取址→播放"闭环；出声需要酷狗登录态，没登录就如实记为"待验"，别冒充通过。
-- HTTP 类端点只做过 loopback 代理验证，没连过真实 Kugou 服务；真实联调必须带登录态/签名。
+- 单测里的 HTTP 类端点走 loopback 代理，不代表线上响应形态；真网结论以 `tools/livecheck` 为准（S0–S4 已跑过 27 条只读链路 + 7 步写链路），复跑需登录态/签名。
 
 ## 改动 → 必须验证（守卫表）
 
@@ -67,7 +76,7 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 | 改动范围 | 提交前必须验证 |
 | --- | --- |
 | 任意 Go 源码 | `go build ./...` + `go vet ./...`，commit body 写明验证了什么/未验证什么 |
-| `apiutil/`（签名/请求/crypto/verification） | 用上游 `tests/protocol.rs` 固定向量精确核对；占位符不展开 |
+| `apiutil/`（签名/请求/crypto/verification） | 用上游 `tests/protocol.rs` 固定向量精确核对（android/web/tracker 三条）；签名盐随源码落库，不改值 |
 | `domain/jsonutil/` 或 DTO | 对照上游 `wire`/`domain.rs` 键名与 `Option` 语义；补表驱动测试后再说"全绿" |
 | `ui/` 或窗口生命周期（`main.go`） | `go tool mygo vet .`，并 `go tool mygo dev` 起窗口手验加载/空/错三态 |
 | `player/` | 验证 header 带达、主/备回退、取消、切歌 Close；出声标"待验（缺登录态）" |
@@ -76,33 +85,33 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 
 ## 当前接线状态
 
-- 已落地：M0 `domain`/`apierr`、M1 `apiutil`（request/signature/crypto/verification）、M2 `api/search`、M3 `api/playback`、M4 `player`（WAV/mp3/flac/aac/mp4/vorbis）、M5 `ui`（五态搜索播放界面）。`main.go` 已接入 `ui.AppView`（`57c806e`），后台回调经 `win.Update` 刷新。
+- 已落地：M0 `domain`/`apierr`、M1 `apiutil`（request/signature/crypto/verification）、M2 `api/search`、M3 `api/playback`、M4 `player`（WAV/mp3/flac/aac/mp4/vorbis）、M5 `ui`（五态搜索播放界面）。`main.go` 已接入 `ui.ShellView`（S3 起；早期 `57c806e` 接的是 `ui.AppView`），后台回调经 `win.Update` 刷新。
 - S0（2026-11-30）真机联调首次跑通：设备注册/凭证持久化/9 条关键链路全绿，工具 `go run ./tools/livecheck -smoke`（`-login` 扫码）。登录态在 `store`，不进 git、不进日志。
 - S1（2026-11-30）播放内核：`player/stream.go` 用 Range 分块 `io.ReadSeeker`（256 KiB/块、16 块 LRU、Seek 不从头下），不支持 Range 才整首兜底；`Preload` 预取下一首、`SetNext` 自然播完自动续播；`Open` 的 ctx 贯穿读取期（见 LESSON §四）。
-- S3（2026-11-30）UI 外壳：`ui/shell.go` 三段式（侧栏/内容/播放栏）+ 发现/搜索/我的/歌单详情/歌词/登录遮罩 + 队列抽屉；`main.go` 已接 `ShellView`（扫码→榜单→歌单→播放链路接线完成，真窗口手验待做）。
+- S3（2026-11-30）UI 外壳：`ui/shell.go` 三段式（侧栏/内容/播放栏）+ 发现/搜索/我的/歌单详情/歌词/登录遮罩 + 队列抽屉；`main.go` 已接 `ShellView`（扫码→榜单→歌单→播放链路接线完成）。真窗口手验项见 `docs/architecture/09-s5-manual-checklist.md`（无显示器环境未起窗口）。
 - S4（2026-11-30）端点补齐：L1-P1 45/45 全部落地（含 dycover/images/发现卡/弹幕），并落地 P2 写操作 9 个（playlist_add/del/update/tracks_*/user_history/user_preference）；`apiutil` 新增 cloud/clear_defaults 传输变体与 `OriginAlbumCover`，真网 livecheck 27/27。
 - P2 写链路（2026-11-30）真网验收通过：`livecheck -write` 走完建单/加歌/改名/排序/删曲/删单 7 步（临时歌单，跑完即删，账号歌单数不变）。
 - S5（2026-11-30）收尾：设置页（音质/音量/存储信息）、窗口快捷键、迷你播放器、桌面歌词（`services/lyrics` KRC/LRC 解码，真机《晴天》63 行）、托盘与多窗口；手验清单见 `docs/architecture/09-s5-manual-checklist.md`。
-- S2（2026-11-30）服务层：`services/{auth,library,discovery,playback}` + `store/library.go`（SQLite 主资料库，WAL/`user_version` 迁移）+ `store/preferences.go`（JSON 偏好）。自动续播/音量应用留给 S3 接线。
-- 端点：注册表累计 **73 个 operation**（search/playback 2 + L1-P0 16 + L1-P1 45 + register_dev 1 + P2 写操作/历史/偏好 9），L1 全部落地；进度与剩余项见 `docs/architecture/06-delivery-plan.md`。
+- S2（2026-11-30）服务层：`services/{auth,library,discovery,playback}` + `store/library.go`（SQLite 主资料库，WAL/`user_version` 迁移）+ `store/preferences.go`（JSON 偏好）。自动续播（`p.SetNext`）与音量应用已在 `main.go` 接线。
+- 端点：注册表累计 **73 个 operation**（= search/playback 2 + L1-P0 16 + L1-P1 45 + register_dev 1 + P2 写操作/历史/偏好 9；`grep -rn 'SnakeName:' api/` 实测），L1 全部落地；剩余 61 个是 P2/P3 长尾，按需搬。进度与剩余项见 `docs/architecture/06-delivery-plan.md`。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。
 - 上游协议更新时，90% 的改动只落在 `api/`，UI 一行不碰。
 
 ## 本地文档在哪
 
-提示词、共享契约、各线任务文档已移出仓库（`03dbbb8`），备份在 `/home/rinnki/项目/EchoMusicGo-devdocs-backup/`（`PROMPT.md` + `docs/00-SHARED-CONTRACT.md` + `M0~M5-*.md`）。`.gitignore` 挡住 `/docs/*` 但**放行 `/docs/architecture/`**；`AGENTS.md`、`LESSON.md`、`docs/architecture/01~08` 均随仓库走。
+提示词、共享契约、各线任务文档已移出仓库（`03dbbb8`），备份在 `/home/rinnki/项目/EchoMusicGo-devdocs-backup/`（`PROMPT.md` + `docs/00-SHARED-CONTRACT.md` + `M0~M5-*.md`）。`.gitignore` 挡住 `/docs/*` 但**放行 `/docs/architecture/`**；`AGENTS.md`、`LESSON.md`、`docs/architecture/01~09` 均随仓库走。
 
 ## 新机器 / 构建
 
 - Go 1.27.4 已装在 `~/.local/go`；GOPROXY=`https://goproxy.cn,direct`。
-- 构建与验证：`go build ./...`、`go vet ./...`、`go test ./...`（65 个测试文件）、`go tool mygo vet .`；CI `verify` job 同此门禁。
+- 构建与验证：`go build ./...`、`go vet ./...`、`go test -race ./...`、`go tool mygo vet .`；数字（测试文件数、包数、operation 数）跑 `bash scripts/ci-stats.sh`，不在这里抄写。CI `verify` job 同此门禁。
 - 图标：`resources/icon.webp`（由用户提供 logo 转 WebP，1.2MB PNG → 27KB），代码未引用旧文件名。
 
 ## 路由表（只读当前需要的那一份）
 
 | 情形 | 读 |
 | --- | --- |
-| **架构、端点怎么写、怎么跟进上游、当前进度** | **`docs/architecture/01~08`（随仓库走，最高优先级）**：01 架构 / 02 端点模板 / 03 端点清单 / 04 上游同步 / 05 规范 / 06 交付与进度 / 07~08 L1 契约卡片 |
+| **架构、端点怎么写、怎么跟进上游、当前进度** | **`docs/architecture/01~09`（随仓库走，最高优先级）**：01 架构 / 02 端点模板 / 03 端点清单 / 04 上游同步 / 05 规范 / 06 交付与进度 / 07~08 L1 契约卡片 / 09 S5 手验清单 |
 | 要不要立规、两难取舍、判断值不值得加门禁 | dev skill（《决策规则》§六：观察 → 记录 → 三次晋升 → 机器固化） |
 | 本次踩到或怀疑踩到的具体坑（解码 panic、签名、播放器、UI 状态） | `LESSON.md` 对应分节 |
 | 类型 / 常量 / 错误码 / 依赖方向契约 | `/home/rinnki/项目/EchoMusicGo-devdocs-backup/docs/00-SHARED-CONTRACT.md`（源码优先） |

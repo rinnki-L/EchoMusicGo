@@ -183,8 +183,9 @@ func Lookup(op Operation) (Entry, bool) { ... }
 
 - `ApiError`、日志、诊断**绝不**嵌入 URL、签名 query、token；错误只含分类与计数。
 - `apiutil.Identity` 不实现 `String()`，防止凭证被日志带出。
-- 签名盐 `LnT6xpN3khm36zse0QzvmgTZ3waWdRSA` 等是**上游固定常量**（已实测与上游一致，不再是占位符），
-  照抄不改；`song_auth` 处的 `data.auth,` 是上游快照里的占位，保持 TODO 标注。
+- 签名盐（`saltAndroid` 32 / `saltWeb` 32 / `saltAlbum` 26 字符，`timestampKeySecret` 41 字符）**随源码落库**，
+  与上游 `util/signature.rs:6/31/46`、`util/cloudlist.rs:51-56` 逐字节一致（`tests/protocol.rs:117-165` 固定向量已实跑匹配）；
+  不得展开、替换或猜测。`song_auth.rs:38` 的 `authorization: ICAgICAgICBhdXRob3JpemF0aW9uOiBkYXRhLmF1dGgs` 才是真占位符，Go 侧临时取 `data.auth` 并保持 TODO 标注。
 - 传输策略集中在 `apiutil.Client` 的专用方法 + `Origin` 白名单；端点**不能传任意 URL**，
   只选预置策略（对齐上游 `Endpoint-controlled transport settings, never arbitrary URLs from QML`）。
 
@@ -202,5 +203,6 @@ func Lookup(op Operation) (Entry, bool) { ... }
 
 **纪律**：A 阶段完成并通过评审前，不启动 B 之后的批量端点搬迁。架构先稳，代码后铺。
 
-> 进度（2026-11-30）：B（L0 接线）、C（L1-P0 16 端点）、S0–S4 已完成；协议层 73/134（L1-P1 45/45 + P2 9），UI 外壳已接线，下一步 S5 收尾。
+> 进度（2026-11-30）：B（L0 接线）、C（L1-P0 16 端点）、S0–S5 已全部完成（含 S5 收尾：设置页/托盘/快捷键/迷你播放器/桌面歌词）。
+> 协议层 73/134（= 2 + 16 + 45 + 1 + 9），剩余 61 个 P2/P3 长尾按需搬；UI 外壳与 S5 收尾均已接线，真窗口手验项见 `09-s5-manual-checklist.md`。
 > `search`/`playback` 仍用 `decode.go`/`register.go` 旧布局，四件套化未做。以 `06-delivery-plan.md` 进度表为准。

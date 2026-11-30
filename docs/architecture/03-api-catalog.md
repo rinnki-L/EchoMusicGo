@@ -3,8 +3,11 @@
 > 上游基准 commit `470c938`（v0.1.10）。清单从 `lib.rs:31-541` 的 `Request` 枚举实测提取：
 > **134 个 operation**（含本地操作 `Capabilities`），`module/` 下 **136 个 .rs 文件**
 > （135 个端点模块 + `mod.rs`）。Go 版当前已实现 **73 个 operation**
-> （search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` + P2 写操作/历史/偏好 9），另有 9 个共享 helper 包（`catalog`/`recommend`/
+> （= search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` 1 + P2 写操作/历史/偏好 9；
+> 以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test | wc -l` 实测为准），
+> 另有 9 个共享 helper 包（`catalog`/`recommend`/
 > `comment`/`apivalidate`/`rankcatalog`/`playlistcard`/`playlistsong`/`loginkit`/`userkit`）支撑端点复用。
+> **剩余 61 个**（134 − 73）是 P2/P3 长尾，按界面需要搬，不再整批推进。
 >
 > 说明：部分 operation 名与 module 文件名不一致（上游自身的历史遗留，如
 > `ArtistSongs` ↔ `module/artist_audios_new.rs`），表中已标注。Go 版目录名**以 module 文件名为准**
@@ -49,27 +52,28 @@
 
 ## 3. P1 · 常用（发现 / 专辑歌手 / 评论 / 搜索完善）
 
-> 当前已实现 **45/45**（全部标 ✅）；其中 9 个依赖 `apiutil` 的 cloud/clear_defaults 变体与 kmrcdn origin，已于 2026-11-30 补齐。
+> 当前已实现 **45/45**（全部标 ✅，注册表 `SnakeName` 实测齐备）；其中 9 个依赖 `apiutil` 的 cloud/clear_defaults 变体与 kmrcdn origin，已于 2026-11-30 补齐。
+> 注：`ArtistSongs` 的 Go 目录是 `api/artist_songs`，上游 module 文件名为 `artist_audios_new.rs`（见 §6 ⚠）。
 
 ### 3.1 发现与推荐（15）
-`TopSong` `TopAlbum` `TopPlaylist`✅ `TopIp`✅ `EverydayRecommend`✅ `EverydayStyleRecommend`✅
-`PersonalFm` `HomeDiscover` `RankTop`✅ `RankList`✅ `RankAudio` `DiscoveryCardRecommend`
-`DiscoveryCardSingle` `DiscoveryCardTag` `AiRecommendSong`
+`TopSong`✅ `TopAlbum`✅ `TopPlaylist`✅ `TopIp`✅ `EverydayRecommend`✅ `EverydayStyleRecommend`✅
+`PersonalFm`✅ `HomeDiscover`✅ `RankTop`✅ `RankList`✅ `RankAudio`✅ `DiscoveryCardRecommend`✅
+`DiscoveryCardSingle`✅ `DiscoveryCardTag`✅ `AiRecommendSong`✅
 
 ### 3.2 专辑与歌手（8）
-`AlbumDetail`✅ `AlbumSongs` `AlbumDycover` `ArtistDetail`✅ `ArtistSongs`*(module: `artist_audios_new`)*
-`ArtistAlbums` `ArtistLists` `ImagesAudio`
+`AlbumDetail`✅ `AlbumSongs`✅ `AlbumDycover`✅ `ArtistDetail`✅ `ArtistSongs`✅*(module: `artist_audios_new`)*
+`ArtistAlbums`✅ `ArtistLists`✅ `ImagesAudio`✅
 
 ### 3.3 评论与收藏（12）
 `CommentMusic`✅ `CommentAlbum`✅ `CommentPlaylist`✅ `CommentFloor`✅ `CommentMusicClassify`✅
-`CommentMusicHotword`✅ `CommentCount`✅ `FavoriteCount`✅ `SongBarrage` `SongBarrageSend`
-`VideoBarrage` `VideoBarrageSend`
+`CommentMusicHotword`✅ `CommentCount`✅ `FavoriteCount`✅ `SongBarrage`✅ `SongBarrageSend`✅
+`VideoBarrage`✅ `VideoBarrageSend`✅
 
 ### 3.4 搜索完善（4）
 `SearchHot`✅ `SearchDefault`✅ `SearchSuggest`✅ `SearchLyric`✅
 
 ### 3.5 歌曲元数据（6）
-`KrmAudio`*(module: `krm_audio`)* `KmrAudioMv` `PrivilegeLite` `SongClimax`✅ `SongRanking`✅
+`KrmAudio`✅*(module: `krm_audio`)* `KmrAudioMv`✅ `PrivilegeLite`✅ `SongClimax`✅ `SongRanking`✅
 `SongRankingFilter`✅
 
 ---
@@ -82,23 +86,29 @@
 `PlaylistAdd` `PlaylistDel` `PlaylistUpdate` `PlaylistSort` `PlaylistTracksAdd`
 `PlaylistTracksDel` `PlaylistTracksSort` `PlaylistPicUpload` `ImportPlaylist` `PlaylistTags`
 
-### 4.2 云盘（6）
-`UserCloud` `UserCloudUrl` `UserCloudMatch` `UserCloudUpload` `UserCloudDel` `UserCloudMatch`
+### 4.2 云盘（5）
+`UserCloud` `UserCloudUrl` `UserCloudMatch` `UserCloudUpload` `UserCloudDel`
 
-### 4.3 历史 / 已购 / 偏好（8）
+### 4.3 历史 / 已购 / 偏好（9）
 
 > 2026-11-30：`UserHistory`、`UserPreference`(+Update) 已落地；其余按需。
 `UserHistory` `UserPurchasedSongs` `UserPurchasedAlbums` `UserPreference` `UserPreferenceUpdate`
 `UserListenReport` `UserGradeInfo` `UserGradeProgress` `YouthListenLevelRank`
 
-### 4.4 社交（13）
+### 4.4 社交（14）
 `ArtistFollow` `ArtistUnfollow` `UserFollow` `UserFollowAdd` `UserFollowDel`
 `UserFollowMessage` `UserFollowChat` `UserFans` `UserFriends` `UserVisitors`
 `Blacklist` `BlacklistList` `LoginDevice` `LoginDeviceKick`
 
 ### 4.5 账号管理（6）
-`RegisterDev` `UserUpdate` `UserAvatarUpload` `UserUpdateAvatar` `UserBatchUnionVipinfo`
+`RegisterDev`✅ `UserUpdate` `UserAvatarUpload` `UserUpdateAvatar` `UserBatchUnionVipinfo`
 `Sidedt`*(module: `sidedt`)*
+
+### 4.6 评论写操作（5）
+
+> 2026-11-30 补录：这 5 个上游 operation 之前漏列（§6 全量映射里有），归入 P2 写操作，均未搬。
+
+`CommentMusicSend` `CommentAlbumSend` `CommentPlaylistSend` `CommentFloorSend` `CommentMusicDel`
 
 ---
 
@@ -119,7 +129,7 @@
 
 > 从 `lib.rs:31-541` 的 `Request` 枚举按声明顺序实测提取，共 **134 条**。⚠ 标记表示
 > operation 名与 module 文件名不一致（上游历史遗留，Go 版目录名以 module 文件名为准）。
-> 已实现的 41 条（search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` + P2 写操作/历史/偏好 9）见 §2/§3 的 ✅；本节只做映射，不重复状态。
+> 已实现的 73 条（= search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` 1 + P2 写操作/历史/偏好 9）见 §2/§3 的 ✅；本节只做映射，不重复状态。剩余 61 条未实现，按需搬。
 
 | 1 | AudioMatch | audio_match |
 | 2 | TopSong | top_song |

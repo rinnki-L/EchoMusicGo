@@ -58,11 +58,11 @@
 
 ## 二、签名与请求装配（apiutil）
 
-### 签名盐是占位符，不能猜、不能展开　复发：✕
-**现象**：`apiutil/signature.go` 的 `saltAndroid` / `saltWeb` / `saltAlbum` 写成 `LnT6xpN3khm36zse0QzvmgTZ3waWdRSA` / `NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt` / `OIlwieks28dk2k092lksi2UIkp`，与上游 `signature.rs` 的字节序列不一致风险。
-**为什么**：契约 §4 约定占位符由环境在写入前替换为真实协议常量；擅自填值等于臆造协议。
-**怎么断**：占位符按原样使用，不猜、不展开；验证签名用上游 `tests/protocol.rs` 的固定向量，精确匹配才算对。
-（依 `00-SHARED-CONTRACT.md` §4 与 `signature.go:13`；向量验证见 `7ec16cf` commit body）
+### ~~签名盐是占位符~~　已失效（2026-11-30）：盐值是真的，随源码落库
+**现象（旧记录）**：以为 `apiutil/signature.go` 的 `saltAndroid` / `saltWeb` / `saltAlbum` 是 `{{SECRET_…}}` 占位符，担心与上游字节序列不一致。
+**为什么当时会误判**：终端/grep 的输出层把真实常量遮蔽成 `{{SECRET_…}}`；用 `python3` 直接读文件才看到真实值。
+**怎么断（现在的做法）**：三个盐是真实协议常量（32 / 32 / 26 字符），`apiutil/timestamp.go` 的 `timestampKeySecret` 41 字符，与上游 `util/signature.rs:6/31/46`、`util/cloudlist.rs:51-56` **逐字节相同**（`cmp` 实测；`timestampKeySecret == "3116" + saltAndroid + "11440"`）。上游 `tests/protocol.rs:117-165` 的固定向量已按 Go 常量重算通过：android `d3bf3b33b8232ccd958207b21ec37a2b`、二进制 body `309f8f751b9c940b11395db98934faf8`、web `1e8faf77fa53393477ae940efe2e17f1`、tracker `8f19054f7ee833dcf695433c4c6815c9`。**不得展开、替换或猜值**；clone 到新机器不需要重新注入。
+（依 `apiutil/signature.go:16-18`、`apiutil/timestamp.go:13`、上游 `util/signature.rs:6/31/46` + `tests/protocol.rs:117-165` 实跑修正，原写"是占位符，不能猜、不能展开"）
 
 ### Handler 直接 `return Execute(...)` 会把 typed-nil 变成非 nil error　复发：✕
 **现象**：`Execute` 返回 `(*DTO, *apierr.ApiError)`，`api.Handler` 签名是 `(any, error)`；成功时第二个返回值是 typed-nil 指针，装进 `error` 接口后 `err != nil` 成立，注册表调用方把成功当成失败。
@@ -86,11 +86,11 @@
 
 ## 三、协议移植（api/search / api/playback）
 
-### 上游占位符 `data.auth,` 照原样保留，别猜真实赋值　复发：✕
-**现象**：`song_auth.rs:38` 是占位符，Go 侧临时取 `data.auth`，与上游该处不一致。
-**为什么**：提示词要求占位符原样保留，真实赋值表达式运行时替换；猜值就是臆造协议。
+### 上游 `song_auth.rs:38` 的 `authorization:` 才是真占位符，别猜真实赋值　复发：✕
+**现象**：`song_auth.rs:38` 是 `authorization: ICAgICAgICBhdXRob3JpemF0aW9uOiBkYXRhLmF1dGgs`（上游快照本身没给值），Go 侧临时取响应的 `data.auth`，与上游该处不一致。
+**为什么**：这是唯一剩下的真占位符；猜值就是臆造协议。注意别把它和签名盐混为一谈——盐是真的，随源码落库。
 **怎么断**：在代码注释中原样标注 TODO，commit body 说明"与上游该处不一致"；占位符按原样使用，不展开。
-（依 `f0efe29` commit body 与 `api/playback/playback.go:236`）
+（依 `f0efe29` commit body 与 `api/playback/playback.go:186-235` 修正，原写"上游占位符 `data.auth,`"）
 
 ### tracker_key 里的 hash 必须先转小写　复发：✕
 **现象**：用原样 hash 算 `tracker_key`，结果对不上上游固定向量。
@@ -271,16 +271,16 @@ CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet .`；`go test` 的�
 **Considered Options**：
 - **各线各自接线**：同时改 `main.go` 必然冲突，且谁都无法独立证明自己那块可用。
 - **用户统一接线**（采用）：各线只交付自己的包 + 注入接口，`main.go` 由用户在所有线完成后一次接好。
-**Consequences**：`main.go` 已于 `57c806e` 接线（`Content` 指向 `ui.AppView`），ADR 的协作约束继续有效：后续需要接线/改接线时报告用户，别自行改 `main.go`、`go.mod`、契约文档或 `../EchoMusicNext/`。
-（依 `57c806e` 与当前 `main.go:36-44` 修正，原写"`main.go:36` 仍是 M0 占位 view"）
+**Consequences**：`main.go` 已于 `57c806e` 接线（当时 `Content` 指向 `ui.AppView`），S3 起换成 `ui.ShellView`（`main.go` 当前即此）；ADR 的协作约束继续有效：后续需要接线/改接线时报告用户，别自行改 `main.go`、`go.mod`、契约文档或 `../EchoMusicNext/`。
+（依 `57c806e`、S3 的 `ShellView` 接线与当前 `main.go` 修正，原写"`Content` 指向 `ui.AppView`"）
 
 ### ~~ADR-003 · 测试文件全部移除，验证只认 build/vet~~　已失效（2026-11-30）
 **背景**：当时无 CI 配置，14 个 `_test.go` 按用户要求移除（`57e44fc`）。
 **Considered Options**：
 - **保留测试但不接 CI**：测试在本地能跑，但无 CI 门禁，且当时用户明确要求仅保留代码与构建文件。
 - **全部移除**（采用）：仓库只留代码与构建文件；需要时从 git 历史找回。
-**Consequences（已反转）**：测试已恢复（当前 143 个 `_test.go`），CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet .`；`go test` 的绿已有效。原"验证退化为 build/vet"不再适用。
-（依 2026-11-30 实测与 `.github/workflows/build.yml` 修正）
+**Consequences（已反转）**：测试已恢复，CI `verify` job 跑 `go build/vet` + `go test -race` + `go tool mygo vet .`；`go test` 的绿已有效。原"验证退化为 build/vet"不再适用。测试文件/测试函数的具体数量以 `bash scripts/ci-stats.sh` 为准，不在文档里抄写。
+（依 2026-11-30 实测与 `.github/workflows/build.yml` 修正，原写"当前 143 个 `_test.go`"）
 
 ### ADR-004 · 逐字移植上游，不"顺手优化"
 **背景**：EchoMusicNext 的 Rust 实现里有些参数名、默认值、回退链看着别扭；契约文档也由上游实测提取，可能与源码有出入。
