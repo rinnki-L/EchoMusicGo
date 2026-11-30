@@ -366,21 +366,19 @@ func TestConvertAccompanimentBoolean(t *testing.T) {
 	}
 }
 
-// 上游 playlistsong.rs:286-307：Metadata 级 payment/failure 是
-// `payment.or_else(download)`（显式入参优先）。当前 Go 实现
-// paymentOf(download, payment) 反过来让 download 优先——这是生产代码与
-// 上游的差异，已写入任务报告；本测试钉住当前行为，避免无意改动。
-func TestConvertPaymentPrecedenceDocumentsDeviation(t *testing.T) {
+// 上游 playlist_song.rs:286-307：Metadata 级 payment/failure 是
+// `payment.or_else(|| base_download.and_then(...))`，显式入参优先。
+func TestConvertPaymentPrecedence(t *testing.T) {
 	downloads := []Download{{Hash: "H", PayType: u32Ptr(3), FailProcess: u32Ptr(4)}}
 	meta, err := Facts{}.Convert("H", "t", nil, nil, nil, downloads, u32Ptr(9), u32Ptr(8), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if meta.PaymentType == nil || *meta.PaymentType != 3 {
-		t.Errorf("当前实现 download.pay_type 优先: %v（上游应为入参 9）", meta.PaymentType)
+	if meta.PaymentType == nil || *meta.PaymentType != 9 {
+		t.Errorf("入参应优先: %v want 9", meta.PaymentType)
 	}
-	if meta.FailureCode == nil || *meta.FailureCode != 4 {
-		t.Errorf("当前实现 download.fail_process 优先: %v（上游应为入参 8）", meta.FailureCode)
+	if meta.FailureCode == nil || *meta.FailureCode != 8 {
+		t.Errorf("入参应优先: %v want 8", meta.FailureCode)
 	}
 }
 
@@ -398,9 +396,9 @@ func TestConvertPaymentFallbackWithoutDownload(t *testing.T) {
 	}
 }
 
-// 上游相关资源条目的 payment/failure 只取 download（不回退入参）。
-// 当前 Go 实现回退到入参，同为已报差异。
-func TestConvertRelatedResourcePaymentDocumentsDeviation(t *testing.T) {
+// 上游 playlist_song.rs:243-249：相关资源条目的 payment/failure
+// 只取 download.and_then(...)，不回退入参。
+func TestConvertRelatedResourcePayment(t *testing.T) {
 	related := []RelatedResource{{Hash: "OTHER", Level: u32Ptr(4)}}
 	meta, err := Facts{}.Convert("H", "t", nil, nil, related, nil, u32Ptr(9), u32Ptr(8), nil, nil)
 	if err != nil {
@@ -409,20 +407,23 @@ func TestConvertRelatedResourcePaymentDocumentsDeviation(t *testing.T) {
 	if len(meta.Resources) != 1 {
 		t.Fatalf("resources=%+v", meta.Resources)
 	}
-	if meta.Resources[0].PaymentType == nil || *meta.Resources[0].PaymentType != 9 {
-		t.Errorf("当前实现回退入参 payment: %v（上游应为 nil）", meta.Resources[0].PaymentType)
+	if meta.Resources[0].PaymentType != nil {
+		t.Errorf("相关资源不回退入参，应为 nil，得到 %v", *meta.Resources[0].PaymentType)
+	}
+	if meta.Resources[0].FailureCode != nil {
+		t.Errorf("相关资源不回退入参，应为 nil，得到 %v", *meta.Resources[0].FailureCode)
 	}
 }
 
 // 上游 language 是 Option<String>，wire 给空串时保留 Some("")；
-// 当前实现把空串归一成 nil。已报差异，钉住现状。
-func TestConvertEmptyLanguageDocumentsDeviation(t *testing.T) {
+// 只有 null 才映射成 None（response::optional）。
+func TestConvertEmptyLanguageKept(t *testing.T) {
 	meta, err := Facts{Language: strPtr("")}.Convert("H", "t", nil, nil, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if meta.Language != nil {
-		t.Errorf("当前实现空串→nil，得到 %v", meta.Language)
+	if meta.Language == nil || *meta.Language != "" {
+		t.Errorf("空串应保留为 Some(\"\")，得到 %v", meta.Language)
 	}
 }
 
@@ -442,18 +443,13 @@ func TestConvertTransParamEmptyAndBad(t *testing.T) {
 	}
 }
 
-// 上游对非对象 trans_param 走 decode_value(...).ok() → None，rights 为 nil；
-// 当前 Go 实现 jsonutil.FromValue 宽容失败 → 零值 WireTrans → rights 非 nil
-// （字段全 nil）。已报差异，钉住现状避免无意改动。
-func TestConvertTransParamNonObjectDocumentsDeviation(t *testing.T) {
+// 上游对非对象 trans_param 走 decode_value::<WireTrans>(...).ok() → None，
+// rights 为 nil，resources 为空，suffix 为 nil。
+func TestConvertTransParamNonObject(t *testing.T) {
 	for _, raw := range []any{"str", 42, []any{1}, true} {
 		rights, resources, suffix := ConvertTransParam(raw)
-		if rights == nil {
-			t.Errorf("raw=%v: 当前实现应返回非 nil 零值 rights", raw)
-			continue
-		}
-		if rights.QualityMap != nil || rights.CoverURL != nil || rights.VoiceAd != nil {
-			t.Errorf("raw=%v: 零值 rights 不应有字段: %+v", raw, rights)
+		if rights != nil {
+			t.Errorf("raw=%v: 非对象应返回 nil rights，得到 %+v", raw, rights)
 		}
 		if len(resources) != 0 || suffix != nil {
 			t.Errorf("raw=%v: resources=%+v suffix=%v", raw, resources, suffix)

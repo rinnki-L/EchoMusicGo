@@ -4,6 +4,7 @@
 package apiutil
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/md5"
@@ -452,8 +453,13 @@ func DecodeLoginCredentials(ciphertext, seed string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 用 json.Number 解码：默认的 float64 会让大整数（userid、t_expire_time）
+	// 丢精度，且 jsonutil.Unsigned 不接受 float64，导致字段静默变 nil。
+	// 上游 serde_json::Value 保留整数原样，这里与之对齐。
 	var value any
-	if json.Unmarshal(plain, &value) != nil {
+	dec := json.NewDecoder(bytes.NewReader(plain))
+	dec.UseNumber()
+	if dec.Decode(&value) != nil {
 		text := string(plain)
 		if !utf8Valid(plain) {
 			return nil, apierr.Decode()

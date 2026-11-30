@@ -422,10 +422,9 @@ func TestDecodeSecretEncryptedObjectStrings(t *testing.T) {
 }
 
 // 上游 decode_login_credentials 返回 serde_json::Value，数字仍是数字，
-// 再经 response.rs unsigned 精确解出；当前 Go 版 DecodeLoginCredentials 用
-// encoding/json 解到 any，数字变 float64，而 jsonutil.Unsigned 不接受 float64，
-// 于是 userid / t_expire_time 静默变 nil。已写入任务报告，钉住现状。
-func TestDecodeSecretNumericFieldsDocumentsDeviation(t *testing.T) {
+// 再经 response.rs unsigned 精确解出；Go 版用 json.Decoder.UseNumber()
+// 保持数字为 json.Number，使 jsonutil.Unsigned 能精确解出大整数。
+func TestDecodeSecretNumericFields(t *testing.T) {
 	seed := "0011223344556677"
 	plain := `{"token":"T","userid":42,"t_expire_time":1700000000}`
 	got, err := DecodeSecret(encryptForTest(t, plain, seed), "", seed)
@@ -435,11 +434,11 @@ func TestDecodeSecretNumericFieldsDocumentsDeviation(t *testing.T) {
 	if got.Token != "T" {
 		t.Fatalf("token=%q", got.Token)
 	}
-	if got.UserID != nil {
-		t.Errorf("当前实现把数字 userid 丢成 nil，得到 %v（上游应解出 42）", *got.UserID)
+	if got.UserID == nil || *got.UserID != 42 {
+		t.Errorf("数字 userid 应解出 42，得到 %v", got.UserID)
 	}
-	if got.Expiry != nil {
-		t.Errorf("当前实现把数字 t_expire_time 丢成 nil，得到 %v（上游应解出 1700000000）", *got.Expiry)
+	if got.Expiry == nil || *got.Expiry != 1700000000 {
+		t.Errorf("数字 t_expire_time 应解出 1700000000，得到 %v", got.Expiry)
 	}
 	// 字符串形式同一字段能解出，说明差异只在数字形态。
 	plain = `{"token":"T","userid":"42","t_expire_time":"1700000000"}`

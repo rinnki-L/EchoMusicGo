@@ -223,8 +223,10 @@ func (f Facts) Convert(hash, title string, duration *uint64, artists []Singer,
 			BitRateBPS:     bitRateBPS,
 			Extension:      extension,
 			Privilege:      item.Privilege,
-			PaymentType:    paymentOf(download, payment),
-			FailureCode:    failureOf(download, failure),
+			// 上游 playlist_song.rs:243-249：相关资源条目只取
+			// download.and_then(...)，不回退入参。
+			PaymentType:    downloadField(download, func(d *Download) *uint32 { return d.PayType }),
+			FailureCode:    downloadField(download, func(d *Download) *uint32 { return d.FailProcess }),
 			DownloadStatus: statusOf(download),
 		})
 	}
@@ -250,8 +252,10 @@ func (f Facts) Convert(hash, title string, duration *uint64, artists []Singer,
 			BitRateBPS:     bitRateBPS,
 			Extension:      f.ExtName,
 			Privilege:      nil,
-			PaymentType:    paymentOf(baseDownload, payment),
-			FailureCode:    failureOf(baseDownload, failure),
+			// 上游 playlist_song.rs:257-283：这条资源的 payment/failure
+			// 直接用入参，只有 download_status 取 base_download。
+			PaymentType:    payment,
+			FailureCode:    failure,
 			DownloadStatus: statusOf(baseDownload),
 		})
 	}
@@ -292,8 +296,10 @@ func (f Facts) Convert(hash, title string, duration *uint64, artists []Singer,
 		TitleSuffix:        titleSuffix,
 		AlbumAudioRemark:   f.Remark,
 		OldCopyrightCode:   f.MediaOldCpy,
-		PaymentType:        paymentOf(baseDownload, payment),
-		FailureCode:        failureOf(baseDownload, failure),
+		// 上游 playlist_song.rs:286-307：Metadata 级是
+		// payment.or_else(base_download.pay_type)，即显式入参优先。
+		PaymentType:        preferArg(payment, baseDownload, func(d *Download) *uint32 { return d.PayType }),
+		FailureCode:        preferArg(failure, baseDownload, func(d *Download) *uint32 { return d.FailProcess }),
 		PublicationCode:    publication,
 		HasAccompaniment:   boolean(accompaniment),
 		Rights:             rights,
@@ -330,18 +336,22 @@ func findDownload(downloads []Download, hash string) *Download {
 	return nil
 }
 
-func paymentOf(d *Download, fallback *uint32) *uint32 {
-	if d != nil && d.PayType != nil {
-		return d.PayType
+// preferArg 实现上游 `arg.or_else(|| download.and_then(f))`：显式入参优先，
+// 入参缺失才回退到 download 对应字段。
+func preferArg(arg *uint32, d *Download, f func(*Download) *uint32) *uint32 {
+	if arg != nil {
+		return arg
 	}
-	return fallback
+	return downloadField(d, f)
 }
 
-func failureOf(d *Download, fallback *uint32) *uint32 {
-	if d != nil && d.FailProcess != nil {
-		return d.FailProcess
+// downloadField 实现上游 `download.and_then(f)`：只取 download 字段，
+// 没有 download 或字段缺失都返回 nil，不回退任何入参。
+func downloadField(d *Download, f func(*Download) *uint32) *uint32 {
+	if d == nil {
+		return nil
 	}
-	return fallback
+	return f(d)
 }
 
 func statusOf(d *Download) *uint32 {
@@ -359,10 +369,9 @@ func trackOf(v *uint32) *string {
 	return &s
 }
 
+// languageOf 对齐上游 response::optional：只有 null 映射成 None，
+// 空串是合法的 Some("")，不能归一成 nil。
 func languageOf(v *string) *string {
-	if v == nil || *v == "" {
-		return nil
-	}
 	return v
 }
 
@@ -425,6 +434,12 @@ func ConvertTransParam(raw any) (*domain.CatalogRights, []domain.AudioResource, 
 		return nil, []domain.AudioResource{}, nil
 	}
 	if obj, ok := raw.(map[string]any); ok && len(obj) == 0 {
+		return nil, []domain.AudioResource{}, nil
+	}
+	// 上游 playlist_song.rs:182-220：非对象 trans_param 走
+	// decode_value::<WireTrans>(...).ok() → None，rights 为 nil，
+	// 不是零值 CatalogRights。这里显式判类型，不靠 FromValue 宽容。
+	if _, ok := raw.(map[string]any); !ok {
 		return nil, []domain.AudioResource{}, nil
 	}
 	var t wireTransParam
