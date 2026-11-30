@@ -29,6 +29,19 @@ import (
 
 	// S4 第一批（2026-11-30）
 	_ "probe/api/ai_recommend_song"
+
+	// S4 第二批：特殊传输（2026-11-30）
+	_ "probe/api/album_dycover"
+	_ "probe/api/discovery_card_recommend"
+	_ "probe/api/discovery_card_single"
+	_ "probe/api/discovery_card_tag"
+	_ "probe/api/images_audio"
+	_ "probe/api/song_barrage"
+	_ "probe/api/song_barrage_send"
+	_ "probe/api/video_barrage"
+	_ "probe/api/video_barrage_send"
+
+	// S4 第二批：P2 写操作与历史/偏好（2026-11-30）
 	_ "probe/api/album_songs"
 	_ "probe/api/artist_albums"
 	_ "probe/api/artist_lists"
@@ -37,14 +50,23 @@ import (
 	_ "probe/api/kmr_audio_mv"
 	_ "probe/api/krm_audio"
 	_ "probe/api/personal_fm"
+	_ "probe/api/playlist_add"
+	_ "probe/api/playlist_del"
+	_ "probe/api/playlist_tracks_add"
+	_ "probe/api/playlist_tracks_del"
+	_ "probe/api/playlist_tracks_sort"
+	_ "probe/api/playlist_update"
 	_ "probe/api/privilege_lite"
 	_ "probe/api/rank_audio"
 	_ "probe/api/search"
 	_ "probe/api/top_album"
 	_ "probe/api/top_song"
 	_ "probe/api/user_detail"
+	_ "probe/api/user_history"
 	_ "probe/api/user_info"
 	_ "probe/api/user_playlist"
+	_ "probe/api/user_preference"
+	_ "probe/api/user_preference_update"
 	_ "probe/api/user_verify"
 	_ "probe/api/user_vip_detail"
 
@@ -136,6 +158,12 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpHomeDiscover, api.OpTopSong, api.OpTopAlbum, api.OpPersonalFm,
 		api.OpKrmAudio, api.OpPrivilegeLite, api.OpArtistLists, api.OpKmrAudioMv,
 		api.OpAiRecommendSong,
+		api.OpAlbumDycover, api.OpImagesAudio,
+		api.OpDiscoveryCardRecommend, api.OpDiscoveryCardSingle, api.OpDiscoveryCardTag,
+		api.OpSongBarrage, api.OpSongBarrageSend, api.OpVideoBarrage, api.OpVideoBarrageSend,
+		api.OpPlaylistAdd, api.OpPlaylistDel, api.OpPlaylistUpdate,
+		api.OpPlaylistTracksAdd, api.OpPlaylistTracksDel, api.OpPlaylistTracksSort,
+		api.OpUserHistory, api.OpUserPreference, api.OpUserPreferenceUpdate,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)
