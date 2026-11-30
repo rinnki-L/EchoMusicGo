@@ -94,7 +94,33 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 - S5（2026-11-30）收尾：设置页（音质/音量/存储信息）、窗口快捷键、迷你播放器、桌面歌词（`services/lyrics` KRC/LRC 解码，真机《晴天》63 行）、托盘与多窗口；手验清单见 `docs/architecture/09-s5-manual-checklist.md`。
 - S2（2026-11-30）服务层：`services/{auth,library,discovery,playback}` + `store/library.go`（SQLite 主资料库，WAL/`user_version` 迁移）+ `store/preferences.go`（JSON 偏好）。自动续播（`p.SetNext`）与音量应用已在 `main.go` 接线。
 - 端点：注册表累计 **73 个 operation**（= search/playback 2 + L1-P0 16 + L1-P1 45 + register_dev 1 + P2 写操作/历史/偏好 9；`grep -rn 'SnakeName:' api/` 实测），L1 全部落地；剩余 61 个是 P2/P3 长尾，按需搬。进度与剩余项见 `docs/architecture/06-delivery-plan.md`。
-- `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。
+- `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。
+- S6（2026-12-01）界面补完（本轮并行 6 条线）：
+  - 发现页榜单卡 / 推荐歌单卡接入曲目详情（`pageTracks`）；推荐歌单走
+    `playlist_detail → creator_global_id → playlist_track_all` 两跳，
+    对齐上游 `PlaylistDetailContext.cpp:417-430`；账号自有歌单提示去「我的」打开。
+  - 专辑详情页与歌手详情页（`ui/pages_album_artist.go`），两页可互跳，
+    返回栈 `Shell.back`（深度上限 16）；搜索结果里的歌手名/专辑名可点。
+  - 搜索页补热搜 / 联想（250ms 防抖，走 UI 时钟）/ 搜索历史（`store/history.go`
+    落盘，此前只有存储定义从未写入）。
+  - 最近播放页（`ui/recent.go`）：`store.RecentPlays` 此前零调用，现在可读；
+    播放前 `UpsertSongs` 缓存元数据，历史里的歌名/歌手才显示得出来。
+  - 播放模式：顺序 / 列表循环 / 单曲循环 / 随机（`services.Queue` 四模式，
+    随机注入 rand 源可复现），播放栏与迷你播放器各一个按钮，`Ctrl+M` 切换，
+    持久化到 `preferences.play_mode`。
+  - 歌词 KRC 逐字高亮：`services.LyricLine.Words` 保留 `<off,dur,flag>` 片段，
+    主歌词面板与桌面歌词按已唱/未唱两段着色；纯 LRC 退化为整行高亮。
+  - 关主窗留托盘（`closepolicy.go` + `main.go` 拦 `OnClose`），修掉
+    「开着迷你窗关主窗后托盘/迷你窗的『主界面』全部失效」的真实缺陷。
+- 曲目行渲染收敛为一处：`ui/pages.go` 的 `trackRows`（搜索/歌单详情/榜单/
+  推荐歌单/专辑/歌手/最近播放共用），搜索结果因行内链接改走 `searchRows`。
+- 本轮修掉 5 处与上游不一致的语义（见 `6b7de98`）：`playlistsong` 的
+  payment/failure 优先级、相关资源回退、主资源来源、空 language、
+  非对象 trans_param；以及 `loginkit` 数字字段因 float64 丢精度导致
+  `userid`/`t_expire_time` 静默变 nil（会影响登录）。
+- 剩余 8 处「Go 比上游宽松」的差异**保留现状**并用 `…DocumentsDeviation`
+  测试钉住（缺键当零值、data 缺失当空页等）：修了会让更多真实响应报错，
+  而当前无法真网验证，等有登录态实测后再动。
 - 上游协议更新时，90% 的改动只落在 `api/`，UI 一行不碰。
 
 ## 本地文档在哪
@@ -111,7 +137,7 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 
 | 情形 | 读 |
 | --- | --- |
-| **架构、端点怎么写、怎么跟进上游、当前进度** | **`docs/architecture/01~09`（随仓库走，最高优先级）**：01 架构 / 02 端点模板 / 03 端点清单 / 04 上游同步 / 05 规范 / 06 交付与进度 / 07~08 L1 契约卡片 / 09 S5 手验清单 |
+| **架构、端点怎么写、怎么跟进上游、当前进度** | **`docs/architecture/01~09`（随仓库走，最高优先级）**：01 架构 / 02 端点模板 / 03 端点清单 / 04 上游同步 / 05 规范 / 06 交付与进度 / 07~08 L1 契约卡片 / 09 手验清单（S5 收尾 + S6 界面补完） |
 | 要不要立规、两难取舍、判断值不值得加门禁 | dev skill（《决策规则》§六：观察 → 记录 → 三次晋升 → 机器固化） |
 | 本次踩到或怀疑踩到的具体坑（解码 panic、签名、播放器、UI 状态） | `LESSON.md` 对应分节 |
 | 类型 / 常量 / 错误码 / 依赖方向契约 | `/home/rinnki/项目/EchoMusicGo-devdocs-backup/docs/00-SHARED-CONTRACT.md`（源码优先） |
