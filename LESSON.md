@@ -111,8 +111,14 @@
 ### `audio.OpenStream` 要 `io.ReadSeeker`，`http.Response.Body` 不可 Seek　复发：✕
 **现象**：想把带酷狗 header 的网络流直接喂给 MyGo 播放器，类型不匹配。
 **为什么**：`audio/audio.go:225` 签名是 `io.ReadSeeker`，而 `http.Response.Body` 只有 Read。
-**怎么断**：第一刀选 C——全量下载到 `[]byte` 用 `bytes.NewReader` 作 `io.ReadSeeker`。零新依赖、可完整验证链路；代价是下完整首歌才播、占内存。方案 A 临时文件、B 内存 range reader 未采用。
-（依 `d171a46` commit body 与 `player/player.go:1-17`）
+**怎么断**：S1 起用 `player/stream.go` 的 Range 分块 `io.ReadSeeker`（256 KiB 块、LRU、Seek 到中间不从头下）；服务端不支持 Range/长度未知才退回全量 `bytes.NewReader`。两模式对 `Player.Open` 透明。
+（依 2026-11-30 S1 实现与 `player/stream.go:1-24`，原写"第一刀选 C 全量下载"）
+
+### `Player.Open` 的 ctx 贯穿整个读取期，调用方不能 `defer cancel()`　复发：✕
+**现象**：照旧习惯 `ctx, cancel := context.WithTimeout(...); defer cancel(); p.Open(ctx, src)`，播到一半音源被取消。
+**为什么**：流式模式下解码器持续从 `rangeReader` 读，`rangeReader` 用这个 ctx 发分块请求；取消即中止播放。
+**怎么断**：播放用的 ctx 只随"切歌/关闭"取消（`player.Close` 会自己取消续播 ctx）；UI 用 `context.Background()` 或长生命周期 ctx，短超时只用于取址/加载。
+（2026-11-30 S1 行为变化）
 
 ### 本地 httptest 假音源通过 ≠ 酷狗真流通过　复发：✕
 **现象**：`player` 全绿（header 带达、回退、取消、播放控制），但真流没验过。
@@ -215,14 +221,14 @@ CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet .`；`go test` 的�
 > 格式借自上游 `ffmpeg-audio/docs/adr/`：背景 → Considered Options（含否决理由）→ Consequences。
 > 这里记的是**已拍板的取舍**，不是坑；写进来就是为了不再重开同一个辩论。
 
-### ADR-001 · 在线音源用「全量下载到 []byte + bytes.NewReader」喂给 MyGo 播放器
+### ~~ADR-001 · 在线音源用「全量下载到 []byte + bytes.NewReader」喂给 MyGo 播放器~~　已失效（2026-11-30：改为 Range 分块，全量仅作兜底）
 **背景**：MyGo `audio.OpenStream` 要 `io.ReadSeeker`（`audio/audio.go:225`），而带酷狗 header 的 `http.Response.Body` 只能 Read 不能 Seek。
 **Considered Options**：
 - **A 下到临时文件再开**：能 Seek，但引入临时文件生命周期与清理，第一刀不值得。
 - **B 自己写内存 range reader**：按 Range 请求按需读，零内存峰值但实现复杂、要处理并发与边界。
 - **C 全量下载到 `[]byte` + `bytes.NewReader`**（采用）：零新依赖、最简单可靠，能完整验证下载→header→回退→取消→播放控制链路。
 **Consequences**：必须下完整首歌才开始播、占内存，长歌弱网体验差；本地 httptest 通过 ≠ 酷狗真流通过（真流需登录态/真实签名，mp3/flac 还需解码依赖）。改用 A/B 前先重新评估这些代价。
-（依 `d171a46` commit body 与 `player/player.go:1-17`）
+**已反转（2026-11-30，S1）**：B 已实现（`player/stream.go`：Range 分块 + LRU + Seek + 预读），A 未采用；C 保留为服务端不支持 Range 时的兜底。原"下完整首才播"的代价不再成立，但"本地 httptest ≠ 酷狗真流"仍成立。
 
 ### ADR-002 · `main.go` 的最终接线只由用户做，各线不得抢改
 **背景**：六条并行线共享一棵工作树，M0~M5 各自产出，`main.go` 是所有线的汇合点。
@@ -237,7 +243,7 @@ CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet .`；`go test` 的�
 **Considered Options**：
 - **保留测试但不接 CI**：测试在本地能跑，但无 CI 门禁，且当时用户明确要求仅保留代码与构建文件。
 - **全部移除**（采用）：仓库只留代码与构建文件；需要时从 git 历史找回。
-**Consequences（已反转）**：测试已恢复（61 个 `_test.go`），CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet .`；`go test` 的绿已有效。原"验证退化为 build/vet"不再适用。
+**Consequences（已反转）**：测试已恢复（当前 73 个 `_test.go`），CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet .`；`go test` 的绿已有效。原"验证退化为 build/vet"不再适用。
 （依 2026-11-30 实测与 `.github/workflows/build.yml` 修正）
 
 ### ADR-004 · 逐字移植上游，不"顺手优化"
