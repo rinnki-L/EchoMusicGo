@@ -32,9 +32,11 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity) ([]playlis
 		Origin: apiutil.OriginGateway, Path: "/v1/daily_recommend",
 		Router: "musicadservice.kugou.com", Method: http.MethodPost,
 		Params: map[string]string{"clientver": "12349", "area_code": "1"},
-		Body: []byte(`{"tags":{}}`),
+		Body:   []byte(`{"tags":{}}`),
 	}
 	raw, err := client.RequestEndpoint(ctx, id, ep)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	return Convert(raw)
 }

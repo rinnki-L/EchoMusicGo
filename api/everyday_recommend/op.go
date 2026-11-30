@@ -33,6 +33,8 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity) (*DailyRec
 		Params: map[string]string{"platform": "ios"},
 	}
 	raw, err := client.RequestEndpoint(ctx, id, ep)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	return Convert(raw)
 }

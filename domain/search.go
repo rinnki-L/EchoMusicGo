@@ -97,7 +97,7 @@ type SearchSong struct {
 }
 
 // SearchResults 对齐 domain.rs:115-124 的 tagged enum
-//（serde(tag="kind", content="page", rename_all="snake_case")）。
+// （serde(tag="kind", content="page", rename_all="snake_case")）。
 type SearchResults struct {
 	Kind  string // songs|albums|artists|playlists|lyrics|mvs
 	Value any    // *Page[SearchSong] 等
@@ -142,7 +142,7 @@ const (
 )
 
 // SearchQuery 对齐 module/search.rs:22-29 的入参契约
-//（校验规则由 api/search 线实现：keyword.Trim()!="" && page>=1 && 1<=page_size<=100）。
+// （校验规则由 api/search 线实现：keyword.Trim()!="" && page>=1 && 1<=page_size<=100）。
 type SearchQuery struct {
 	Keyword  string
 	Kind     SearchKind
@@ -152,8 +152,9 @@ type SearchQuery struct {
 
 // --- 解码纪律入口：所有 DTO 统一走 jsonutil.Decode（契约 §5） ---
 
-func (x *ArtistRef) UnmarshalJSON(data []byte) error        { return jsonutil.Decode(data, x) }
-func (x *SongSummary) UnmarshalJSON(data []byte) error      { return jsonutil.Decode(data, x) }
+func (x *ArtistRef) UnmarshalJSON(data []byte) error   { return jsonutil.Decode(data, x) }
+func (x *SongSummary) UnmarshalJSON(data []byte) error { return jsonutil.Decode(data, x) }
+
 // Page 的 wire 键是 pagesize（search.rs WirePage.pagesize），而 DTO 序列化键是
 // page_size。解码时把 pagesize 归一成 page_size，两种拼写都接受。
 func (x *Page[T]) UnmarshalJSON(data []byte) error {
@@ -174,12 +175,12 @@ func (x *Page[T]) UnmarshalJSON(data []byte) error {
 	type plain Page[T]
 	return jsonutil.Decode(normalized, (*plain)(x))
 }
-func (x *AlbumSummary) UnmarshalJSON(data []byte) error     { return jsonutil.Decode(data, x) }
-func (x *ArtistSummary) UnmarshalJSON(data []byte) error    { return jsonutil.Decode(data, x) }
-func (x *PlaylistSummary) UnmarshalJSON(data []byte) error  { return jsonutil.Decode(data, x) }
-func (x *LyricHit) UnmarshalJSON(data []byte) error         { return jsonutil.Decode(data, x) }
-func (x *MvSummary) UnmarshalJSON(data []byte) error        { return jsonutil.Decode(data, x) }
-func (x *SearchSong) UnmarshalJSON(data []byte) error       { return jsonutil.Decode(data, x) }
-func (x *SearchResults) UnmarshalJSON(data []byte) error    { return jsonutil.Decode(data, x) }
-func (x *HotKeyword) UnmarshalJSON(data []byte) error       { return jsonutil.Decode(data, x) }
-func (x *HotSearchGroup) UnmarshalJSON(data []byte) error   { return jsonutil.Decode(data, x) }
+func (x *AlbumSummary) UnmarshalJSON(data []byte) error    { return jsonutil.Decode(data, x) }
+func (x *ArtistSummary) UnmarshalJSON(data []byte) error   { return jsonutil.Decode(data, x) }
+func (x *PlaylistSummary) UnmarshalJSON(data []byte) error { return jsonutil.Decode(data, x) }
+func (x *LyricHit) UnmarshalJSON(data []byte) error        { return jsonutil.Decode(data, x) }
+func (x *MvSummary) UnmarshalJSON(data []byte) error       { return jsonutil.Decode(data, x) }
+func (x *SearchSong) UnmarshalJSON(data []byte) error      { return jsonutil.Decode(data, x) }
+func (x *SearchResults) UnmarshalJSON(data []byte) error   { return jsonutil.Decode(data, x) }
+func (x *HotKeyword) UnmarshalJSON(data []byte) error      { return jsonutil.Decode(data, x) }
+func (x *HotSearchGroup) UnmarshalJSON(data []byte) error  { return jsonutil.Decode(data, x) }

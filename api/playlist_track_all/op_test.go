@@ -42,14 +42,14 @@ func TestExecuteEndpointAssembly(t *testing.T) {
 		t.Fatalf("Endpoint 不符: %+v", ep)
 	}
 	checks := map[string]string{
-		"area_code":       "1",
-		"begin_idx":       "100", // (3-1)*50
-		"plat":            "1",
-		"type":            "1",
-		"mode":            "1",
-		"personal_switch": "1",
-		"extend_fields":   "abtags,hot_cmt,popularization",
-		"pagesize":        "50",
+		"area_code":            "1",
+		"begin_idx":            "100", // (3-1)*50
+		"plat":                 "1",
+		"type":                 "1",
+		"mode":                 "1",
+		"personal_switch":      "1",
+		"extend_fields":        "abtags,hot_cmt,popularization",
+		"pagesize":             "50",
 		"global_collection_id": "gid-1",
 	}
 	for k, v := range checks {

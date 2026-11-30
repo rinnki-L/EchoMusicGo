@@ -41,6 +41,24 @@ func Convert(raw []byte) (*AlbumDetail, error) {
 }
 
 func parseU(s string) uint64 { v, _ := strconv.ParseUint(s, 10, 64); return v }
-func uintPtr(v uint64) *uint64 { if v == 0 { return nil }; return &v }
-func uint32Ptr(v uint64) *uint32 { if v == 0 { return nil }; u := uint32(v); return &u }
-func flag(s string) *bool { v, err := strconv.Atoi(s); if err != nil { return nil }; b := v == 1; return &b }
+func uintPtr(v uint64) *uint64 {
+	if v == 0 {
+		return nil
+	}
+	return &v
+}
+func uint32Ptr(v uint64) *uint32 {
+	if v == 0 {
+		return nil
+	}
+	u := uint32(v)
+	return &u
+}
+func flag(s string) *bool {
+	v, err := strconv.Atoi(s)
+	if err != nil {
+		return nil
+	}
+	b := v == 1
+	return &b
+}

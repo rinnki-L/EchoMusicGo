@@ -21,11 +21,11 @@ type VerificationConfiguration struct {
 // LibraryPlaylistChange 对齐 domain.rs:249-263：成功变更可能缺同步元数据；
 // 可选事实保持未知，独立读取刷新模型，不重复批准写入。
 type LibraryPlaylistChange struct {
-	UserID               *uint64 `json:"user_id"`
-	CloudListID          *uint64 `json:"cloud_list_id"`
+	UserID                *uint64 `json:"user_id"`
+	CloudListID           *uint64 `json:"cloud_list_id"`
 	PreviousTotalRevision *uint64 `json:"previous_total_revision"`
-	TotalRevision        *uint64 `json:"total_revision"`
-	PlaylistCount        *uint64 `json:"playlist_count"`
+	TotalRevision         *uint64 `json:"total_revision"`
+	PlaylistCount         *uint64 `json:"playlist_count"`
 	// ProviderStatus 是嵌套的 provider 标志，与信封成功无关。
 	ProviderStatus *uint32 `json:"provider_status"`
 	ResourceCode   *int64  `json:"resource_code"`
@@ -42,15 +42,15 @@ type TrackWriteOutcome struct {
 
 // CloudTrackChange 对齐 domain.rs:271-282。Option<Vec<T>> → 指针 slice。
 type CloudTrackChange struct {
-	UserID          *uint64             `json:"user_id"`
-	CloudListID     *uint64             `json:"cloud_list_id"`
+	UserID      *uint64 `json:"user_id"`
+	CloudListID *uint64 `json:"cloud_list_id"`
 	// ProviderStatus 是 provider 的嵌套操作标志，区别于信封成功与逐条 code。
-	ProviderStatus  *uint32             `json:"provider_status"`
-	PreviousRevision *uint64            `json:"previous_revision"`
-	Revision        *uint64             `json:"revision"`
-	SongCount       *uint64             `json:"song_count"`
-	Outcomes        *[]TrackWriteOutcome `json:"outcomes"`
-	ReplacedFileIDs *[]*uint64          `json:"replaced_file_ids"`
+	ProviderStatus   *uint32              `json:"provider_status"`
+	PreviousRevision *uint64              `json:"previous_revision"`
+	Revision         *uint64              `json:"revision"`
+	SongCount        *uint64              `json:"song_count"`
+	Outcomes         *[]TrackWriteOutcome `json:"outcomes"`
+	ReplacedFileIDs  *[]*uint64           `json:"replaced_file_ids"`
 }
 
 func (x *VerificationConfiguration) UnmarshalJSON(data []byte) error {

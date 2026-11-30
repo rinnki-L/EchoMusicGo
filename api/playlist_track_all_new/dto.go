@@ -17,8 +17,8 @@ type CloudPlaylistTrack struct {
 
 // CloudPlaylistTracks 对齐 playlist_track_all_new.rs:82-88。
 type CloudPlaylistTracks struct {
-	Page         domain.Page[CloudPlaylistTrack] `json:"page"`
-	UserID       *uint64                         `json:"user_id"`
-	CloudListID  *uint64                         `json:"cloud_list_id"`
-	Revision     *uint64                         `json:"revision"`
+	Page        domain.Page[CloudPlaylistTrack] `json:"page"`
+	UserID      *uint64                         `json:"user_id"`
+	CloudListID *uint64                         `json:"cloud_list_id"`
+	Revision    *uint64                         `json:"revision"`
 }

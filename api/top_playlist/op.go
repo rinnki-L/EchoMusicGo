@@ -11,8 +11,8 @@ import (
 	"probe/api"
 	"probe/api/apivalidate"
 	"probe/api/playlistcard"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 func init() {
@@ -22,7 +22,9 @@ func init() {
 		NewQuery: func() any { return &Query{} },
 		Handler: func(ctx context.Context, c api.Client, id apiutil.Identity, q any) (any, error) {
 			query, ok := q.(*Query)
-			if !ok { return nil, apierr.New(apierr.KindInput, "top_playlist 查询类型不匹配") }
+			if !ok {
+				return nil, apierr.New(apierr.KindInput, "top_playlist 查询类型不匹配")
+			}
 			return Execute(ctx, c, id, *query)
 		},
 	})
@@ -55,6 +57,8 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 		Router: "specialrec.service.kugou.com", Method: http.MethodPost, Body: body,
 	}
 	raw, err := client.RequestEndpoint(ctx, id, ep)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	return Convert(raw)
 }

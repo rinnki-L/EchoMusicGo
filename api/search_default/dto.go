@@ -9,10 +9,10 @@ type DefaultSearch struct {
 }
 
 type Promotion struct {
-	ID                *uint64 `json:"id,omitempty"`
-	Title             string  `json:"title"`
-	MainTitle         string  `json:"main_title"`
-	Subtitle          string  `json:"subtitle"`
-	JumpType          string  `json:"jump_type"`
-	EncodedDestination string `json:"encoded_destination"`
+	ID                 *uint64 `json:"id,omitempty"`
+	Title              string  `json:"title"`
+	MainTitle          string  `json:"main_title"`
+	Subtitle           string  `json:"subtitle"`
+	JumpType           string  `json:"jump_type"`
+	EncodedDestination string  `json:"encoded_destination"`
 }

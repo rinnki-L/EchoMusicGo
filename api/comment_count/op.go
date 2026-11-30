@@ -6,8 +6,8 @@ import (
 	"net/http"
 
 	"probe/api"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 func init() {
@@ -42,7 +42,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 		Router: "sum.comment.service.kugou.com",
 		Method: http.MethodGet,
 		Params: map[string]string{
-			"r": "comments/getcommentsnum",
+			"r":    "comments/getcommentsnum",
 			"code": "fc4be23b4e972707f36b8a828a93ba8a",
 			"hash": q.Hash,
 		},

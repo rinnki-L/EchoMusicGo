@@ -9,40 +9,40 @@ import (
 
 // DiscoverySong 对齐 domain/discovery.rs:6-17（#[serde(flatten)] → 嵌入）。
 type DiscoverySong struct {
-	SongSummary // #[serde(flatten)]
+	SongSummary              // #[serde(flatten)]
 	Metadata    SongMetadata `json:"metadata"`
 }
 
 // SongMetadata 对齐 domain/discovery.rs:18-49。
 type SongMetadata struct {
-	AudioID          *uint64  `json:"audio_id"`
-	OriginalTitle    *string  `json:"original_title"`
-	OfficialTitle    *string  `json:"official_title"`
-	TitleSuffix      *string  `json:"title_suffix"`
-	AlbumAudioRemark string   `json:"album_audio_remark"`
-	SourceFileName   string   `json:"source_file_name"`
-	Language         *string  `json:"language"`
-	PublishedAt      *string  `json:"published_at"`
-	PublicationCode  *uint32  `json:"publication_code"`
-	OriginalityCode  *uint32  `json:"originality_code"`
-	HasAccompaniment *bool    `json:"has_accompaniment"`
+	AudioID           *uint64 `json:"audio_id"`
+	OriginalTitle     *string `json:"original_title"`
+	OfficialTitle     *string `json:"official_title"`
+	TitleSuffix       *string `json:"title_suffix"`
+	AlbumAudioRemark  string  `json:"album_audio_remark"`
+	SourceFileName    string  `json:"source_file_name"`
+	Language          *string `json:"language"`
+	PublishedAt       *string `json:"published_at"`
+	PublicationCode   *uint32 `json:"publication_code"`
+	OriginalityCode   *uint32 `json:"originality_code"`
+	HasAccompaniment  *bool   `json:"has_accompaniment"`
 	AccompanimentCode *uint32 `json:"accompaniment_code"`
 	// RelatedGoodsExtension / ProviderExtension 是独立的未建模 provider 数据，
 	// 不是已映射目录事实的替代品（discovery.rs:32-37）。
-	RelatedGoodsExtension json.RawMessage `json:"related_goods_extension"`
-	ProviderExtension     json.RawMessage `json:"provider_extension"`
-	PaymentType           *uint32         `json:"payment_type"`
-	FailureCode           *uint32         `json:"failure_code"`
-	OldCopyrightCode      *uint32         `json:"old_copyright_code"`
-	Rights                CatalogRights   `json:"rights"`
-	Resources             []AudioResource `json:"resources"`
-	Videos                []VideoReference `json:"videos"`
-	Tags                  []SongTag       `json:"tags"`
-	IPTags                []SongTag       `json:"ip_tags"`
+	RelatedGoodsExtension json.RawMessage    `json:"related_goods_extension"`
+	ProviderExtension     json.RawMessage    `json:"provider_extension"`
+	PaymentType           *uint32            `json:"payment_type"`
+	FailureCode           *uint32            `json:"failure_code"`
+	OldCopyrightCode      *uint32            `json:"old_copyright_code"`
+	Rights                CatalogRights      `json:"rights"`
+	Resources             []AudioResource    `json:"resources"`
+	Videos                []VideoReference   `json:"videos"`
+	Tags                  []SongTag          `json:"tags"`
+	IPTags                []SongTag          `json:"ip_tags"`
 	Recommendation        RecommendationText `json:"recommendation"`
-	Ranking               *RankingPosition  `json:"ranking"`
-	Artists               []ArtistDetail    `json:"artists"`
-	RelatedVersions       []RelatedVersion  `json:"related_versions"`
+	Ranking               *RankingPosition   `json:"ranking"`
+	Artists               []ArtistDetail     `json:"artists"`
+	RelatedVersions       []RelatedVersion   `json:"related_versions"`
 }
 
 // AudioResource 对齐 domain/discovery.rs:50-62。
@@ -160,7 +160,7 @@ type VoiceAd struct {
 }
 
 // EncodedMap 对齐 domain/discovery.rs:155-164：attr0 走精确数字解码
-//（真实 ipmap.attr0 是整数 token 与科学计数法），bits 保留文本。
+// （真实 ipmap.attr0 是整数 token 与科学计数法），bits 保留文本。
 type EncodedMap struct {
 	Attr0 *uint64 `json:"attr0"`
 	Bits  *string `json:"bits"`
@@ -205,19 +205,19 @@ func CoverURL(template string) string {
 	return strings.ReplaceAll(template, "{size}", "240")
 }
 
-func (x *DiscoverySong) UnmarshalJSON(data []byte) error       { return jsonutil.Decode(data, x) }
-func (x *SongMetadata) UnmarshalJSON(data []byte) error        { return jsonutil.Decode(data, x) }
-func (x *AudioResource) UnmarshalJSON(data []byte) error       { return jsonutil.Decode(data, x) }
-func (x *CatalogSongFacts) UnmarshalJSON(data []byte) error    { return jsonutil.Decode(data, x) }
-func (x *VideoReference) UnmarshalJSON(data []byte) error      { return jsonutil.Decode(data, x) }
-func (x *ArtistDetail) UnmarshalJSON(data []byte) error        { return jsonutil.Decode(data, x) }
-func (x *SongTag) UnmarshalJSON(data []byte) error             { return jsonutil.Decode(data, x) }
+func (x *DiscoverySong) UnmarshalJSON(data []byte) error         { return jsonutil.Decode(data, x) }
+func (x *SongMetadata) UnmarshalJSON(data []byte) error          { return jsonutil.Decode(data, x) }
+func (x *AudioResource) UnmarshalJSON(data []byte) error         { return jsonutil.Decode(data, x) }
+func (x *CatalogSongFacts) UnmarshalJSON(data []byte) error      { return jsonutil.Decode(data, x) }
+func (x *VideoReference) UnmarshalJSON(data []byte) error        { return jsonutil.Decode(data, x) }
+func (x *ArtistDetail) UnmarshalJSON(data []byte) error          { return jsonutil.Decode(data, x) }
+func (x *SongTag) UnmarshalJSON(data []byte) error               { return jsonutil.Decode(data, x) }
 func (x *RecommendationCurator) UnmarshalJSON(data []byte) error { return jsonutil.Decode(data, x) }
-func (x *RecommendationText) UnmarshalJSON(data []byte) error  { return jsonutil.Decode(data, x) }
-func (x *RankingPosition) UnmarshalJSON(data []byte) error     { return jsonutil.Decode(data, x) }
-func (x *CatalogRights) UnmarshalJSON(data []byte) error       { return jsonutil.Decode(data, x) }
-func (x *VoiceAd) UnmarshalJSON(data []byte) error             { return jsonutil.Decode(data, x) }
-func (x *EncodedMap) UnmarshalJSON(data []byte) error          { return jsonutil.Decode(data, x) }
-func (x *RelatedVersion) UnmarshalJSON(data []byte) error      { return jsonutil.Decode(data, x) }
-func (x *QualityMap) UnmarshalJSON(data []byte) error          { return jsonutil.Decode(data, x) }
-func (x *PreviewRange) UnmarshalJSON(data []byte) error        { return jsonutil.Decode(data, x) }
+func (x *RecommendationText) UnmarshalJSON(data []byte) error    { return jsonutil.Decode(data, x) }
+func (x *RankingPosition) UnmarshalJSON(data []byte) error       { return jsonutil.Decode(data, x) }
+func (x *CatalogRights) UnmarshalJSON(data []byte) error         { return jsonutil.Decode(data, x) }
+func (x *VoiceAd) UnmarshalJSON(data []byte) error               { return jsonutil.Decode(data, x) }
+func (x *EncodedMap) UnmarshalJSON(data []byte) error            { return jsonutil.Decode(data, x) }
+func (x *RelatedVersion) UnmarshalJSON(data []byte) error        { return jsonutil.Decode(data, x) }
+func (x *QualityMap) UnmarshalJSON(data []byte) error            { return jsonutil.Decode(data, x) }
+func (x *PreviewRange) UnmarshalJSON(data []byte) error          { return jsonutil.Decode(data, x) }

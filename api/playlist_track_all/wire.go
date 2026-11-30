@@ -26,9 +26,9 @@ type wireSong struct {
 	Sort        *int64       `json:"sort"`
 	CollectTime *uint64      `json:"collecttime"`
 	wireFacts
-	RelateGoods   *[]wireRelated `json:"relate_goods"`
-	Download      *[]wireDownload `json:"download"`
-	HasObbligato  *uint32        `json:"has_obbligato"`
+	RelateGoods  *[]wireRelated  `json:"relate_goods"`
+	Download     *[]wireDownload `json:"download"`
+	HasObbligato *uint32         `json:"has_obbligato"`
 }
 
 type wireAlbum struct {

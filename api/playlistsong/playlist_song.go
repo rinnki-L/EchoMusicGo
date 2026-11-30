@@ -131,27 +131,27 @@ type Download struct {
 // 子结构复用 domain 现有 DTO；端点独有字段（album_details_id / genre_map /
 // related_resources / downloads 等）留在本共享包，不污染 domain/。
 type Metadata struct {
-	AudioID            *uint64                `json:"audio_id"`
-	AlbumDetailsID     *uint64                `json:"album_details_id"`
-	Language           *string                `json:"language"`
-	PublishedAt        *string                `json:"published_at"`
-	SourceFileName     string                 `json:"source_file_name"`
-	FilenameArtistName *string                `json:"filename_artist_name"`
-	TitleSuffix        *string                `json:"title_suffix"`
-	AlbumAudioRemark   *string                `json:"album_audio_remark"`
-	OldCopyrightCode   *uint32                `json:"old_copyright_code"`
-	PaymentType        *uint32                `json:"payment_type"`
-	FailureCode        *uint32                `json:"failure_code"`
-	PublicationCode    *uint32                `json:"publication_code"`
-	HasAccompaniment   *bool                  `json:"has_accompaniment"`
-	Rights             *domain.CatalogRights  `json:"rights"`
-	Resources          []domain.AudioResource `json:"resources"`
+	AudioID            *uint64                 `json:"audio_id"`
+	AlbumDetailsID     *uint64                 `json:"album_details_id"`
+	Language           *string                 `json:"language"`
+	PublishedAt        *string                 `json:"published_at"`
+	SourceFileName     string                  `json:"source_file_name"`
+	FilenameArtistName *string                 `json:"filename_artist_name"`
+	TitleSuffix        *string                 `json:"title_suffix"`
+	AlbumAudioRemark   *string                 `json:"album_audio_remark"`
+	OldCopyrightCode   *uint32                 `json:"old_copyright_code"`
+	PaymentType        *uint32                 `json:"payment_type"`
+	FailureCode        *uint32                 `json:"failure_code"`
+	PublicationCode    *uint32                 `json:"publication_code"`
+	HasAccompaniment   *bool                   `json:"has_accompaniment"`
+	Rights             *domain.CatalogRights   `json:"rights"`
+	Resources          []domain.AudioResource  `json:"resources"`
 	Videos             []domain.VideoReference `json:"videos"`
-	Artists            []domain.ArtistDetail  `json:"artists"`
-	GenreMap           *map[string]*uint64    `json:"genre_map"`
-	RelatedResources   []RelatedResource      `json:"related_resources"`
-	Downloads          []Download             `json:"downloads"`
-	AccompanimentCode  *uint32                `json:"accompaniment_code"`
+	Artists            []domain.ArtistDetail   `json:"artists"`
+	GenreMap           *map[string]*uint64     `json:"genre_map"`
+	RelatedResources   []RelatedResource       `json:"related_resources"`
+	Downloads          []Download              `json:"downloads"`
+	AccompanimentCode  *uint32                 `json:"accompaniment_code"`
 }
 
 func boolean(value *uint32) *bool {
@@ -216,13 +216,13 @@ func (f Facts) Convert(hash, title string, duration *uint64, artists []Singer,
 			extension = f.ExtName
 		}
 		resources = append(resources, domain.AudioResource{
-			Quality:        quality(item.Level),
-			Hash:           stringPtr(item.Hash),
-			SizeBytes:      item.Size,
-			DurationMS:     durationOf(item.Hash == hash, duration),
-			BitRateBPS:     bitRateBPS,
-			Extension:      extension,
-			Privilege:      item.Privilege,
+			Quality:    quality(item.Level),
+			Hash:       stringPtr(item.Hash),
+			SizeBytes:  item.Size,
+			DurationMS: durationOf(item.Hash == hash, duration),
+			BitRateBPS: bitRateBPS,
+			Extension:  extension,
+			Privilege:  item.Privilege,
 			// 上游 playlist_song.rs:243-249：相关资源条目只取
 			// download.and_then(...)，不回退入参。
 			PaymentType:    downloadField(download, func(d *Download) *uint32 { return d.PayType }),
@@ -245,13 +245,13 @@ func (f Facts) Convert(hash, title string, duration *uint64, artists []Singer,
 			bitRateBPS = &v
 		}
 		resources = append(resources, domain.AudioResource{
-			Quality:        q,
-			Hash:           stringPtr(hash),
-			SizeBytes:      f.Size,
-			DurationMS:     duration,
-			BitRateBPS:     bitRateBPS,
-			Extension:      f.ExtName,
-			Privilege:      nil,
+			Quality:    q,
+			Hash:       stringPtr(hash),
+			SizeBytes:  f.Size,
+			DurationMS: duration,
+			BitRateBPS: bitRateBPS,
+			Extension:  f.ExtName,
+			Privilege:  nil,
 			// 上游 playlist_song.rs:257-283：这条资源的 payment/failure
 			// 直接用入参，只有 download_status 取 base_download。
 			PaymentType:    payment,
@@ -298,18 +298,18 @@ func (f Facts) Convert(hash, title string, duration *uint64, artists []Singer,
 		OldCopyrightCode:   f.MediaOldCpy,
 		// 上游 playlist_song.rs:286-307：Metadata 级是
 		// payment.or_else(base_download.pay_type)，即显式入参优先。
-		PaymentType:        preferArg(payment, baseDownload, func(d *Download) *uint32 { return d.PayType }),
-		FailureCode:        preferArg(failure, baseDownload, func(d *Download) *uint32 { return d.FailProcess }),
-		PublicationCode:    publication,
-		HasAccompaniment:   boolean(accompaniment),
-		Rights:             rights,
-		Resources:          resources,
-		Videos:             videos,
-		Artists:            artistDetails,
-		GenreMap:           f.TagMap,
-		RelatedResources:   related,
-		Downloads:          downloads,
-		AccompanimentCode:  accompaniment,
+		PaymentType:       preferArg(payment, baseDownload, func(d *Download) *uint32 { return d.PayType }),
+		FailureCode:       preferArg(failure, baseDownload, func(d *Download) *uint32 { return d.FailProcess }),
+		PublicationCode:   publication,
+		HasAccompaniment:  boolean(accompaniment),
+		Rights:            rights,
+		Resources:         resources,
+		Videos:            videos,
+		Artists:           artistDetails,
+		GenreMap:          f.TagMap,
+		RelatedResources:  related,
+		Downloads:         downloads,
+		AccompanimentCode: accompaniment,
 	}, nil
 }
 

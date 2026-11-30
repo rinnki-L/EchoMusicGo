@@ -19,16 +19,16 @@ func TestConvertPublicTracksNoOffset(t *testing.T) {
 	raw := successEnvelope(t, map[string]any{
 		"count": "2",
 		"songs": []map[string]any{{
-			"mixsongid": "32100648",
-			"hash":      "song-hash",
-			"name":      "周杰伦 - 以父之名.mp3",
-			"timelen":   342047,
-			"album_id":  "2603117",
-			"albuminfo": map[string]any{"id": 7, "name": "叶惠美"},
+			"mixsongid":  "32100648",
+			"hash":       "song-hash",
+			"name":       "周杰伦 - 以父之名.mp3",
+			"timelen":    342047,
+			"album_id":   "2603117",
+			"albuminfo":  map[string]any{"id": 7, "name": "叶惠美"},
 			"singerinfo": []map[string]any{{"id": 3520, "name": "周杰伦"}},
-			"cover":     "http://img/{size}/c.jpg",
-			"privilege": 10,
-			"sort":      "0",
+			"cover":      "http://img/{size}/c.jpg",
+			"privilege":  10,
+			"sort":       "0",
 		}},
 	})
 	got, err := Convert(raw, 1, 2)
@@ -66,7 +66,7 @@ func TestConvertTitleFilenameFallback(t *testing.T) {
 	// 歌手名为空时从文件名前缀推断展示艺人（无 id）。
 	raw := successEnvelope(t, map[string]any{
 		"songs": []map[string]any{{
-			"name": "张学友 - 吻别.WAV",
+			"name":       "张学友 - 吻别.WAV",
 			"singerinfo": []map[string]any{{"name": ""}},
 		}},
 	})

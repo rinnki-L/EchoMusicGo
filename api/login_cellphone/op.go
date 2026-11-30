@@ -9,8 +9,8 @@ import (
 
 	"probe/api"
 	"probe/api/loginkit"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 const opLoginCellphone = api.OpLoginCellphone
@@ -34,9 +34,9 @@ func init() {
 
 // Query 对齐 module/login_cellphone.rs:12-17（deny_unknown_fields）。
 type Query struct {
-	Mobile  string
-	Code    string
-	UserID  *uint64
+	Mobile string
+	Code   string
+	UserID *uint64
 }
 
 // Client 是 RequestEndpoint 的最小接口。

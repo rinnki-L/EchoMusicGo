@@ -6,8 +6,8 @@ import (
 
 	"probe/api"
 	"probe/api/comment"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 func init() {

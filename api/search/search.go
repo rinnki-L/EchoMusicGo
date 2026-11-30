@@ -70,10 +70,10 @@ func buildEndpoint(identity apiutil.Identity, q SearchQuery) (apiutil.Endpoint, 
 		return apiutil.Endpoint{}, apierr.New(apierr.KindInput, "搜索关键词或分页参数无效")
 	}
 	params := map[string]string{
-		"keyword":     q.Keyword,
-		"page":        strconv.FormatUint(uint64(q.Page), 10),
-		"pagesize":    strconv.FormatUint(uint64(q.PageSize), 10),
-		"platform":    "AndroidFilter",
+		"keyword":      q.Keyword,
+		"page":         strconv.FormatUint(uint64(q.Page), 10),
+		"pagesize":     strconv.FormatUint(uint64(q.PageSize), 10),
+		"platform":     "AndroidFilter",
 		"iscorrection": "1",
 	}
 	var path string
@@ -313,13 +313,13 @@ func boolean(value *uint32) *bool {
 
 // wireQuality 对齐 search.rs:92-102（嵌套 HQ/SQ/Res 对象）。
 type wireQuality struct {
-	Hash       string  `json:"Hash"`
-	FileSize   *uint64 `json:"FileSize"`
-	BitRate    *uint64 `json:"BitRate"`
-	Duration   *uint64 `json:"Duration"`
-	ExtName    string  `json:"ExtName"`
-	Privilege  *uint32 `json:"Privilege"`
-	PayType    *uint32 `json:"PayType"`
+	Hash        string  `json:"Hash"`
+	FileSize    *uint64 `json:"FileSize"`
+	BitRate     *uint64 `json:"BitRate"`
+	Duration    *uint64 `json:"Duration"`
+	ExtName     string  `json:"ExtName"`
+	Privilege   *uint32 `json:"Privilege"`
+	PayType     *uint32 `json:"PayType"`
 	FailProcess *uint32 `json:"FailProcess"`
 }
 
@@ -349,15 +349,15 @@ type wireFacts struct {
 	SQPayType     *uint32 `json:"SQPayType"`
 	SQFailProcess *uint32 `json:"SQFailProcess"`
 
-	ResFileHash   string  `json:"ResFileHash"`
-	ResFileSize   *uint64 `json:"ResFileSize"`
-	ResBitrate    *uint64 `json:"ResBitrate"`
-	ResDuration   *uint64 `json:"ResDuration"`
+	ResFileHash string  `json:"ResFileHash"`
+	ResFileSize *uint64 `json:"ResFileSize"`
+	ResBitrate  *uint64 `json:"ResBitrate"`
+	ResDuration *uint64 `json:"ResDuration"`
 
-	TransParam any           `json:"trans_param"`
-	HQ         wireQuality   `json:"HQ"`
-	SQ         wireQuality   `json:"SQ"`
-	Res        wireQuality   `json:"Res"`
+	TransParam any         `json:"trans_param"`
+	HQ         wireQuality `json:"HQ"`
+	SQ         wireQuality `json:"SQ"`
+	Res        wireQuality `json:"Res"`
 }
 
 // 扁平音质字段 + 嵌套对象 → AudioResource（search.rs:104-142, 328-377）。
@@ -447,16 +447,16 @@ func (f wireFacts) privilege(fallback *uint32) *uint32 {
 
 // wireSong 对齐 search.rs:388-425。
 type wireSong struct {
-	AudioID    *uint64     `json:"Audioid"`
-	ID         string      `json:"MixSongID"`
-	Hash       string      `json:"FileHash"`
-	Title      string      `json:"SongName"`
+	AudioID    *uint64      `json:"Audioid"`
+	ID         string       `json:"MixSongID"`
+	Hash       string       `json:"FileHash"`
+	Title      string       `json:"SongName"`
 	Singers    []wireSinger `json:"Singers"`
-	AlbumID    string      `json:"AlbumID"`
-	AlbumTitle string      `json:"AlbumName"`
-	Duration   *uint64     `json:"Duration"`
-	Image      string      `json:"Image"`
-	Privilege  *uint32     `json:"Privilege"`
+	AlbumID    string       `json:"AlbumID"`
+	AlbumTitle string       `json:"AlbumName"`
+	Duration   *uint64      `json:"Duration"`
+	Image      string       `json:"Image"`
+	Privilege  *uint32      `json:"Privilege"`
 	wireFacts
 }
 
@@ -470,7 +470,7 @@ func convertSongRow(row any) (domain.SearchSong, *apierr.ApiError) {
 	metadata := s.intoMetadata()
 	albumTitle := s.AlbumTitle
 	return domain.SearchSong{
-		AudioID:      s.AudioID,
+		AudioID: s.AudioID,
 		SongSummary: domain.SongSummary{
 			ID:         s.ID,
 			Hash:       s.Hash,
@@ -515,12 +515,12 @@ func convertAlbumRow(row any) (domain.AlbumSummary, *apierr.ApiError) {
 
 // wireAuthor 对齐 search.rs:441-461。
 type wireAuthor struct {
-	ID         *uint64 `json:"AuthorId"`
-	Name       string  `json:"AuthorName"`
-	Avatar     string  `json:"Avatar"`
-	Albums     *uint64 `json:"AlbumCount"`
-	Songs      *uint64 `json:"AudioCount"`
-	Fans       *uint64 `json:"FansNum"`
+	ID     *uint64 `json:"AuthorId"`
+	Name   string  `json:"AuthorName"`
+	Avatar string  `json:"Avatar"`
+	Albums *uint64 `json:"AlbumCount"`
+	Songs  *uint64 `json:"AudioCount"`
+	Fans   *uint64 `json:"FansNum"`
 }
 
 func convertAuthorRow(row any) (domain.ArtistSummary, *apierr.ApiError) {
@@ -613,12 +613,12 @@ func convertLyricRow(row any) (domain.LyricHit, *apierr.ApiError) {
 
 // wireMv 对齐 search.rs:517-537。
 type wireMv struct {
-	ID         *uint64      `json:"MvID"`
-	Hash       string       `json:"MvHash"`
-	Title      string       `json:"MvName"`
-	Singers    []wireSinger `json:"Singers"`
-	Duration   *uint64      `json:"Duration"`
-	Thumbnail  string       `json:"Pic"`
+	ID        *uint64      `json:"MvID"`
+	Hash      string       `json:"MvHash"`
+	Title     string       `json:"MvName"`
+	Singers   []wireSinger `json:"Singers"`
+	Duration  *uint64      `json:"Duration"`
+	Thumbnail string       `json:"Pic"`
 }
 
 func convertMvRow(row any) (domain.MvSummary, *apierr.ApiError) {

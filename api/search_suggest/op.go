@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"probe/api"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 func init() {
@@ -67,12 +67,12 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 		Router: "searchtip.kugou.com",
 		Method: http.MethodGet,
 		Params: map[string]string{
-			"keyword":        q.Keyword,
-			"AlbumTipCount":  strconv.FormatUint(uint64(q.AlbumLimit), 10),
+			"keyword":         q.Keyword,
+			"AlbumTipCount":   strconv.FormatUint(uint64(q.AlbumLimit), 10),
 			"CorrectTipCount": strconv.FormatUint(uint64(q.CorrectionLimit), 10),
-			"MVTipCount":     strconv.FormatUint(uint64(q.MvLimit), 10),
-			"MusicTipCount":  strconv.FormatUint(uint64(q.MusicLimit), 10),
-			"radiotip":       "1",
+			"MVTipCount":      strconv.FormatUint(uint64(q.MvLimit), 10),
+			"MusicTipCount":   strconv.FormatUint(uint64(q.MusicLimit), 10),
+			"radiotip":        "1",
 		},
 	}
 	raw, err := client.RequestEndpoint(ctx, id, ep)

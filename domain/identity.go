@@ -69,8 +69,8 @@ type LoginAuthorization struct {
 
 // QrLoginSession 对齐 domain.rs:207-211。
 type QrLoginSession struct {
-	Key           string `json:"key"`
-	ImageDataURL  string `json:"image_data_url"`
+	Key          string `json:"key"`
+	ImageDataURL string `json:"image_data_url"`
 }
 
 // QrLoginState 对齐 domain.rs:212-219 的 snake_case 枚举。
@@ -94,7 +94,7 @@ type QrAuthorization struct {
 
 // QrLoginStatus 对齐 domain.rs:230-243（authorization 缺省时不出现在序列化里）。
 type QrLoginStatus struct {
-	State         QrLoginState    `json:"state"`
+	State         QrLoginState     `json:"state"`
 	Authorization *QrAuthorization `json:"authorization,omitempty"`
 }
 
@@ -121,19 +121,19 @@ type LoginDevice struct {
 
 // SocialUser 对齐 domain.rs:285-300：明确的社交身份；纯歌手记录绝不捏造用户 ID。
 type SocialUser struct {
-	Key             string              `json:"key"`
-	UserID          uint64              `json:"user_id"`
-	ArtistID        *uint64             `json:"artist_id"`
-	Nickname        string              `json:"nickname"`
-	AvatarURL       string              `json:"avatar_url"`
-	Description     string              `json:"description"`
-	Grade           *uint32             `json:"grade"`
-	Following       *bool               `json:"following"`
-	Mutual          *bool               `json:"mutual"`
-	VisitedAtSeconds *uint64            `json:"visited_at_seconds"`
-	Identity        ProfileIdentity     `json:"identity"`
-	Membership      SocialMembership    `json:"membership"`
-	IdentityFacts   SocialIdentityFacts `json:"identity_facts"`
+	Key              string              `json:"key"`
+	UserID           uint64              `json:"user_id"`
+	ArtistID         *uint64             `json:"artist_id"`
+	Nickname         string              `json:"nickname"`
+	AvatarURL        string              `json:"avatar_url"`
+	Description      string              `json:"description"`
+	Grade            *uint32             `json:"grade"`
+	Following        *bool               `json:"following"`
+	Mutual           *bool               `json:"mutual"`
+	VisitedAtSeconds *uint64             `json:"visited_at_seconds"`
+	Identity         ProfileIdentity     `json:"identity"`
+	Membership       SocialMembership    `json:"membership"`
+	IdentityFacts    SocialIdentityFacts `json:"identity_facts"`
 }
 
 // SocialIdentityFacts 对齐 domain.rs:301-313：provider 事实保持可空；

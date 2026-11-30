@@ -7,8 +7,8 @@ import (
 
 	"probe/api"
 	"probe/api/loginkit"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 const opCaptchaSent = api.OpCaptchaSent
@@ -56,7 +56,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 	}
 	ep := apiutil.Endpoint{
 		Origin: apiutil.OriginGateway,
-		Router:   loginHost,
+		Router: loginHost,
 		Path:   "/v7/send_mobile_code",
 		Method: http.MethodPost,
 		Body:   body,

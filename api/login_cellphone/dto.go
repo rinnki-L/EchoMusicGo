@@ -6,7 +6,7 @@ import "probe/domain"
 // error_code==34175 时返回 select_account 选号候选（对齐 module/login_cellphone.rs:124-147）。
 type Result struct {
 	Authorization *domain.LoginAuthorization `json:"authorization,omitempty"`
-	SelectAccount *SelectAccount            `json:"select_account,omitempty"`
+	SelectAccount *SelectAccount             `json:"select_account,omitempty"`
 }
 
 // SelectAccount 对齐 module/login_cellphone.rs:139-143（state=select_account）。

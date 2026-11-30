@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 func encryptCredentials(t *testing.T, secret map[string]any, seed string) string {

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"probe/apiutil"
 	"probe/api/userkit"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 const successEnvelope = `{

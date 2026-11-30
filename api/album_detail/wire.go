@@ -10,19 +10,19 @@ type wire struct {
 }
 
 type wireAlbum struct {
-	AlbumID        string      `json:"album_id"`
-	AlbumName      string      `json:"album_name"`
+	AlbumID        string       `json:"album_id"`
+	AlbumName      string       `json:"album_name"`
 	Authors        []wireAuthor `json:"authors"`
-	SizableCover   string      `json:"sizable_cover"`
-	PublishDate    string      `json:"publish_date"`
-	PublishCompany string      `json:"publish_company"`
-	Intro          string      `json:"intro"`
-	Language       string      `json:"language"`
-	Type           string      `json:"type"`
-	Heat           string      `json:"heat"`
-	Quality        string      `json:"quality"`
-	Exclusive      string      `json:"exclusive"`
-	IsPublish      string      `json:"is_publish"`
+	SizableCover   string       `json:"sizable_cover"`
+	PublishDate    string       `json:"publish_date"`
+	PublishCompany string       `json:"publish_company"`
+	Intro          string       `json:"intro"`
+	Language       string       `json:"language"`
+	Type           string       `json:"type"`
+	Heat           string       `json:"heat"`
+	Quality        string       `json:"quality"`
+	Exclusive      string       `json:"exclusive"`
+	IsPublish      string       `json:"is_publish"`
 }
 
 type wireAuthor struct {

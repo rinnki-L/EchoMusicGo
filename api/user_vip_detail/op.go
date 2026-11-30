@@ -5,8 +5,8 @@ import (
 	"net/http"
 
 	"probe/api"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 func init() {

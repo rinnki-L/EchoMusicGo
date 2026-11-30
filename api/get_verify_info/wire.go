@@ -9,15 +9,15 @@ package get_verify_info
 // show/verify_info/extinfo 是 provider 扩展数据，按对象保留；
 // partnerid_map 的值是有符号整数（如 -1）。
 type wireConfiguration struct {
-	Show         map[string]any  `json:"show"`
-	VerifyInfo   map[string]any  `json:"verify_info"`
-	ExtInfo      map[string]any  `json:"extinfo"`
-	VTypeList    []uint32        `json:"v_type_list"`
+	Show         map[string]any   `json:"show"`
+	VerifyInfo   map[string]any   `json:"verify_info"`
+	ExtInfo      map[string]any   `json:"extinfo"`
+	VTypeList    []uint32         `json:"v_type_list"`
 	PartnerIDMap map[string]int64 `json:"partnerid_map"`
-	SessionID    *string         `json:"sessionid"`
-	TxAppID      string          `json:"txappid"`
-	URL          string          `json:"url"`
-	Business     *uint64         `json:"business"`
-	VType        uint32          `json:"v_type"`
-	VDE          *uint32         `json:"vde"`
+	SessionID    *string          `json:"sessionid"`
+	TxAppID      string           `json:"txappid"`
+	URL          string           `json:"url"`
+	Business     *uint64          `json:"business"`
+	VType        uint32           `json:"v_type"`
+	VDE          *uint32          `json:"vde"`
 }

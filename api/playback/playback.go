@@ -38,14 +38,14 @@ const (
 	QualityViperAtmos = domain.QualityViperAtmos
 	QualityAutomatic  = domain.QualityAutomatic
 
-	EffectNone           = domain.EffectNone
-	EffectPiano          = domain.EffectPiano
-	EffectVocal          = domain.EffectVocal
-	EffectAccompaniment  = domain.EffectAccompaniment
-	EffectSubwoofer      = domain.EffectSubwoofer
-	EffectAncient        = domain.EffectAncient
-	EffectSurnay         = domain.EffectSurnay
-	EffectDj             = domain.EffectDj
+	EffectNone          = domain.EffectNone
+	EffectPiano         = domain.EffectPiano
+	EffectVocal         = domain.EffectVocal
+	EffectAccompaniment = domain.EffectAccompaniment
+	EffectSubwoofer     = domain.EffectSubwoofer
+	EffectAncient       = domain.EffectAncient
+	EffectSurnay        = domain.EffectSurnay
+	EffectDj            = domain.EffectDj
 )
 
 const trackerRouter = "trackercdngz.kugou.com"
@@ -191,11 +191,11 @@ func songAuthorize(ctx context.Context, client Client, identity apiutil.Identity
 		Router: trackerRouter,
 		Method: http.MethodGet,
 		Params: map[string]string{
-			"authorization":   userAuth,
-			"module_id":       "51",
-			"album_audio_id":  uintStr(songID),
-			"clientver":       "11561",
-			"hash":            strings.ToLower(hash),
+			"authorization":  userAuth,
+			"module_id":      "51",
+			"album_audio_id": uintStr(songID),
+			"clientver":      "11561",
+			"hash":           strings.ToLower(hash),
 		},
 	})
 	if err != nil {
@@ -347,19 +347,19 @@ type trackerStatus struct {
 
 // wireTracker 对齐 song_url_auth.rs:23-59。
 type wireTracker struct {
-	Hash              string   `json:"hash"`
-	URL               []string `json:"url"`
-	BackupURL         []string `json:"backupUrl"`
-	FileSize          *uint64  `json:"fileSize"`
-	BitRate           *uint64  `json:"bitRate"`
-	TimeLength        *uint64  `json:"timeLength"`
-	StandardDuration  *uint64  `json:"std_hash_time"`
-	Extension         string   `json:"extName"`
-	FileName          string   `json:"fileName"`
-	FileHead          *uint64  `json:"fileHead"`
-	Volume            *float64 `json:"volume"`
-	VolumePeak        *float64 `json:"volume_peak"`
-	VolumeGain        *float64 `json:"volume_gain"`
+	Hash             string   `json:"hash"`
+	URL              []string `json:"url"`
+	BackupURL        []string `json:"backupUrl"`
+	FileSize         *uint64  `json:"fileSize"`
+	BitRate          *uint64  `json:"bitRate"`
+	TimeLength       *uint64  `json:"timeLength"`
+	StandardDuration *uint64  `json:"std_hash_time"`
+	Extension        string   `json:"extName"`
+	FileName         string   `json:"fileName"`
+	FileHead         *uint64  `json:"fileHead"`
+	Volume           *float64 `json:"volume"`
+	VolumePeak       *float64 `json:"volume_peak"`
+	VolumeGain       *float64 `json:"volume_gain"`
 }
 
 // convertTracker 对齐 song_url_auth.rs:76-101。

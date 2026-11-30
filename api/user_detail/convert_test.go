@@ -158,7 +158,7 @@ func TestConvertDecodeError(t *testing.T) {
 	// 走零值 Data（对齐 response.rs 的 display-only text 宽容语义），不算错误。
 	for _, raw := range []string{
 		`not json`,
-		`{"error_code":0,"data":{}}`,                  // status 缺失
+		`{"error_code":0,"data":{}}`, // status 缺失
 		`{"status":"unknown","error_code":0,"data":{}}`, // status 不可解码
 	} {
 		_, err := Convert([]byte(raw), 900000)

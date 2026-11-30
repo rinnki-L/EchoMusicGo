@@ -37,10 +37,16 @@ func ConvertList(raw []byte, key string) ([]Rank, error) {
 		Errcode int64           `json:"errcode"`
 		Data    json.RawMessage `json:"data"`
 	}
-	if err := jsonutil.Decode(raw, &env); err != nil { return nil, apierr.Decode() }
-	if failure := apierr.Success(env.Status, env.Errcode); failure != nil { return nil, failure }
+	if err := jsonutil.Decode(raw, &env); err != nil {
+		return nil, apierr.Decode()
+	}
+	if failure := apierr.Success(env.Status, env.Errcode); failure != nil {
+		return nil, failure
+	}
 	root, err := jsonutil.Parse(env.Data)
-	if err != nil { return nil, apierr.Decode() }
+	if err != nil {
+		return nil, apierr.Decode()
+	}
 	obj, _ := root.(map[string]any)
 	items := []WireRank{}
 	if obj != nil {

@@ -20,22 +20,22 @@ type wireData struct {
 // privilege 用 media_privilege（与公开歌单的 privilege 不同）。
 // 扁平增强字段由 wireFacts 承载（#[serde(flatten)]）。
 type wireSong struct {
-	MixSongID      string  `json:"mixsongid"`
-	Hash           string  `json:"hash"`
-	Name           string  `json:"name"`
-	TimeLen        *uint64 `json:"timelen"`
-	AlbumInfo      wireAlbum `json:"albuminfo"`
-	AlbumID        string  `json:"album_id"`
+	MixSongID      string       `json:"mixsongid"`
+	Hash           string       `json:"hash"`
+	Name           string       `json:"name"`
+	TimeLen        *uint64      `json:"timelen"`
+	AlbumInfo      wireAlbum    `json:"albuminfo"`
+	AlbumID        string       `json:"album_id"`
 	SingerInfo     []wireSinger `json:"singerinfo"`
-	Cover          string  `json:"cover"`
-	MediaPrivilege *uint32 `json:"media_privilege"`
-	FileID         *uint64 `json:"fileid"`
-	Sort           *int64  `json:"sort"`
-	FSort          *int64  `json:"fsort"`
-	CollectTime    *uint64 `json:"collecttime"`
-	MediaPayType   *uint32 `json:"media_pay_type"`
-	MediaFailProc  *uint32 `json:"media_fail_process"`
-	IsPublish      *uint32 `json:"is_publish"`
+	Cover          string       `json:"cover"`
+	MediaPrivilege *uint32      `json:"media_privilege"`
+	FileID         *uint64      `json:"fileid"`
+	Sort           *int64       `json:"sort"`
+	FSort          *int64       `json:"fsort"`
+	CollectTime    *uint64      `json:"collecttime"`
+	MediaPayType   *uint32      `json:"media_pay_type"`
+	MediaFailProc  *uint32      `json:"media_fail_process"`
+	IsPublish      *uint32      `json:"is_publish"`
 	wireFacts
 }
 

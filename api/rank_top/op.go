@@ -33,6 +33,8 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity) ([]rankcat
 		Origin: apiutil.OriginGateway, Path: "/mobileservice/api/v5/rank/rec_rank_list", Method: http.MethodGet,
 	}
 	raw, err := client.RequestEndpoint(ctx, id, ep)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	return Convert(raw)
 }

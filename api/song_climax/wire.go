@@ -4,9 +4,9 @@ package song_climax
 import "encoding/json"
 
 type wire struct {
-	Status    uint32          `json:"status"`
-	ErrorCode int64           `json:"error_code"`
-	Data      []wireItem      `json:"data"`
+	Status    uint32     `json:"status"`
+	ErrorCode int64      `json:"error_code"`
+	Data      []wireItem `json:"data"`
 }
 
 type wireItem struct {

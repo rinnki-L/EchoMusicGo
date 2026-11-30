@@ -44,7 +44,7 @@ Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个
 
 按包看，`api/` 129 个测试文件、`services/` 7、`ui/` 5、`store/` 3、`player/` 2、`domain/` 1、`apiutil/` 1；测试函数数 `ui` 45、`services` 50、`player` 24、`store` 24、`apiutil` 9。`domain` 主体测试见 `domain/*_test.go`（并行线在补，当前只有 `domain/jsonutil` 的用例），`api/search`、`api/playback`、`apierr` 等仍是"无测试文件的包"——**这份清单会随并行开发变化，别写死**。
 
-所以"全绿"不等于全面覆盖：改行为时补针对性测试，或在 commit body 明确"仅 build/vet 通过，未测试"。仓库**已有 CI**：`.github/workflows/build.yml` 的 `verify` job 跑 `go build ./...`、`go vet ./...`、`gofmt -l`（非阻塞，只报告）、`go test -race ./...`、apiutil 协议向量（有测试文件才跑）、`go tool mygo vet .`，并把进度数字写进 step summary；多平台打包+Release 见 `d88931f`/`7dd4bd1`。`docs/architecture/` 为随仓库走的架构规范（`.gitignore` 已放行）。
+所以"全绿"不等于全面覆盖：改行为时补针对性测试，或在 commit body 明确"仅 build/vet 通过，未测试"。仓库**已有 CI**：`.github/workflows/build.yml` 的 `verify` job 跑 `go build ./...`、`go vet ./...`、`gofmt -l`（阻塞：全仓已统一格式化，提交前跑 `gofmt -w .`）、`go test -race ./...`、apiutil 协议向量（有测试文件才跑）、`go tool mygo vet .`，并把进度数字写进 step summary；多平台打包+Release 见 `d88931f`/`7dd4bd1`。`docs/architecture/` 为随仓库走的架构规范（`.gitignore` 已放行）。
 
 ## 命令
 

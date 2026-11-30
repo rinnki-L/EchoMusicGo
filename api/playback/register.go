@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"probe/api"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 // 将现有播放取址端点接入统一注册表。轻量接入，完整四件套重构在后续批次。

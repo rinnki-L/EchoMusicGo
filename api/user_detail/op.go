@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"probe/api"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 	"probe/domain"
 )
 
@@ -70,7 +70,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query, n
 	ep := apiutil.Endpoint{
 		Origin: apiutil.OriginGateway,
 		Path:   "/v3/get_my_info",
-		Router:   "usercenter.kugou.com",
+		Router: "usercenter.kugou.com",
 		Method: http.MethodPost,
 		Params: map[string]string{"plat": "1"},
 		Body:   body,

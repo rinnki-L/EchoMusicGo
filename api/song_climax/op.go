@@ -8,8 +8,8 @@ import (
 
 	"probe/api"
 	"probe/api/apivalidate"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 func init() {

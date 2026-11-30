@@ -7,32 +7,32 @@ import (
 // wireTransParam 对齐 util/catalog_rights.rs:43-96 的 WireTrans。
 // 只消费转换需要的字段；其余键留作 provider_extension，不影响映射。
 type wireTransParam struct {
-	QualityMap     *domain.QualityMap  `json:"qualitymap"`
-	Classification *map[string]*uint64 `json:"classmap"`
-	IPMap          *domain.EncodedMap  `json:"ipmap"`
-	CpyAttr0       *uint64             `json:"cpy_attr0"`
-	CpyMap         *string             `json:"cpy_map"`
-	CpyGrade       *uint32             `json:"cpy_grade"`
-	CpyLevel       *uint32             `json:"cpy_level"`
-	Display        *uint64             `json:"display"`
-	DisplayRate    *uint32             `json:"display_rate"`
-	PayBlockTpl    *uint32             `json:"pay_block_tpl"`
-	AppidBlock     *string             `json:"appid_block"`
-	MusicpackAdv   *uint32             `json:"musicpack_advance"`
-	IsOriginal     *uint32             `json:"is_original"`
+	QualityMap     *domain.QualityMap   `json:"qualitymap"`
+	Classification *map[string]*uint64  `json:"classmap"`
+	IPMap          *domain.EncodedMap   `json:"ipmap"`
+	CpyAttr0       *uint64              `json:"cpy_attr0"`
+	CpyMap         *string              `json:"cpy_map"`
+	CpyGrade       *uint32              `json:"cpy_grade"`
+	CpyLevel       *uint32              `json:"cpy_level"`
+	Display        *uint64              `json:"display"`
+	DisplayRate    *uint32              `json:"display_rate"`
+	PayBlockTpl    *uint32              `json:"pay_block_tpl"`
+	AppidBlock     *string              `json:"appid_block"`
+	MusicpackAdv   *uint32              `json:"musicpack_advance"`
+	IsOriginal     *uint32              `json:"is_original"`
 	HashOffset     *domain.PreviewRange `json:"hash_offset"`
-	HashMultitrack *string             `json:"hash_multitrack"`
-	UnionCover     *string             `json:"union_cover"`
-	Ogg128Hash     *string             `json:"ogg_128_hash"`
-	Ogg128Size     *uint64             `json:"ogg_128_filesize"`
-	Ogg320Hash     *string             `json:"ogg_320_hash"`
-	Ogg320Size     *uint64             `json:"ogg_320_filesize"`
-	SongnameSuffix *string             `json:"songname_suffix"`
-	AudioPrivilege *uint32             `json:"audio_privilege"`
-	FreeForAd      *uint32             `json:"free_for_ad"`
-	FreeLimited    *uint32             `json:"free_limited"`
-	VoiceAd        *wireVoiceAd        `json:"voice_ad"`
-	Language       string              `json:"language"`
+	HashMultitrack *string              `json:"hash_multitrack"`
+	UnionCover     *string              `json:"union_cover"`
+	Ogg128Hash     *string              `json:"ogg_128_hash"`
+	Ogg128Size     *uint64              `json:"ogg_128_filesize"`
+	Ogg320Hash     *string              `json:"ogg_320_hash"`
+	Ogg320Size     *uint64              `json:"ogg_320_filesize"`
+	SongnameSuffix *string              `json:"songname_suffix"`
+	AudioPrivilege *uint32              `json:"audio_privilege"`
+	FreeForAd      *uint32              `json:"free_for_ad"`
+	FreeLimited    *uint32              `json:"free_limited"`
+	VoiceAd        *wireVoiceAd         `json:"voice_ad"`
+	Language       string               `json:"language"`
 }
 
 type wireVoiceAd struct {

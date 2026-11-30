@@ -9,8 +9,8 @@ import (
 
 	"probe/api"
 	"probe/api/loginkit"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 	"probe/domain"
 	"probe/domain/jsonutil"
 )
@@ -73,7 +73,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity) (*domain.A
 	}
 	ep := apiutil.Endpoint{
 		Origin: apiutil.OriginGateway,
-		Router:   loginHost,
+		Router: loginHost,
 		Path:   "/v5/login_by_token",
 		Method: http.MethodPost,
 		Body:   body,

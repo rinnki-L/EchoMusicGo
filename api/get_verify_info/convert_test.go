@@ -27,7 +27,7 @@ func TestConvertProviderMapping(t *testing.T) {
 	} {
 		raw := successEnvelope(t, map[string]any{
 			"v_type": tc.vtype, "v_type_list": []uint32{tc.vtype},
-			"show": map[string]any{"msg": "unit-message"},
+			"show":          map[string]any{"msg": "unit-message"},
 			"partnerid_map": map[string]any{}, "sessionid": "s",
 			"txappid": "app", "business": 1, "vde": 0, "url": "",
 		})
@@ -45,7 +45,7 @@ func TestConvertTencentAndVendor(t *testing.T) {
 	// 对齐 contracts.rs:1349-1372：url 前缀 KGCodeTX| → provider=tencent, vendor=TX。
 	raw := successEnvelope(t, map[string]any{
 		"v_type": 23, "url": "KGCodeTX|197787253", "txappid": "197787253",
-		"show": map[string]any{"msg": "密码验证"},
+		"show":        map[string]any{"msg": "密码验证"},
 		"v_type_list": []uint32{23}, "partnerid_map": map[string]any{"phone": -1},
 		"sessionid": "unit-session", "business": 1000, "vde": 1,
 	})

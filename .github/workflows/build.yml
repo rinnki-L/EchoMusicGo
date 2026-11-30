@@ -42,27 +42,24 @@ jobs:
       - name: go vet
         run: go vet ./...
 
-      # 非阻塞：全仓目前有相当一批文件未过 gofmt（import 排序、map 字面量对齐等，
-      # 数量见下方 step summary）。现在加成阻塞会让所有并行分支一合并就全红，还会
-      # 把一次全仓格式化的大 diff 混进功能提交。等并行分支合并完成后单独提交一次
-      # `gofmt -w .`，再把 continue-on-error 去掉、改成 `test -z "$(gofmt -l .)"` 硬失败。
-      - name: gofmt (report only, non-blocking)
-        continue-on-error: true
+      # 阻塞门禁：全仓已于 2026-11-30 统一 `gofmt -w .`（104 个文件），此后
+      # 未格式化的文件直接失败。改完代码先跑 `gofmt -w .` 再提交。
+      - name: gofmt
         run: |
           set -uo pipefail
           out=$(gofmt -l . || true)
-          count=$(printf '%s\n' "$out" | grep -c '\.go$' || true)
-          echo "gofmt: $count 个文件未格式化" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$count" -gt 0 ]; then
+          if [ -n "$out" ]; then
+            echo "::error::以下文件未通过 gofmt，请运行 gofmt -w ."
+            printf '%s\n' "$out"
             {
               echo
-              echo "<details><summary>gofmt -l（前 50 个）</summary>"
+              echo "### gofmt 失败（未格式化的文件）"
               echo
-              printf '%s\n' "$out" | grep '\.go$' | head -50 | sed 's/^/- `/; s/$/`/'
-              echo
-              echo "</details>"
+              printf '%s\n' "$out" | sed 's/^/- `/; s/$/`/'
             } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
+          echo "gofmt: 全部文件已格式化" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: go test -race
         run: go test -race ./...

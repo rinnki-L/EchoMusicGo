@@ -21,7 +21,7 @@ func TestConvertFullPageCounts(t *testing.T) {
 	items := make([]map[string]any, 32)
 	for i := range items {
 		items[i] = map[string]any{
-			"listid":                900001 + i,
+			"listid":               900001 + i,
 			"global_collection_id": "gid-" + string(rune('a'+i%26)),
 			"name":                 "列表",
 			"pic":                  "http://img/{size}/p.jpg",
@@ -31,12 +31,12 @@ func TestConvertFullPageCounts(t *testing.T) {
 		}
 	}
 	raw := successEnvelope(t, map[string]any{
-		"info":            items,
-		"userid":          123,
-		"total_ver":       979,
-		"list_count":      32,
-		"collect_count":   28,
-		"album_count":     5,
+		"info":          items,
+		"userid":        123,
+		"total_ver":     979,
+		"list_count":    32,
+		"collect_count": 28,
+		"album_count":   5,
 	})
 	got, err := Convert(raw, 1, 100)
 	if err != nil {

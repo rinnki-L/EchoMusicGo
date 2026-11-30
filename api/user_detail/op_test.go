@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 type mockClient struct {
@@ -79,8 +79,8 @@ func TestExecuteEndpoint(t *testing.T) {
 
 func TestExecuteRequiresLogin(t *testing.T) {
 	for _, id := range []apiutil.Identity{
-		{Token: "tok", MID: "m", DFID: "d"},        // userid==0
-		{UserID: 1, MID: "m", DFID: "d"},           // token 为空
+		{Token: "tok", MID: "m", DFID: "d"}, // userid==0
+		{UserID: 1, MID: "m", DFID: "d"},    // token 为空
 	} {
 		m := &mockClient{raw: []byte(successEnvelope)}
 		_, err := Execute(context.Background(), m, id, Query{}, 1700000000)

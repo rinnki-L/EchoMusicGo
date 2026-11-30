@@ -4,9 +4,9 @@ import "encoding/json"
 
 // Suggestions 对齐 search_suggest.rs:85-91（端点独有 DTO）。
 type Suggestions struct {
-	Groups                 []SuggestionGroup  `json:"groups"`
-	SingerShortcutExtension json.RawMessage    `json:"singer_shortcut_extension,omitempty"`
-	ShortcutsExtension      json.RawMessage    `json:"shortcuts_extension,omitempty"`
+	Groups                  []SuggestionGroup `json:"groups"`
+	SingerShortcutExtension json.RawMessage   `json:"singer_shortcut_extension,omitempty"`
+	ShortcutsExtension      json.RawMessage   `json:"shortcuts_extension,omitempty"`
 }
 
 type SuggestionGroup struct {

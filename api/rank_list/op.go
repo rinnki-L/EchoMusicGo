@@ -34,6 +34,8 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity) ([]rankcat
 	}
 	ep.Params = map[string]string{"plat": "2", "withsong": "1", "parentid": "0"}
 	raw, err := client.RequestEndpoint(ctx, id, ep)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	return Convert(raw)
 }

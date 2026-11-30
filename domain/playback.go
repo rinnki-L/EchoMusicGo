@@ -37,23 +37,23 @@ const (
 // 上是数组；fileSize/bitRate/timeLength 是 camel-case wire 名，字段换名后
 // 由 M3 的 wire 结构承接，这里保持 domain 形态。
 type PlaybackSource struct {
-	Hash              string   `json:"hash"`
-	URLs              []string `json:"urls"`
-	BackupURLs        []string `json:"backup_urls"`
-	FileSizeBytes     *uint64  `json:"file_size_bytes"`
-	BitRateBPS        *uint64  `json:"bit_rate_bps"`
-	DurationMS        *uint64  `json:"duration_ms"`
-	StandardDurationMS *uint64 `json:"standard_duration_ms"`
-	Extension         string   `json:"extension"`
-	FileName          string   `json:"file_name"`
-	FileHead          *uint64  `json:"file_head"`
-	Loudness          *float64 `json:"loudness"`
-	Peak              *float64 `json:"peak"`
-	Gain              *float64 `json:"gain"`
+	Hash               string   `json:"hash"`
+	URLs               []string `json:"urls"`
+	BackupURLs         []string `json:"backup_urls"`
+	FileSizeBytes      *uint64  `json:"file_size_bytes"`
+	BitRateBPS         *uint64  `json:"bit_rate_bps"`
+	DurationMS         *uint64  `json:"duration_ms"`
+	StandardDurationMS *uint64  `json:"standard_duration_ms"`
+	Extension          string   `json:"extension"`
+	FileName           string   `json:"file_name"`
+	FileHead           *uint64  `json:"file_head"`
+	Loudness           *float64 `json:"loudness"`
+	Peak               *float64 `json:"peak"`
+	Gain               *float64 `json:"gain"`
 }
 
 // DefaultOriginPage 是 song_url_auth_merge.rs:50-52 的 default_origin
-//（serde default）；Query.OriginPage 为空时 M3 必须回退到这个值。
+// （serde default）；Query.OriginPage 为空时 M3 必须回退到这个值。
 const DefaultOriginPage = "356753938,823673182,967485191"
 
 // Query 对齐 module/song_url_auth_merge.rs:36-52 的入参契约。

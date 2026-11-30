@@ -8,6 +8,8 @@ import (
 // Convert 是纯函数：原始响应 → []rankcatalog.Rank。对齐 rank_list.rs:17-23。
 func Convert(raw []byte) ([]rankcatalog.Rank, error) {
 	_, err := jsonutil.Parse(raw)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	return rankcatalog.ConvertList(raw, "info")
 }

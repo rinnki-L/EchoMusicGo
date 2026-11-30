@@ -71,6 +71,7 @@ ui / services / player → api → apiutil / domain / apierr
   ```bash
   go build ./...
   go vet ./...
+  gofmt -l .                # 必须为空；提交前跑 gofmt -w .
   go test -race ./...       # 与 CI 门禁同一条命令
   go tool mygo vet .        # 动 ui/ 或窗口生命周期时必跑（参数是目录，不是包模式）
   bash scripts/ci-stats.sh  # 打印测试文件/测试函数/包/operation 的实测数字

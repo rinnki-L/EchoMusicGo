@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 type mockClient struct {

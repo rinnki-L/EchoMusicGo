@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"probe/api"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 // 将现有搜索端点接入统一注册表。这是架构骨架阶段的轻量接入；

@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"probe/api"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 func init() {
@@ -18,7 +18,9 @@ func init() {
 		NewQuery: func() any { return &Query{} },
 		Handler: func(ctx context.Context, c api.Client, id apiutil.Identity, q any) (any, error) {
 			query, ok := q.(*Query)
-			if !ok { return nil, apierr.New(apierr.KindInput, "everyday_style_recommend 查询类型不匹配") }
+			if !ok {
+				return nil, apierr.New(apierr.KindInput, "everyday_style_recommend 查询类型不匹配")
+			}
 			return Execute(ctx, c, id, *query)
 		},
 	})
@@ -46,14 +48,18 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 		Params: map[string]string{"tagids": strings.Join(q.TagIDs, ",")},
 	}
 	raw, err := client.RequestEndpoint(ctx, id, ep)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	return Convert(raw)
 }
 
 func isAlnum(s string) bool {
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) { return false }
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+			return false
+		}
 	}
 	return true
 }

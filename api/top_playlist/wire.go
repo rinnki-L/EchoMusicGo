@@ -14,21 +14,21 @@ type wireData struct {
 }
 
 type wirePlaylist struct {
-	GlobalCollectionID string     `json:"global_collection_id"`
-	SpecialName        string     `json:"specialname"`
-	Nickname           string     `json:"nickname"`
-	ImgURL             string     `json:"imgurl"`
-	SpecialID          *uint64    `json:"specialid"`
-	SUID               *uint64    `json:"suid"`
-	Pic                string     `json:"pic"`
-	Intro              string     `json:"intro"`
-	Tags               []wireTag  `json:"tags"`
-	PlayCount          *uint64    `json:"play_count"`
-	CollectCount       *uint64    `json:"collectcount"`
-	Publishtime        string     `json:"publishtime"`
-	Source             *int64     `json:"source"`
-	Kind               *uint32    `json:"kind"`
-	FlexibleCover      *string    `json:"flexible_cover"`
+	GlobalCollectionID string    `json:"global_collection_id"`
+	SpecialName        string    `json:"specialname"`
+	Nickname           string    `json:"nickname"`
+	ImgURL             string    `json:"imgurl"`
+	SpecialID          *uint64   `json:"specialid"`
+	SUID               *uint64   `json:"suid"`
+	Pic                string    `json:"pic"`
+	Intro              string    `json:"intro"`
+	Tags               []wireTag `json:"tags"`
+	PlayCount          *uint64   `json:"play_count"`
+	CollectCount       *uint64   `json:"collectcount"`
+	Publishtime        string    `json:"publishtime"`
+	Source             *int64    `json:"source"`
+	Kind               *uint32   `json:"kind"`
+	FlexibleCover      *string   `json:"flexible_cover"`
 }
 
 type wireTag struct {

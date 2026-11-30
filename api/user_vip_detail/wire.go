@@ -22,15 +22,15 @@ type wireBusinessVip struct {
 
 // wireData 对齐 user_vip_detail.rs:38-66 的 Data。
 type wireData struct {
-	UserID         *uint64       `json:"userid"`
-	VipType        *uint32       `json:"vip_type"`
-	UserType       *uint32       `json:"user_type"`
-	SVipLevel      *uint32       `json:"svip_level"`
-	SVipScore      *uint64       `json:"svip_score"`
-	UserYType      *uint32       `json:"user_y_type"`
-	VipBeginTime   string        `json:"vip_begin_time"`
-	SuVipBeginTime string        `json:"su_vip_begin_time"`
-	VipEndTime     string        `json:"vip_end_time"`
-	SuVipEndTime   string        `json:"su_vip_end_time"`
+	UserID         *uint64           `json:"userid"`
+	VipType        *uint32           `json:"vip_type"`
+	UserType       *uint32           `json:"user_type"`
+	SVipLevel      *uint32           `json:"svip_level"`
+	SVipScore      *uint64           `json:"svip_score"`
+	UserYType      *uint32           `json:"user_y_type"`
+	VipBeginTime   string            `json:"vip_begin_time"`
+	SuVipBeginTime string            `json:"su_vip_begin_time"`
+	VipEndTime     string            `json:"vip_end_time"`
+	SuVipEndTime   string            `json:"su_vip_end_time"`
 	BusiVIP        []wireBusinessVip `json:"busi_vip"`
 }

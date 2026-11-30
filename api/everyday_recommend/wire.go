@@ -10,7 +10,7 @@ type wire struct {
 }
 
 type wireData struct {
-	SongList    []json.RawMessage `json:"song_list"`
-	CreationDate string           `json:"creation_date"`
-	SubTitle     string           `json:"sub_title"`
+	SongList     []json.RawMessage `json:"song_list"`
+	CreationDate string            `json:"creation_date"`
+	SubTitle     string            `json:"sub_title"`
 }

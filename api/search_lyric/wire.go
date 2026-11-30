@@ -7,15 +7,15 @@ type wire struct {
 }
 
 type wireCandidate struct {
-	ID           string  `json:"id"`
-	AccessKey    string  `json:"accesskey"`
-	Singer       string  `json:"singer"`
-	Nickname     string  `json:"nickname"`
-	Song         string  `json:"song"`
-	Duration     *uint64 `json:"duration"`
-	ProductFrom  string  `json:"product_from"`
-	Language     string  `json:"language"`
-	Krctype      *uint32 `json:"krctype"`
-	Score        *uint32 `json:"score"`
-	Contenttype  *uint32 `json:"contenttype"`
+	ID          string  `json:"id"`
+	AccessKey   string  `json:"accesskey"`
+	Singer      string  `json:"singer"`
+	Nickname    string  `json:"nickname"`
+	Song        string  `json:"song"`
+	Duration    *uint64 `json:"duration"`
+	ProductFrom string  `json:"product_from"`
+	Language    string  `json:"language"`
+	Krctype     *uint32 `json:"krctype"`
+	Score       *uint32 `json:"score"`
+	Contenttype *uint32 `json:"contenttype"`
 }

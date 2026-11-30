@@ -14,10 +14,10 @@ type wireData struct {
 }
 
 type wireItem struct {
-	Kind   *uint32 `json:"type"`
-	Title  string  `json:"title"`
-	Image  string  `json:"sizable_image_url"`
-	Extra  wireExtra `json:"extra"`
+	Kind  *uint32   `json:"type"`
+	Title string    `json:"title"`
+	Image string    `json:"sizable_image_url"`
+	Extra wireExtra `json:"extra"`
 }
 
 type wireExtra struct {
