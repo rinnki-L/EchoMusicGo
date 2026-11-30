@@ -334,6 +334,9 @@ func main() {
 			// 660 是「推荐」分类；分类值非法时 api 层会返回 input 错误。
 			return discovery.TopPlaylists(ctx, "660")
 		},
+		// 发现页两个详情入口：榜单曲目 / 推荐歌单（公开歌单）曲目。
+		RankSongs:            discovery.RankSongs,
+		PublicPlaylistTracks: discovery.PublicPlaylistTracks,
 		MyPlaylists: func(ctx context.Context) ([]appui.PlaylistRow, error) {
 			playlists, err := library.Playlists(ctx)
 			if err != nil {
