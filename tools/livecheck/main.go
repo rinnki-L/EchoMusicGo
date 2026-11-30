@@ -31,6 +31,7 @@ import (
 	"probe/api/playlist_detail"
 	"probe/api/playlist_track_all_new"
 	"probe/api/rank_list"
+	"probe/api/rankcatalog"
 	"probe/api/search"
 	"probe/api/search_lyric"
 	"probe/api/user_detail"
@@ -50,6 +51,7 @@ func main() {
 	keyword := flag.String("q", "晴天", "冒烟用的搜索关键词")
 	dir := flag.String("dir", "", "存储目录（默认用户配置目录）")
 	openQR := flag.Bool("open", true, "登录时自动打开二维码图片")
+	full := flag.Bool("full", false, "附带 S4 新端点的只读验证（多 18 条链路）")
 	flag.Parse()
 	if *login && *smoke {
 		fail("不能同时指定 -login 与 -smoke")
@@ -87,7 +89,7 @@ func main() {
 		}
 		return
 	}
-	if !runSmoke(ctx, client, id, *keyword) {
+	if !runSmoke(ctx, client, id, *keyword, *full) {
 		os.Exit(1)
 	}
 }
@@ -201,7 +203,7 @@ func openFile(path string) error {
 
 // ---------------- 冒烟 ----------------
 
-func runSmoke(ctx context.Context, client *apiutil.Client, id apiutil.Identity, keyword string) bool {
+func runSmoke(ctx context.Context, client *apiutil.Client, id apiutil.Identity, keyword string, full bool) bool {
 	ok, failed := 0, 0
 	run := func(name string, fn func(ctx context.Context) (string, error)) {
 		started := time.Now()
@@ -391,15 +393,21 @@ func runSmoke(ctx context.Context, client *apiutil.Client, id apiutil.Identity, 
 		})
 	})
 
+	var ranks []rankcatalog.Rank
 	run("rank_list", func(ctx context.Context) (string, error) {
 		return withTimeout(ctx, func(ctx context.Context) (string, error) {
-			ranks, err := rank_list.Execute(ctx, client, id)
+			list, err := rank_list.Execute(ctx, client, id)
 			if err != nil {
 				return "", err
 			}
-			return fmt.Sprintf("%d 个榜单", len(ranks)), nil
+			ranks = list
+			return fmt.Sprintf("%d 个榜单", len(list)), nil
 		})
 	})
+
+	if full {
+		runS4(run, client, id, s4Samples{song: song, ranks: ranks, logged: id.UserID != 0})
+	}
 
 	fmt.Printf("\n汇总：通过 %d / 失败 %d\n", ok, failed)
 	return failed == 0
