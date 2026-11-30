@@ -187,7 +187,8 @@
 **现象**：搜索/播放的后台 goroutine 回调里更新界面状态，真窗口可能出问题。
 **为什么**：MyGo 的 UI 状态需在 UI 线程改。
 **怎么断**：`update` 钩子由接线层传 `win.Update`，后台回调走它；Tester 默认直接执行便于无窗口测试。
-（依 `fb53d15` commit body 与 `ui/ui.go`）
+**补充（2026-12-01）**：Tester 里**不要**用默认的直接执行回调去测「后台加载」——goroutine 会在 `Tester.Frame()` 布局途中改 `ListState`，表现为 `ui.(*node).layoutList` 的空指针 panic（没有 race 报告，容易被误判成列表 bug）。这类测试必须注入 `Update: func(fn func()) { ch <- fn }`，由测试线程逐个取出执行，与真实窗口的 `win.Update` 同构。
+（依 `fb53d15` commit body 与 `ui/ui.go`；2026-12-01 依 `ui/album_artist_test.go` 的 `updates` 收集器补充）
 
 ### 依赖注入用接口，便于 Tester 注入假实现　复发：✕
 **现象**：UI 直接依赖 `*player.Player`，测试要碰真实播放器。
