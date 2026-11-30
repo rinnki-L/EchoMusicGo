@@ -1,5 +1,7 @@
-// Package ui 实现搜索→播放闭环的极简界面，MyGo ui 自绘。
-// 第一版明确不做：歌词动效、频谱、EQ、登录、歌单、MV、云盘、评论、插件。
+// Package ui 实现 MyGo 自绘界面。S3 起提供三段式外壳 Shell（侧栏 / 内容 /
+// 播放栏 + 队列抽屉 + 歌词面板 + 登录遮罩），见 NewShell/ShellView；
+// 旧的 New/AppView 保留为单页搜索播放界面，供现有 main.go 接线。
+// 明确不做：歌词动效、频谱、EQ、MV、云盘、评论、插件。
 //
 // 依赖注入：search/resolve/player 全部由构造函数传入，Tester 测试注入假实现，
 // 不碰网络、不碰真实播放器。update 钩子由接线层提供（真实窗口传 win.Update），
@@ -38,6 +40,9 @@ const (
 	stateLoaded
 	stateEmpty
 	stateError
+	// stateUnavailable 表示依赖未接线（deps 里对应函数为 nil），
+	// 与「加载完成但为空」区分，界面显示「未接入」而不是空态。
+	stateUnavailable
 )
 
 // MusicPlayer 是界面需要的播放器能力，*player.Player 天然满足。
@@ -65,7 +70,7 @@ type App struct {
 	resolve func(ctx context.Context, s domain.SearchSong) (player.Source, error)
 	update  func(fn func())
 
-	state searchState
+	state  searchState
 	volume float64
 }
 

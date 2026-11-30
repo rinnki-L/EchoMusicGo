@@ -1,0 +1,686 @@
+package ui
+
+// S3 三段式界面外壳：左侧栏 / 中部内容 / 底部播放栏 + 队列抽屉 + 登录遮罩。
+//
+// 设计约束（见 AGENTS.md、LESSON.md §五）：
+//   - 所有网络请求都在 goroutine 里跑，结果经注入的 update 回主线程；
+//     View 只读状态、只发起异步加载，绝不同步请求。
+//   - 每个数据区块有自己的请求代号（generation），迟到的响应被丢弃，
+//     快速切页/切歌单不会用旧结果覆盖新页面。
+//   - Element/Context 不进入 Shell 字段，也不进入 goroutine；跨帧只保存
+//     字符串/切片/枚举/队列句柄/ListState/GridState/Bitmap。
+//   - 页面用自建 page 枚举，不引入路由库。
+//
+// 依赖方向：ui → player/api；队列以本地 Queue 接口出现，*services.Queue
+// 天然满足，ui 不 import services，测试可注入假实现。
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"probe/api/playlistcard"
+	"probe/api/rankcatalog"
+	"probe/domain"
+)
+
+// Queue 已在 queue.go 定义；这里补充播放器与登录的最小接口。
+
+// PlayerControl 是播放栏需要的播放器能力；*player.Player 天然满足。
+type PlayerControl interface {
+	Play()
+	Pause()
+	Stop()
+	Playing() bool
+	SetVolume(v float64)
+	Position() time.Duration
+	Duration() time.Duration
+	Seek(t time.Duration)
+}
+
+// LoginDeps 是登录编排的函数集合（services.AuthService 的适配面）。
+type LoginDeps struct {
+	// Start 申请二维码会话：key 用于轮询，imageDataURL 是 PNG data URL。
+	Start func(ctx context.Context) (key string, imageDataURL string, err error)
+	// Poll 查询扫码状态；authorized 时 services 已把凭证落盘。
+	Poll func(ctx context.Context, key string) (domain.QrLoginStatus, error)
+	// Logout 清除账号凭证。
+	Logout func() error
+	// CurrentUser 返回启动时的账号快照；未登录时 loggedIn=false。
+	CurrentUser func() (nickname string, loggedIn bool)
+}
+
+// PlaylistRow 是「我的歌单」的界面 view model，避免把 api DTO 泄漏进界面。
+// 调用方从 services.LibraryService.Playlists 的 UserPlaylist 映射。
+type PlaylistRow struct {
+	CloudListID uint64
+	Title       string
+	CoverURL    string
+	SongCount   int
+	// Kind 取 "owned" / "collected" / 其它；收藏歌单只列出并标注。
+	Kind string
+}
+
+// Collected 报告这是否是收藏歌单（服务端对该类歌单常返回 0 曲目）。
+func (r PlaylistRow) Collected() bool {
+	return strings.EqualFold(strings.TrimSpace(r.Kind), "collected")
+}
+
+// ShellDeps 是界面外壳的全部外部依赖。任何函数为 nil 时对应区块显示
+// 「未接入」，不 panic；这既方便 Tester，也让 main.go 可以分步接线。
+type ShellDeps struct {
+	// Search 搜索歌曲。
+	Search func(ctx context.Context, keyword string) ([]domain.SearchSong, error)
+	// Play 完成取址 + Open + Play + 播放历史；由服务层实现。
+	Play func(ctx context.Context, song domain.SearchSong) error
+	// Preload 可选：播放成功后预取下一首（player.Preload 适配）。
+	Preload func(ctx context.Context, song domain.SearchSong) error
+	// Queue 播放队列；nil 时 Shell 用本地队列（不持久化）。
+	Queue Queue
+	// Player 播放栏控制；nil 时播放栏只显示状态。
+	Player PlayerControl
+
+	// 发现页
+	Ranks          func(ctx context.Context) ([]rankcatalog.Rank, error)
+	DailyRecommend func(ctx context.Context) ([]domain.SearchSong, error)
+	TopPlaylists   func(ctx context.Context) ([]playlistcard.PlaylistCard, error)
+
+	// 我的 / 歌单详情
+	MyPlaylists    func(ctx context.Context) ([]PlaylistRow, error)
+	PlaylistTracks func(ctx context.Context, cloudListID uint64) ([]domain.SearchSong, error)
+
+	// Lyrics 可选：返回已解码的歌词纯文本（KRC 解析不在 S3 范围）。
+	Lyrics func(ctx context.Context, song domain.SearchSong) (string, error)
+
+	// Login 登录编排。
+	Login LoginDeps
+
+	// 音量偏好（store.LoadPreferences / SavePreferences 的适配）。
+	LoadVolume func() (float64, error)
+	SaveVolume func(volume float64) error
+
+	// FetchCover 可选：测试注入假下载器；nil 用 HTTP 下载并缩放到 256px。
+	FetchCover func(ctx context.Context, url string) ([]byte, error)
+
+	// Update 把状态变更送回 UI 线程（真实窗口传 win.Update）。
+	// nil 时直接执行，供无窗口 Tester 使用。
+	Update func(func())
+}
+
+type page int
+
+const (
+	pageDiscover page = iota
+	pageSearch
+	pageLibrary
+	pagePlaylist
+)
+
+// Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
+type Shell struct {
+	deps   ShellDeps
+	update func(func())
+
+	page   page
+	notice string
+
+	// --- 搜索 ---
+	query         string
+	searchKeyword string
+	results       []SearchRow
+	searchState   searchState
+	searchStatus  string
+	searchGen     uint64
+	searchList    ui.ListState
+
+	// --- 发现 ---
+	discoveryStarted bool
+	ranks            []rankcatalog.Rank
+	rankState        searchState
+	rankErr          string
+	rankGen          uint64
+
+	daily      []SearchRow
+	dailyState searchState
+	dailyErr   string
+	dailyGen   uint64
+
+	topCards []playlistcard.PlaylistCard
+	topState searchState
+	topErr   string
+	topGen   uint64
+	topGrid  ui.GridState
+	topPick  int
+
+	// --- 我的歌单 ---
+	playlists    []PlaylistRow
+	libraryState searchState
+	libraryErr   string
+	libraryGen   uint64
+	libraryList  ui.ListState
+
+	// --- 歌单详情 ---
+	detailRow    PlaylistRow
+	detailTracks []SearchRow
+	detailState  searchState
+	detailErr    string
+	detailGen    uint64
+	detailList   ui.ListState
+
+	// --- 队列抽屉 / 歌词 ---
+	queueOpen bool
+	queueList ui.ListState
+
+	lyricsOpen   bool
+	lyricsText   string
+	lyricsState  searchState
+	lyricsErr    string
+	lyricsGen    uint64
+	lyricsSongID string
+
+	// --- 播放栏 ---
+	queue       Queue
+	player      PlayerControl
+	volume      float64
+	volumeDirty bool
+	seekValue   float64
+	seeking     bool
+	nowPlaying  domain.SearchSong
+	hasPlaying  bool
+	playErr     string
+	playGen     uint64
+
+	// --- 账号 / 登录 ---
+	loggedIn  bool
+	nickname  string
+	avatarURL string
+
+	loginOpen   bool
+	login       loginState
+	loginKey    string
+	loginQR     *ui.Bitmap
+	loginStatus string
+	loginGen    uint64
+	loginStop   chan struct{}
+
+	covers *coverCache
+}
+
+// NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。
+// 它只做本地读取（音量、当前账号、队列当前项），不发网络请求。
+func NewShell(deps ShellDeps) *Shell {
+	if deps.Update == nil {
+		deps.Update = func(fn func()) { fn() }
+	}
+	s := &Shell{
+		deps:         deps,
+		update:       deps.Update,
+		page:         pageDiscover,
+		player:       deps.Player,
+		volume:       1,
+		login:        loginClosed,
+		topPick:      -1,
+		searchStatus: "输入歌名，回车或点「搜索歌曲」开始",
+		covers:       newCoverCache(deps.FetchCover, deps.Update),
+	}
+	if s.player != nil {
+		s.player.SetVolume(s.volume)
+	}
+	if deps.LoadVolume != nil {
+		if v, err := deps.LoadVolume(); err == nil {
+			s.volume = clampUnit(v)
+			if s.player != nil {
+				s.player.SetVolume(s.volume)
+			}
+		} else {
+			log.Printf("ui: 读取音量偏好失败: %v", err)
+		}
+	}
+	if deps.Queue != nil {
+		s.queue = deps.Queue
+	} else {
+		s.queue = newLocalQueue()
+	}
+	// 队列变更可能来自后台（自动续播），只触发重绘，不在回调里改元素。
+	// 注意：这里会覆盖队列上已有的 OnChange；main.go 接线时不要再设第二个。
+	s.queue.OnChange(func() { s.update(func() {}) })
+	if song, ok := s.queue.Current(); ok {
+		s.nowPlaying = song
+		s.hasPlaying = true
+	}
+	if deps.Login.CurrentUser != nil {
+		s.nickname, s.loggedIn = deps.Login.CurrentUser()
+	}
+	return s
+}
+
+// ShellView 返回给 mygo.NewWindow.Content 的视图（便于接线）。
+func ShellView(s *Shell) func(c *ui.Context) { return s.View }
+
+// View 构建三段式界面。每帧只读状态；首次进入发现页时异步加载数据。
+func (s *Shell) View(c *ui.Context) {
+	s.syncQueueCurrent()
+	if s.page == pageDiscover {
+		s.ensureDiscovery()
+	}
+	if s.page == pageLibrary {
+		s.ensureLibrary()
+	}
+
+	ui.Column(c).Fill().Children(func() {
+		ui.Row(c).Fill().Grow(1).Children(func() {
+			s.sidebar(c)
+			s.contentArea(c)
+		})
+		s.playerBar(c)
+	})
+
+	if s.queueOpen {
+		s.queueDrawer(c)
+	}
+	if s.lyricsOpen {
+		s.lyricsPanel(c)
+	}
+	if s.loginOpen {
+		s.loginOverlay(c)
+	}
+}
+
+// navigate 切页；发现/我的首次进入时异步加载，已加载的页面保留状态。
+func (s *Shell) navigate(p page) {
+	s.page = p
+	s.notice = ""
+	switch p {
+	case pageDiscover:
+		s.ensureDiscovery()
+	case pageLibrary:
+		s.ensureLibrary()
+	}
+}
+
+func (s *Shell) sidebar(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c).Width(180).FillHeight().Padding(14).Gap(6).
+		Background(t.Surface).Children(func() {
+		ui.Text(c, "EchoMusic").FontSize(18).Bold()
+		ui.Text(c, "酷狗音乐 · 自用").TextColor(t.TextMuted).FontSize(11)
+		ui.Divider(c)
+
+		nav := []struct {
+			p     page
+			label string
+		}{
+			{pageDiscover, "发现"},
+			{pageSearch, "搜索"},
+			{pageLibrary, "我的"},
+		}
+		for _, item := range nav {
+			label := item.label
+			if s.page == item.p || (item.p == pageLibrary && s.page == pagePlaylist) {
+				label = "● " + item.label
+			}
+			btn := ui.Button(c, label).FillWidth()
+			if s.page == item.p || (item.p == pageLibrary && s.page == pagePlaylist) {
+				btn.Background(t.Accent).TextColor(t.AccentText)
+			}
+			if btn.Clicked() {
+				s.navigate(item.p)
+			}
+		}
+
+		ui.Spacer(c).Grow(1)
+		ui.Divider(c)
+		if s.loggedIn {
+			name := s.nickname
+			if name == "" {
+				name = "已登录"
+			}
+			ui.Row(c).Gap(8).Children(func() {
+				ui.Avatar(c, name, nil)
+				ui.Column(c).Gap(2).Grow(1).Children(func() {
+					ui.Text(c, name).FontSize(13).MaxLines(1)
+					ui.Text(c, "已登录").TextColor(t.TextMuted).FontSize(10)
+				})
+				if ui.Button(c, "退出").Clicked() {
+					s.logout()
+				}
+			})
+		} else {
+			if ui.PrimaryButton(c, "扫码登录").Clicked() {
+				s.openLogin()
+			}
+			ui.Text(c, "未登录：可浏览发现页，歌单与每日推荐需登录").
+				TextColor(t.TextMuted).FontSize(11).Wrap()
+		}
+	})
+}
+
+func (s *Shell) contentArea(c *ui.Context) {
+	ui.Column(c).Fill().Grow(1).Padding(16).Gap(10).Children(func() {
+		if s.notice != "" {
+			s.noticeBar(c)
+		}
+		switch s.page {
+		case pageDiscover:
+			s.discoveryPage(c)
+		case pageSearch:
+			s.searchPage(c)
+		case pageLibrary:
+			s.libraryPage(c)
+		case pagePlaylist:
+			s.playlistPage(c)
+		}
+	})
+}
+
+func (s *Shell) noticeBar(c *ui.Context) {
+	t := c.Theme()
+	ui.Row(c).FillWidth().Padding(8, 10).Gap(8).Background(t.Surface).
+		Radius(t.Radius).Children(func() {
+		ui.Text(c, s.notice).TextColor(t.TextMuted).FontSize(12).Grow(1).Wrap()
+		if ui.Button(c, "关闭提示").Clicked() {
+			s.notice = ""
+		}
+	})
+}
+
+// refresh 在 UI 线程之外的状态变更后请求重绘。
+func (s *Shell) refresh() { s.update(func() {}) }
+
+// ensureDiscovery 只在第一次进入发现页时触发加载。
+func (s *Shell) ensureDiscovery() {
+	if s.discoveryStarted {
+		return
+	}
+	s.discoveryStarted = true
+	s.reloadDiscovery()
+}
+
+// reloadDiscovery 并发刷新榜单/每日推荐/推荐歌单，各自带请求代号。
+func (s *Shell) reloadDiscovery() {
+	s.loadRanks()
+	s.loadDaily()
+	s.loadTopPlaylists()
+}
+
+func (s *Shell) ensureLibrary() {
+	if s.libraryState == stateIdle {
+		s.loadLibrary()
+	}
+}
+
+// --- 小工具 ---
+
+func clampUnit(v float64) float64 {
+	switch {
+	case v != v: // NaN
+		return 1
+	case v < 0:
+		return 0
+	case v > 1:
+		return 1
+	default:
+		return v
+	}
+}
+
+func artistsOf(s domain.SearchSong) string {
+	names := make([]string, 0, len(s.Artists))
+	for _, a := range s.Artists {
+		if a.Name != "" {
+			names = append(names, a.Name)
+		}
+	}
+	if len(names) == 0 {
+		return "未知歌手"
+	}
+	return strings.Join(names, "、")
+}
+
+func songTitle(s domain.SearchSong) string {
+	if strings.TrimSpace(s.Title) == "" {
+		return "未知曲目"
+	}
+	return s.Title
+}
+
+func songDuration(s domain.SearchSong) string {
+	if s.DurationMS == nil {
+		return ""
+	}
+	return formatDuration(time.Duration(*s.DurationMS) * time.Millisecond)
+}
+
+func songsOf(rows []SearchRow) []domain.SearchSong {
+	out := make([]domain.SearchSong, len(rows))
+	for i := range rows {
+		out[i] = rows[i].Song
+	}
+	return out
+}
+
+// stateMessage 把三态变成一句话：空态写原因+下一步，错误只给简要原因。
+func stateMessage(st searchState, errText, emptyText string) (string, bool) {
+	switch st {
+	case stateLoading:
+		return "加载中…", true
+	case stateError:
+		return "加载失败：" + errText + "。可点「刷新」重试", true
+	case stateEmpty:
+		return emptyText, true
+	case stateUnavailable:
+		return errText + "；接线后会显示内容", true
+	case stateIdle:
+		return "尚未加载。可点「刷新」开始", true
+	default:
+		return "", false
+	}
+}
+
+// currentSongID 返回队列当前曲目的 ID，用于列表高亮；空队列返回 ""。
+func (s *Shell) currentSongID() string {
+	if s.queue == nil {
+		return ""
+	}
+	song, ok := s.queue.Current()
+	if !ok {
+		return ""
+	}
+	return song.ID
+}
+
+func (s *Shell) isPlayingID(id string) bool {
+	return id != "" && id == s.currentSongID()
+}
+
+// rowBackground 给当前播放项一个高亮底色。
+func rowBackground(t *ui.Theme, playing bool) ui.Color {
+	if playing {
+		return t.Accent.Alpha(0.18)
+	}
+	return ui.Transparent
+}
+
+// syncQueueCurrent 让播放栏跟随队列当前项。自动续播/外部改队列时，
+// 队列回调只触发重绘，标题与高亮在这里对齐。
+func (s *Shell) syncQueueCurrent() {
+	if s.queue == nil {
+		return
+	}
+	song, ok := s.queue.Current()
+	if !ok || song.ID == "" || song.ID == s.nowPlaying.ID {
+		return
+	}
+	s.nowPlaying = song
+	s.hasPlaying = true
+	s.playErr = ""
+	if s.lyricsOpen {
+		s.loadLyrics(song, true)
+	}
+}
+
+// playRows 把一组歌曲设为队列并从第 i 首开始播放。
+func (s *Shell) playRows(rows []SearchRow, i int) {
+	if i < 0 || i >= len(rows) || s.queue == nil {
+		return
+	}
+	s.queue.Replace(songsOf(rows))
+	s.queue.SetIndex(i)
+	s.playSong(rows[i].Song)
+}
+
+// playSong 立即更新「正在播放」状态，再异步取址/打开/播放。
+func (s *Shell) playSong(song domain.SearchSong) {
+	gen := s.beginPlay(song)
+	if s.lyricsOpen {
+		s.loadLyrics(song, true)
+	}
+	s.refresh()
+	if s.deps.Play == nil {
+		s.applyPlay(gen, fmt.Errorf("未接入播放服务"))
+		return
+	}
+	play := s.deps.Play
+	go func() {
+		err := play(context.Background(), song)
+		s.update(func() { s.applyPlay(gen, err) })
+		if err == nil {
+			s.preloadNext()
+		}
+	}()
+}
+
+// beginPlay 只改状态，返回本次播放的代号；测试直接调用它，不起 goroutine。
+func (s *Shell) beginPlay(song domain.SearchSong) uint64 {
+	s.playGen++
+	s.nowPlaying = song
+	s.hasPlaying = true
+	s.playErr = ""
+	return s.playGen
+}
+
+func (s *Shell) applyPlay(gen uint64, err error) {
+	if gen != s.playGen {
+		return
+	}
+	if err != nil {
+		log.Printf("ui: 播放失败: %v", err)
+		s.playErr = "播放失败：" + briefReason(err) + "。可换一首或检查网络"
+		s.refresh()
+	}
+}
+
+// preloadNext 在后台预取队列的下一首；失败只记日志。
+func (s *Shell) preloadNext() {
+	preload := s.deps.Preload
+	if preload == nil || s.queue == nil {
+		return
+	}
+	items := s.queue.Items()
+	idx := s.queue.Index()
+	if idx < 0 || idx+1 >= len(items) {
+		return
+	}
+	next := items[idx+1]
+	go func() {
+		if err := preload(context.Background(), next); err != nil {
+			log.Printf("ui: 预取下一首失败: %v", err)
+		}
+	}()
+}
+
+// selectNext 前进一首；到队尾返回 false 且不环绕。
+func (s *Shell) selectNext() (domain.SearchSong, bool) {
+	if s.queue == nil {
+		return domain.SearchSong{}, false
+	}
+	return s.queue.Next()
+}
+
+// selectPrev 后退一首；到队首返回 false 且不环绕。
+func (s *Shell) selectPrev() (domain.SearchSong, bool) {
+	if s.queue == nil {
+		return domain.SearchSong{}, false
+	}
+	return s.queue.Prev()
+}
+
+// togglePlay 播放/暂停切换；空队列时先尝试播当前项。
+func (s *Shell) togglePlay() {
+	if s.player == nil {
+		s.playErr = "未接入播放器"
+		return
+	}
+	if s.player.Playing() {
+		s.player.Pause()
+		return
+	}
+	if !s.hasPlaying {
+		if s.queue != nil {
+			if song, ok := s.queue.Current(); ok {
+				s.playSong(song)
+				return
+			}
+		}
+		s.playErr = "队列为空：先搜索或打开歌单"
+		return
+	}
+	s.player.Play()
+}
+
+// prevSong / nextSong 是播放栏按钮的动作。
+func (s *Shell) prevSong() {
+	song, ok := s.selectPrev()
+	if !ok {
+		s.playErr = "已经是第一首"
+		return
+	}
+	s.playSong(song)
+}
+
+func (s *Shell) nextSong() {
+	song, ok := s.selectNext()
+	if !ok {
+		s.playErr = "已经是最后一首"
+		return
+	}
+	s.playSong(song)
+}
+
+// jumpQueue 跳到队列第 i 首并播放（队列抽屉点击）。
+func (s *Shell) jumpQueue(i int) {
+	if s.queue == nil || !s.queue.SetIndex(i) {
+		return
+	}
+	song, ok := s.queue.Current()
+	if !ok {
+		return
+	}
+	s.playSong(song)
+}
+
+// coverElem 按 URL 显示封面；缓存未命中时起一次异步下载，失败/无 URL 显示占位。
+func (s *Shell) coverElem(c *ui.Context, url string, w, h float32) ui.Element {
+	t := c.Theme()
+	if bm := s.covers.get(url); bm != nil {
+		return ui.Image(c, bm).Width(w).Height(h).Fit(ui.Cover)
+	}
+	if url != "" {
+		s.covers.request(url)
+	}
+	return ui.Box(c).Width(w).Height(h).Background(t.Surface).Radius(t.Radius).
+		Center().Children(func() {
+		ui.Text(c, "♪").FontSize(min32(w, h) * 0.38).TextColor(t.TextMuted)
+	})
+}
+
+func min32(a, b float32) float32 {
+	if a < b {
+		return a
+	}
+	return b
+}

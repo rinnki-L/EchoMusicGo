@@ -1,0 +1,552 @@
+package ui
+
+// 各页面：发现 / 搜索 / 我的歌单 / 歌单详情。
+//
+// 每个数据区块有自己的 generation；apply* 先比对代号，迟到的响应直接丢弃。
+// 页面文案遵守三态纪律：空态写原因 + 下一步，错误只给简要原因。
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"sort"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+
+	"probe/api/playlistcard"
+	"probe/api/rankcatalog"
+	"probe/domain"
+)
+
+// ---------------- 发现 ----------------
+
+func (s *Shell) loadRanks() {
+	s.rankGen++
+	gen := s.rankGen
+	s.rankErr = ""
+	if s.deps.Ranks == nil {
+		s.rankState = stateUnavailable
+		s.rankErr = "未接入榜单服务"
+		return
+	}
+	s.rankState = stateLoading
+	ranks := s.deps.Ranks
+	go func() {
+		data, err := ranks(context.Background())
+		s.update(func() { s.applyRanks(gen, data, err) })
+	}()
+}
+
+func (s *Shell) applyRanks(gen uint64, ranks []rankcatalog.Rank, err error) {
+	if gen != s.rankGen {
+		return
+	}
+	if err != nil {
+		log.Printf("ui: 榜单加载失败: %v", err)
+		s.rankState = stateError
+		s.rankErr = briefReason(err)
+		return
+	}
+	if len(ranks) == 0 {
+		s.rankState = stateEmpty
+		s.rankErr = ""
+		return
+	}
+	s.ranks = ranks
+	s.rankState = stateLoaded
+}
+
+func (s *Shell) loadDaily() {
+	s.dailyGen++
+	gen := s.dailyGen
+	s.dailyErr = ""
+	if !s.loggedIn {
+		// 每日推荐需要登录；先给可执行的下一步，不拿预期中的认证错误恶心用户。
+		s.dailyState = stateEmpty
+		return
+	}
+	if s.deps.DailyRecommend == nil {
+		s.dailyState = stateUnavailable
+		s.dailyErr = "未接入每日推荐服务"
+		return
+	}
+	s.dailyState = stateLoading
+	daily := s.deps.DailyRecommend
+	go func() {
+		songs, err := daily(context.Background())
+		s.update(func() { s.applyDaily(gen, songs, err) })
+	}()
+}
+
+func (s *Shell) applyDaily(gen uint64, songs []domain.SearchSong, err error) {
+	if gen != s.dailyGen {
+		return
+	}
+	if err != nil {
+		log.Printf("ui: 每日推荐加载失败: %v", err)
+		s.dailyState = stateError
+		s.dailyErr = briefReason(err)
+		return
+	}
+	if len(songs) == 0 {
+		s.dailyState = stateEmpty
+		s.dailyErr = ""
+		return
+	}
+	s.daily = mapRows(songs)
+	s.dailyState = stateLoaded
+}
+
+func (s *Shell) loadTopPlaylists() {
+	s.topGen++
+	gen := s.topGen
+	s.topErr = ""
+	if s.deps.TopPlaylists == nil {
+		s.topState = stateUnavailable
+		s.topErr = "未接入推荐歌单服务"
+		return
+	}
+	s.topState = stateLoading
+	top := s.deps.TopPlaylists
+	go func() {
+		cards, err := top(context.Background())
+		s.update(func() { s.applyTopPlaylists(gen, cards, err) })
+	}()
+}
+
+func (s *Shell) applyTopPlaylists(gen uint64, cards []playlistcard.PlaylistCard, err error) {
+	if gen != s.topGen {
+		return
+	}
+	if err != nil {
+		log.Printf("ui: 推荐歌单加载失败: %v", err)
+		s.topState = stateError
+		s.topErr = briefReason(err)
+		return
+	}
+	if len(cards) == 0 {
+		s.topState = stateEmpty
+		s.topErr = ""
+		return
+	}
+	s.topCards = cards
+	s.topState = stateLoaded
+	s.topPick = -1
+	s.topGrid = ui.GridState{}
+}
+
+func (s *Shell) discoveryPage(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c).Fill().Gap(12).Children(func() {
+		ui.Row(c).FillWidth().Children(func() {
+			ui.Text(c, "发现").FontSize(22).Bold()
+			ui.Spacer(c).Grow(1)
+			if ui.Button(c, "刷新").Clicked() {
+				s.reloadDiscovery()
+			}
+		})
+		ui.Scroll(c).Fill().Grow(1).Children(func() {
+			ui.Column(c).FillWidth().Gap(18).Children(func() {
+				s.ranksSection(c, t)
+				s.dailySection(c, t)
+				s.topPlaylistsSection(c, t)
+			})
+		})
+	})
+}
+
+func (s *Shell) ranksSection(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		ui.Text(c, "排行榜").FontSize(15).Bold()
+		if msg, show := stateMessage(s.rankState, s.rankErr, "榜单列表为空：服务端没有返回榜单。可点「刷新」重试"); show {
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12)
+			return
+		}
+		ui.ScrollHorizontal(c).FillWidth().Height(96).Gap(8).Children(func() {
+			for _, rank := range s.ranks {
+				freq := rank.UpdateFrequency
+				if freq == "" {
+					freq = "更新频率未知"
+				}
+				ui.Column(c).Width(200).Height(92).Padding(10).Gap(4).
+					Background(t.Surface).Radius(t.Radius).
+					OnClick(func() {
+						s.notice = "榜单详情待接入：S4 的 rank_audio 落地后可从榜单进入"
+					}).Children(func() {
+					ui.Text(c, rank.Title).Bold().MaxLines(1)
+					ui.Text(c, freq).TextColor(t.TextMuted).FontSize(11).MaxLines(1)
+					ui.Text(c, rank.Description).TextColor(t.TextMuted).FontSize(11).MaxLines(2)
+				})
+			}
+		})
+	})
+}
+
+func (s *Shell) dailySection(c *ui.Context, t *ui.Theme) {
+	empty := "今天没有每日推荐：可点「刷新」重试，或稍后再看"
+	if !s.loggedIn {
+		empty = "每日推荐需要登录酷狗账号：点左下角「扫码登录」后即可查看"
+	}
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Text(c, "每日推荐").FontSize(15).Bold()
+		if msg, show := stateMessage(s.dailyState, s.dailyErr, empty); show {
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12)
+			return
+		}
+		playingID := s.currentSongID()
+		for i, row := range s.daily {
+			idx := i
+			ui.Row(c).FillWidth().Background(rowBackground(t, row.Song.ID == playingID)).
+				Radius(t.Radius).Children(func() {
+				line := fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
+				if row.Duration != "" {
+					line += "  ·  " + row.Duration
+				}
+				if ui.Text(c, line).FillWidth().Padding(6, 8).RowClicked() {
+					s.playRows(s.daily, idx)
+				}
+			})
+		}
+	})
+}
+
+func (s *Shell) topPlaylistsSection(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		ui.Text(c, "推荐歌单").FontSize(15).Bold()
+		if msg, show := stateMessage(s.topState, s.topErr, "推荐歌单为空：服务端没有返回歌单。可点「刷新」重试"); show {
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12)
+			return
+		}
+		s.topGrid.Selected = &s.topPick
+		grid := ui.GridView(c, &s.topGrid, len(s.topCards), 150, 196, func(i int) {
+			card := s.topCards[i]
+			ui.Column(c).FillWidth().Gap(4).Padding(6).Background(t.Surface).
+				Radius(t.Radius).Children(func() {
+				s.coverElem(c, card.CoverURL, 138, 138)
+				ui.Text(c, card.Title).Bold().MaxLines(1)
+				meta := card.Creator
+				if card.SongCount != nil {
+					if meta != "" {
+						meta += " · "
+					}
+					meta += fmt.Sprintf("%d 首", *card.SongCount)
+				}
+				if meta == "" {
+					meta = "歌单"
+				}
+				ui.Text(c, meta).TextColor(t.TextMuted).FontSize(11).MaxLines(1)
+			})
+		}).FillWidth().Height(420)
+		if grid.Changed() && s.topPick >= 0 && s.topPick < len(s.topCards) {
+			s.notice = "推荐歌单详情待接入：S4 提供公开歌单曲目端点后从这里进入"
+		}
+	})
+}
+
+// ---------------- 搜索 ----------------
+
+func (s *Shell) doSearch() {
+	keyword := strings.TrimSpace(s.query)
+	if keyword == "" {
+		s.searchGen++ // 作废在途搜索
+		s.searchState = stateIdle
+		s.searchStatus = "请输入歌名再搜索"
+		s.results = nil
+		return
+	}
+	gen := s.beginSearch(keyword)
+	if s.deps.Search == nil {
+		s.applySearch(gen, nil, fmt.Errorf("未接入搜索服务"))
+		return
+	}
+	search := s.deps.Search
+	go func() {
+		songs, err := search(context.Background(), keyword)
+		s.update(func() { s.applySearch(gen, songs, err) })
+	}()
+}
+
+// beginSearch 立即进入加载态并返回请求代号；测试直接调用它。
+func (s *Shell) beginSearch(keyword string) uint64 {
+	s.searchGen++
+	s.searchKeyword = keyword
+	s.searchState = stateLoading
+	s.searchStatus = "搜索中…"
+	s.results = nil
+	s.searchList = ui.ListState{}
+	return s.searchGen
+}
+
+func (s *Shell) applySearch(gen uint64, songs []domain.SearchSong, err error) {
+	if gen != s.searchGen {
+		return
+	}
+	if err != nil {
+		log.Printf("ui: 搜索失败: %v", err)
+		s.searchState = stateError
+		s.searchStatus = "搜索失败：" + briefReason(err) + "。请检查网络后重试"
+		return
+	}
+	if len(songs) == 0 {
+		s.searchState = stateEmpty
+		s.searchStatus = fmt.Sprintf("没找到《%s》：换个关键词，或检查网络后重试", s.searchKeyword)
+		return
+	}
+	s.results = mapRows(songs)
+	s.searchState = stateLoaded
+	s.searchStatus = fmt.Sprintf("找到 %d 首，点一行播放", len(s.results))
+}
+
+func (s *Shell) searchPage(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c).Fill().Gap(10).Children(func() {
+		ui.Text(c, "搜索").FontSize(22).Bold()
+		ui.Row(c).Gap(8).Children(func() {
+			input := ui.TextInput(c, &s.query).Placeholder("输入歌名").
+				Label("搜索关键词").Width(320)
+			if input.Submitted() || ui.PrimaryButton(c, "搜索歌曲").Clicked() {
+				s.doSearch()
+			}
+		})
+		if s.searchStatus != "" {
+			ui.Text(c, s.searchStatus).TextColor(t.TextMuted).FontSize(12).Wrap()
+		}
+		if s.searchState != stateLoaded {
+			return
+		}
+		playingID := s.currentSongID()
+		ui.List(c, &s.searchList, len(s.results), func(i int) {
+			row := s.results[i]
+			idx := i
+			ui.Row(c).FillWidth().Background(rowBackground(t, row.Song.ID == playingID)).
+				Radius(t.Radius).Children(func() {
+				line := fmt.Sprintf("%s  ·  %s", row.Title, row.Artists)
+				if row.Album != "" {
+					line += "  ·  " + row.Album
+				}
+				if row.Duration != "" {
+					line += "  ·  " + row.Duration
+				}
+				if ui.Text(c, line).FillWidth().Padding(6, 8).RowClicked() {
+					s.playRows(s.results, idx)
+				}
+			})
+		}).Grow(1)
+	})
+}
+
+// ---------------- 我的歌单 ----------------
+
+func (s *Shell) loadLibrary() {
+	s.libraryGen++
+	gen := s.libraryGen
+	s.libraryErr = ""
+	if s.deps.MyPlaylists == nil {
+		s.libraryState = stateUnavailable
+		s.libraryErr = "未接入歌单服务"
+		return
+	}
+	s.libraryState = stateLoading
+	mine := s.deps.MyPlaylists
+	go func() {
+		rows, err := mine(context.Background())
+		s.update(func() { s.applyLibrary(gen, rows, err) })
+	}()
+}
+
+func (s *Shell) applyLibrary(gen uint64, rows []PlaylistRow, err error) {
+	if gen != s.libraryGen {
+		return
+	}
+	if err != nil {
+		log.Printf("ui: 歌单加载失败: %v", err)
+		s.libraryState = stateError
+		s.libraryErr = briefReason(err)
+		return
+	}
+	if len(rows) == 0 {
+		s.libraryState = stateEmpty
+		s.libraryErr = ""
+		return
+	}
+	// 自建歌单优先显示，收藏歌单列在后面并标注；同组内保持服务端顺序。
+	rows = append([]PlaylistRow(nil), rows...)
+	sort.SliceStable(rows, func(i, j int) bool {
+		return !rows[i].Collected() && rows[j].Collected()
+	})
+	s.playlists = rows
+	s.libraryState = stateLoaded
+	s.libraryList = ui.ListState{}
+}
+
+func (s *Shell) libraryPage(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c).Fill().Gap(10).Children(func() {
+		ui.Row(c).FillWidth().Children(func() {
+			ui.Text(c, "我的歌单").FontSize(22).Bold()
+			ui.Spacer(c).Grow(1)
+			if s.loggedIn {
+				if ui.Button(c, "刷新").Clicked() {
+					s.loadLibrary()
+				}
+			}
+		})
+
+		if !s.loggedIn {
+			ui.Row(c).Gap(8).Children(func() {
+				ui.Text(c, "未登录：歌单需要酷狗账号。扫码登录后这里会列出你的自建与收藏歌单。").
+					TextColor(t.TextMuted).FontSize(12).Wrap()
+				if ui.PrimaryButton(c, "扫码登录").Clicked() {
+					s.openLogin()
+				}
+			})
+			return
+		}
+
+		if msg, show := stateMessage(s.libraryState, s.libraryErr, "账号下没有歌单：可在酷狗 App 创建或收藏歌单，然后点「刷新」"); show {
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12).Wrap()
+			return
+		}
+
+		rows := s.playlists
+		ui.List(c, &s.libraryList, len(rows), func(i int) {
+			row := rows[i]
+			idx := i
+			ui.Row(c).FillWidth().Gap(8).Children(func() {
+				s.coverElem(c, row.CoverURL, 40, 40)
+				kind := "自建"
+				if row.Collected() {
+					kind = "收藏"
+				}
+				line := fmt.Sprintf("%s  ·  %s  ·  %d 首", row.Title, kind, row.SongCount)
+				if ui.Text(c, line).FillWidth().Padding(6, 8).RowClicked() {
+					s.openPlaylist(rows[idx])
+				}
+			})
+		}).Grow(1)
+	})
+}
+
+// ---------------- 歌单详情 ----------------
+
+// beginPlaylist 切到详情页并进入加载态，返回请求代号；测试直接调用它。
+func (s *Shell) beginPlaylist(row PlaylistRow) uint64 {
+	s.detailRow = row
+	s.detailTracks = nil
+	s.detailState = stateLoading
+	s.detailErr = ""
+	s.detailList = ui.ListState{}
+	s.detailGen++
+	s.page = pagePlaylist
+	return s.detailGen
+}
+
+func (s *Shell) openPlaylist(row PlaylistRow) {
+	gen := s.beginPlaylist(row)
+	if s.deps.PlaylistTracks == nil {
+		s.applyPlaylist(gen, nil, fmt.Errorf("未接入歌单曲目服务"))
+		return
+	}
+	tracks := s.deps.PlaylistTracks
+	go func() {
+		songs, err := tracks(context.Background(), row.CloudListID)
+		s.update(func() { s.applyPlaylist(gen, songs, err) })
+	}()
+}
+
+func (s *Shell) applyPlaylist(gen uint64, songs []domain.SearchSong, err error) {
+	if gen != s.detailGen {
+		return
+	}
+	if err != nil {
+		log.Printf("ui: 歌单曲目加载失败: %v", err)
+		s.detailState = stateError
+		s.detailErr = briefReason(err)
+		return
+	}
+	if len(songs) == 0 {
+		s.detailState = stateEmpty
+		s.detailErr = ""
+		return
+	}
+	s.detailTracks = mapRows(songs)
+	s.detailState = stateLoaded
+	s.detailList = ui.ListState{}
+}
+
+func (s *Shell) playlistPage(c *ui.Context) {
+	t := c.Theme()
+	row := s.detailRow
+	kind := "自建歌单"
+	if row.Collected() {
+		kind = "收藏歌单"
+	}
+	count := row.SongCount
+	if s.detailState == stateLoaded {
+		count = len(s.detailTracks)
+	}
+
+	ui.Column(c).Fill().Gap(10).Children(func() {
+		ui.Row(c).FillWidth().Gap(12).Children(func() {
+			if ui.Button(c, "返回我的歌单").Clicked() {
+				s.navigate(pageLibrary)
+			}
+			s.coverElem(c, row.CoverURL, 72, 72)
+			ui.Column(c).Gap(4).Grow(1).Children(func() {
+				title := row.Title
+				if title == "" {
+					title = "歌单"
+				}
+				ui.Text(c, title).FontSize(20).Bold().MaxLines(1)
+				ui.Text(c, fmt.Sprintf("%s · %d 首", kind, count)).
+					TextColor(t.TextMuted).FontSize(12)
+			})
+			if s.detailState == stateLoaded {
+				if ui.PrimaryButton(c, "播放全部").Clicked() {
+					s.playRows(s.detailTracks, 0)
+				}
+			}
+		})
+		ui.Divider(c)
+
+		switch s.detailState {
+		case stateLoading:
+			ui.Text(c, "曲目加载中…").TextColor(t.TextMuted).FontSize(12)
+			return
+		case stateError:
+			ui.Text(c, "曲目加载失败："+s.detailErr+"。可返回后重进，或检查网络").
+				TextColor(t.TextMuted).FontSize(12).Wrap()
+			return
+		case stateEmpty:
+			msg := "这个歌单没有曲目：可以返回换一个歌单。"
+			if row.Collected() {
+				msg = "收藏歌单没有返回曲目：服务端对该类歌单只返回 0 首（已知行为）。请换一个自建歌单。"
+			}
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12).Wrap()
+			return
+		case stateUnavailable:
+			ui.Text(c, "未接入歌单曲目服务").TextColor(t.TextMuted).FontSize(12)
+			return
+		}
+		if s.detailState != stateLoaded {
+			return
+		}
+
+		playingID := s.currentSongID()
+		ui.List(c, &s.detailList, len(s.detailTracks), func(i int) {
+			track := s.detailTracks[i]
+			idx := i
+			ui.Row(c).FillWidth().Background(rowBackground(t, track.Song.ID == playingID)).
+				Radius(t.Radius).Children(func() {
+				line := fmt.Sprintf("%d. %s  ·  %s", i+1, track.Title, track.Artists)
+				if track.Duration != "" {
+					line += "  ·  " + track.Duration
+				}
+				if ui.Text(c, line).FillWidth().Padding(6, 8).RowClicked() {
+					s.playRows(s.detailTracks, idx)
+				}
+			})
+		}).Grow(1)
+	})
+}
