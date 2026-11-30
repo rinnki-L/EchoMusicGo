@@ -2,8 +2,8 @@
 
 > 上游基准 commit `470c938`（v0.1.10）。清单从 `lib.rs:31-541` 的 `Request` 枚举实测提取：
 > **134 个 operation**（含本地操作 `Capabilities`），`module/` 下 **136 个 .rs 文件**
-> （135 个端点模块 + `mod.rs`）。Go 版当前已实现 **41 个 operation**
-> （search/playback 2 + L1-P0 16 + L1-P1 23），另有 9 个共享 helper 包（`catalog`/`recommend`/
+> （135 个端点模块 + `mod.rs`）。Go 版当前已实现 **42 个 operation**
+> （search/playback 2 + L1-P0 16 + L1-P1 23 + S0 的 `RegisterDev`），另有 9 个共享 helper 包（`catalog`/`recommend`/
 > `comment`/`apivalidate`/`rankcatalog`/`playlistcard`/`playlistsong`/`loginkit`/`userkit`）支撑端点复用。
 >
 > 说明：部分 operation 名与 module 文件名不一致（上游自身的历史遗留，如
@@ -115,7 +115,7 @@
 
 > 从 `lib.rs:31-541` 的 `Request` 枚举按声明顺序实测提取，共 **134 条**。⚠ 标记表示
 > operation 名与 module 文件名不一致（上游历史遗留，Go 版目录名以 module 文件名为准）。
-> 已实现的 41 条（search/playback 2 + L1-P0 16 + L1-P1 23）见 §2/§3 的 ✅；本节只做映射，不重复状态。
+> 已实现的 41 条（search/playback 2 + L1-P0 16 + L1-P1 23 + S0 的 `RegisterDev`）见 §2/§3 的 ✅；本节只做映射，不重复状态。
 
 | 1 | AudioMatch | audio_match |
 | 2 | TopSong | top_song |

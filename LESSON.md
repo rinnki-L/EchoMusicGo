@@ -62,7 +62,13 @@
 **现象**：`apiutil` 的 18 个 origin→host、签名/验证全绿，但从未连过真实服务。
 **为什么**：测试走本地回环代理，线上真实响应形态未实测。
 **怎么断**：commit body 明确"未连真实 Kugou 服务，线上响应形态未经实测"；真实联调必须带登录态/签名，不冒充通过。
-（依 `7ec16cf` commit body）
+（依 `7ec16cf` commit body；2026-11-30 起 `tools/livecheck` 可带登录态跑 9 条关键链路，真网结论才算数）
+
+### register_dev 会 `status=1` 却不给 DFID（风控），别当解码 bug 乱改　复发：✕
+**现象**：真网上 `/risk/v3/r_register_dev` 返回 `{"status":1,"error_code":0,"data":[]}`，`device_registration_unassigned`；同一 GUID 稍后重试又能拿到 DFID。
+**为什么**：风控按 IP/频率决定是否分配设备身份，上游 `register_dev.rs:1-2` 已明说"acknowledgement can omit the assigned identity even on status=1"。
+**怎么断**：保持 unassigned 是失败语义（不伪造 DFID），调用方用临时身份（DFID `-`）继续并稍后重试；不要因此怀疑签名/加密——能解出明文信封就说明传输链路是对的。
+（2026-11-30 livecheck 实测：首次 unassigned，重试同一 GUID 得到 DFID）
 
 ---
 
@@ -91,6 +97,12 @@
 **为什么**：上游 `error.rs:39` 明确 `ApiError` 与日志不得含 URL/签名 query/token。
 **怎么断**：`ApiError` 只带 kind/code/诊断；错误文本用固定模板，配一条"错误文本不含 msg/auth/URL/token"的断言。
 （依 `00-SHARED-CONTRACT.md` §0 与 `f0efe29` commit body）
+
+### 云歌单曲目端点对「收藏」歌单返回 count=0，别当成解码 bug　复发：✕
+**现象**：`/v4/get_list_all_file_v3` 传收藏歌单（`kind=collected`）的 `listid`，返回 `count:0, list_ver:0, info:null`；同一账号的自建歌单（`kind=owned`）能拿到完整曲目。
+**为什么**：服务端对该端点只放行自建歌单的曲目读取；收藏歌单要走公开/其它链路。
+**怎么断**：冒烟与测试选 `owned` 歌单当样本（`tools/livecheck` 的 `playlistScore` 已按此排序）；收藏歌单 0 曲目不是 Go 解码错误，禁止据此改 convert。
+（2026-11-30 livecheck 实测：listid=11 收藏 → count=0；listid=2 自建 → 213 首并成功解码）
 
 ---
 

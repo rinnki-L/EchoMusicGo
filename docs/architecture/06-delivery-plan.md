@@ -57,6 +57,26 @@ P2 只搬界面用到的写操作（`playlist_add/del/update/tracks_add/tracks_d
 持久化：`store/` 第一版用 JSON 文件（设置 / 凭证 / 搜索历史，凭证权限 0600）。
 数据长到需要查询、分页、迁移时换 `modernc.org/sqlite`（纯 Go、无 cgo），单独提交并补迁移测试。
 
+### S0 结果（2026-11-30）
+
+真机联调第一次跑通，登录态为自用账号；9 条链路全绿：
+
+| 链路 | 结果 |
+| --- | --- |
+| `register_dev` | 首次 `status=1` 但 `data:[]`（风控），重试同一 GUID 分配到 DFID；GUID/MID 按上游 `DeviceIdentity.cpp` 生成并落盘 |
+| `search` | 30 首，首条《晴天》 |
+| `song_url_auth_merge` | 主链 2 条 / 备份 1 条（URL 未打印，未泄露 key/auth） |
+| `search_lyric` + `lyric` | 1 个候选，KRC 正文 5592 字节（base64） |
+| `user_detail` | 昵称与 uid 正确 |
+| `user_playlist` | 4 个歌单（自建/收藏/喜欢） |
+| `playlist_detail` | 《Ricardo喜欢的音乐》213 首 |
+| `playlist_track_all_new` | 30 首成功解码，首条《泪流决堤》 |
+| `rank_list` | 55 个榜单 |
+
+已记入 `LESSON.md`：register_dev 的 unassigned 属风控而非解码 bug；`v4/get_list_all_file_v3`
+对收藏歌单返回 0 曲目，冒烟样本要选自建歌单。复跑命令：`go run ./tools/livecheck -smoke`
+（凭证在 `store`，0600；`-login` 重新扫码）。
+
 ---
 
 ## 2. 单个模块的标准流水线（每个模块都要走完）
@@ -127,14 +147,15 @@ bash tools/check-upstream.sh    # 上游协议面是否变化（起步应为 0�
 | --- | --- | --- | --- | --- | --- |
 | L0 接线 | ✅ 完成 | 通过（H1/M2 打回已修） | 通过 | 完成（M1/L2/L3/L5/M6） | — |
 | L1-P0 端点 | ✅ 完成（16 端点） | 通过（CRITICAL Host/Router 回退 + HIGH 测试修复） | 通过（18 端点注册机检） | 完成（常量统一/userkit/死代码） | MD5 key 公式按源码修正；`07/08` 契约已校正 |
-| L1-P1 端点 | ⏸ 暂停（23/45） | 部分（主代理自查） | 通过（41 端点注册机检） | 部分（9 共享 helper 已提取） | 剩 22 个转入 S4，按界面需求排序（§1.5） |
+| L1-P1 端点 | ⏸ 暂停（23/45） | 部分（主代理自查） | 通过（42 端点注册机检） | 部分（9 共享 helper 已提取） | 剩 22 个转入 S4，按界面需求排序（§1.5） |
 | L1-P2/P3 端点 | ⏸ 降级为按需 | — | — | — | 不再整批搬；只搬界面真正调用的写操作（§1.5） |
-| L2 服务/存储 | 🔄 S2 | — | — | — | 替换为 S2：`services` 四件 + `store/` JSON |
+| S0 验证底座 | ✅ 完成 | 通过（自用账号真机） | 9 条链路全绿 | — | `register_dev` + `store/` + `livecheck`；见 §1.5「S0 结果」 |
+| L2 服务/存储 | 🔄 S2 | — | — | — | 替换为 S2：`services` 四件；`store/` JSON 首版已在 S0 落地 |
 | L3-P0 UI | 🔄 S3 | — | — | — | 替换为 S3：三段式外壳 |
 | L3-P1 UI | ⬜ S5 | — | — | — | 设置/托盘/迷你/桌面歌词 |
 
-> 进度（2026-11-30）：协议层 41/134（api 9592 行 + 测试 5587 行）；服务层 + UI 合计 658 行；
-> 真网验证 0/41；`apiutil`/`domain`/`apiutil`/`player`/`ui` 仍无测试（`services` 只有 bridge 一处）。
+> 进度（2026-11-30）：协议层 42/134（api + register_dev）；服务层 + UI 仍薄，但 S0 已补齐
+> 设备身份/凭证持久化与真机冒烟（9 条链路）；`apiutil`/`domain`/`player`/`ui` 仍无测试。
 
 ### 执行障碍记录（2026-11-30，含更正）
 

@@ -335,23 +335,32 @@ func runSmoke(ctx context.Context, client *apiutil.Client, id apiutil.Identity, 
 		})
 	})
 
-	var first *user_playlist.UserPlaylist
+	// 选曲目最多的歌单：空歌单无法证明曲目 DTO 解码正确。
+	var detailTarget, tracksTarget *user_playlist.UserPlaylist
 	if playlists != nil {
 		for i := range playlists.Page.Items {
-			if playlists.Page.Items[i].GlobalID != "" {
-				first = &playlists.Page.Items[i]
-				break
+			item := &playlists.Page.Items[i]
+			// 自建歌单优先：实测 2026-11-30，v4/get_list_all_file_v3 对"收藏"歌单
+			// 返回 count=0（服务端限制），自建歌单能拿到完整曲目，验证力更强。
+			better := func(current *user_playlist.UserPlaylist) bool {
+				return current == nil || playlistScore(item) > playlistScore(current)
+			}
+			if item.GlobalID != "" && better(detailTarget) {
+				detailTarget = item
+			}
+			if item.CloudListID != nil && *item.CloudListID != 0 && better(tracksTarget) {
+				tracksTarget = item
 			}
 		}
 	}
 
 	run("playlist_detail", func(ctx context.Context) (string, error) {
-		if first == nil {
+		if detailTarget == nil {
 			return "", errors.New("没有可用歌单样本")
 		}
 		return withTimeout(ctx, func(ctx context.Context) (string, error) {
 			details, apiErr := playlist_detail.Execute(ctx, client, id, playlist_detail.Query{
-				GlobalIDs: []string{first.GlobalID},
+				GlobalIDs: []string{detailTarget.GlobalID},
 			})
 			if apiErr != nil {
 				return "", apiErr
@@ -364,17 +373,21 @@ func runSmoke(ctx context.Context, client *apiutil.Client, id apiutil.Identity, 
 	})
 
 	run("playlist_track_all_new", func(ctx context.Context) (string, error) {
-		if first == nil || first.CloudListID == nil || *first.CloudListID == 0 {
+		if tracksTarget == nil {
 			return "", errors.New("没有 cloud_list_id 样本")
 		}
 		return withTimeout(ctx, func(ctx context.Context) (string, error) {
 			tracks, apiErr := playlist_track_all_new.Execute(ctx, client, id, playlist_track_all_new.Query{
-				CloudListID: *first.CloudListID, Page: 1, PageSize: 30,
+				CloudListID: *tracksTarget.CloudListID, Page: 1, PageSize: 30,
 			})
 			if apiErr != nil {
 				return "", apiErr
 			}
-			return fmt.Sprintf("%d 首", len(tracks.Page.Items)), nil
+			sample := ""
+			if len(tracks.Page.Items) > 0 {
+				sample = "，首条《" + tracks.Page.Items[0].Song.Title + "》"
+			}
+			return fmt.Sprintf("《%s》%d 首%s", tracksTarget.Title, len(tracks.Page.Items), sample), nil
 		})
 	})
 
@@ -459,6 +472,22 @@ func orDash(value string) string {
 		return "-"
 	}
 	return value
+}
+
+// playlistScore 让自建歌单排在收藏歌单之前，其余按曲目数排序。
+func playlistScore(item *user_playlist.UserPlaylist) uint64 {
+	score := songCount(item)
+	if item.Kind == user_playlist.KindOwned {
+		score += 1 << 40
+	}
+	return score
+}
+
+func songCount(item *user_playlist.UserPlaylist) uint64 {
+	if item == nil || item.SongCount == nil {
+		return 0
+	}
+	return *item.SongCount
 }
 
 func countText(n *uint64) string {
