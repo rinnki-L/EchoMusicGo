@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -197,16 +198,41 @@ func TestShortcutBindingForPlayMode(t *testing.T) {
 	}
 }
 
+// syncShell 构造一个「播放不落网络、可等待」的 Shell。
+//
+// playSong 会起 goroutine 调 deps.Play，再用 deps.Update 回到 UI 线程；
+// Tester 里 Update 默认直接执行，于是 applyPlay 跑在 worker 上。测试要断言
+// Shell 状态就必须等它结束，否则读 s.playErr/playGen 与写方并发（-race 会报）。
+// 这里让 Update 先执行 fn 再关闭本次完成信号，测试用 waitPlay 收口。
+func syncShell(t *testing.T, deps ShellDeps) (*Shell, func()) {
+	t.Helper()
+	done := make(chan struct{}, 16)
+	deps.Play = func(context.Context, domain.SearchSong) error { return nil }
+	deps.Update = func(fn func()) {
+		fn()
+		done <- struct{}{}
+	}
+	s := newTestShell(deps)
+	return s, func() {
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatal("等待播放回调超时")
+		}
+	}
+}
+
 // 列表循环下播到队尾不报「已经是最后一首」。
 func TestNextSongInLoopModeWraps(t *testing.T) {
 	q := newLocalQueue(song("1", "一"), song("2", "二"))
-	s := newTestShell(ShellDeps{Queue: q, Play: func(context.Context, domain.SearchSong) error { return nil }})
+	s, waitPlay := syncShell(t, ShellDeps{Queue: q})
 	s.playMode = PlayModeLoop
 	q.SetMode(PlayModeLoop)
 	if !q.SetIndex(1) {
 		t.Fatal("SetIndex 失败")
 	}
 	s.nextSong()
+	waitPlay()
 	if q.Index() != 0 {
 		t.Fatalf("列表循环应回到首曲: %d", q.Index())
 	}
@@ -218,10 +244,11 @@ func TestNextSongInLoopModeWraps(t *testing.T) {
 // 单曲循环下 Next 停在当前曲，nextSong 重播同一首。
 func TestNextSongInSingleModeReplaysCurrent(t *testing.T) {
 	q := newLocalQueue(song("1", "一"), song("2", "二"))
-	s := newTestShell(ShellDeps{Queue: q, Play: func(context.Context, domain.SearchSong) error { return nil }})
+	s, waitPlay := syncShell(t, ShellDeps{Queue: q})
 	q.SetMode(PlayModeSingle)
 	s.playMode = PlayModeSingle
 	s.nextSong()
+	waitPlay()
 	if q.Index() != 0 || s.nowPlaying.ID != "1" {
 		t.Fatalf("单曲循环应重播当前曲: idx=%d now=%q", q.Index(), s.nowPlaying.ID)
 	}
@@ -313,11 +340,7 @@ func TestMiniViewModeButtonCycles(t *testing.T) {
 // 播放栏「下一首」按钮在列表循环下环绕、在单曲循环下重播当前曲。
 func TestPlayerBarNextButtonRespectsMode(t *testing.T) {
 	q := newLocalQueue(song("1", "一"), song("2", "二"))
-	s := newTestShell(ShellDeps{
-		Queue:  q,
-		Player: &fakePlayer{},
-		Play:   func(context.Context, domain.SearchSong) error { return nil },
-	})
+	s, waitPlay := syncShell(t, ShellDeps{Queue: q, Player: &fakePlayer{}})
 	q.SetMode(PlayModeLoop)
 	s.playMode = PlayModeLoop
 	tt := ui.NewTester(ShellView(s), 960, 640)
@@ -331,6 +354,7 @@ func TestPlayerBarNextButtonRespectsMode(t *testing.T) {
 	if err := tt.Click("下一首"); err != nil {
 		t.Fatalf("点击下一首失败: %v", err)
 	}
+	waitPlay()
 	tt.Frame()
 	if q.Index() != 0 || s.nowPlaying.ID != "1" {
 		t.Fatalf("列表循环点下一首应回到首曲: idx=%d now=%q", q.Index(), s.nowPlaying.ID)
@@ -343,6 +367,7 @@ func TestPlayerBarNextButtonRespectsMode(t *testing.T) {
 	if err := tt.Click("下一首"); err != nil {
 		t.Fatalf("点击下一首失败: %v", err)
 	}
+	waitPlay()
 	tt.Frame()
 	if q.Index() != 0 || s.nowPlaying.ID != "1" {
 		t.Fatalf("单曲循环点下一首应重播当前曲: idx=%d now=%q", q.Index(), s.nowPlaying.ID)
