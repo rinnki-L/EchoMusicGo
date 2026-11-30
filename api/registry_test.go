@@ -23,7 +23,22 @@ import (
 	_ "probe/api/playlist_track_all"
 	_ "probe/api/playlist_track_all_new"
 	_ "probe/api/register_dev"
+
+	// S4 第一批（2026-11-30）
+	_ "probe/api/ai_recommend_song"
+	_ "probe/api/album_songs"
+	_ "probe/api/artist_albums"
+	_ "probe/api/artist_lists"
+	_ "probe/api/artist_songs"
+	_ "probe/api/home_discover"
+	_ "probe/api/kmr_audio_mv"
+	_ "probe/api/krm_audio"
+	_ "probe/api/personal_fm"
+	_ "probe/api/privilege_lite"
+	_ "probe/api/rank_audio"
 	_ "probe/api/search"
+	_ "probe/api/top_album"
+	_ "probe/api/top_song"
 	_ "probe/api/user_detail"
 	_ "probe/api/user_info"
 	_ "probe/api/user_playlist"
@@ -114,6 +129,10 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpRankTop, api.OpRankList, api.OpTopIp, api.OpTopPlaylist,
 		api.OpEverydayRecommend, api.OpEverydayStyleRecommend,
 		api.OpRegisterDev,
+		api.OpAlbumSongs, api.OpArtistSongs, api.OpArtistAlbums, api.OpRankAudio,
+		api.OpHomeDiscover, api.OpTopSong, api.OpTopAlbum, api.OpPersonalFm,
+		api.OpKrmAudio, api.OpPrivilegeLite, api.OpArtistLists, api.OpKmrAudioMv,
+		api.OpAiRecommendSong,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)
