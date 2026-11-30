@@ -94,6 +94,17 @@ type ShellDeps struct {
 	// 入参是卡片的 global_collection_id；内部两跳（playlist_detail → playlist_track_all）。
 	PublicPlaylistTracks func(ctx context.Context, cardID string) ([]domain.SearchSong, error)
 
+	// 搜索页顶部三个区块
+	// HotSearches 拉热搜分组；nil 时该区块显示「未接入」，搜索照常可用。
+	HotSearches func(ctx context.Context) ([]domain.HotSearchGroup, error)
+	// Suggest 拉输入联想（已按分组拍平成去重后的关键词）。
+	Suggest func(ctx context.Context, keyword string) ([]string, error)
+	// LoadSearchHistory / RecordSearch / ClearSearchHistory 是搜索历史的读写。
+	// 三者都为 nil 时历史区块显示「未接入」，不影响搜索。
+	LoadSearchHistory  func() ([]string, error)
+	RecordSearch       func(keyword string) ([]string, error)
+	ClearSearchHistory func() error
+
 	// 我的 / 歌单详情
 	MyPlaylists    func(ctx context.Context) ([]PlaylistRow, error)
 	PlaylistTracks func(ctx context.Context, cloudListID uint64) ([]domain.SearchSong, error)
@@ -172,6 +183,33 @@ type Shell struct {
 	searchStatus  string
 	searchGen     uint64
 	searchList    ui.ListState
+	// searchCommitted 表示当前输入已经提交过搜索：此时隐藏联想区，把空间
+	// 留给结果；用户再次改动输入时复位。
+	searchCommitted bool
+	// searchStarted 让热搜/历史只在第一次进入搜索页时加载。
+	searchStarted bool
+
+	// 热搜
+	hotGroups []domain.HotSearchGroup
+	hotState  searchState
+	hotErr    string
+	hotGen    uint64
+
+	// 搜索历史（最新在前，上限由 store 统一为 20 条）
+	history      []string
+	historyState searchState
+	historyErr   string
+	historyGen   uint64
+
+	// 输入联想：suggestInput 是最近一次比对过的关键词，suggestPending 非空
+	// 表示防抖尚未到期；截止时间用 UI 时钟（c.Now）计算，Tester 可推进。
+	suggestInput    string
+	suggestPending  string
+	suggestDeadline time.Time
+	suggestWords    []string
+	suggestState    searchState
+	suggestErr      string
+	suggestGen      uint64
 
 	// --- 发现 ---
 	discoveryStarted bool
@@ -373,6 +411,9 @@ func (s *Shell) View(c *ui.Context) {
 	if s.page == pageLibrary {
 		s.ensureLibrary()
 	}
+	if s.page == pageSearch {
+		s.ensureSearch()
+	}
 
 	ui.Column(c).Fill().Children(func() {
 		ui.Row(c).Fill().Grow(1).Children(func() {
@@ -403,6 +444,8 @@ func (s *Shell) navigate(p page) {
 		s.ensureDiscovery()
 	case pageLibrary:
 		s.ensureLibrary()
+	case pageSearch:
+		s.ensureSearch()
 	}
 }
 

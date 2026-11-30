@@ -195,6 +195,19 @@
 **怎么断**：定义本地 `MusicPlayer` 接口，`*player.Player` 满足；search/resolve/player 全由构造函数注入，`go test ./ui/` 不碰网络与真实播放器。
 （依 `fb53d15` commit body）
 
+### 不在 List 里的元素用 `RowClicked()` 永远不触发　复发：✕
+**现象**：搜索页热搜/历史/联想词用 `ui.Text(...).RowClicked()`，Tester 点击无反应，点击后既没写输入也没发起搜索。
+**为什么**：`RowClicked` 只在 `List`/`Table` 的 row 上下文里有效（`mygo@v0.10.0/ui/rowclick.go:41`：`e.c.row == nil` 直接返回 false）；普通元素上它永远为 false，且没有编译期提示。
+**怎么断**：列表外的可点元素一律用 `OnClick(fn)`；只有 `ui.List`/`ui.Table` 的 row 内才用 `RowClicked()`。新增可点区块时用 Tester 点一次验证。
+（2026-12-01 搜索页三区块手测踩到，依 `ui/rowclick.go:41-45`）
+
+### Tester 测试里后台回调直接执行会和帧构建抢状态　复发：✕
+**现象**：`Update: func(fn func()) { fn() }` 时 `go test -race ./ui/` 报 data race：后台 goroutine 在 `applySearch` 写 `s.searchState`，同时帧构建在读。
+**为什么**：真实窗口的 `win.Update` 会把回调排到 UI 线程；测试里直接执行等于在后台 goroutine 上改状态，与测试线程的 `tt.Frame()` 并发。
+**怎么断**：Tester 测试用 `Update: q.update` 把回调投进 channel，由测试线程 `q.wait(t, n)` 取出来执行；断言前后都从测试线程跑。别图省事写 `fn()`。
+（2026-12-01 搜索页测试踩到，`go test -race ./ui/` 实测）
+
+
 ---
 
 ## 六、工程与仓库卫生

@@ -253,6 +253,7 @@ func (s *Shell) doSearch() {
 		s.searchState = stateIdle
 		s.searchStatus = "请输入歌名再搜索"
 		s.results = nil
+		s.searchCommitted = false
 		return
 	}
 	gen := s.beginSearch(keyword)
@@ -275,6 +276,14 @@ func (s *Shell) beginSearch(keyword string) uint64 {
 	s.searchStatus = "搜索中…"
 	s.results = nil
 	s.searchList = ui.ListState{}
+	// 提交后收起联想区；同时作废在途联想，迟到的联想词不再显示。
+	// suggestInput 一并对齐，避免下一帧把「刚提交的关键词」当成新输入重新防抖。
+	s.searchCommitted = true
+	s.suggestInput = keyword
+	s.suggestGen++
+	s.suggestPending = ""
+	s.suggestWords = nil
+	s.suggestState = stateIdle
 	return s.searchGen
 }
 
@@ -288,6 +297,8 @@ func (s *Shell) applySearch(gen uint64, songs []domain.SearchSong, err error) {
 		s.searchStatus = "搜索失败：" + briefReason(err) + "。请检查网络后重试"
 		return
 	}
+	// 搜索成功即写历史（空结果也算成功）：去重、最新在前、上限由 store 统一。
+	s.recordSearch(s.searchKeyword)
 	if len(songs) == 0 {
 		s.searchState = stateEmpty
 		s.searchStatus = fmt.Sprintf("没找到《%s》：换个关键词，或检查网络后重试", s.searchKeyword)
@@ -309,9 +320,13 @@ func (s *Shell) searchPage(c *ui.Context) {
 				s.doSearch()
 			}
 		})
+		// 输入框已在上面写回 s.query：这里比对才能看到本帧的最新值。
+		s.syncSuggestions(c)
 		if s.searchStatus != "" {
 			ui.Text(c, s.searchStatus).TextColor(t.TextMuted).FontSize(12).Wrap()
 		}
+		// 热搜 / 历史 / 联想三选一；三者都不碰曲目列表。
+		s.searchTopBlocks(c, t)
 		if s.searchState != stateLoaded {
 			return
 		}
