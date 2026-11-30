@@ -27,6 +27,8 @@ import (
 	"probe/api/song_barrage"
 	"probe/api/top_album"
 	"probe/api/top_song"
+	"probe/api/user_cloud"
+	"probe/api/user_cloud_url"
 	"probe/api/user_history"
 	"probe/api/user_preference"
 	"probe/apiutil"
@@ -212,6 +214,44 @@ func runS4(run stepRunner, client *apiutil.Client, id apiutil.Identity, s s4Samp
 				return "", err
 			}
 			return fmt.Sprintf("%d 首（batch %s）", len(res.Songs), orDash(res.BatchMark)), nil
+		})
+	})
+
+	// 云盘：列表 + 取址。列表要求登录态；取址用列表第一条的 hash。
+	var cloudFirstFile *user_cloud.CloudFileTrack
+	run("user_cloud", func(ctx context.Context) (string, error) {
+		if !s.logged {
+			return "", skipError("未登录")
+		}
+		return withTimeout(ctx, func(ctx context.Context) (string, error) {
+			page, err := user_cloud.Execute(ctx, client, id, user_cloud.Query{Page: 1, PageSize: 20})
+			if err != nil {
+				return "", err
+			}
+			cloudFirstFile = nil
+			if len(page.Page.Items) > 0 {
+				cloudFirstFile = &page.Page.Items[0]
+			}
+			return fmt.Sprintf("%d 个文件", len(page.Page.Items)), nil
+		})
+	})
+
+	run("user_cloud_url", func(ctx context.Context) (string, error) {
+		if !s.logged {
+			return "", skipError("未登录")
+		}
+		if cloudFirstFile == nil {
+			return "", skipError("云盘为空")
+		}
+		return withTimeout(ctx, func(ctx context.Context) (string, error) {
+			src, err := user_cloud_url.Execute(ctx, client, id, user_cloud_url.Query{
+				Hash: cloudFirstFile.Song.Hash,
+				Name: cloudFirstFile.SourceFileName,
+			})
+			if err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("主链 %d 条 / 备份 %d 条", len(src.URLs), len(src.BackupURLs)), nil
 		})
 	})
 
