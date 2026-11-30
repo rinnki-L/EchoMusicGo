@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 )
 
@@ -103,6 +104,11 @@ func assign(dv reflect.Value, src any, strict bool, path string) error {
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		u, ok := Unsigned(src)
 		if !ok {
+			// 纯十进制正整数但超出 uint64：这是"值越界"，不是"类型不符"，
+			// 即使字段是 optional 也必须硬失败（response_properties overflow）。
+			if integerLiteralOutOfRange(src, false) {
+				return overflowAt(path)
+			}
 			return fail(dv, src, strict, path)
 		}
 		if dv.OverflowUint(u) {
@@ -113,6 +119,9 @@ func assign(dv reflect.Value, src any, strict bool, path string) error {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		i, ok := Signed(src)
 		if !ok {
+			if integerLiteralOutOfRange(src, true) {
+				return overflowAt(path)
+			}
 			return fail(dv, src, strict, path)
 		}
 		if dv.OverflowInt(i) {
@@ -133,6 +142,29 @@ func assign(dv reflect.Value, src any, strict bool, path string) error {
 	default:
 		return fail(dv, src, strict, path)
 	}
+}
+
+// integerLiteralOutOfRange 判定 src 是否为"纯十进制整数 token，但超出
+// 目标无符号/有符号 64 位范围"。浮点/科学计数/非数字 token 不算越界，
+// 仍按普通的类型不符处理（optional 字段保持 nil）。
+func integerLiteralOutOfRange(src any, signed bool) bool {
+	number, ok := src.(json.Number)
+	if !ok {
+		return false
+	}
+	text := number.String()
+	if text == "" || strings.ContainsAny(text, ".eE") {
+		return false
+	}
+	if signed {
+		_, err := strconv.ParseInt(text, 10, 64)
+		return err != nil
+	}
+	if strings.HasPrefix(text, "-") {
+		return false
+	}
+	_, err := strconv.ParseUint(strings.TrimPrefix(text, "+"), 10, 64)
+	return err != nil
 }
 
 // assignNull 处理 null / 缺失：指针、map、interface → 零值；slice → 空 slice
@@ -184,9 +216,12 @@ func assignStruct(dv reflect.Value, src any, strict bool, path string) error {
 		for _, i := range f.index {
 			field = field.Field(i)
 		}
-		// 严格容器（如列表元素）内的字段也严格；根级字段由 fieldStrict 决定宽容度。
+		// 字段宽容度：指针字段（上游 Option<T> + response::optional）永远宽容，
+		// 即使在严格容器里也不能把坏值升级成整条失败——上游 from_value 对
+		// Vec 元素仍逐字段走 deserialize_with。其余字段在严格容器（列表元素）
+		// 里收紧，防止必填标量/字符串被静默吞成零值。
 		fieldStrictness := fieldStrict(field)
-		if strict {
+		if strict && field.Kind() != reflect.Pointer {
 			fieldStrictness = true
 		}
 		if err := assign(field, value, fieldStrictness, joinPath(path, f.name)); err != nil {

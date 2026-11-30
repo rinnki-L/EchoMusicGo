@@ -36,6 +36,12 @@
 **怎么断**：顶层 `FromValue` 传 `strict=false`；结构体指针字段宽容（对应 `response::optional`），slice/map 元素严格（对应 `list/Vec`）。Envelope 类走自带严格校验，用 `decodeEnvelope` 标记接口避免与 DTO 的 `UnmarshalJSON` 递归。
 （依 `fe4b585` commit body）
 
+### 列表元素里的指针字段不能升级成严格（真机踩到）　复发：✕
+**现象**：`ai_recommend_song` 真机 30 条一页时报 `decode`，10 条一页却正常；坏项是 `audio_info.filesize_dolby_448: ""`（上游 `optional` → None）。
+**为什么**：`jsonutil.assignStruct` 在严格容器（列表元素）里把所有字段都升级成 strict，把"可选数值拿到空串"从 None 变成整条失败；上游 `from_value` 对 Vec 元素仍逐字段走 `deserialize_with`。
+**怎么断**：只有指针字段永远宽容（Option/optional），其余字段在列表元素里保持严格；纯十进制整数超出 64 位范围按 overflow 硬失败，不能被 optional 吞掉。`domain/jsonutil/decode_test.go` 守这两条。
+（2026-11-30 真机 livecheck 发现，依上游 `response.rs` optional 与 `response_properties` overflow 语义）
+
 ### wire 键与 DTO 键不同名时解码拿到空值　复发：✕
 **现象**：`Page` 解码后分页字段为空——上游 wire 用 `pagesize`，Go DTO 用 `page_size`。
 **为什么**：数组成员名按 DTO 直觉写，没对齐上游实际键名。
