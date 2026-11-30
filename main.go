@@ -101,7 +101,17 @@ func main() {
 	playback := services.NewPlayback(st, lib, client, p)
 	lyrics := services.NewLyrics(st, client)
 	searchSvc := services.NewSearch(st, client)
+	history := services.NewHistory(lib)
 	queue := playback.Queue()
+
+	// 播放历史只存 song_id，最近播放页要显示歌名/歌手/封面，因此在开始播放时
+	// 把歌曲元数据一并写进 SQLite 的 songs 缓存表（下次读历史即可关联）。
+	// 缓存写入是辅助数据，失败只记日志，不影响播放。
+	cachePlayedSong := func(song domain.SearchSong) {
+		if err := lib.UpsertSongs([]domain.SongSummary{song.SongSummary}); err != nil {
+			log.Printf("缓存播放歌曲元数据失败: %v", err)
+		}
+	}
 
 	// 后台回调改 UI 必须走 windows.update。窗口未就绪（含 Tester 无窗口）时
 	// 直接执行 fn——此时调用方即 UI 线程，无并发问题。
@@ -114,6 +124,7 @@ func main() {
 		if !ok {
 			return player.Source{}, false, nil
 		}
+		cachePlayedSong(song)
 		if err := playback.RecordPlay(song.ID); err != nil {
 			log.Printf("写入播放历史失败: %v", err)
 		}
@@ -306,7 +317,10 @@ func main() {
 
 	app = appui.NewShell(appui.ShellDeps{
 		Search: search,
-		Play:   playback.Play,
+		Play: func(ctx context.Context, song domain.SearchSong) error {
+			cachePlayedSong(song)
+			return playback.Play(ctx, song)
+		},
 		Preload: func(ctx context.Context, song domain.SearchSong) error {
 			src, err := playback.Resolve(ctx, song)
 			if err != nil {
@@ -382,6 +396,23 @@ func main() {
 			}
 			return out, nil
 		},
+		RecentPlays: func(ctx context.Context, limit int) ([]appui.RecentPlayRow, error) {
+			entries, err := history.RecentPlays(limit)
+			if err != nil {
+				return nil, err
+			}
+			rows := make([]appui.RecentPlayRow, 0, len(entries))
+			for _, e := range entries {
+				rows = append(rows, appui.RecentPlayRow{
+					Song:     domain.SearchSong{SongSummary: e.Song},
+					PlayedAt: e.PlayedAt,
+					Source:   e.Source,
+					HasMeta:  e.HasMetadata,
+				})
+			}
+			return rows, nil
+		},
+		ClearPlayHistory: history.ClearPlayHistory,
 		Lyrics: func(ctx context.Context, song domain.SearchSong) (*appui.LyricDoc, error) {
 			doc, err := lyrics.Fetch(ctx, song)
 			if err != nil || doc == nil {
