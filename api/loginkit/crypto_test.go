@@ -488,8 +488,8 @@ func TestDecodeSecretEncryptedNonObject(t *testing.T) {
 // （对象/数组/bool）必须整条失败。当前 DecodeAccountFields 用 jsonutil.Text
 // 把不可读值也吞成空串且永不报错。已写入任务报告，钉住现状。
 func TestDecodeAccountFieldsRequiredScalarsDocumentsDeviation(t *testing.T) {
-	// 缺键：两版一致，宽容成空串。
-	for _, obj := range []map[string]any{{}, {"userid": 1}, {"token": nil, "secu_params": nil}} {
+	// 缺键：两版一致，宽容成空串（serde default 不会调用 deserialize_with）。
+	for _, obj := range []map[string]any{{}, {"userid": 1}} {
 		got, err := DecodeAccountFields(obj)
 		if err != nil {
 			t.Errorf("obj=%v: 缺键应宽容，得到 %v", obj, err)
@@ -500,10 +500,12 @@ func TestDecodeAccountFieldsRequiredScalarsDocumentsDeviation(t *testing.T) {
 		}
 	}
 	// 存在但不可解码：上游 decode 失败，当前实现仍返回空串。
+	// null 也算"存在"：上游 scalar 收到 Null 会 invalid，不是默认值。
 	for _, obj := range []map[string]any{
 		{"token": map[string]any{}},
 		{"secu_params": []any{1}},
 		{"token": true},
+		{"token": nil, "secu_params": nil},
 	} {
 		got, err := DecodeAccountFields(obj)
 		if err != nil {
