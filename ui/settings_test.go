@@ -1,0 +1,211 @@
+package ui
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestNormalizeQuality(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"standard", "standard"},
+		{"higher", "higher"},
+		{"flac", "flac"},
+		{"FLAC", "flac"},
+		{"  Higher ", "higher"},
+		{"", "standard"},
+		{"320", "standard"},
+		{"ultra", "standard"},
+	}
+	for _, c := range cases {
+		if got := normalizeQuality(c.in); got != c.want {
+			t.Errorf("normalizeQuality(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestSettingsQualityEchoAndFallback(t *testing.T) {
+	s := newTestShell(ShellDeps{
+		Quality: func() (string, error) { return "flac", nil },
+	})
+	if s.quality != "flac" || s.qualityPick != 2 {
+		t.Fatalf("音质回显：quality=%q pick=%d", s.quality, s.qualityPick)
+	}
+
+	bad := newTestShell(ShellDeps{
+		Quality: func() (string, error) { return "ultra", nil },
+	})
+	if bad.quality != "standard" || bad.qualityPick != 0 {
+		t.Fatalf("非法音质应回退 standard：quality=%q pick=%d", bad.quality, bad.qualityPick)
+	}
+
+	failed := newTestShell(ShellDeps{
+		Quality: func() (string, error) { return "", errors.New("读取失败") },
+	})
+	if failed.quality != "standard" {
+		t.Fatalf("读取失败应回退 standard：%q", failed.quality)
+	}
+}
+
+func TestSettingsChooseQualitySaves(t *testing.T) {
+	var saved []string
+	s := newTestShell(ShellDeps{
+		SetQuality: func(q string) error {
+			saved = append(saved, q)
+			return nil
+		},
+	})
+
+	s.chooseQuality("higher")
+	if len(saved) != 1 || saved[0] != "higher" {
+		t.Fatalf("SetQuality 参数 = %v, want [higher]", saved)
+	}
+	if s.quality != "higher" || s.qualityPick != 1 {
+		t.Fatalf("选择后状态：quality=%q pick=%d", s.quality, s.qualityPick)
+	}
+	if !strings.Contains(s.notice, "较高") || !strings.Contains(s.notice, "下一次取址") {
+		t.Fatalf("缺少保存提示：%q", s.notice)
+	}
+
+	// 非法值收敛成 standard 后再保存。
+	s.chooseQuality("bogus")
+	if len(saved) != 2 || saved[1] != "standard" {
+		t.Fatalf("非法值应保存 standard：%v", saved)
+	}
+}
+
+func TestSettingsChooseQualitySaveError(t *testing.T) {
+	s := newTestShell(ShellDeps{
+		SetQuality: func(string) error { return errors.New("磁盘只读") },
+	})
+	s.chooseQuality("flac")
+	if s.quality != "flac" {
+		t.Fatalf("保存失败仍应保留本次选择：%q", s.quality)
+	}
+	if !strings.Contains(s.notice, "保存默认音质失败") {
+		t.Fatalf("失败提示不合格：%q", s.notice)
+	}
+}
+
+func TestSettingsVolumeSaves(t *testing.T) {
+	saved := make(chan float64, 1)
+	s := newTestShell(ShellDeps{
+		SaveVolume: func(v float64) error {
+			saved <- v
+			return nil
+		},
+	})
+	s.volume = 0.42
+	s.volumeDirty = true
+	s.saveVolume()
+	if s.volumeDirty {
+		t.Fatal("保存后 volumeDirty 应归零")
+	}
+	select {
+	case v := <-saved:
+		if v != 0.42 {
+			t.Fatalf("保存音量 = %v, want 0.42", v)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("SaveVolume 未被调用")
+	}
+}
+
+func TestSettingsPageRender(t *testing.T) {
+	saved := make(chan string, 1)
+	s := newTestShell(ShellDeps{
+		Quality:    func() (string, error) { return "standard", nil },
+		SetQuality: func(q string) error { saved <- q; return nil },
+		StorageInfo: func() (string, string) {
+			return "/tmp/echo-store", "/tmp/echo-store/library.db"
+		},
+		About: func() string { return "echo-music-go test-build" },
+		Login: LoginDeps{
+			CurrentUser: func() (string, bool) { return "阿林", true },
+		},
+	})
+	s.page = pageSettings
+
+	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt.Frame()
+
+	for _, want := range []string{
+		"设置", "默认音质", "标准", "较高", "无损", "当前：标准",
+		"音量", "存储目录", "/tmp/echo-store", "资料库文件",
+		"/tmp/echo-store/library.db", "当前账号", "阿林",
+		"版本", "echo-music-go test-build",
+	} {
+		if !tt.HasText(want) {
+			t.Errorf("设置页缺少 %q", want)
+		}
+	}
+	if tt.HasText("主题") {
+		t.Error("设置页不应出现主题入口（本期不做，也不能放假入口）")
+	}
+
+	if err := tt.Click("较高"); err != nil {
+		t.Fatalf("点击「较高」失败: %v", err)
+	}
+	tt.Frame()
+	select {
+	case got := <-saved:
+		if got != "higher" {
+			t.Fatalf("点击后 SetQuality 参数 = %q, want higher", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("点击「较高」后未调用 SetQuality")
+	}
+	if !strings.Contains(s.notice, "较高") {
+		t.Fatalf("点击后缺少提示：%q", s.notice)
+	}
+}
+
+func TestSettingsShowsNotWired(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.page = pageSettings
+	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt.Frame()
+	if !tt.HasText("存储目录") || !tt.HasText("未接入") {
+		t.Fatal("nil 依赖的存储/账号信息应显示「未接入」")
+	}
+	if tt.HasText("迷你播放器") || tt.HasText("桌面歌词") {
+		t.Fatal("窗口动作未接线时不应出现入口")
+	}
+}
+
+func TestSettingsWindowEntries(t *testing.T) {
+	minis, lyrics := 0, 0
+	s := newTestShell(ShellDeps{
+		ToggleMini:          func() { minis++ },
+		ToggleDesktopLyrics: func() { lyrics++ },
+	})
+	s.page = pageSettings
+	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt.Frame()
+
+	if err := tt.Click("迷你播放器"); err != nil {
+		t.Fatalf("点击「迷你播放器」失败: %v", err)
+	}
+	if err := tt.Click("桌面歌词"); err != nil {
+		t.Fatalf("点击「桌面歌词」失败: %v", err)
+	}
+	if minis != 1 || lyrics != 1 {
+		t.Fatalf("窗口动作调用次数：mini=%d lyrics=%d", minis, lyrics)
+	}
+}
+
+func TestSidebarOpensSettings(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt.Frame()
+	if err := tt.Click("设置"); err != nil {
+		t.Fatalf("点击侧栏「设置」失败: %v", err)
+	}
+	tt.Frame()
+	if s.page != pageSettings || !tt.HasText("默认音质") {
+		t.Fatalf("设置页未打开：page=%v", s.page)
+	}
+}

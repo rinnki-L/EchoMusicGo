@@ -1,0 +1,135 @@
+package ui
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestShortcutActionFor(t *testing.T) {
+	cases := []struct {
+		mods ui.Modifiers
+		key  ui.Key
+		want shortcutAction
+	}{
+		{0, ui.KeySpace, shortcutTogglePlay},
+		{0, ui.KeyLeft, shortcutSeekBack},
+		{0, ui.KeyRight, shortcutSeekForward},
+		{ui.Ctrl, ui.KeyLeft, shortcutPrev},
+		{ui.Ctrl, ui.KeyRight, shortcutNext},
+		{ui.Ctrl, ui.KeyL, shortcutToggleLyrics},
+		{ui.Ctrl, ui.KeyComma, shortcutOpenSettings},
+		{ui.Ctrl, ui.KeyQ, shortcutQuit},
+
+		// 未定义组合不占用，留给输入法/系统。
+		{ui.Ctrl, ui.KeySpace, shortcutNone},
+		{ui.Shift, ui.KeySpace, shortcutNone},
+		{ui.Shift | ui.Ctrl, ui.KeyL, shortcutNone},
+		{ui.Alt, ui.KeyLeft, shortcutNone},
+		{0, ui.KeyL, shortcutNone},
+	}
+	for _, c := range cases {
+		if got := shortcutActionFor(c.mods, c.key); got != c.want {
+			t.Errorf("shortcutActionFor(%v, %v) = %v, want %v", c.mods, c.key, got, c.want)
+		}
+	}
+}
+
+func TestSeekByClampsToRange(t *testing.T) {
+	fp := &fakePlayer{dur: 60 * time.Second, pos: 58 * time.Second}
+	s := newTestShell(ShellDeps{Player: fp})
+
+	s.seekBy(shortcutSeekStep)
+	if fp.pos != 60*time.Second {
+		t.Fatalf("向前越界应 clamp 到 Duration：%v", fp.pos)
+	}
+
+	fp.pos = 2 * time.Second
+	s.seekBy(-shortcutSeekStep)
+	if fp.pos != 0 {
+		t.Fatalf("向后越界应 clamp 到 0：%v", fp.pos)
+	}
+
+	fp.dur = 0
+	fp.pos = 1 * time.Second
+	s.seekBy(-shortcutSeekStep)
+	if fp.pos != 0 {
+		t.Fatalf("时长未知时仍不应为负：%v", fp.pos)
+	}
+}
+
+func TestShortcutsFireThroughWindow(t *testing.T) {
+	fp := &fakePlayer{}
+	q := newLocalQueue(song("1", "一"), song("2", "二"))
+	quits := 0
+	s := newTestShell(ShellDeps{
+		Queue:  q,
+		Player: fp,
+		Quit:   func() { quits++ },
+	})
+	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt.Frame()
+
+	tt.Key(0, ui.KeySpace)
+	if !fp.playing {
+		t.Fatal("Space 应开始播放")
+	}
+
+	fp.dur = 3 * time.Minute
+	fp.pos = time.Minute
+	tt.Key(0, ui.KeyRight)
+	if fp.seeks != 1 || fp.pos != time.Minute+shortcutSeekStep {
+		t.Fatalf("Right 应 +5s：seeks=%d pos=%v", fp.seeks, fp.pos)
+	}
+
+	tt.Key(ui.Ctrl, ui.KeyRight)
+	if q.Index() != 1 {
+		t.Fatalf("Ctrl+Right 应下一首：index=%d", q.Index())
+	}
+	tt.Key(ui.Ctrl, ui.KeyLeft)
+	if q.Index() != 0 {
+		t.Fatalf("Ctrl+Left 应上一首：index=%d", q.Index())
+	}
+
+	tt.Key(ui.Ctrl, ui.KeyL)
+	if !s.lyricsOpen {
+		t.Fatal("Ctrl+L 应打开歌词面板")
+	}
+	tt.Key(ui.Ctrl, ui.KeyL)
+	if s.lyricsOpen {
+		t.Fatal("Ctrl+L 应再按一次关闭")
+	}
+
+	tt.Key(ui.Ctrl, ui.KeyComma)
+	if s.page != pageSettings {
+		t.Fatalf("Ctrl+, 应切到设置：page=%v", s.page)
+	}
+
+	tt.Key(ui.Ctrl, ui.KeyQ)
+	if quits != 1 {
+		t.Fatalf("Ctrl+Q 应调用 Quit 一次：%d", quits)
+	}
+}
+
+// 输入框聚焦时，单键快捷键必须让路（否则空格/方向键会抢输入）。
+func TestShortcutsYieldToTextFocus(t *testing.T) {
+	fp := &fakePlayer{}
+	s := newTestShell(ShellDeps{Player: fp})
+	s.page = pageSearch
+	s.query = "晴天"
+	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt.Frame()
+
+	if err := tt.Click("搜索关键词"); err != nil {
+		t.Skipf("当前 MyGo 版本无法通过文案聚焦输入框: %v", err)
+	}
+	tt.Frame()
+	if !tt.Focused("搜索关键词") {
+		t.Skip("输入框未获得焦点，跳过焦点让路断言")
+	}
+	tt.Key(0, ui.KeySpace)
+	if fp.playing {
+		t.Fatal("输入框聚焦时 Space 不应触发播放")
+	}
+}

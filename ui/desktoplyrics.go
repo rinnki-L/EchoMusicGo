@@ -1,0 +1,65 @@
+package ui
+
+// 桌面歌词视图（独立透明窗口，外窗口由 main 设为 Transparent）。
+//
+// 视图本身不画底色、不放关闭按钮：关闭/拖动/置顶由 main 处理。当前行
+// 大字号居中，下一行小字暗色；播放中每 100ms 刷新，未播放时 500ms。
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// DesktopLyricsView 返回桌面歌词窗口的视图。
+func DesktopLyricsView(s *Shell) func(c *ui.Context) { return s.desktopLyricsView }
+
+func (s *Shell) desktopLyricsView(c *ui.Context) {
+	t := c.Theme()
+	s.syncQueueCurrent()
+	s.ensureLyrics()
+
+	pos := time.Duration(0)
+	playing := false
+	if s.player != nil {
+		pos = s.player.Position()
+		playing = s.player.Playing()
+	}
+	line, next, ok := s.CurrentLyricLine(pos)
+
+	// 窗口透明，文字要压在任何壁纸上：深色主题白字 + 黑晕，浅色主题反相。
+	lineColor := ui.RGBA(255, 255, 255, 0.96)
+	nextColor := ui.RGBA(255, 255, 255, 0.6)
+	shadowColor := ui.RGBA(0, 0, 0, 0.6)
+	if !t.Dark {
+		lineColor = ui.RGBA(16, 16, 16, 0.95)
+		nextColor = ui.RGBA(40, 40, 40, 0.6)
+		shadowColor = ui.RGBA(255, 255, 255, 0.75)
+	}
+
+	ui.Column(c).Fill().Justify(ui.Center).AlignItems(ui.Center).
+		Padding(10, 18).Gap(8).Children(func() {
+		switch {
+		case !s.hasPlaying:
+			ui.Text(c, "未在播放").FontSize(22).TextColor(nextColor).
+				TextShadow(0, 2, 10, shadowColor)
+		case !ok:
+			ui.Text(c, "还没有歌词").FontSize(22).TextColor(nextColor).
+				TextShadow(0, 2, 10, shadowColor)
+		default:
+			ui.Text(c, line).FontSize(30).Bold().TextAlign(ui.Center).MaxLines(2).
+				TextColor(lineColor).TextShadow(0, 2, 10, shadowColor)
+			if next != "" {
+				ui.Text(c, next).FontSize(15).TextAlign(ui.Center).MaxLines(1).
+					TextColor(nextColor).TextShadow(0, 2, 8, shadowColor)
+			}
+		}
+	})
+
+	if playing {
+		c.After(100 * time.Millisecond)
+	} else {
+		c.After(500 * time.Millisecond)
+	}
+	c.Invalidate()
+}

@@ -93,11 +93,28 @@ type ShellDeps struct {
 	MyPlaylists    func(ctx context.Context) ([]PlaylistRow, error)
 	PlaylistTracks func(ctx context.Context, cloudListID uint64) ([]domain.SearchSong, error)
 
-	// Lyrics 可选：返回已解码的歌词纯文本（KRC 解析不在 S3 范围）。
-	Lyrics func(ctx context.Context, song domain.SearchSong) (string, error)
+	// Lyrics 可选：返回定时歌词文档（services.LyricsService 适配，见 LyricDoc）。
+	// 返回 nil 文档或空 Lines 都按「没有可用歌词」处理。
+	Lyrics func(ctx context.Context, song domain.SearchSong) (*LyricDoc, error)
 
 	// Login 登录编排。
 	Login LoginDeps
+
+	// --- 设置 ---
+	// Quality 读默认音质（"standard"/"higher"/"flac"）；非法值回退 standard。
+	Quality func() (string, error)
+	// SetQuality 写默认音质；下一次取址生效。
+	SetQuality func(string) error
+	// StorageInfo 返回只读展示用的存储目录与资料库文件路径；可为 nil。
+	StorageInfo func() (dir string, library string)
+	// About 返回版本/构建信息；可为空。
+	About func() string
+
+	// --- 窗口（多窗口由 main 负责，这里只暴露动作）---
+	ToggleMini          func()
+	ToggleDesktopLyrics func()
+	ShowMain            func()
+	Quit                func()
 
 	// 音量偏好（store.LoadPreferences / SavePreferences 的适配）。
 	LoadVolume func() (float64, error)
@@ -118,6 +135,7 @@ const (
 	pageSearch
 	pageLibrary
 	pagePlaylist
+	pageSettings
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -176,11 +194,19 @@ type Shell struct {
 	queueList ui.ListState
 
 	lyricsOpen   bool
-	lyricsText   string
+	lyricDoc     *LyricDoc
 	lyricsState  searchState
 	lyricsErr    string
 	lyricsGen    uint64
 	lyricsSongID string
+
+	// --- 设置 ---
+	quality      string
+	qualityPick  int
+	storageDir   string
+	storageLib   string
+	about        string
+	accountKnown bool
 
 	// --- 播放栏 ---
 	queue       Queue
@@ -252,6 +278,22 @@ func NewShell(deps ShellDeps) *Shell {
 		s.nowPlaying = song
 		s.hasPlaying = true
 	}
+	s.quality = normalizeQuality("standard")
+	if deps.Quality != nil {
+		if q, err := deps.Quality(); err == nil {
+			s.quality = normalizeQuality(q)
+		} else {
+			log.Printf("ui: 读取音质偏好失败: %v", err)
+		}
+	}
+	s.qualityPick = qualityIndex(s.quality)
+	if deps.StorageInfo != nil {
+		s.storageDir, s.storageLib = deps.StorageInfo()
+	}
+	if deps.About != nil {
+		s.about = deps.About()
+	}
+	s.accountKnown = deps.Login.CurrentUser != nil
 	if deps.Login.CurrentUser != nil {
 		s.nickname, s.loggedIn = deps.Login.CurrentUser()
 	}
@@ -264,6 +306,10 @@ func ShellView(s *Shell) func(c *ui.Context) { return s.View }
 // View 构建三段式界面。每帧只读状态；首次进入发现页时异步加载数据。
 func (s *Shell) View(c *ui.Context) {
 	s.syncQueueCurrent()
+	s.registerShortcuts(c)
+	if s.lyricsOpen {
+		s.ensureLyrics()
+	}
 	if s.page == pageDiscover {
 		s.ensureDiscovery()
 	}
@@ -317,6 +363,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 			{pageDiscover, "发现"},
 			{pageSearch, "搜索"},
 			{pageLibrary, "我的"},
+			{pageSettings, "设置"},
 		}
 		for _, item := range nav {
 			label := item.label
@@ -373,6 +420,8 @@ func (s *Shell) contentArea(c *ui.Context) {
 			s.libraryPage(c)
 		case pagePlaylist:
 			s.playlistPage(c)
+		case pageSettings:
+			s.settingsPage(c)
 		}
 	})
 }
@@ -518,9 +567,7 @@ func (s *Shell) syncQueueCurrent() {
 	s.nowPlaying = song
 	s.hasPlaying = true
 	s.playErr = ""
-	if s.lyricsOpen {
-		s.loadLyrics(song, true)
-	}
+	s.ensureLyrics()
 }
 
 // playRows 把一组歌曲设为队列并从第 i 首开始播放。
@@ -536,9 +583,7 @@ func (s *Shell) playRows(rows []SearchRow, i int) {
 // playSong 立即更新「正在播放」状态，再异步取址/打开/播放。
 func (s *Shell) playSong(song domain.SearchSong) {
 	gen := s.beginPlay(song)
-	if s.lyricsOpen {
-		s.loadLyrics(song, true)
-	}
+	s.ensureLyrics()
 	s.refresh()
 	if s.deps.Play == nil {
 		s.applyPlay(gen, fmt.Errorf("未接入播放服务"))

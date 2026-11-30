@@ -1,0 +1,109 @@
+package ui
+
+// 窗口级快捷键。只注册窗口快捷键（c.OnWindowShortcut），系统级/全局快捷键
+// 由 main 负责；输入框聚焦时（c.FocusTakesText）一律让路，避免抢字符。
+//
+// 映射抽成纯函数 shortcutActionFor，便于表驱动测试：MyGo 的 Tester 也能
+// 发按键，但那只能证明「注册生效」，映射本身用纯函数钉住更直接。
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+type shortcutAction int
+
+const (
+	shortcutNone shortcutAction = iota
+	shortcutTogglePlay
+	shortcutSeekBack
+	shortcutSeekForward
+	shortcutPrev
+	shortcutNext
+	shortcutToggleLyrics
+	shortcutOpenSettings
+	shortcutQuit
+)
+
+const shortcutSeekStep = 5 * time.Second
+
+// shortcutBindings 是窗口快捷键的唯一来源：注册与纯函数映射都读它，
+// 避免两处列表漂移。
+var shortcutBindings = []struct {
+	mods   ui.Modifiers
+	key    ui.Key
+	action shortcutAction
+}{
+	{0, ui.KeySpace, shortcutTogglePlay},
+	{0, ui.KeyLeft, shortcutSeekBack},
+	{0, ui.KeyRight, shortcutSeekForward},
+	{ui.Ctrl, ui.KeyLeft, shortcutPrev},
+	{ui.Ctrl, ui.KeyRight, shortcutNext},
+	{ui.Ctrl, ui.KeyL, shortcutToggleLyrics},
+	{ui.Ctrl, ui.KeyComma, shortcutOpenSettings},
+	{ui.Ctrl, ui.KeyQ, shortcutQuit},
+}
+
+// shortcutActionFor 把修饰键+按键映射为动作。只接受表里登记的组合；
+// 带 Shift/Alt 的组合不占用，留给输入法/系统。
+func shortcutActionFor(mods ui.Modifiers, key ui.Key) shortcutAction {
+	for _, b := range shortcutBindings {
+		if b.mods == mods && b.key == key {
+			return b.action
+		}
+	}
+	return shortcutNone
+}
+
+// registerShortcuts 每帧在根视图注册一次（MyGo 的动作表按帧重建）。
+func (s *Shell) registerShortcuts(c *ui.Context) {
+	for _, b := range shortcutBindings {
+		action := b.action
+		c.OnWindowShortcut(b.mods, b.key, func() {
+			if c.FocusTakesText() {
+				return
+			}
+			s.performShortcut(action)
+		})
+	}
+}
+
+func (s *Shell) performShortcut(action shortcutAction) {
+	switch action {
+	case shortcutTogglePlay:
+		s.togglePlay()
+	case shortcutSeekBack:
+		s.seekBy(-shortcutSeekStep)
+	case shortcutSeekForward:
+		s.seekBy(shortcutSeekStep)
+	case shortcutPrev:
+		s.prevSong()
+	case shortcutNext:
+		s.nextSong()
+	case shortcutToggleLyrics:
+		s.toggleLyrics()
+	case shortcutOpenSettings:
+		s.navigate(pageSettings)
+	case shortcutQuit:
+		if s.deps.Quit != nil {
+			s.deps.Quit()
+		}
+	}
+}
+
+// seekBy 相对当前进度跳 delta，clamp 到 [0, Duration]；时长未知（0）时
+// 只保证不为负。
+func (s *Shell) seekBy(delta time.Duration) {
+	if s.player == nil {
+		return
+	}
+	pos := s.player.Position() + delta
+	if pos < 0 {
+		pos = 0
+	}
+	if dur := s.player.Duration(); dur > 0 && pos > dur {
+		pos = dur
+	}
+	s.player.Seek(pos)
+}
