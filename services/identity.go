@@ -55,17 +55,17 @@ func MIDForGUID(guid string) string {
 	return new(big.Int).SetBytes(sum[:]).String()
 }
 
-// LoadOrRegister 读取持久化的设备身份；未注册则生成临时身份、调用注册器、
-// 成功后落盘。注册失败时保留已生成的身份（GUID 不变），下次重试不用换设备。
-func LoadOrRegister(ctx context.Context, st *store.Store, register DeviceRegistrar) (apiutil.Identity, error) {
+// EnsureDevice 读取持久化的设备身份；缺失或损坏时生成临时身份并落盘。
+// 它不调用 register_dev：返回的 DFID 可能是 "-"（未注册），供只需设备参数的
+// 端点（二维码登录等）使用；需要 DFID 时用 LoadOrRegister。
+func EnsureDevice(st *store.Store) (store.Device, error) {
 	if st == nil {
-		return apiutil.Identity{}, fmt.Errorf("services: 缺少存储")
+		return store.Device{}, fmt.Errorf("services: 缺少存储")
 	}
-
 	var device store.Device
 	found, err := st.Read(store.DeviceFile, &device)
 	if err != nil {
-		return apiutil.Identity{}, err
+		return store.Device{}, err
 	}
 	if !found {
 		device = newTemporaryDevice()
@@ -77,6 +77,16 @@ func LoadOrRegister(ctx context.Context, st *store.Store, register DeviceRegistr
 	}
 	device = normalizeDevice(device)
 	if err := st.Write(store.DeviceFile, device, false); err != nil {
+		return store.Device{}, err
+	}
+	return device, nil
+}
+
+// LoadOrRegister 读取持久化的设备身份；未注册则生成临时身份、调用注册器、
+// 成功后落盘。注册失败时保留已生成的身份（GUID 不变），下次重试不用换设备。
+func LoadOrRegister(ctx context.Context, st *store.Store, register DeviceRegistrar) (apiutil.Identity, error) {
+	device, err := EnsureDevice(st)
+	if err != nil {
 		return apiutil.Identity{}, err
 	}
 
@@ -119,6 +129,37 @@ func IdentityOf(device store.Device, creds *store.Credentials) apiutil.Identity 
 		id.Token = creds.Token
 	}
 	return id
+}
+
+// LoadCredentials 读取持久化的账号凭证；不存在时 found=false。凭证文件
+// 损坏时报错，不静默当成未登录（避免覆盖用户登录态）。
+func LoadCredentials(st *store.Store) (store.Credentials, bool, error) {
+	if st == nil {
+		return store.Credentials{}, false, fmt.Errorf("services: 缺少存储")
+	}
+	var creds store.Credentials
+	found, err := st.Read(store.CredentialsFile, &creds)
+	if err != nil {
+		return store.Credentials{}, false, err
+	}
+	return creds, found, nil
+}
+
+// Identity 读取持久化的设备与账号凭证，合成一次请求快照（复用 IdentityOf）。
+// 凭证缺失或 UserID=0 时为匿名态。
+func Identity(st *store.Store) (apiutil.Identity, error) {
+	device, err := EnsureDevice(st)
+	if err != nil {
+		return apiutil.Identity{}, err
+	}
+	creds, found, err := LoadCredentials(st)
+	if err != nil {
+		return apiutil.Identity{}, err
+	}
+	if !found {
+		return IdentityOf(device, nil), nil
+	}
+	return IdentityOf(device, &creds), nil
 }
 
 // newTemporaryDevice 对齐 DeviceIdentity.cpp:90-100 的 temporary()：

@@ -22,6 +22,9 @@ import (
 // 注意：固定 MID + userID=0 会让所有匿名实例共享同一 tracker key
 // （apiutil/signature.go:41-46），服务端可能统一限流/封禁；L1 落地
 // RegisterDev 端点后必须替换为真实设备 ID。
+//
+// Deprecated: 生产路径改用 store 里持久化的设备身份（services.Identity /
+// LoadOrRegister）；本函数仅保留给 main.go 的旧接线，勿在新代码使用。
 func AnonymousIdentity() apiutil.Identity {
 	return apiutil.Identity{
 		MID:  "00000000000000000000000000000000",
@@ -49,40 +52,11 @@ func SearchFunc(c search.Client, id apiutil.Identity) func(context.Context, stri
 
 // ResolveFunc 返回 ui.New 需要的取址函数签名。
 // 把 SearchSong 映射成 playback.Query（domain/playback.go:61-69），
-// 再把 PlaybackSource 映射成 player.Source。
+// 再把 PlaybackSource 映射成 player.Source。与 PlaybackService 共用
+// resolveSource（services/playback.go），标准音质是这里的固定选择。
 func ResolveFunc(c playback.Client, id apiutil.Identity) func(context.Context, domain.SearchSong) (player.Source, error) {
 	return func(ctx context.Context, s domain.SearchSong) (player.Source, error) {
-		songID, err := parseID("歌曲", s.ID)
-		if err != nil {
-			return player.Source{}, err
-		}
-		albumID, err := parseID("专辑", s.AlbumID)
-		if err != nil {
-			return player.Source{}, err
-		}
-		src, err := playback.Resolve(ctx, c, id, domain.Query{
-			Hash: s.Hash, SongID: songID, AlbumID: albumID,
-			Quality: domain.QualityStandard, Effect: domain.EffectNone,
-		})
-		if err != nil {
-			return player.Source{}, err
-		}
-		if src == nil {
-			return player.Source{}, fmt.Errorf("音源为空")
-		}
-		// player.Open 支持主 URL 为空、仅走 Backup 的情况（player.go:52-93），
-		// 故只有两者都空才判无可用 URL。
-		if len(src.URLs) == 0 && len(src.BackupURLs) == 0 {
-			return player.Source{}, fmt.Errorf("音源没有可用 URL")
-		}
-		out := player.Source{
-			Backup:  append([]string(nil), src.BackupURLs...),
-			Headers: nil, // tracker URL 已带 key/auth；如需额外 header 在此扩展
-		}
-		if len(src.URLs) > 0 {
-			out.URL = src.URLs[0]
-		}
-		return out, nil
+		return resolveSource(ctx, c, id, s, domain.QualityStandard)
 	}
 }
 

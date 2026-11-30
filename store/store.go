@@ -1,11 +1,12 @@
-// Package store 是本地持久化层：设置、设备身份、账号凭证与搜索历史。
+// Package store 是本地持久化层，按数据形态分两套：
 //
-// 设计取舍（S0 首版）：
-//   - 每个数据集一个 JSON 文件，目录 0700，凭证文件 0600；写入走
-//     "同目录临时文件 + rename"，避免半截文件。
-//   - 不引入 SQLite：数据量小、无需查询；等历史/缓存需要分页与迁移时
-//     再换 modernc.org/sqlite（见 docs/architecture/06-delivery-plan.md §1.5）。
-//   - 文件名白名单校验，防止调用方把路径拼进存储目录。
+//   - JSON（本文件 + preferences.go）：设备身份、账号凭证、音量/音质/主题、
+//     搜索历史。目录 0700，凭证 0600，其余 0644；写入走"同目录临时文件 +
+//     rename"，避免半截文件；文件名白名单校验，防止调用方把路径拼进目录。
+//   - SQLite（library.go / library_schema.go）：歌曲、歌单、曲目索引、播放
+//     历史等需要按歌单/时间查询、分页、去重的数据（modernc.org/sqlite，纯 Go）。
+//
+// 决策依据：docs/architecture/06-delivery-plan.md §1.5。
 package store
 
 import (

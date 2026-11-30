@@ -1,0 +1,422 @@
+package store
+
+// SQLite 主资料库：歌曲 / 歌单 / 曲目索引 / 播放历史。
+//
+// 与 JSON 数据集的分工（docs/architecture/06-delivery-plan.md §1.5）：小对象、
+// 需要手工查看编辑的配置走 JSON（store.go / preferences.go）；需要按歌单、
+// 时间查询、分页、去重的缓存走这里的 SQLite（modernc.org/sqlite，纯 Go）。
+//
+// 纪律：错误文案只给固定分类，不回显 SQL、库文件路径或凭证。需要排查时用
+// errors.Unwrap 取原始 cause（本文件的 libraryError 只负责 Error() 文案）。
+
+import (
+	"database/sql"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"time"
+
+	_ "modernc.org/sqlite"
+
+	"probe/domain"
+)
+
+// LibraryFileName 是资料库文件名（放在 store.Open 的目录里）。
+const LibraryFileName = "library.db"
+
+// Library 绑定一个已迁移的 SQLite 资料库；零值不可用，必须用 OpenLibrary。
+type Library struct {
+	db   *sql.DB
+	path string
+}
+
+// libraryError 把错误文案与底层 cause 分开：Error() 只输出固定文案，
+// cause 通过 Unwrap 保留给 errors.Is/Unwrap 排查，避免 SQL 与库路径进日志。
+type libraryError struct {
+	msg   string
+	cause error
+}
+
+func (e *libraryError) Error() string { return e.msg }
+
+func (e *libraryError) Unwrap() error { return e.cause }
+
+func libErr(msg string, cause error) error {
+	return &libraryError{msg: msg, cause: cause}
+}
+
+// 资料库连接参数：
+//   - busy_timeout 让并发写入等待锁而不是立刻 SQLITE_BUSY；
+//   - journal_mode=WAL 允许读与写并行（-wal/-shm 是正常产物）；
+//   - foreign_keys=ON 遵循 SQLite 的显式开关，当前表未声明外键。
+const libraryDSNSuffix = "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+
+// OpenLibrary 打开（必要时创建并迁移）<dir>/library.db。
+// dir 为空时用 DefaultDir()。目录 0700，库文件 0600。重复打开幂等。
+func OpenLibrary(dir string) (*Library, error) {
+	if dir == "" {
+		var err error
+		if dir, err = DefaultDir(); err != nil {
+			return nil, err
+		}
+	}
+	dir = filepath.Clean(dir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, libErr("store: 无法创建资料库目录", err)
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		return nil, libErr("store: 无法访问资料库目录", err)
+	}
+	if !info.IsDir() {
+		return nil, libErr("store: 资料库路径不是目录", nil)
+	}
+
+	path := filepath.Join(dir, LibraryFileName)
+	db, err := sql.Open("sqlite", path+libraryDSNSuffix)
+	if err != nil {
+		return nil, libErr("store: 无法打开资料库", err)
+	}
+	if err := applyMigrations(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		db.Close()
+		return nil, libErr("store: 无法设置资料库权限", err)
+	}
+	// WAL 附属文件在首次写入后才出现，权限尽力而为（失败不影响可用性）。
+	for _, suffix := range []string{"-wal", "-shm"} {
+		_ = os.Chmod(path+suffix, 0o600)
+	}
+	return &Library{db: db, path: path}, nil
+}
+
+// Close 关闭资料库。
+func (l *Library) Close() error {
+	if l == nil || l.db == nil {
+		return nil
+	}
+	if err := l.db.Close(); err != nil {
+		return libErr("store: 关闭资料库失败", err)
+	}
+	return nil
+}
+
+// PlaylistRecord 是歌单缓存的写入形态（字段由 services 从端点 DTO 映射）。
+type PlaylistRecord struct {
+	ID        string
+	Title     string
+	CoverURL  string
+	SongCount *uint32
+	Kind      string
+	// UpdatedAtUnix 为 0 时用当前时间。
+	UpdatedAtUnix int64
+}
+
+// PlayRecord 是一条播放历史。
+type PlayRecord struct {
+	ID       int64
+	SongID   string
+	PlayedAt time.Time
+	Source   string
+}
+
+// UpsertSongs 批量写入/更新歌曲元数据（单事务，按 id 去重）。
+// 缺少 id 的行无法作为主键，跳过而不是让整批失败。
+func (l *Library) UpsertSongs(songs []domain.SongSummary) error {
+	if l == nil || l.db == nil {
+		return errNilStore
+	}
+	return l.writeTx(func(tx *sql.Tx) error {
+		for _, s := range songs {
+			if s.ID == "" {
+				continue
+			}
+			if err := upsertSong(tx, s, l.nowUnix()); err != nil {
+				return err
+			}
+		}
+		return nil
+	}, "store: 无法写入歌曲缓存")
+}
+
+// UpsertPlaylist 写入/更新单个歌单。
+func (l *Library) UpsertPlaylist(p PlaylistRecord) error {
+	return l.UpsertPlaylists([]PlaylistRecord{p})
+}
+
+// UpsertPlaylists 批量写入/更新歌单（单事务）。
+func (l *Library) UpsertPlaylists(playlists []PlaylistRecord) error {
+	if l == nil || l.db == nil {
+		return errNilStore
+	}
+	return l.writeTx(func(tx *sql.Tx) error {
+		for _, p := range playlists {
+			if p.ID == "" {
+				continue
+			}
+			at := p.UpdatedAtUnix
+			if at == 0 {
+				at = l.nowUnix()
+			}
+			var count any
+			if p.SongCount != nil {
+				count = int64(*p.SongCount)
+			}
+			if _, err := tx.Exec(
+				`INSERT INTO playlists(id, title, cover_url, song_count, kind, updated_at)
+				 VALUES(?, ?, ?, ?, ?, ?)
+				 ON CONFLICT(id) DO UPDATE SET
+				   title=excluded.title, cover_url=excluded.cover_url,
+				   song_count=excluded.song_count, kind=excluded.kind,
+				   updated_at=excluded.updated_at`,
+				p.ID, p.Title, p.CoverURL, count, p.Kind, at,
+			); err != nil {
+				return libErr("store: 无法写入歌单缓存", err)
+			}
+		}
+		return nil
+	}, "store: 无法写入歌单缓存")
+}
+
+// CachedPlaylists 读取缓存的歌单记录（最近更新在前），供离线列表使用。
+func (l *Library) CachedPlaylists() ([]PlaylistRecord, error) {
+	if l == nil || l.db == nil {
+		return nil, errNilStore
+	}
+	rows, err := l.db.Query(
+		`SELECT id, title, cover_url, song_count, kind, updated_at
+		   FROM playlists ORDER BY updated_at DESC, id ASC`,
+	)
+	if err != nil {
+		return nil, libErr("store: 无法读取歌单缓存", err)
+	}
+	defer rows.Close()
+
+	out := make([]PlaylistRecord, 0, 16)
+	for rows.Next() {
+		var (
+			p     PlaylistRecord
+			count sql.NullInt64
+		)
+		if err := rows.Scan(&p.ID, &p.Title, &p.CoverURL, &count, &p.Kind, &p.UpdatedAtUnix); err != nil {
+			return nil, libErr("store: 无法读取歌单缓存", err)
+		}
+		if count.Valid {
+			c := count.Int64
+			if c < 0 {
+				c = 0
+			}
+			if c > 0xffffffff {
+				c = 0xffffffff
+			}
+			v := uint32(c)
+			p.SongCount = &v
+		}
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, libErr("store: 无法读取歌单缓存", err)
+	}
+	return out, nil
+}
+
+// ReplacePlaylistTracks 用给定顺序整体替换某歌单的曲目索引：
+// 单事务内先删后插，并把歌曲元数据一并 upsert，失败整体回滚，不留半套。
+func (l *Library) ReplacePlaylistTracks(playlistID string, songs []domain.SongSummary) error {
+	if l == nil || l.db == nil {
+		return errNilStore
+	}
+	if playlistID == "" {
+		return libErr("store: 歌单 ID 无效", nil)
+	}
+	return l.writeTx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`DELETE FROM playlist_tracks WHERE playlist_id = ?`, playlistID); err != nil {
+			return libErr("store: 无法替换歌单曲目", err)
+		}
+		at := l.nowUnix()
+		for i, s := range songs {
+			if s.ID == "" {
+				continue
+			}
+			if err := upsertSong(tx, s, at); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(
+				`INSERT INTO playlist_tracks(playlist_id, song_id, sort_index) VALUES(?, ?, ?)
+				 ON CONFLICT(playlist_id, song_id) DO NOTHING`,
+				playlistID, s.ID, i,
+			); err != nil {
+				return libErr("store: 无法写入歌单曲目", err)
+			}
+		}
+		return nil
+	}, "store: 无法替换歌单曲目")
+}
+
+// PlaylistTracks 按缓存顺序读取歌单曲目。
+func (l *Library) PlaylistTracks(playlistID string) ([]domain.SongSummary, error) {
+	if l == nil || l.db == nil {
+		return nil, errNilStore
+	}
+	rows, err := l.db.Query(
+		`SELECT s.id, s.hash, s.title, s.artists, s.album_id, s.album_title,
+		        s.duration_ms, s.cover_url
+		   FROM playlist_tracks t
+		   JOIN songs s ON s.id = t.song_id
+		  WHERE t.playlist_id = ?
+		  ORDER BY t.sort_index ASC`,
+		playlistID,
+	)
+	if err != nil {
+		return nil, libErr("store: 无法读取歌单曲目", err)
+	}
+	defer rows.Close()
+	return scanSongs(rows)
+}
+
+// RecordPlay 追加一条播放历史。
+func (l *Library) RecordPlay(songID string, playedAt time.Time, source string) error {
+	if l == nil || l.db == nil {
+		return errNilStore
+	}
+	if songID == "" {
+		return libErr("store: 歌曲 ID 无效", nil)
+	}
+	if playedAt.IsZero() {
+		playedAt = time.Now()
+	}
+	if _, err := l.db.Exec(
+		`INSERT INTO play_history(song_id, played_at, source) VALUES(?, ?, ?)`,
+		songID, playedAt.Unix(), source,
+	); err != nil {
+		return libErr("store: 无法写入播放历史", err)
+	}
+	return nil
+}
+
+// RecentPlays 按时间倒序返回最近 limit 条播放历史；limit<=0 取 50，上限 500。
+func (l *Library) RecentPlays(limit int) ([]PlayRecord, error) {
+	if l == nil || l.db == nil {
+		return nil, errNilStore
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 500 {
+		limit = 500
+	}
+	rows, err := l.db.Query(
+		`SELECT id, song_id, played_at, source FROM play_history
+		  ORDER BY played_at DESC, id DESC LIMIT ?`, limit,
+	)
+	if err != nil {
+		return nil, libErr("store: 无法读取播放历史", err)
+	}
+	defer rows.Close()
+
+	out := make([]PlayRecord, 0, limit)
+	for rows.Next() {
+		var (
+			rec PlayRecord
+			at  int64
+		)
+		if err := rows.Scan(&rec.ID, &rec.SongID, &at, &rec.Source); err != nil {
+			return nil, libErr("store: 无法读取播放历史", err)
+		}
+		rec.PlayedAt = time.Unix(at, 0)
+		out = append(out, rec)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, libErr("store: 无法读取播放历史", err)
+	}
+	return out, nil
+}
+
+// nowUnix 是资料库内部的时间源；测试可在同包内替换。
+func (l *Library) nowUnix() int64 { return time.Now().Unix() }
+
+// writeTx 跑一个写事务，把内部错误原样返回、其余错误统一包装。
+func (l *Library) writeTx(fn func(*sql.Tx) error, msg string) error {
+	tx, err := l.db.Begin()
+	if err != nil {
+		return libErr(msg, err)
+	}
+	if err := fn(tx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return libErr(msg, err)
+	}
+	return nil
+}
+
+// ---- 内部辅助 ----
+
+func upsertSong(tx *sql.Tx, s domain.SongSummary, at int64) error {
+	artists, err := json.Marshal(s.Artists)
+	if err != nil {
+		return libErr("store: 无法编码歌曲艺术家", err)
+	}
+	var albumTitle any
+	if s.AlbumTitle != nil {
+		albumTitle = *s.AlbumTitle
+	}
+	var duration any
+	if s.DurationMS != nil {
+		duration = int64(*s.DurationMS)
+	}
+	if _, err := tx.Exec(
+		`INSERT INTO songs(id, hash, title, artists, album_id, album_title,
+		                   duration_ms, cover_url, updated_at)
+		 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(id) DO UPDATE SET
+		   hash=excluded.hash, title=excluded.title, artists=excluded.artists,
+		   album_id=excluded.album_id, album_title=excluded.album_title,
+		   duration_ms=excluded.duration_ms, cover_url=excluded.cover_url,
+		   updated_at=excluded.updated_at`,
+		s.ID, s.Hash, s.Title, string(artists), s.AlbumID, albumTitle,
+		duration, s.CoverURL, at,
+	); err != nil {
+		return libErr("store: 无法写入歌曲缓存", err)
+	}
+	return nil
+}
+
+func scanSongs(rows *sql.Rows) ([]domain.SongSummary, error) {
+	out := make([]domain.SongSummary, 0, 32)
+	for rows.Next() {
+		var (
+			s          domain.SongSummary
+			artistsRaw string
+			albumTitle sql.NullString
+			duration   sql.NullInt64
+		)
+		if err := rows.Scan(&s.ID, &s.Hash, &s.Title, &artistsRaw, &s.AlbumID,
+			&albumTitle, &duration, &s.CoverURL); err != nil {
+			return nil, libErr("store: 无法读取歌曲缓存", err)
+		}
+		if artistsRaw != "" {
+			if err := json.Unmarshal([]byte(artistsRaw), &s.Artists); err != nil {
+				// 单行坏 JSON 视为无艺术家，不让整页缓存失效。
+				s.Artists = nil
+			}
+		}
+		if albumTitle.Valid {
+			t := albumTitle.String
+			s.AlbumTitle = &t
+		}
+		// 负时长来自坏缓存；按缺失处理，避免 uint64 回绕成天文数字。
+		if duration.Valid && duration.Int64 >= 0 {
+			d := uint64(duration.Int64)
+			s.DurationMS = &d
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, libErr("store: 无法读取歌曲缓存", err)
+	}
+	return out, nil
+}
