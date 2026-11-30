@@ -93,15 +93,16 @@ func TestSignatureBodyParticipation(t *testing.T) {
 
 func TestTrackerKeyUsesExactHashBytes(t *testing.T) {
 	// 函数本身不大小写归一：调用方负责先 ToLower（signature.rs:21-27 注释）。
-	lower := TrackerKey("abcdef0123456789abcdef0123456789", "m", 1)
-	upper := TrackerKey(strings.ToUpper("abcdef0123456789abcdef0123456789"), "m", 1)
+	const hash = "abcdef0123456789abcdef0123456789"
+	lower := TrackerKey(hash, "m", 1)
+	upper := TrackerKey(strings.ToUpper(hash), "m", 1)
 	if lower == upper {
 		t.Fatal("TrackerKey 不应自行归一 hash 大小写")
 	}
-	if TrackerKey("abcdef0123456789abcdef0123456789", "m", 1) == TrackerKey("abcdef0123456789abcdef0123456789", "m", 2) {
+	if TrackerKey(hash, "m", 1) == TrackerKey(hash, "m", 2) {
 		t.Fatal("TrackerKey 未包含 userID")
 	}
-	if TrackerKey("abcdef0123456789abcdef0123456789", "m", 1) == TrackerKey("abcdef0123456789abcdef0123456789", "n", 1) {
+	if TrackerKey(hash, "m", 1) == TrackerKey(hash, "n", 1) {
 		t.Fatal("TrackerKey 未包含 mid")
 	}
 }
