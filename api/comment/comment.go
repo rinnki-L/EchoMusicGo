@@ -124,6 +124,11 @@ func Fetch(ctx context.Context, client Client, id apiutil.Identity, q Query, res
 	return convertPage(raw)
 }
 
+// Convert 导出 comment.rs:343-373 的 Page 转换，供复用同一响应协议的端点
+// （song_barrage / video_barrage）直接解码，避免复制整套 DTO 与容错逻辑。
+// 纯函数：不访问网络、文件、时钟或全局状态。
+func Convert(raw []byte) (*Page, error) { return convertPage(raw) }
+
 // validate 对齐 comment.rs:390 的入参校验。
 func validate(q Query) error {
 	if q.ID == "" || q.Page == 0 || q.PageSize == 0 {
