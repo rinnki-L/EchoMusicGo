@@ -9,14 +9,19 @@ package services
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
 	"probe/api/everyday_recommend"
+	"probe/api/playlist_detail"
+	"probe/api/playlist_track_all"
 	"probe/api/playlistcard"
+	"probe/api/rank_audio"
 	"probe/api/rank_list"
 	"probe/api/rankcatalog"
 	"probe/api/top_playlist"
+	"probe/apierr"
 	"probe/apiutil"
 	"probe/domain"
 	"probe/store"
@@ -176,6 +181,123 @@ func (d *DiscoveryService) DailyRecommendations(ctx context.Context) (*everyday_
 
 func (d *DiscoveryService) identity() (apiutil.Identity, error) {
 	return Identity(d.st)
+}
+
+// 公开歌单曲目的分页参数。playlist_track_all 的 PageSize 上限是 200
+// （playlist_track_all.rs:134-140）。
+const (
+	discoveryPublicTrackSize  = 200
+	discoveryPublicTrackPages = 50
+)
+
+// RankSongs 拉取榜单曲目（rank_audio）。上游 Query 只有 rank_id，body 里
+// pagesize 固定 100、page 固定 1（rank_audio.rs:407-427），因此这里不做
+// 分页循环：一次请求，拿到什么返回什么。不做缓存：榜单随时变动。
+func (d *DiscoveryService) RankSongs(ctx context.Context, rankID uint64) ([]domain.SearchSong, error) {
+	if err := d.ready(); err != nil {
+		return nil, err
+	}
+	id, err := d.identity()
+	if err != nil {
+		return nil, err
+	}
+	res, apiErr := rank_audio.Execute(ctx, d.client, id, rank_audio.Query{RankID: rankID})
+	if apiErr != nil {
+		return nil, apiErr
+	}
+	if res == nil {
+		return nil, apierr.New(apierr.KindDecode, "榜单曲目为空响应")
+	}
+	return discoverySongs(res.Songs), nil
+}
+
+// PublicPlaylistTracks 拉推荐歌单（卡片 ID = global_collection_id）的曲目。
+//
+// 两跳，对齐上游 PlaylistDetailContext.cpp:417-430 的 resolveSource：
+//  1. playlist_detail{global_ids:[卡片ID]} 拿详情；
+//  2. 用详情里的 creator_global_id（空则 global_id）调 playlist_track_all 取曲目。
+//
+// 不能直接把卡片 ID 喂给 playlist_track_all：上游明确优先 creator_global_id，
+// 两者在公开歌单上可能不同（playlist_detail.rs:120、PlaylistDetailContext.cpp:417-419）。
+// 账号自己的云歌单走 cloud_list_id + playlist_track_all_new（UserPlaylistModel.cpp:251），
+// 这里没有 cloud_list_id，按上游语义报可执行错误，不静默拿公开端点凑数。
+func (d *DiscoveryService) PublicPlaylistTracks(ctx context.Context, cardID string) ([]domain.SearchSong, error) {
+	if err := d.ready(); err != nil {
+		return nil, err
+	}
+	cardID = strings.TrimSpace(cardID)
+	if cardID == "" {
+		return nil, apierr.New(apierr.KindInput, "公开歌单标识无效")
+	}
+	id, err := d.identity()
+	if err != nil {
+		return nil, err
+	}
+
+	details, apiErr := playlist_detail.Execute(ctx, d.client, id, playlist_detail.Query{
+		GlobalIDs: []string{cardID},
+	})
+	if apiErr != nil {
+		return nil, apiErr
+	}
+	if len(details) == 0 {
+		return nil, apierr.New(apierr.KindBusiness, "未找到此歌单")
+	}
+	detail := details[0]
+	// 账号自己的歌单：公开端点与云端点语义不同（UserPlaylistModel.cpp:251-252）。
+	if detail.CreatorID != nil && *detail.CreatorID != 0 && *detail.CreatorID == id.UserID {
+		return nil, apierr.New(apierr.KindInput, "这是你账号下的歌单：请到「我的」里打开")
+	}
+	globalID := cardID
+	if detail.CreatorGlobalID != nil && strings.TrimSpace(*detail.CreatorGlobalID) != "" {
+		globalID = strings.TrimSpace(*detail.CreatorGlobalID)
+	} else if strings.TrimSpace(detail.GlobalID) != "" {
+		globalID = strings.TrimSpace(detail.GlobalID)
+	}
+
+	var tracks []domain.SongSummary
+	var total *uint64
+	for page := uint32(1); page <= discoveryPublicTrackPages; page++ {
+		res, apiErr := playlist_track_all.Execute(ctx, d.client, id, playlist_track_all.Query{
+			GlobalID: globalID, Page: page, PageSize: discoveryPublicTrackSize,
+		})
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		if res == nil {
+			break
+		}
+		total = res.Total
+		for _, track := range res.Items {
+			tracks = append(tracks, track.Song)
+		}
+		if len(res.Items) == 0 {
+			break
+		}
+		if total != nil && uint64(len(tracks)) >= *total {
+			break
+		}
+	}
+	// 与云歌单曲目同一口径：丢弃空 ID、按首次出现去重，避免重复点击同一首。
+	return discoverySongsFromSummaries(dedupeSongs(tracks)), nil
+}
+
+// discoverySongs 把发现页曲目 DTO 映射成队列/列表通用的 SearchSong。
+func discoverySongs(in []domain.DiscoverySong) []domain.SearchSong {
+	out := make([]domain.SearchSong, 0, len(in))
+	for _, song := range in {
+		out = append(out, domain.SearchSong{SongSummary: song.SongSummary})
+	}
+	return out
+}
+
+// discoverySongsFromSummaries 把歌单曲目摘要映射成 SearchSong。
+func discoverySongsFromSummaries(in []domain.SongSummary) []domain.SearchSong {
+	out := make([]domain.SearchSong, 0, len(in))
+	for _, song := range in {
+		out = append(out, SongFromSummary(song))
+	}
+	return out
 }
 
 // cloneDaily 复制结构体与歌曲切片，避免调用方改动污染缓存。

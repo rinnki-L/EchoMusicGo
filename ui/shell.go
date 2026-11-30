@@ -88,6 +88,11 @@ type ShellDeps struct {
 	Ranks          func(ctx context.Context) ([]rankcatalog.Rank, error)
 	DailyRecommend func(ctx context.Context) ([]domain.SearchSong, error)
 	TopPlaylists   func(ctx context.Context) ([]playlistcard.PlaylistCard, error)
+	// RankSongs 拉榜单曲目（services.DiscoveryService.RankSongs 适配）。
+	RankSongs func(ctx context.Context, rankID uint64) ([]domain.SearchSong, error)
+	// PublicPlaylistTracks 拉推荐歌单曲目（services.DiscoveryService.PublicPlaylistTracks 适配）。
+	// 入参是卡片的 global_collection_id；内部两跳（playlist_detail → playlist_track_all）。
+	PublicPlaylistTracks func(ctx context.Context, cardID string) ([]domain.SearchSong, error)
 
 	// 我的 / 歌单详情
 	MyPlaylists    func(ctx context.Context) ([]PlaylistRow, error)
@@ -136,6 +141,9 @@ const (
 	pageLibrary
 	pagePlaylist
 	pageSettings
+	// pageTracks 是发现页来源的曲目详情（榜单 / 推荐歌单）。返回目标是发现页，
+	// 与「我的歌单」的 pagePlaylist 分开，避免返回时串到歌单库。
+	pageTracks
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -188,6 +196,17 @@ type Shell struct {
 	detailErr    string
 	detailGen    uint64
 	detailList   ui.ListState
+
+	// --- 发现页曲目详情（榜单 / 推荐歌单）---
+	tracksKind     string // "榜单" / "歌单"，只用于空态文案
+	tracksTitle    string
+	tracksSubtitle string
+	tracksRows     []SearchRow
+	tracksState    searchState
+	tracksErr      string
+	tracksGen      uint64
+	tracksList     ui.ListState
+	tracksBack     page // 返回目标页（发现页）
 
 	// --- 队列抽屉 / 歌词 ---
 	queueOpen bool
@@ -337,6 +356,7 @@ func (s *Shell) View(c *ui.Context) {
 }
 
 // navigate 切页；发现/我的首次进入时异步加载，已加载的页面保留状态。
+// 返回发现页时 discoveryStarted 已置位，不会重新拉取三个区块。
 func (s *Shell) navigate(p page) {
 	s.page = p
 	s.notice = ""
@@ -346,6 +366,21 @@ func (s *Shell) navigate(p page) {
 	case pageLibrary:
 		s.ensureLibrary()
 	}
+}
+
+// navActive 报告侧栏项是否应高亮：歌单详情挂在「我的」下，
+// 发现页的曲目详情挂在「发现」下。
+func (s *Shell) navActive(p page) bool {
+	if s.page == p {
+		return true
+	}
+	switch p {
+	case pageLibrary:
+		return s.page == pagePlaylist
+	case pageDiscover:
+		return s.page == pageTracks
+	}
+	return false
 }
 
 func (s *Shell) sidebar(c *ui.Context) {
@@ -367,11 +402,12 @@ func (s *Shell) sidebar(c *ui.Context) {
 		}
 		for _, item := range nav {
 			label := item.label
-			if s.page == item.p || (item.p == pageLibrary && s.page == pagePlaylist) {
+			active := s.navActive(item.p)
+			if active {
 				label = "● " + item.label
 			}
 			btn := ui.Button(c, label).FillWidth()
-			if s.page == item.p || (item.p == pageLibrary && s.page == pagePlaylist) {
+			if active {
 				btn.Background(t.Accent).TextColor(t.AccentText)
 			}
 			if btn.Clicked() {
@@ -420,6 +456,8 @@ func (s *Shell) contentArea(c *ui.Context) {
 			s.libraryPage(c)
 		case pagePlaylist:
 			s.playlistPage(c)
+		case pageTracks:
+			s.tracksPage(c)
 		case pageSettings:
 			s.settingsPage(c)
 		}
