@@ -73,6 +73,12 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
   personal_fm 5 首、user_history 100 条等）；`livecheck -write` 16/16 通过（新建 listid=14 →
   加歌 → 改名 revision=334 → 排序 → 删曲 → 删单，临时歌单已清理）。
   这轮修掉的 5 处 playlistsong/loginkit 语义改动**没有破坏线上协议**。
+- **`playlist_update` 的 `total_ver` 语义已实测（2026-12-01）**：上游 body 里
+  `total_ver` 就是 `Query.TotalRevision`；`user_playlist` 返回的 `list_ver` 对
+  新建歌单是 **0**，所以「用 list_ver 还是用 0」在实测中**是同一个值**。
+  另外实测 `TotalRevision` 传 0 或传 list_ver 服务端都接受（不改名失败），
+  说明服务端不强校验乐观锁——子代理担心的「revision 冲突导致改名失败」不成立。
+  排序 position 同理：整表重排时相对顺序正确即可。
 
 ## 改动 → 必须验证（守卫表）
 
