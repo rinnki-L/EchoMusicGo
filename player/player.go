@@ -2,11 +2,19 @@
 // 适配。MyGo 的 audio.OpenStream 只接收 io.ReadSeeker（audio/audio.go:225），
 // http.Response.Body 不可 Seek，故不能把带酷狗 header 的网络流直接喂进去。
 //
-// 方案取舍（第一刀）：选 C —— 全量下载到 []byte，用 bytes.NewReader 作
-// io.ReadSeeker。理由：最简单可靠、零新依赖、可完整验证下载→header→回退→
-// 取消→播放控制链路。代价是必须下载完整首歌才开始播，占内存；长歌/弱网
-// 体验差。不能证明什么：本地 httptest 假音源通过 ≠ 酷狗真流通过（真流需
-// 登录态与真实签名，且可能是 mp3/flac 等需额外解码依赖的格式）。
+// 流式读取（第二刀，见 stream.go）：优先 HTTP Range。打开时一次探测拿到
+// 总长度与首块，之后 256 KiB 分块按需拉取，顺序读预读下一块，Seek 到中间
+// 不从头下载；块缓存 16 块（4 MiB）。服务端不支持 Range / 长度未知时退回
+// 整首缓冲，行为不差于旧实现。正在播放中途绝不切换音源：主/备回退只发生
+// 在「打开」阶段。
+//
+// 预取与续播：Preload 探测下一首并缓存首块（及下一块），Open 命中同一
+// source 时不再重复下载首块；SetNext 在曲目自然播完时取下一首并 Open+Play，
+// 取不到或出错只停（错误进日志，不进 UI）。
+//
+// ctx 生命周期（重要）：传给 Open 的 ctx 会贯穿整个流的读取期——取消它
+// 会中止在途分块请求、预读与后续 Read。调用方不要用 defer cancel() 后
+// 继续播放；UI 侧用 context.Background() 即符合此约定。
 //
 // 格式支持：MyGo 核心只注册 WAV（audio/wav.go:10），但 v0.10.0 自带
 // mp3/flac/aac/mp4/vorbis 解码子包，其 init() 均调用 audio.RegisterFormat。
@@ -16,12 +24,13 @@
 package player
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -44,32 +53,66 @@ type Source struct {
 	Backup  []string
 }
 
+// NextFunc 为自动续播取源。ok=false 表示队列到头，应当停下；
+// err 只进日志，不上抛到 UI。
+type NextFunc func(ctx context.Context) (Source, bool, error)
+
 // Player 持有 MyGo audio.Player 与当前 source。切歌时 Close 旧的，避免泄漏。
 type Player struct {
 	mu     sync.Mutex
 	inner  *mygoaudio.Player
 	source Source
 	volume float64
+
+	// 自动续播：next 由 SetNext 注入；advancing 防 OnEnd 重入；
+	// gen 每次成功切歌递增，用于丢弃过期的结束回调与在途续播。
+	next          NextFunc
+	advancing     bool
+	gen           uint64
+	innerGen      uint64
+	endInner      *mygoaudio.Player // 已挂过内部 OnEnd 的 inner
+	advanceCancel context.CancelFunc
+
+	// preload 是最近一次 Preload 的探测结果，Open 命中同 source 时消费掉。
+	preload *preload
+
+	// startPlayback 在自动续播打开新音源后调用；默认 p.Play，
+	// 测试替换为 no-op 以避开声卡。
+	startPlayback func()
 }
 
 // New 返回一个未打开音源的 Player。
-func New() *Player { return &Player{volume: 1} }
+func New() *Player {
+	p := &Player{volume: 1}
+	p.startPlayback = p.Play
+	return p
+}
 
-// Open 拉取并打开一个音源；ctx 用于取消下载。
-// 先主 URL，失败（网络/HTTP 非 2xx/解码失败）再依次尝试 Backup。
+// Open 打开一个音源；ctx 贯穿整个流的读取期（取消会中止后续读取）。
+// 先主 URL，失败（网络/HTTP 非 2xx/解码失败）再依次尝试 Backup；
+// 一旦打开成功就不再换源。命中 Preload 缓存的同一 source 时以它起手，
+// 首块不重复下载。
 func (p *Player) Open(ctx context.Context, src Source) error {
-	urls := make([]string, 0, 1+len(src.Backup))
-	if src.URL != "" {
-		urls = append(urls, src.URL)
-	}
-	urls = append(urls, src.Backup...)
+	urls := sourceURLs(src)
 	if len(urls) == 0 {
-		return errors.New("player: 音源 URL 为空")
+		return errSourceEmpty
 	}
 
 	var lastErr error
+	if pl := p.takePreload(src); pl != nil {
+		inner, err := openSourceStream(pl.open(ctx, src.Headers))
+		if err == nil {
+			p.adoptInner(inner, src)
+			return nil
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+
 	for _, u := range urls {
-		data, err := download(ctx, u, src.Headers)
+		st, err := openURL(ctx, u, src.Headers)
 		if err != nil {
 			lastErr = err
 			if ctx.Err() != nil {
@@ -77,34 +120,261 @@ func (p *Player) Open(ctx context.Context, src Source) error {
 			}
 			continue
 		}
-		inner, err := mygoaudio.OpenStream(bytes.NewReader(data))
+		inner, err := openSourceStream(st)
 		if err != nil {
-			lastErr = fmt.Errorf("player: 解码音源失败: %w", err)
+			lastErr = err
 			continue
 		}
-		p.mu.Lock()
-		if p.inner != nil {
-			p.inner.Close()
-		}
-		p.inner = inner
-		p.source = src
-		v := p.volume
-		p.mu.Unlock()
-		inner.SetVolume(v)
+		p.adoptInner(inner, src)
 		return nil
 	}
 	if lastErr == nil {
-		lastErr = errors.New("player: 无法打开音源")
+		lastErr = errNoSource
 	}
 	return lastErr
 }
 
-// download 用带自定义 header 的 GET 下载完整音源。错误绝不写完整 URL、
-// 签名 query 或 token（契约 §0 凭证纪律）。
+// openURL 探测一个 URL 并构造流（分块模式不发第二次请求，首块已随
+// 探测响应拿到）。
+func openURL(ctx context.Context, rawURL string, headers map[string]string) (*stream, error) {
+	pl, err := probe(ctx, rawURL, headers, 1)
+	if err != nil {
+		return nil, err
+	}
+	return pl.open(ctx, headers), nil
+}
+
+// openSourceStream 把流交给 MyGo 解析文件头。解码失败时关掉流再回退，
+// 避免把半开的分块请求留给下一个候选 URL。
+func openSourceStream(st *stream) (*mygoaudio.Player, error) {
+	inner, err := mygoaudio.OpenStream(st)
+	if err != nil {
+		st.Close()
+		return nil, fmt.Errorf("player: 解码音源失败: %w", err)
+	}
+	return inner, nil
+}
+
+// adoptInner 换上新播放器：先换指针再关旧的（避免持锁做重活），
+// 并视 next 是否已注入决定挂不挂内部 OnEnd。
+func (p *Player) adoptInner(inner *mygoaudio.Player, src Source) {
+	p.mu.Lock()
+	old := p.inner
+	p.gen++
+	gen := p.gen
+	p.inner = inner
+	p.innerGen = gen
+	p.source = src
+	p.endInner = nil
+	attach := p.next != nil
+	if attach {
+		p.endInner = inner
+	}
+	v := p.volume
+	p.mu.Unlock()
+
+	inner.SetVolume(v)
+	if old != nil {
+		old.Close()
+	}
+	if attach {
+		p.attachEnd(inner, gen)
+	}
+}
+
+// Preload 探测下一首并缓存开头至多 preloadBlocks 块，供之后 Open 命中。
+// 多次 Preload 只保留最近一次成功的探测结果；失败不清掉旧的。
+// 只探测，不解码，也不占播放状态。
+func (p *Player) Preload(ctx context.Context, src Source) error {
+	urls := sourceURLs(src)
+	if len(urls) == 0 {
+		return errSourceEmpty
+	}
+	var lastErr error
+	for _, u := range urls {
+		pl, err := probe(ctx, u, src.Headers, preloadBlocks)
+		if err != nil {
+			lastErr = err
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			continue
+		}
+		pl.key = sourceKey(src)
+		p.mu.Lock()
+		p.preload = pl
+		p.mu.Unlock()
+		return nil
+	}
+	if lastErr == nil {
+		lastErr = errNoSource
+	}
+	return lastErr
+}
+
+// takePreload 在 source 与最近一次 Preload 完全一致时取走探测结果。
+// key 含 URL 集合与 header，避免把带不同凭证/请求头的同一 URL 误配。
+func (p *Player) takePreload(src Source) *preload {
+	key := sourceKey(src)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.preload == nil || p.preload.key != key {
+		return nil
+	}
+	pl := p.preload
+	p.preload = nil
+	return pl
+}
+
+// SetNext 注入自动续播取源函数。nil 表示关闭续播。
+// 曲目自然播完（MyGo 的 OnEnd）时调用 next：拿到源就 Open+Play，
+// 返回 false 或出错则停下；错误只进日志。
+func (p *Player) SetNext(next NextFunc) {
+	p.mu.Lock()
+	p.next = next
+	inner, gen := p.inner, p.innerGen
+	attach := next != nil && inner != nil && p.endInner != inner
+	if attach {
+		p.endInner = inner
+	}
+	p.mu.Unlock()
+	if attach {
+		p.attachEnd(inner, gen)
+	}
+}
+
+// attachEnd 给 inner 挂内部 OnEnd。回调只把「哪个 inner、哪一代」带回来，
+// 现场再读 p.next，所以 SetNext(nil)/替换 next 无需重新挂载。
+func (p *Player) attachEnd(inner *mygoaudio.Player, gen uint64) {
+	inner.OnEnd(func() { p.trackEnded(inner, gen) })
+}
+
+// trackEnded 是 OnEnd 的接线：判定是否该续播、取源、打开、开播。
+// 在 MyGo 自己的 goroutine 上执行，绝不持 p.mu 调 next/Open/Close，
+// 且用 advancing + gen 挡住重复/过期回调（同一 inner 被多个监听器
+// 触发时只会续播一次）。
+func (p *Player) trackEnded(inner *mygoaudio.Player, gen uint64) {
+	p.mu.Lock()
+	if p.next == nil || p.inner != inner || p.innerGen != gen || p.advancing {
+		p.mu.Unlock()
+		return
+	}
+	p.advancing = true
+	next := p.next
+	if p.advanceCancel != nil {
+		p.advanceCancel() // 上一首已结束，其上下文可以回收
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	p.advanceCancel = cancel
+	p.mu.Unlock()
+
+	keep := false // 续播成功后保留 ctx，直到下一次续播或 Close
+	defer func() {
+		if !keep {
+			cancel()
+		}
+		p.mu.Lock()
+		if !keep {
+			p.advanceCancel = nil
+		}
+		p.advancing = false
+		p.mu.Unlock()
+	}()
+
+	src, ok, err := resolveNext(ctx, next)
+	if err != nil {
+		log.Printf("player: 自动续播取源失败: %v", err)
+		return
+	}
+	if !ok {
+		return
+	}
+
+	p.mu.Lock()
+	stale := p.gen != gen || ctx.Err() != nil
+	p.mu.Unlock()
+	if stale {
+		return
+	}
+
+	if err := p.Open(ctx, src); err != nil {
+		log.Printf("player: 自动续播打开音源失败: %v", err)
+		return
+	}
+	keep = true
+	if p.startPlayback != nil {
+		p.startPlayback()
+	} else {
+		p.Play()
+	}
+}
+
+// resolveNext 是「是否续播、取哪个源」的决策：取不到、队列到头或出错
+// 都返回 ok=false，由调用方决定只记日志。ctx 已取消时不调用 next。
+func resolveNext(ctx context.Context, next NextFunc) (Source, bool, error) {
+	if next == nil {
+		return Source{}, false, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return Source{}, false, err
+	}
+	src, ok, err := next(ctx)
+	if err != nil {
+		return Source{}, false, err
+	}
+	if !ok {
+		return Source{}, false, nil
+	}
+	if len(sourceURLs(src)) == 0 {
+		return Source{}, false, errSourceEmpty
+	}
+	return src, true, nil
+}
+
+// sourceURLs 按主→备顺序列出可用 URL，跳过空串。
+func sourceURLs(src Source) []string {
+	urls := make([]string, 0, 1+len(src.Backup))
+	if src.URL != "" {
+		urls = append(urls, src.URL)
+	}
+	for _, u := range src.Backup {
+		if u != "" {
+			urls = append(urls, u)
+		}
+	}
+	return urls
+}
+
+// sourceKey 是 Preload/Open 的匹配键：URL 集合 + 排序后的 header。
+// header 值可能是凭证，只在内存里比较，绝不打日志。
+func sourceKey(src Source) string {
+	var b strings.Builder
+	b.WriteString(src.URL)
+	for _, u := range src.Backup {
+		b.WriteString("\x00")
+		b.WriteString(u)
+	}
+	keys := make([]string, 0, len(src.Headers))
+	for k := range src.Headers {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		b.WriteString("\x00")
+		b.WriteString(k)
+		b.WriteString("\x01")
+		b.WriteString(src.Headers[k])
+	}
+	return b.String()
+}
+
+// download 用带自定义 header 的 GET 下载完整音源，供「服务端不支持
+// Range」的退回路径使用。错误绝不写完整 URL、签名 query 或 token
+// （契约 §0 凭证纪律）。
 func download(ctx context.Context, rawURL string, headers map[string]string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return nil, errors.New("player: 构造音源请求失败")
+		return nil, errOpenRequest
 	}
 	for key, value := range headers {
 		req.Header.Set(key, value)
@@ -114,7 +384,7 @@ func download(ctx context.Context, rawURL string, headers map[string]string) ([]
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, errors.New("player: 下载音源失败")
+		return nil, errOpenFailed
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -125,7 +395,7 @@ func download(ctx context.Context, rawURL string, headers map[string]string) ([]
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, errors.New("player: 读取音源失败")
+		return nil, errOpenRead
 	}
 	return data, nil
 }
@@ -216,13 +486,20 @@ func (p *Player) OnEnd(fn func()) (off func()) {
 	return func() {}
 }
 
-// Close 停止并释放当前音源。Player 本身可继续 Open 新音源。
+// Close 停止并释放当前音源，同时取消在途的自动续播。Player 本身可继续
+// Open 新音源。
 func (p *Player) Close() {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.inner != nil {
-		p.inner.Close()
-		p.inner = nil
+	inner := p.inner
+	p.inner = nil
+	p.gen++ // 让在途/过期的续播判定失效
+	if p.advanceCancel != nil {
+		p.advanceCancel()
+		p.advanceCancel = nil
+	}
+	p.mu.Unlock()
+	if inner != nil {
+		inner.Close()
 	}
 }
 
