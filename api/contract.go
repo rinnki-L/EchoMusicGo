@@ -87,6 +87,17 @@ const (
 
 	// S0 先行：设备注册（原 P2，但他是所有真机请求的前置，提到 L0 之后）。
 	OpRegisterDev Operation = "register_dev"
+
+	// P2 写操作（S4 第二批，cloud 传输）：歌单增删改/曲目增删序/历史/偏好。
+	OpPlaylistAdd          Operation = "playlist_add"
+	OpPlaylistDel          Operation = "playlist_del"
+	OpPlaylistUpdate       Operation = "playlist_update"
+	OpPlaylistTracksAdd    Operation = "playlist_tracks_add"
+	OpPlaylistTracksDel    Operation = "playlist_tracks_del"
+	OpPlaylistTracksSort   Operation = "playlist_tracks_sort"
+	OpUserHistory          Operation = "user_history"
+	OpUserPreference       Operation = "user_preference"
+	OpUserPreferenceUpdate Operation = "user_preference_update"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。

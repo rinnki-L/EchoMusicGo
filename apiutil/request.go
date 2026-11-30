@@ -66,24 +66,25 @@ func (id Identity) Apply(mode AuthenticationMode) Identity {
 type Origin string
 
 const (
-	OriginDeviceLogout   Origin = "device_logout"
-	OriginRelationUser   Origin = "relation_user"
-	OriginClimax         Origin = "climax"
-	OriginArtistImages   Origin = "artist_images"
-	OriginLyrics         Origin = "lyrics"
-	OriginEffectsCatalog Origin = "effects_catalog"
-	OriginGateway        Origin = "gateway"
-	OriginTracker        Origin = "tracker"
-	OriginVerification   Origin = "verification"
-	OriginUserService    Origin = "user_service"
+	OriginDeviceLogout    Origin = "device_logout"
+	OriginRelationUser    Origin = "relation_user"
+	OriginClimax          Origin = "climax"
+	OriginArtistImages    Origin = "artist_images"
+	OriginLyrics          Origin = "lyrics"
+	OriginEffectsCatalog  Origin = "effects_catalog"
+	OriginGateway         Origin = "gateway"
+	OriginTracker         Origin = "tracker"
+	OriginVerification    Origin = "verification"
+	OriginUserService     Origin = "user_service"
 	OriginConceptUserInfo Origin = "concept_user_info"
-	OriginRegistration   Origin = "registration"
-	OriginQrLogin        Origin = "qr_login"
-	OriginVip            Origin = "vip"
-	OriginLoginRetry     Origin = "login_retry"
-	OriginMcloud         Origin = "mcloud" // = upstream McloudService，契约 §3 命名
-	OriginSumComment     Origin = "sum_comment"
-	OriginVideoCollect   Origin = "video_collect"
+	OriginRegistration    Origin = "registration"
+	OriginQrLogin         Origin = "qr_login"
+	OriginVip             Origin = "vip"
+	OriginLoginRetry      Origin = "login_retry"
+	OriginMcloud          Origin = "mcloud"      // = upstream McloudService，契约 §3 命名
+	OriginAlbumCover      Origin = "album_cover" // 动态专辑封面 CDN（album_dycover.rs:96-112）
+	OriginSumComment      Origin = "sum_comment"
+	OriginVideoCollect    Origin = "video_collect"
 )
 
 // endpointHost 对齐 request.rs:594-617 的完整 origin→host 映射。
@@ -101,6 +102,8 @@ func endpointHost(origin Origin, baseURL string) (string, bool) {
 		return "http://mobilecdngz.kugou.com", true
 	case OriginMcloud:
 		return "https://mcloudservice.kugou.com", true
+	case OriginAlbumCover:
+		return "https://kmrcdn.service.kugou.com", true
 	case OriginVideoCollect:
 		return "https://collectservice.kugou.com", true
 	case OriginGateway, OriginDeviceLogout, OriginSumComment:
@@ -163,18 +166,18 @@ func (r *HttpRequest) URL() string {
 
 // Client 对齐 request.rs:95-101：http client、超时、baseURL、监听会话。
 type Client struct {
-	mu          sync.RWMutex
-	http        *http.Client
-	timeoutMS   uint64
-	baseURL     string
-	proxyPort   uint16
+	mu             sync.RWMutex
+	http           *http.Client
+	timeoutMS      uint64
+	baseURL        string
+	proxyPort      uint16
 	listenSessions map[string]any // 转移给 M4/M5 的会话占位（不序列化）
 }
 
 // NewClient 对齐 request.rs:283-293：baseURL 默认 https://gateway.kugou.com。
 func NewClient() (*Client, error) {
 	c := &Client{
-		baseURL:  defaultBaseURL,
+		baseURL:   defaultBaseURL,
 		timeoutMS: 0,
 	}
 	if err := c.resetTransport(); err != nil {
@@ -300,12 +303,12 @@ func (c *Client) assembleEndpoint(id Identity, ep Endpoint, cloud, clearDefaults
 	}
 	// request.rs:524-533：端点参数覆盖同名默认项。
 	defaults := map[string]string{
-		"appid":     "3116",
-		"clientver": "11440",
+		"appid":      "3116",
+		"clientver":  "11440",
 		"clienttime": strconv.FormatUint(timestamp, 10),
-		"dfid":      id.DFID,
-		"mid":       id.MID,
-		"uuid":      "-",
+		"dfid":       id.DFID,
+		"mid":        id.MID,
+		"uuid":       "-",
 	}
 	if cloud && ep.Origin != OriginVideoCollect {
 		delete(defaults, "uuid")
@@ -440,6 +443,51 @@ func buildRawQuery(keys []string, params map[string]string) string {
 	return strings.Join(parts, "&")
 }
 
+// RequestMode 对齐 send_endpoint(cloud, clear_defaults)（request.rs:499-506）：
+//   - Cloud：不注入 Android 签名与 uuid，token/userid 不进 query（身份在端点体/信封里）；
+//   - ClearDefaults：清空 appid/clientver/clienttime/dfid/mid/uuid 等默认参数，
+//     只保留端点自带的 params（是否签名仍由 Cloud 决定）。
+//
+// 这是端点自身的传输选择，不是调用方可控的"跳过签名"开关：api 层按上游
+// 各 request_* 变体（request_cloud/request_comment/request_discovery/
+// request_audio_images）固定传入。
+type RequestMode struct {
+	Cloud         bool
+	ClearDefaults bool
+}
+
+// 与上游命名对应的四个固定模式（request.rs:239-260/406-415/430-436）。
+var (
+	ModeCloud         = RequestMode{Cloud: true}
+	ModeComment       = RequestMode{Cloud: true, ClearDefaults: true}
+	ModeDiscovery     = RequestMode{Cloud: true, ClearDefaults: true}
+	ModeClearDefaults = RequestMode{ClearDefaults: true}
+)
+
+// RequestCloud 对齐 request_cloud_with_metadata（request.rs:430-436）：
+// 云歌单 AES/RSA 协议，身份在信封里，无 Android 签名、无 token/userid query。
+func (c *Client) RequestCloud(ctx context.Context, id Identity, ep Endpoint) ([]byte, error) {
+	return c.RequestEndpointMode(ctx, id, ep, ModeCloud)
+}
+
+// RequestComment 对齐 request_comment（request.rs:239-248）：时间戳自证，
+// 无默认参数、无 Android 签名。
+func (c *Client) RequestComment(ctx context.Context, id Identity, ep Endpoint) ([]byte, error) {
+	return c.RequestEndpointMode(ctx, id, ep, ModeComment)
+}
+
+// RequestDiscovery 对齐 request_discovery（request.rs:251-260）：概念卡请求
+// 自带固定签名与时间戳，传输不注入任何默认值。
+func (c *Client) RequestDiscovery(ctx context.Context, id Identity, ep Endpoint) ([]byte, error) {
+	return c.RequestEndpointMode(ctx, id, ep, ModeDiscovery)
+}
+
+// RequestClearDefaults 对齐 request_audio_images / request_lyric_search
+// （request.rs:383-415）：清空默认身份参数，但保留 Android 参数签名。
+func (c *Client) RequestClearDefaults(ctx context.Context, id Identity, ep Endpoint) ([]byte, error) {
+	return c.RequestEndpointMode(ctx, id, ep, ModeClearDefaults)
+}
+
 // RequestEndpoint 对齐 request.rs:362-371：发请求并返回响应体。
 func (c *Client) RequestEndpoint(ctx context.Context, id Identity, ep Endpoint) ([]byte, error) {
 	resp, err := c.RequestEndpointWithMetadata(ctx, id, ep)
@@ -451,14 +499,28 @@ func (c *Client) RequestEndpoint(ctx context.Context, id Identity, ep Endpoint) 
 
 // HttpResponse 对齐 request.rs:112-116。
 type HttpResponse struct {
-	Bytes              []byte
-	HTTPStatus         uint16
+	Bytes             []byte
+	HTTPStatus        uint16
 	RequestParameters map[string]string
+}
+
+// RequestEndpointMode 发一个指定传输模式的请求并返回响应体。
+func (c *Client) RequestEndpointMode(ctx context.Context, id Identity, ep Endpoint, mode RequestMode) ([]byte, error) {
+	resp, err := c.RequestEndpointModeWithMetadata(ctx, id, ep, mode)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Bytes, nil
 }
 
 // RequestEndpointWithMetadata 保留响应状态，对齐 request.rs:374-380。
 func (c *Client) RequestEndpointWithMetadata(ctx context.Context, id Identity, ep Endpoint) (*HttpResponse, error) {
-	req, apiErr := c.assembleEndpoint(id, ep, false, false)
+	return c.RequestEndpointModeWithMetadata(ctx, id, ep, RequestMode{})
+}
+
+// RequestEndpointModeWithMetadata 对齐 send_endpoint 的完整模式（request.rs:499-759）。
+func (c *Client) RequestEndpointModeWithMetadata(ctx context.Context, id Identity, ep Endpoint, mode RequestMode) (*HttpResponse, error) {
+	req, apiErr := c.assembleEndpoint(id, ep, mode.Cloud, mode.ClearDefaults)
 	if apiErr != nil {
 		return nil, apiErr
 	}
@@ -554,8 +616,8 @@ func (c *Client) receive(request *http.Request, parameters map[string]string) (*
 	}
 
 	return &HttpResponse{
-		Bytes:              body,
-		HTTPStatus:         status,
+		Bytes:             body,
+		HTTPStatus:        status,
 		RequestParameters: parameters,
 	}, nil
 }
