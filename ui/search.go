@@ -1,0 +1,387 @@
+package ui
+
+// 搜索页顶部的三个区块：热搜 / 输入联想 / 搜索历史。
+//
+// 三者各自带 generation：输入一变就作废在途联想；热搜/历史各有自己的
+// 加载代号，迟到的响应不会覆盖新状态。任何一个区块失败都只隐藏自己并给
+// 一句提示，搜索本身照常可用（requirements: 失败不阻塞搜索）。
+//
+// 联想防抖用 UI 时钟（c.Now/c.After）而不是 time.Sleep，Tester 的
+// Advance 能精确推进；这样测试不靠真实等待，真实窗口也只在截止时发请求。
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"probe/domain"
+)
+
+// suggestDebounce 是输入联想的防抖时长。
+const suggestDebounce = 250 * time.Millisecond
+
+// hotKeywordsPerGroup 是每个热搜分组最多展示的词数：热搜可能很长，整段铺开
+// 会把搜索结果挤出屏幕；超出部分不展示（热搜只是入口，不是完整榜单）。
+const hotKeywordsPerGroup = 15
+
+// suggestWordsShown 是联想区最多展示的词数：四个分组各 10 条，全铺开会占满
+// 一屏；只取前面的部分，够点即可。
+const suggestWordsShown = 20
+
+// ensureSearch 只在第一次进入搜索页时加载热搜与历史。
+func (s *Shell) ensureSearch() {
+	if s.searchStarted {
+		return
+	}
+	s.searchStarted = true
+	s.loadHotSearches()
+	s.loadSearchHistory()
+}
+
+// ---------------- 热搜 ----------------
+
+func (s *Shell) loadHotSearches() {
+	s.hotGen++
+	gen := s.hotGen
+	s.hotErr = ""
+	if s.deps.HotSearches == nil {
+		s.hotState = stateUnavailable
+		s.hotErr = "未接入热搜服务"
+		return
+	}
+	s.hotState = stateLoading
+	hot := s.deps.HotSearches
+	go func() {
+		groups, err := hot(context.Background())
+		s.update(func() { s.applyHotSearches(gen, groups, err) })
+	}()
+}
+
+func (s *Shell) applyHotSearches(gen uint64, groups []domain.HotSearchGroup, err error) {
+	if gen != s.hotGen {
+		return
+	}
+	if err != nil {
+		// 热搜失败不影响搜索：只隐藏该区块并留一句提示。
+		log.Printf("ui: 热搜加载失败: %v", err)
+		s.hotState = stateError
+		s.hotErr = briefReason(err)
+		return
+	}
+	if len(groups) == 0 {
+		s.hotState = stateEmpty
+		s.hotErr = ""
+		return
+	}
+	s.hotGroups = groups
+	s.hotState = stateLoaded
+}
+
+// ---------------- 搜索历史 ----------------
+
+func (s *Shell) loadSearchHistory() {
+	s.historyGen++
+	gen := s.historyGen
+	s.historyErr = ""
+	if s.deps.LoadSearchHistory == nil {
+		s.historyState = stateUnavailable
+		s.historyErr = "未接入搜索历史"
+		return
+	}
+	s.historyState = stateLoading
+	load := s.deps.LoadSearchHistory
+	go func() {
+		terms, err := load()
+		s.update(func() { s.applySearchHistory(gen, terms, err) })
+	}()
+}
+
+func (s *Shell) applySearchHistory(gen uint64, terms []string, err error) {
+	if gen != s.historyGen {
+		return
+	}
+	if err != nil {
+		log.Printf("ui: 搜索历史读取失败: %v", err)
+		s.historyState = stateError
+		s.historyErr = briefReason(err)
+		return
+	}
+	s.history = terms
+	if len(terms) == 0 {
+		s.historyState = stateEmpty
+		s.historyErr = ""
+		return
+	}
+	s.historyState = stateLoaded
+}
+
+// clearSearchHistory 清空历史：先清界面状态，再落盘删除。
+func (s *Shell) clearSearchHistory() {
+	if s.deps.ClearSearchHistory == nil {
+		s.historyState = stateUnavailable
+		s.historyErr = "未接入搜索历史"
+		return
+	}
+	if err := s.deps.ClearSearchHistory(); err != nil {
+		log.Printf("ui: 清空搜索历史失败: %v", err)
+		s.historyState = stateError
+		s.historyErr = briefReason(err)
+		return
+	}
+	s.historyGen++ // 作废在途读取，避免清空后被旧结果填回
+	s.history = nil
+	s.historyState = stateEmpty
+	s.historyErr = ""
+}
+
+// recordSearch 在搜索成功后把关键词写进历史（去重、最新在前、上限由
+// store 侧统一为 20 条）。写失败只记日志，不影响搜索结果展示。
+func (s *Shell) recordSearch(keyword string) {
+	if s.deps.RecordSearch == nil {
+		return
+	}
+	terms, err := s.deps.RecordSearch(keyword)
+	if err != nil {
+		log.Printf("ui: 写入搜索历史失败: %v", err)
+		return
+	}
+	s.history = terms
+	s.historyErr = ""
+	if len(terms) == 0 {
+		s.historyState = stateEmpty
+		return
+	}
+	s.historyState = stateLoaded
+}
+
+// ---------------- 输入联想 ----------------
+
+// syncSuggestions 在每帧比对输入框：文本变了就作废在途联想、重置防抖，
+// 到截止时间才发请求。点击热搜/历史/联想时会先把 suggestInput 对齐，避免
+// 把「点击即搜索」当成一次新输入。
+func (s *Shell) syncSuggestions(c *ui.Context) {
+	keyword := strings.TrimSpace(s.query)
+	if keyword != s.suggestInput {
+		s.suggestInput = keyword
+		s.suggestGen++ // 作废在途联想：旧关键词的结果不再落地
+		s.suggestWords = nil
+		s.suggestErr = ""
+		s.searchCommitted = false
+		s.suggestPending = ""
+		// 输入已经不同于上一次搜索的关键词：旧结果不再对应当前输入，
+		// 收起列表，让位给热搜/历史/联想。
+		if s.searchKeyword != "" && keyword != s.searchKeyword {
+			s.searchGen++ // 作废在途搜索
+			s.searchState = stateIdle
+			s.searchStatus = ""
+			s.results = nil
+		}
+		if keyword == "" {
+			s.suggestState = stateIdle
+		} else {
+			// 防抖期内先显示加载态，避免旧联想词在屏幕上闪回。
+			s.suggestState = stateLoading
+			s.suggestPending = keyword
+			s.suggestDeadline = c.Now().Add(suggestDebounce)
+		}
+	}
+	if s.suggestPending != "" {
+		remaining := s.suggestDeadline.Sub(c.Now())
+		if remaining > 0 {
+			c.After(remaining)
+		} else {
+			s.startSuggest(s.suggestPending)
+		}
+	}
+}
+
+func (s *Shell) startSuggest(keyword string) {
+	s.suggestPending = ""
+	s.suggestGen++
+	gen := s.suggestGen
+	s.suggestState = stateLoading
+	s.suggestErr = ""
+	if s.deps.Suggest == nil {
+		s.applySuggest(gen, nil, fmt.Errorf("未接入联想服务"))
+		return
+	}
+	suggest := s.deps.Suggest
+	go func() {
+		words, err := suggest(context.Background(), keyword)
+		s.update(func() { s.applySuggest(gen, words, err) })
+	}()
+}
+
+func (s *Shell) applySuggest(gen uint64, words []string, err error) {
+	if gen != s.suggestGen {
+		return
+	}
+	if err != nil {
+		log.Printf("ui: 联想加载失败: %v", err)
+		s.suggestState = stateError
+		s.suggestErr = briefReason(err)
+		return
+	}
+	if len(words) == 0 {
+		s.suggestState = stateEmpty
+		s.suggestErr = ""
+		return
+	}
+	s.suggestWords = words
+	s.suggestState = stateLoaded
+}
+
+// ---------------- 渲染 ----------------
+
+// searchTopBlocks 渲染搜索框下方的三选一区块：空输入看热搜+历史，
+// 正在输入看联想，已提交搜索则什么都不显示（把空间留给结果）。
+func (s *Shell) searchTopBlocks(c *ui.Context, t *ui.Theme) {
+	keyword := strings.TrimSpace(s.query)
+	if keyword == "" {
+		s.hotSection(c, t)
+		s.historySection(c, t)
+		return
+	}
+	if s.searchCommitted {
+		return
+	}
+	s.suggestSection(c, t)
+}
+
+// searchKeywordClicked 是热搜/历史/联想共用的点击路径：写入输入框并立即搜索。
+// 先把 suggestInput 对齐到新关键词，避免下一帧把它当成「用户新输入」而重新防抖。
+func (s *Shell) searchKeywordClicked(keyword string) {
+	keyword = strings.TrimSpace(keyword)
+	if keyword == "" {
+		return
+	}
+	s.query = keyword
+	s.suggestInput = keyword
+	// 点击即搜索：清掉可能残留的防抖，避免下一帧再为同一关键词发一次联想。
+	s.suggestPending = ""
+	s.suggestGen++
+	s.suggestWords = nil
+	s.suggestState = stateIdle
+	s.suggestErr = ""
+	s.doSearch()
+}
+
+func (s *Shell) hotSection(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Text(c, "热搜").FontSize(15).Bold()
+		switch s.hotState {
+		case stateLoading:
+			ui.Text(c, "热搜加载中…").TextColor(t.TextMuted).FontSize(12)
+			return
+		case stateError:
+			// 只隐藏区块并提示一句；搜索框与历史照常可用。
+			ui.Text(c, "热搜暂时不可用："+s.hotErr).TextColor(t.TextMuted).FontSize(12)
+			return
+		case stateEmpty:
+			ui.Text(c, "热搜暂无内容：可直接输入关键词搜索").TextColor(t.TextMuted).FontSize(12)
+			return
+		case stateUnavailable:
+			ui.Text(c, "未接入热搜服务").TextColor(t.TextMuted).FontSize(12)
+			return
+		}
+		for _, group := range s.hotGroups {
+			if len(group.Keywords) == 0 {
+				continue
+			}
+			if group.Title != "" {
+				ui.Text(c, group.Title).TextColor(t.TextMuted).FontSize(12).Bold()
+			}
+			keywords := group.Keywords
+			if len(keywords) > hotKeywordsPerGroup {
+				keywords = keywords[:hotKeywordsPerGroup]
+			}
+			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+				for _, item := range keywords {
+					keyword := item.Keyword
+					if strings.TrimSpace(keyword) == "" {
+						continue
+					}
+					ui.Text(c, keyword).Padding(4, 8).Radius(t.Radius).
+						Background(t.Surface).OnClick(func() {
+						s.searchKeywordClicked(keyword)
+					})
+				}
+			})
+		}
+	})
+}
+
+func (s *Shell) historySection(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).Children(func() {
+			ui.Text(c, "搜索历史").FontSize(15).Bold()
+			ui.Spacer(c).Grow(1)
+			if s.historyState == stateLoaded {
+				if ui.Button(c, "清空历史").Clicked() {
+					s.clearSearchHistory()
+				}
+			}
+		})
+		switch s.historyState {
+		case stateLoading:
+			ui.Text(c, "搜索历史加载中…").TextColor(t.TextMuted).FontSize(12)
+			return
+		case stateError:
+			ui.Text(c, "搜索历史暂时不可用："+s.historyErr).TextColor(t.TextMuted).FontSize(12)
+			return
+		case stateEmpty:
+			ui.Text(c, "还没有搜索历史：搜一首歌后会出现在这里").TextColor(t.TextMuted).FontSize(12)
+			return
+		case stateUnavailable:
+			ui.Text(c, "未接入搜索历史").TextColor(t.TextMuted).FontSize(12)
+			return
+		}
+		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+			for _, term := range s.history {
+				keyword := term
+				ui.Text(c, keyword).Padding(4, 8).Radius(t.Radius).
+					Background(t.Surface).OnClick(func() {
+					s.searchKeywordClicked(keyword)
+				})
+			}
+		})
+	})
+}
+
+func (s *Shell) suggestSection(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Text(c, "联想").FontSize(13).Bold().TextColor(t.TextMuted)
+		switch s.suggestState {
+		case stateLoading:
+			ui.Text(c, "联想中…").TextColor(t.TextMuted).FontSize(12)
+			return
+		case stateError:
+			ui.Text(c, "联想暂时不可用："+s.suggestErr+"。可直接回车搜索").
+				TextColor(t.TextMuted).FontSize(12)
+			return
+		case stateEmpty:
+			ui.Text(c, "没有匹配的联想词：可直接回车搜索").TextColor(t.TextMuted).FontSize(12)
+			return
+		case stateUnavailable:
+			ui.Text(c, "未接入联想服务：可直接回车搜索").TextColor(t.TextMuted).FontSize(12)
+			return
+		}
+		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+			words := s.suggestWords
+			if len(words) > suggestWordsShown {
+				words = words[:suggestWordsShown]
+			}
+			for _, word := range words {
+				keyword := word
+				ui.Text(c, keyword).Padding(4, 8).Radius(t.Radius).
+					Background(t.Surface).OnClick(func() {
+					s.searchKeywordClicked(keyword)
+				})
+			}
+		})
+	})
+}

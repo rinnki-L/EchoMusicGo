@@ -100,6 +100,7 @@ func main() {
 	discovery := services.NewDiscovery(st, client, nil)
 	playback := services.NewPlayback(st, lib, client, p)
 	lyrics := services.NewLyrics(st, client)
+	searchSvc := services.NewSearch(st, client)
 	queue := playback.Queue()
 
 	// 后台回调改 UI 必须走 windows.update。窗口未就绪（含 Tester 无窗口）时
@@ -337,6 +338,16 @@ func main() {
 		// 发现页两个详情入口：榜单曲目 / 推荐歌单（公开歌单）曲目。
 		RankSongs:            discovery.RankSongs,
 		PublicPlaylistTracks: discovery.PublicPlaylistTracks,
+		// 搜索页顶部三个区块：热搜 / 联想 / 搜索历史。
+		HotSearches: searchSvc.HotSearches,
+		Suggest:     searchSvc.Suggest,
+		LoadSearchHistory: func() ([]string, error) {
+			return searchSvc.History()
+		},
+		RecordSearch: searchSvc.RecordSearch,
+		ClearSearchHistory: func() error {
+			return searchSvc.ClearHistory()
+		},
 		MyPlaylists: func(ctx context.Context) ([]appui.PlaylistRow, error) {
 			playlists, err := library.Playlists(ctx)
 			if err != nil {
