@@ -88,7 +88,7 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 - 已落地：M0 `domain`/`apierr`、M1 `apiutil`（request/signature/crypto/verification）、M2 `api/search`、M3 `api/playback`、M4 `player`（WAV/mp3/flac/aac/mp4/vorbis）、M5 `ui`（五态搜索播放界面）。`main.go` 已接入 `ui.ShellView`（S3 起；早期 `57c806e` 接的是 `ui.AppView`），后台回调经 `win.Update` 刷新。
 - S0（2026-11-30）真机联调首次跑通：设备注册/凭证持久化/9 条关键链路全绿，工具 `go run ./tools/livecheck -smoke`（`-login` 扫码）。登录态在 `store`，不进 git、不进日志。
 - S1（2026-11-30）播放内核：`player/stream.go` 用 Range 分块 `io.ReadSeeker`（256 KiB/块、16 块 LRU、Seek 不从头下），不支持 Range 才整首兜底；`Preload` 预取下一首、`SetNext` 自然播完自动续播；`Open` 的 ctx 贯穿读取期（见 LESSON §四）。
-- S3（2026-11-30）UI 外壳：`ui/shell.go` 三段式（侧栏/内容/播放栏）+ 发现/搜索/我的/歌单详情/歌词/登录遮罩 + 队列抽屉；`main.go` 已接 `ShellView`（扫码→榜单→歌单→播放链路接线完成）。真窗口手验项见 `docs/architecture/09-s5-manual-checklist.md`（无显示器环境未起窗口）。
+- S3（2026-11-30）UI 外壳：`ui/shell.go` 三段式（侧栏/内容/播放栏）+ 发现/搜索/我的/歌单详情/歌词/登录遮罩 + 队列抽屉；`main.go` 已接 `ShellView`（扫码→榜单→歌单→播放链路接线完成）。真窗口手验项见 `docs/architecture/09-s5-manual-checklist.md`（本机有图形环境但屏幕锁定，未能在锁屏上起窗口；解锁后可直接验收）。
 - S4（2026-11-30）端点补齐：L1-P1 45/45 全部落地（含 dycover/images/发现卡/弹幕），并落地 P2 写操作 9 个（playlist_add/del/update/tracks_*/user_history/user_preference）；`apiutil` 新增 cloud/clear_defaults 传输变体与 `OriginAlbumCover`，真网 livecheck 27/27。
 - P2 写链路（2026-11-30）真网验收通过：`livecheck -write` 走完建单/加歌/改名/排序/删曲/删单 7 步（临时歌单，跑完即删，账号歌单数不变）。
 - S5（2026-11-30）收尾：设置页（音质/音量/存储信息）、窗口快捷键、迷你播放器、桌面歌词（`services/lyrics` KRC/LRC 解码，真机《晴天》63 行）、托盘与多窗口；手验清单见 `docs/architecture/09-s5-manual-checklist.md`。
