@@ -8,7 +8,7 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BASELINE="$ROOT/api/API_BASELINE.json"
-UPSTREAM="$ROOT/EchoMusicNext"
+UPSTREAM="$ROOT/../EchoMusicNext"
 
 if [ ! -f "$BASELINE" ]; then
   echo "[check-upstream] 缺少 $BASELINE" >&2

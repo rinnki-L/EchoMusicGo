@@ -2,7 +2,7 @@
 
 > 每个 API 端点一个目录 `api/<op>/`，严格四件套。本文给出可直接照抄的骨架、命名约定与
 > 常见变体（查询类 / 复杂 Query 类 / 写操作 / 多变体 action）。上游对应模板见
-> `EchoMusicNext/crates/echo-api/src/module/{search_hot,personal_fm,playlist_tracks_add,import_playlist}.rs`。
+> `../EchoMusicNext/crates/echo-api/src/module/{search_hot,personal_fm,playlist_tracks_add,import_playlist}.rs`。
 
 ---
 

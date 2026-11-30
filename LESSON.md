@@ -163,7 +163,7 @@ CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet .`；`go test` 的�
 ### 设计文档移出仓库后只剩外部备份　复发：✕（2026-11-29）
 **现象**：`PROMPT.md` 与 `docs/` 被移除（`03dbbb8`），新 clone 拿不到契约与提示词。
 **为什么**：这些是写代码时的本地工作文档，不属于交付内容；用户要求仅保留代码与构建文件。
-**怎么断**：备份在 `C:\echo-music-go-devdocs-backup\`；需要契约时去备份查。
+**怎么断**：备份在 `/home/rinnki/项目/EchoMusicGo-devdocs-backup/`；需要契约时去备份查。
 **现状（2026-11-30）**：`docs/architecture/01~08`、`AGENTS.md`、`LESSON.md` 均已入库，随 clone 走
 （`.gitignore` 只挡 `/docs/*` 并放行 `/docs/architecture/`）。原“入库”表述已按此修正。
 （依 `03dbbb8` commit body）
@@ -188,7 +188,7 @@ CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet .`；`go test` 的�
 **原现象**：`ui.AppView(a)` 已提供，`main.go` 却仍是 M0 占位 view，界面接不上。
 **原委**：共享契约规定 `main.go` 由用户统一接线，各线不得抢改。
 **现状**：`main.go` 已接线（`57c806e`，`Content: mygoui.View(appui.AppView(app))`，后台回调走 `win.Update`）。
-协作约束仍有效：后续各线不要抢改 `main.go`、`go.mod`、契约文档、`EchoMusicNext/`。
+协作约束仍有效：后续各线不要抢改 `main.go`、`go.mod`、契约文档、`../EchoMusicNext/`。
 （依 `57c806e` 与当前 `main.go:36-44` 修正，原写"仍为占位 view"）
 
 ### 逐字移植与"顺手优化"冲突时，以 src 为准　复发：✕
@@ -217,7 +217,7 @@ CI `verify` job 跑 `go build/vet/test` + `go tool mygo vet .`；`go test` 的�
 **Considered Options**：
 - **各线各自接线**：同时改 `main.go` 必然冲突，且谁都无法独立证明自己那块可用。
 - **用户统一接线**（采用）：各线只交付自己的包 + 注入接口，`main.go` 由用户在所有线完成后一次接好。
-**Consequences**：`main.go` 已于 `57c806e` 接线（`Content` 指向 `ui.AppView`），ADR 的协作约束继续有效：后续需要接线/改接线时报告用户，别自行改 `main.go`、`go.mod`、契约文档或 `EchoMusicNext/`。
+**Consequences**：`main.go` 已于 `57c806e` 接线（`Content` 指向 `ui.AppView`），ADR 的协作约束继续有效：后续需要接线/改接线时报告用户，别自行改 `main.go`、`go.mod`、契约文档或 `../EchoMusicNext/`。
 （依 `57c806e` 与当前 `main.go:36-44` 修正，原写"`main.go:36` 仍是 M0 占位 view"）
 
 ### ~~ADR-003 · 测试文件全部移除，验证只认 build/vet~~　已失效（2026-11-30）

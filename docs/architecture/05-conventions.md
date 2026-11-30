@@ -62,7 +62,7 @@ ui / services / player → api → apiutil / domain / apierr
   （`api/registry_test.go` + 各端点 `convert_test.go`/`op_test.go`），`go test ./...` 是有效门禁，
   CI `verify` job 同跑。每个新端点必须带测试；`search`/`playback`、`apiutil`、`domain`、`player`、`ui`
   等早期包仍待补。
-- 验证命令（在 `C:\echo-music-go` 跑，Go 在 `C:\go\bin`）：
+- 验证命令（在 `/home/rinnki/项目/EchoMusicGo` 跑，Go 在 `~/.local/go/bin`）：
   ```bash
   go build ./...
   go vet ./...

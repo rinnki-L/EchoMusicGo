@@ -32,11 +32,11 @@ Go 版记录基准快照的精确坐标：
 }
 ```
 
-**注意**：本地 `EchoMusicNext/` 是 **shallow clone（深度 1）**，只有一个 commit，
+**注意**：本地 `../EchoMusicNext` 是 **shallow clone（深度 1）**，只有一个 commit，
 两个 parent 缺失，无法做历史 diff。要真正跟进更新，第一步是补齐历史：
 
 ```bash
-cd /c/echo-music-go/EchoMusicNext
+cd /home/rinnki/项目/EchoMusicNext
 git fetch --unshallow origin main      # 或重新完整 clone 到别处
 ```
 

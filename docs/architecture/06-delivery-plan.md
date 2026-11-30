@@ -69,7 +69,7 @@
 ## 4. 检查命令（每个模块必跑）
 
 ```bash
-export PATH="/c/go/bin:$PATH"; cd /c/echo-music-go
+export PATH="$HOME/.local/go/bin:$PATH"; cd /home/rinnki/项目/EchoMusicGo
 go build ./...                  # 编译
 go vet ./...                    # 静态检查
 go test ./...                   # 测试（每个新端点必须有测试）
