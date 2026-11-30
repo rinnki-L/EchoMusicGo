@@ -52,6 +52,7 @@ func main() {
 	dir := flag.String("dir", "", "存储目录（默认用户配置目录）")
 	openQR := flag.Bool("open", true, "登录时自动打开二维码图片")
 	full := flag.Bool("full", false, "附带 S4 新端点的只读验证（多 18 条链路）")
+	writeCheck := flag.Bool("write", false, "P2 写操作验收（新建临时歌单，跑完即删）")
 	flag.Parse()
 	if *login && *smoke {
 		fail("不能同时指定 -login 与 -smoke")
@@ -89,7 +90,7 @@ func main() {
 		}
 		return
 	}
-	if !runSmoke(ctx, client, id, *keyword, *full) {
+	if !runSmoke(ctx, client, id, *keyword, *full, *writeCheck) {
 		os.Exit(1)
 	}
 }
@@ -203,7 +204,7 @@ func openFile(path string) error {
 
 // ---------------- 冒烟 ----------------
 
-func runSmoke(ctx context.Context, client *apiutil.Client, id apiutil.Identity, keyword string, full bool) bool {
+func runSmoke(ctx context.Context, client *apiutil.Client, id apiutil.Identity, keyword string, full, writeCheck bool) bool {
 	ok, failed := 0, 0
 	run := func(name string, fn func(ctx context.Context) (string, error)) {
 		started := time.Now()
@@ -407,6 +408,9 @@ func runSmoke(ctx context.Context, client *apiutil.Client, id apiutil.Identity, 
 
 	if full {
 		runS4(run, client, id, s4Samples{song: song, ranks: ranks, logged: id.UserID != 0})
+	}
+	if writeCheck {
+		runWriteCheck(run, client, id, song)
 	}
 
 	fmt.Printf("\n汇总：通过 %d / 失败 %d\n", ok, failed)
