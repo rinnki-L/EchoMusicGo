@@ -56,6 +56,129 @@ func TestDecodeKRC(t *testing.T) {
 	}
 }
 
+// KRC 的逐字时间轴必须保留：每段有绝对起始（行起始 + 段偏移 + [offset:]）
+// 与时长，整行文本仍由片段拼成（对齐 LyricParser.cpp:299-318）。
+func TestDecodeKRCWordTimings(t *testing.T) {
+	plain := strings.Join([]string{
+		"[offset:200]",
+		"[1000,900]<0,300,0>晴天 <300,300,0>的 <600,300,0>故事",
+	}, "\n")
+	doc, err := DecodeLyrics("krc", "base64", buildKRC(t, plain))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Lines) != 1 {
+		t.Fatalf("lines=%+v", doc.Lines)
+	}
+	line := doc.Lines[0]
+	if line.Text != "晴天 的 故事" {
+		t.Fatalf("text=%q", line.Text)
+	}
+	if line.At != 1200*time.Millisecond {
+		t.Fatalf("line at=%v", line.At)
+	}
+	if len(line.Words) != 3 {
+		t.Fatalf("words=%+v", line.Words)
+	}
+	want := []struct {
+		at   time.Duration
+		dur  time.Duration
+		text string
+	}{
+		{1200 * time.Millisecond, 300 * time.Millisecond, "晴天 "},
+		{1500 * time.Millisecond, 300 * time.Millisecond, "的 "},
+		{1800 * time.Millisecond, 300 * time.Millisecond, "故事"},
+	}
+	for i, w := range want {
+		got := line.Words[i]
+		if got.At != w.at || got.Duration != w.dur || got.Text != w.text {
+			t.Errorf("word[%d]=%+v，期望 %+v", i, got, w)
+		}
+	}
+}
+
+// 纯文本 KRC 行（没有片段标签）没有逐字数据，退回整行文本。
+func TestDecodeKRCWithoutWordTags(t *testing.T) {
+	doc, err := DecodeLyrics("krc", "base64", buildKRC(t, "[1000,500]纯文本一行"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Lines) != 1 || doc.Lines[0].Text != "纯文本一行" {
+		t.Fatalf("doc=%+v", doc)
+	}
+	if doc.Lines[0].Words != nil {
+		t.Fatalf("没有片段标签时 Words 应为 nil: %+v", doc.Lines[0].Words)
+	}
+}
+
+// 畸形片段标签：非数字、段数不足、未闭合都不产生片段；整行退回原文
+// （与上游 krcRow 的 row.text = captured(3) 一致，不吞掉原文）。
+func TestDecodeKRCMalformedWordTags(t *testing.T) {
+	cases := []struct {
+		body string
+		text string
+	}{
+		{"<a,b,c>词", "<a,b,c>词"},
+		{"<0,100>词", "<0,100>词"},
+		{"<0,100,0,9>词", "<0,100,0,9>词"},
+		{"<0,100,0词", "<0,100,0词"},
+	}
+	for _, tc := range cases {
+		doc, err := DecodeLyrics("krc", "base64", buildKRC(t, "[0,500]"+tc.body))
+		if err != nil {
+			t.Fatalf("%q: %v", tc.body, err)
+		}
+		if len(doc.Lines) != 1 {
+			t.Fatalf("%q: lines=%+v", tc.body, doc.Lines)
+		}
+		if doc.Lines[0].Text != tc.text {
+			t.Errorf("%q: text=%q，期望 %q", tc.body, doc.Lines[0].Text, tc.text)
+		}
+		if len(doc.Lines[0].Words) != 0 {
+			t.Errorf("%q: 畸形标签不应产生片段: %+v", tc.body, doc.Lines[0].Words)
+		}
+	}
+
+	// 合法片段后面跟未闭合的 '<'：上游正则只取到下一个 '<'，片段保留，
+	// 未闭合部分被丢弃（LyricParser.cpp:305-313 的 ([^<]*)）。
+	doc, err := DecodeLyrics("krc", "base64", buildKRC(t, "[0,500]<0,100,0>词<未闭合"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Lines) != 1 || doc.Lines[0].Text != "词" || len(doc.Lines[0].Words) != 1 {
+		t.Fatalf("未闭合尾部处理不符: %+v", doc.Lines)
+	}
+}
+
+// 逐字片段总数超预算 → resource_limit（LyricParser.cpp:21 MaxWords）。
+func TestDecodeKRCWordLimit(t *testing.T) {
+	var body strings.Builder
+	for i := 0; i < maxLyricWords+1; i++ {
+		body.WriteString("<0,10,0>字")
+	}
+	_, err := DecodeLyrics("krc", "base64", buildKRC(t, "[0,500]"+body.String()))
+	if err == nil {
+		t.Fatal("超过逐字片段预算应报错")
+	}
+	var apiErr *apierr.ApiError
+	if !errors.As(err, &apiErr) || apiErr.Kind != apierr.KindResourceLimit {
+		t.Fatalf("kind=%v", err)
+	}
+}
+
+// 纯 LRC 不产生逐字数据，调用方必须能退回整行显示。
+func TestDecodeLRCWithoutWords(t *testing.T) {
+	doc, err := DecodeLyrics("lrc", "text", "[00:01.00]第一行\n[00:02.00]第二行")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range doc.Lines {
+		if line.Words != nil {
+			t.Fatalf("LRC 行不应带逐字片段: %+v", line)
+		}
+	}
+}
+
 func TestDecodeKRCRejectsBadInput(t *testing.T) {
 	cases := []string{
 		base64.StdEncoding.EncodeToString([]byte("nope")), // 缺 krc1
