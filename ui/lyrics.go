@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -22,6 +23,16 @@ import (
 type LyricLine struct {
 	At   time.Duration
 	Text string
+	// Words 是行内逐字片段（KRC 的 <off,dur,flag>词），At 与 LyricLine.At
+	// 同一时间轴。纯 LRC/纯文本没有逐字数据，为 nil。
+	Words []LyricWord
+}
+
+// LyricWord 是行内一个逐字片段；与 services.LyricWord 同形，接线层直接映射。
+type LyricWord struct {
+	At       time.Duration
+	Duration time.Duration
+	Text     string
 }
 
 // LyricDoc 是解码后的歌词文档。Lines 为空表示没有可用歌词。
@@ -104,17 +115,38 @@ func (s *Shell) applyLyrics(gen uint64, song domain.SearchSong, doc *LyricDoc, e
 // lyricIndexAt 返回 position 处应高亮的行下标；空文档返回 -1。
 // 第一行开始前停在第 0 行（与播放器「未开始也算第一行」的语义一致）。
 func (s *Shell) lyricIndexAt(position time.Duration) int {
-	doc := s.lyricDoc
-	if doc == nil || len(doc.Lines) == 0 {
+	if s.lyricDoc == nil {
 		return -1
 	}
-	idx := sort.Search(len(doc.Lines), func(i int) bool {
-		return doc.Lines[i].At > position
+	return lyricLineIndexAt(s.lyricDoc.Lines, position)
+}
+
+// lyricLineIndexAt 是选行的纯函数：position 落在哪一行；空文档返回 -1。
+func lyricLineIndexAt(lines []LyricLine, position time.Duration) int {
+	if len(lines) == 0 {
+		return -1
+	}
+	idx := sort.Search(len(lines), func(i int) bool {
+		return lines[i].At > position
 	}) - 1
 	if idx < 0 {
 		idx = 0
 	}
 	return idx
+}
+
+// lyricWordProgress 返回 position 时该行已唱到第几个逐字片段（0..len(Words)）：
+// 0 表示还没开始唱，len(Words) 表示整行唱完。片段按 At 升序（解析层保证）。
+// 没有逐字数据时恒为 0，调用方据此退回整行显示。
+func lyricWordProgress(line LyricLine, position time.Duration) int {
+	progress := 0
+	for _, word := range line.Words {
+		if word.At > position {
+			break
+		}
+		progress++
+	}
+	return progress
 }
 
 // CurrentLyricLine 返回 position 处的当前行与下一行；没有歌词/未加载时
@@ -130,6 +162,37 @@ func (s *Shell) CurrentLyricLine(position time.Duration) (line string, next stri
 		next = lines[idx+1].Text
 	}
 	return line, next, true
+}
+
+// lyricLineSpans 把一行拆成「已唱 / 未唱」两段，供歌词面板按逐字进度着色。
+// 没有逐字数据时整行算作「已唱」，调用方按行高亮处理（与旧行为一致）。
+func lyricLineSpans(line LyricLine, position time.Duration) (sung, unsung string) {
+	if len(line.Words) == 0 {
+		return line.Text, ""
+	}
+	progress := lyricWordProgress(line, position)
+	var a, b strings.Builder
+	for i, word := range line.Words {
+		if i < progress {
+			a.WriteString(word.Text)
+		} else {
+			b.WriteString(word.Text)
+		}
+	}
+	return a.String(), b.String()
+}
+
+// CurrentLyricHighlight 返回 position 处当前行的「已唱 / 未唱」两段文本，
+// 以及该行是否带逐字片段；没有歌词/未加载时 ok=false。纯 LRC 没有逐字
+// 片段（hasWords=false），两个歌词视图据此决定是否只做整行高亮。
+func (s *Shell) CurrentLyricHighlight(position time.Duration) (sung, unsung string, hasWords, ok bool) {
+	idx := s.lyricIndexAt(position)
+	if idx < 0 {
+		return "", "", false, false
+	}
+	line := s.lyricDoc.Lines[idx]
+	sung, unsung = lyricLineSpans(line, position)
+	return sung, unsung, len(line.Words) > 0, true
 }
 
 // lyricsPanel 画歌词抽屉。错误/空态文案沿用 S3 的写法；有定时文档时
@@ -179,15 +242,26 @@ func (s *Shell) lyricsPanel(c *ui.Context) {
 					pos = s.player.Position()
 				}
 				current := s.lyricIndexAt(pos)
+				// 当前行用与桌面歌词/测试共用的高亮查询：有逐字片段只高亮
+				// 已唱的字，纯 LRC 没有片段则整行高亮（与旧行为一致）。
+				curSung, curUnsung, curHasWords, _ := s.CurrentLyricHighlight(pos)
 				ui.Scroll(c).Fill().Grow(1).Children(func() {
 					ui.Column(c).FillWidth().Gap(8).Children(func() {
 						for i, ln := range s.lyricDoc.Lines {
-							el := ui.Text(c, ln.Text).FontSize(13).Wrap().LineHeight(1.6)
-							if i == current {
-								el.Bold().TextColor(t.Text)
-							} else {
-								el.TextColor(t.TextMuted)
+							if i != current {
+								ui.Text(c, ln.Text).FontSize(13).Wrap().
+									LineHeight(1.6).TextColor(t.TextMuted)
+								continue
 							}
+							if !curHasWords {
+								ui.Text(c, ln.Text).FontSize(13).Wrap().
+									LineHeight(1.6).Bold().TextColor(t.Text)
+								continue
+							}
+							ui.RichText(c,
+								ui.Span{Text: curSung, Weight: 700, Color: t.Text},
+								ui.Span{Text: curUnsung, Color: t.TextMuted},
+							).FontSize(13).Wrap().LineHeight(1.6)
 						}
 						ui.Text(c, "当前行随播放进度高亮").
 							TextColor(t.TextMuted).FontSize(10)

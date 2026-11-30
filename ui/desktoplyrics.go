@@ -30,6 +30,7 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 		playing = s.player.Playing()
 	}
 	line, next, ok := s.CurrentLyricLine(pos)
+	sung, unsung, hasWords, _ := s.CurrentLyricHighlight(pos)
 
 	// 窗口透明，文字要压在任何壁纸上：深色主题白字 + 黑晕，浅色主题反相。
 	lineColor := ui.RGBA(255, 255, 255, 0.96)
@@ -53,8 +54,17 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 				ui.Text(c, "还没有歌词").FontSize(22).TextColor(nextColor).
 					TextShadow(0, 2, 10, shadowColor)
 			default:
-				ui.Text(c, line).FontSize(30).Bold().TextAlign(ui.Center).MaxLines(2).
-					TextColor(lineColor).TextShadow(0, 2, 10, shadowColor)
+				if !hasWords {
+					// 没有逐字片段（纯 LRC）：整行大字高亮，与旧行为一致。
+					ui.Text(c, line).FontSize(30).Bold().TextAlign(ui.Center).MaxLines(2).
+						TextColor(lineColor).TextShadow(0, 2, 10, shadowColor)
+				} else {
+					// 有逐字片段：已唱的字实色加粗，未唱的字暗色。
+					ui.RichText(c,
+						ui.Span{Text: sung, Weight: 700, Color: lineColor, Shadow: ui.NewTextShadow(0, 2, 10, shadowColor)},
+						ui.Span{Text: unsung, Color: nextColor, Shadow: ui.NewTextShadow(0, 2, 10, shadowColor)},
+					).FontSize(30).TextAlign(ui.Center).MaxLines(2)
+				}
 				if next != "" {
 					ui.Text(c, next).FontSize(15).TextAlign(ui.Center).MaxLines(1).
 						TextColor(nextColor).TextShadow(0, 2, 8, shadowColor)
