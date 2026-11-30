@@ -160,7 +160,7 @@ bash tools/check-upstream.sh    # 上游协议面是否变化（起步应为 0�
 | S2 服务层 | ✅ 完成 | 通过（主代理复核） | 通过（fake client + SQLite 迁移/并发） | — | auth/library/discovery/playback + SQLite 资料库 + JSON 偏好 |
 | L2 服务/存储 | ✅ 完成（S2） | 通过 | 通过 | — | 四个 service + SQLite 资料库 |
 | S3 UI 外壳 | ✅ 完成 | 通过（主代理复核） | 通过（`ui` 状态/渲染测试，跑 `-race`） | — | 真窗口手验待用户扫码；KRC 歌词解析已在 S5 补上（`services/lyrics.go`） |
-| S4 端点补齐 | ✅ 完成 | 通过（主代理复核） | 通过（离线 + 真网 livecheck 27/27） | — | L1-P1 22/22 + P2 写/历史/偏好 9；apiutil 四模式与 kmrcdn origin 已补 |
+| S4 端点补齐 | ✅ 完成 | 通过（主代理复核） | 通过（离线 + 真网 livecheck 27/27，2026-12-01 扩到 29/29） | — | L1-P1 22/22 + P2 写/历史/偏好 9；apiutil 四模式与 kmrcdn origin 已补 |
 | S5 收尾 | ✅ 完成（Wayland 置顶受环境限制） | 通过（主代理复核） | 通过（UI 45 个测试函数；歌词解码 7 组） | — | 托盘/迷你/桌面歌词/设置/快捷键已接线并实拍；手验清单 `09-s5-manual-checklist.md` |
 | L3-P1 UI | ✅ 完成（= S5 收尾） | 通过（主代理复核） | 通过（`go test -race ./ui`） | — | 设置/右键菜单/队列抽屉/桌面歌词+迷你/登录遮罩均已落地，与上一行同一批交付 |
 

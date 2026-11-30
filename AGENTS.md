@@ -68,7 +68,8 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 - `go tool mygo` 由 `go.mod` 的 `tool github.com/egoist/mygo/cmd/mygo` 提供，无需单独安装。它的 `vet` 比 `go vet` 多一层 native UI build lifetime 检查——动 `ui/` 或窗口生命周期（`main.go`）时优先跑它。
 - `go tool mygo dev` 起的是真窗口，能手动走"搜一首歌→点结果→取址→播放"闭环；出声需要酷狗登录态，没登录就如实记为"待验"，别冒充通过。
 - 单测里的 HTTP 类端点走 loopback 代理，不代表线上响应形态；真网结论以 `tools/livecheck` 为准，复跑需登录态/签名。
-  **2026-12-01 复跑实测**：`livecheck -full` 27/27 通过（Ricardo / uid 479969254，搜索 30 首、
+  **2026-12-01 复跑实测**：`livecheck -full` **29/29** 通过（原 27 条 + 云盘
+  `user_cloud` 20 个文件、`user_cloud_url` 主链 1 条/备份 1 条；Ricardo / uid 479969254，搜索 30 首、
   取址主链 2 条+备份 1 条、KRC 5592 字节、55 个榜单、rank_audio 100 首 total 500、
   personal_fm 5 首、user_history 100 条等）；`livecheck -write` 16/16 通过（新建 listid=14 →
   加歌 → 改名 revision=334 → 排序 → 删曲 → 删单，临时歌单已清理）。
