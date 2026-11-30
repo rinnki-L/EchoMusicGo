@@ -98,6 +98,13 @@ const (
 	OpUserHistory          Operation = "user_history"
 	OpUserPreference       Operation = "user_preference"
 	OpUserPreferenceUpdate Operation = "user_preference_update"
+
+	// P2 云盘（user_cloud*）：列表/取址/删除/匹配/上传（BSS + add_files）。
+	OpUserCloud       Operation = "user_cloud"
+	OpUserCloudURL    Operation = "user_cloud_url"
+	OpUserCloudDel    Operation = "user_cloud_del"
+	OpUserCloudMatch  Operation = "user_cloud_match"
+	OpUserCloudUpload Operation = "user_cloud_upload"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。
