@@ -148,11 +148,35 @@
 **现象**：切歌后旧播放器实例仍持有资源。
 **为什么**：`Player` 持有 `mygoaudio.Player`，切歌时若只换 source 不 Close 旧的，实例泄漏。
 **怎么断**：`Open` 内切歌先 `Close` 旧 player；配"切歌 Close 旧 player"的测试。
+
+### MyGo 的拖窗判定要求「指针下第一个交互元素只负责拖动」　复发：✕
+**现象**：给迷你播放器整块加 `DragWindow()`，又给标题/封面挂 `OnClick`，结果拖不动窗口。
+**为什么**：`ui/input.go:642` 只在 `flagDragWindow` 且**不含其它交互标志**的元素上启动拖动；挂了 OnClick 就是 `flagClickable`，拖动被让给点击。
+**怎么断**：拖动区里只放纯文本/空容器，可点元素（按钮、链接）单独放在拖动区外或作为独立子元素；回主界面这类动作给一个显式按钮，不要挂在标题上。
+（2026-11-30 手验，依 MyGo v0.10.0 `ui/input.go:544-660`）
+
+### 透明窗口的视图根节点必须自己设 Transparent　复发：✕
+**现象**：窗口设了 `Transparent: true`，桌面歌词仍是一整块深色矩形。
+**为什么**：`WindowOptions.Transparent` 只清窗口自身背景；`ui` 的根节点默认画主题 `Background`，视图会把窗口重新填实。
+**怎么断**：透明窗口的视图首行 `c.Root().Background(ui.Transparent)`。
+（2026-11-30 手验，依 MyGo v0.10.0 `window.go:655` 与 `ui/context.go:367`）
+
+### Wayland 下 `AlwaysOnTop` 会被忽略，只有 overlay 层能置顶　复发：✕
+**现象**：桌面歌词设了 `AlwaysOnTop: true`，一切换窗口就被盖住。
+**为什么**：Wayland 不允许应用自己压窗口；MyGo 只有 `AlwaysOnTop && SkipTaskbar && Frameless` 的窗口才走 gtk-layer-shell 的 overlay 层（`internal/linux/layer.go:96-112`），且依赖本机装了 `libgtk-layer-shell.so.0`。
+**怎么断**：桌面歌词/迷你窗同时给 `AlwaysOnTop + SkipTaskbar + Frameless`；启动时检测该库，缺了就提示用户装 `gtk-layer-shell`，不要声称"已置顶"。
+（2026-11-30 手验，本机 CachyOS/Wayland 缺该库）
 （依 `d171a46` commit body）
 
 ---
 
 ## 五、UI 与状态机（ui）
+
+### NewWindow 返回时窗口已显示，切换逻辑别再判 IsVisible 立刻隐藏　复发：✕
+**现象**：托盘第一次点「迷你播放器」什么都不出现，第二次才出现。
+**为什么**：`mygo.NewWindow` 创建即显示；随后的 `if w.IsVisible() { w.Hide() }` 把刚建的窗口藏了。
+**怎么断**：切换函数里记录"本次是否刚创建"，创建分支直接返回，只有已存在的窗口才走显示/隐藏翻转。
+（2026-11-30 手验，依 MyGo v0.10.0 `window.go` 的 `NewWindow` 行为）
 
 ### 用空 slice 推断"加载完成"，空结果与未加载混淆　复发：✕
 **现象**：搜索无结果时界面分不清"还没搜 / 搜索中 / 加载完为空 / 出错"。
