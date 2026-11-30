@@ -1,0 +1,195 @@
+package services
+
+// 设备身份编排：GUID/MID 的生成规则、DFID 注册、身份快照加载与持久化。
+//
+// 逐字对齐上游 services/network/DeviceIdentity.cpp（470c938）：
+//   - GUID = md5(UUID 字符串去花括号) 的 32 位小写 hex；
+//   - MID = GUID 的 MD5 摘要按无符号 128 位十进制渲染；
+//   - 未注册设备 DFID 为 "-"，MAC 固定 02:00:00:00:00:00，应用名固定；
+//   - register_dev 分配 DFID 后整组身份一起持久化。
+//
+// 依赖方向：services → api/register_dev + apiutil + store，不碰 ui。
+
+import (
+	"context"
+	"crypto/md5"
+	"crypto/rand"
+	"encoding/binary"
+	"encoding/hex"
+	"fmt"
+	"math/big"
+	"regexp"
+	"strconv"
+
+	"probe/api/register_dev"
+	"probe/apiutil"
+	"probe/store"
+)
+
+// 设备协议常量，对齐 DeviceIdentity.cpp:96-99。
+const (
+	deviceAppName = "EchoMusicNext"
+	deviceMAC     = "02:00:00:00:00:00"
+)
+
+var guidPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// DeviceRegistrar 是设备注册的最小依赖：输入未注册的临时身份，返回 DFID。
+// 真实实现见 RegisterVia；测试注入假实现，不碰网络。
+type DeviceRegistrar func(ctx context.Context, temporary apiutil.Identity) (dfid string, err error)
+
+// RegisterVia 用 register_dev 端点构造真实注册器。
+func RegisterVia(client register_dev.Client) DeviceRegistrar {
+	return func(ctx context.Context, temporary apiutil.Identity) (string, error) {
+		device, err := register_dev.Execute(ctx, client, temporary)
+		if err != nil {
+			return "", err
+		}
+		return device.DFID, nil
+	}
+}
+
+// MIDForGUID 对齐 DeviceIdentity.cpp:38-52：MD5(guid) 按无符号 128 位十进制。
+func MIDForGUID(guid string) string {
+	sum := md5.Sum([]byte(guid))
+	return new(big.Int).SetBytes(sum[:]).String()
+}
+
+// LoadOrRegister 读取持久化的设备身份；未注册则生成临时身份、调用注册器、
+// 成功后落盘。注册失败时保留已生成的身份（GUID 不变），下次重试不用换设备。
+func LoadOrRegister(ctx context.Context, st *store.Store, register DeviceRegistrar) (apiutil.Identity, error) {
+	if st == nil {
+		return apiutil.Identity{}, fmt.Errorf("services: 缺少存储")
+	}
+
+	var device store.Device
+	found, err := st.Read(store.DeviceFile, &device)
+	if err != nil {
+		return apiutil.Identity{}, err
+	}
+	if !found {
+		device = newTemporaryDevice()
+	}
+	// 上游 DeviceIdentity.load 只在整组快照自洽时才接受 DFID；任何字段
+	// （GUID/MID/MAC/UUID/设备名/指纹）不自洽都退回未注册态，DFID 归 "-"。
+	if found && !deviceRegistered(device) {
+		device.DFID = "-"
+	}
+	device = normalizeDevice(device)
+	if err := st.Write(store.DeviceFile, device, false); err != nil {
+		return apiutil.Identity{}, err
+	}
+
+	if deviceRegistered(device) {
+		return IdentityOf(device, nil), nil
+	}
+	if register == nil {
+		return IdentityOf(device, nil), fmt.Errorf("services: 设备未注册且没有注册器")
+	}
+
+	temp := IdentityOf(device, nil)
+	dfid, err := register(ctx, temp)
+	if err != nil {
+		return temp, err
+	}
+	if dfid == "" || dfid == "-" || len(dfid) > 512 {
+		return temp, fmt.Errorf("services: 设备注册未返回有效 DFID")
+	}
+	device.DFID = dfid
+	if err := st.Write(store.DeviceFile, device, false); err != nil {
+		return temp, err
+	}
+	return IdentityOf(device, nil), nil
+}
+
+// IdentityOf 把设备身份与可选账号凭证合成一次请求快照。
+// creds 为 nil 或 UserID=0 时保持匿名态。
+func IdentityOf(device store.Device, creds *store.Credentials) apiutil.Identity {
+	id := apiutil.Identity{
+		MID:               device.MID,
+		DFID:              device.DFID,
+		UUID:              device.UUID,
+		GUID:              device.GUID,
+		MAC:               device.MAC,
+		DeviceName:        device.DeviceName,
+		RenderFingerprint: device.RenderFingerprint,
+	}
+	if creds != nil && creds.UserID != 0 && creds.Token != "" {
+		id.UserID = creds.UserID
+		id.Token = creds.Token
+	}
+	return id
+}
+
+// newTemporaryDevice 对齐 DeviceIdentity.cpp:90-100 的 temporary()：
+// 未注册身份 DFID/UUID 为 "-"，MAC 与设备名固定，渲染指纹随机 64 位十进制。
+func newTemporaryDevice() store.Device {
+	guid := newGUID()
+	return store.Device{
+		GUID:              guid,
+		MID:               MIDForGUID(guid),
+		DFID:              "-",
+		MAC:               deviceMAC,
+		UUID:              "-",
+		DeviceName:        deviceAppName,
+		RenderFingerprint: randomDecimal(),
+	}
+}
+
+// normalizeDevice 修复缺失/陈旧字段；保留已合法的 GUID，避免每次启动换设备。
+// MID 必须始终由 GUID 推导，陈旧 MID 视为损坏并重算。
+func normalizeDevice(device store.Device) store.Device {
+	if !guidPattern.MatchString(device.GUID) {
+		device.GUID = newGUID()
+	}
+	if device.MID != MIDForGUID(device.GUID) {
+		device.MID = MIDForGUID(device.GUID)
+	}
+	if device.DFID == "" {
+		device.DFID = "-"
+	}
+	if device.MAC == "" {
+		device.MAC = deviceMAC
+	}
+	if device.UUID == "" {
+		device.UUID = "-"
+	}
+	if device.DeviceName == "" {
+		device.DeviceName = deviceAppName
+	}
+	if device.RenderFingerprint == "" {
+		device.RenderFingerprint = randomDecimal()
+	}
+	return device
+}
+
+// deviceRegistered 对齐 DeviceIdentity.cpp:113-121 的完整性校验。
+func deviceRegistered(device store.Device) bool {
+	return guidPattern.MatchString(device.GUID) &&
+		device.MID == MIDForGUID(device.GUID) &&
+		device.DFID != "" && device.DFID != "-" && len(device.DFID) <= 512 &&
+		device.MAC != "" && device.UUID != "" &&
+		device.DeviceName != "" && device.RenderFingerprint != ""
+}
+
+// newGUID 对齐 DeviceIdentity.cpp:13-19：UUID 字符串去花括号后取 MD5 hex。
+func newGUID() string {
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		// crypto/rand 失败属于不可恢复环境问题；继续用空字节会让所有设备同 GUID，
+		// 这里直接 panic 比静默共享身份安全。
+		panic("services: 无法生成设备 GUID")
+	}
+	uuid := fmt.Sprintf("%x-%x-%x-%x-%x", raw[0:4], raw[4:6], raw[6:8], raw[8:10], raw[10:16])
+	sum := md5.Sum([]byte(uuid))
+	return hex.EncodeToString(sum[:])
+}
+
+// randomDecimal 返回随机 64 位无符号十进制串（渲染指纹/设备指纹）。
+func randomDecimal() string {
+	var raw [8]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		panic("services: 无法生成设备指纹")
+	}
+	return strconv.FormatUint(binary.BigEndian.Uint64(raw[:]), 10)
+}
