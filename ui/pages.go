@@ -458,6 +458,11 @@ func (s *Shell) libraryPage(c *ui.Context) {
 			ui.Text(c, "我的歌单").FontSize(22).Bold()
 			ui.Spacer(c).Grow(1)
 			if s.loggedIn {
+				if s.deps.CreatePlaylist != nil {
+					if ui.Button(c, "新建歌单").Clicked() {
+						s.beginCreatePlaylist()
+					}
+				}
 				if ui.Button(c, "刷新").Clicked() {
 					s.loadLibrary()
 				}
@@ -473,6 +478,10 @@ func (s *Shell) libraryPage(c *ui.Context) {
 				}
 			})
 			return
+		}
+
+		if s.libraryCreating {
+			s.createPlaylistControls(c, t)
 		}
 
 		if msg, show := stateMessage(s.libraryState, s.libraryErr, "账号下没有歌单：可在酷狗 App 创建或收藏歌单，然后点「刷新」"); show {
@@ -673,9 +682,15 @@ func (s *Shell) tracksPage(c *ui.Context) {
 func (s *Shell) beginPlaylist(row PlaylistRow) uint64 {
 	s.detailRow = row
 	s.detailTracks = nil
+	s.detailFiles = nil
+	s.detailRevision = 0
 	s.detailState = stateLoading
 	s.detailErr = ""
 	s.detailList = ui.ListState{}
+	s.detailBusy = false
+	s.detailRenaming = false
+	s.detailRenameInput = ""
+	s.detailDeleteConfirm = false
 	s.detailGen++
 	s.page = pagePlaylist
 	return s.detailGen
@@ -683,6 +698,21 @@ func (s *Shell) beginPlaylist(row PlaylistRow) uint64 {
 
 func (s *Shell) openPlaylist(row PlaylistRow) {
 	gen := s.beginPlaylist(row)
+	s.loadPlaylistTracks(gen, row)
+}
+
+// loadPlaylistTracks 选一条读取路径：自建歌单且有带 file_id 的读取依赖时走
+// PlaylistTracksDetailed（写操作需要 file_id/revision），否则退回只读的
+// PlaylistTracks（收藏歌单不提供写操作，详情页照旧只读展示）。
+func (s *Shell) loadPlaylistTracks(gen uint64, row PlaylistRow) {
+	if !row.Collected() && s.deps.PlaylistTracksDetailed != nil {
+		load := s.deps.PlaylistTracksDetailed
+		go func() {
+			rows, rev, err := load(context.Background(), row.CloudListID)
+			s.update(func() { s.applyPlaylistDetailed(gen, rows, rev, err) })
+		}()
+		return
+	}
 	if s.deps.PlaylistTracks == nil {
 		s.applyPlaylist(gen, nil, fmt.Errorf("未接入歌单曲目服务"))
 		return
@@ -698,6 +728,7 @@ func (s *Shell) applyPlaylist(gen uint64, songs []domain.SearchSong, err error) 
 	if gen != s.detailGen {
 		return
 	}
+	s.detailFiles = nil
 	if err != nil {
 		log.Printf("ui: 歌单曲目加载失败: %v", err)
 		s.detailState = stateError
@@ -712,6 +743,53 @@ func (s *Shell) applyPlaylist(gen uint64, songs []domain.SearchSong, err error) 
 	s.detailTracks = mapRows(songs)
 	s.detailState = stateLoaded
 	s.detailList = ui.ListState{}
+}
+
+// applyPlaylistDetailed 接收带 file_id/revision 的曲目读取结果。
+func (s *Shell) applyPlaylistDetailed(gen uint64, rows []PlaylistTrackRow, revision uint64, err error) {
+	if gen != s.detailGen {
+		return
+	}
+	if err != nil {
+		log.Printf("ui: 歌单曲目加载失败: %v", err)
+		s.detailState = stateError
+		s.detailErr = briefReason(err)
+		return
+	}
+	s.detailRevision = revision
+	if len(rows) == 0 {
+		s.detailState = stateEmpty
+		s.detailErr = ""
+		s.detailTracks = nil
+		s.detailFiles = nil
+		return
+	}
+	tracks := make([]SearchRow, len(rows))
+	files := make([]uint64, len(rows))
+	for i, r := range rows {
+		tracks[i] = r.Row
+		files[i] = r.FileID
+	}
+	s.detailTracks = tracks
+	s.detailFiles = files
+	s.detailState = stateLoaded
+	s.detailList = ui.ListState{}
+}
+
+// reloadPlaylistTracks 写操作成功后重新读取当前歌单曲目（新 revision / file_id，
+// 排序或移出后的顺序与数量以服务端为准）。
+func (s *Shell) reloadPlaylistTracks() {
+	if s.page != pagePlaylist {
+		return
+	}
+	s.detailGen++
+	gen := s.detailGen
+	s.detailState = stateLoading
+	s.detailErr = ""
+	s.detailTracks = nil
+	s.detailFiles = nil
+	s.detailList = ui.ListState{}
+	s.loadPlaylistTracks(gen, s.detailRow)
 }
 
 func (s *Shell) playlistPage(c *ui.Context) {
@@ -741,12 +819,32 @@ func (s *Shell) playlistPage(c *ui.Context) {
 				ui.Text(c, fmt.Sprintf("%s · %d 首", kind, count)).
 					TextColor(t.TextMuted).FontSize(12)
 			})
+			// 只有自建歌单显示改名/删除（收藏歌单不显示，避免误删）；
+			// 写操作进行中隐藏，避免重复提交。
+			if s.canManagePlaylist() && !s.detailBusy {
+				if s.deps.RenamePlaylist != nil && !s.detailRenaming && !s.detailDeleteConfirm {
+					if ui.Button(c, "重命名").Clicked() {
+						s.beginRename()
+					}
+				}
+				if s.deps.DeletePlaylist != nil && !s.detailRenaming && !s.detailDeleteConfirm {
+					if ui.Button(c, "删除歌单").Clicked() {
+						s.requestDeletePlaylist()
+					}
+				}
+			}
 			if s.detailState == stateLoaded {
 				if ui.PrimaryButton(c, "播放全部").Clicked() {
 					s.playRows(s.detailTracks, 0)
 				}
 			}
 		})
+		if s.detailRenaming {
+			s.renameControls(c, t)
+		}
+		if s.detailDeleteConfirm {
+			s.deletePlaylistControls(c, t)
+		}
 		ui.Divider(c)
 
 		switch s.detailState {
@@ -771,6 +869,389 @@ func (s *Shell) playlistPage(c *ui.Context) {
 		if s.detailState != stateLoaded {
 			return
 		}
+		if s.canEditTracks() {
+			s.editableTrackRows(c, t, &s.detailList, s.detailTracks, s.detailFiles)
+			return
+		}
 		s.trackRows(c, t, &s.detailList, s.detailTracks, true)
+	})
+}
+
+// canManagePlaylist 报告当前详情页是否可做歌单级写操作（改名/删除）：
+// 只看是否收藏歌单，与曲目是否加载成功无关（空歌单也应能改名/删除）。
+func (s *Shell) canManagePlaylist() bool {
+	return !s.detailRow.Collected()
+}
+
+// canEditTracks 报告曲目行是否可做行级写操作（移出/上移下移）：
+// 需要 file_id 与曲目数量对齐，且至少接入一个行级写依赖。
+func (s *Shell) canEditTracks() bool {
+	if !s.canManagePlaylist() {
+		return false
+	}
+	if len(s.detailFiles) != len(s.detailTracks) || len(s.detailTracks) == 0 {
+		return false
+	}
+	return s.deps.RemovePlaylistTracks != nil || s.deps.SortPlaylistTracks != nil
+}
+
+// renameControls 渲染重命名输入行。
+func (s *Shell) renameControls(c *ui.Context, t *ui.Theme) {
+	ui.Row(c).Gap(8).Children(func() {
+		in := ui.TextInput(c, &s.detailRenameInput).Placeholder("新标题").Label("歌单标题").Width(300)
+		submit := ui.PrimaryButton(c, "确定重命名").Clicked() || in.Submitted()
+		if s.detailBusy {
+			ui.Text(c, "提交中…").TextColor(t.TextMuted).FontSize(12)
+			return
+		}
+		if submit {
+			s.submitRename()
+		}
+		if ui.Button(c, "取消").Clicked() {
+			s.cancelRename()
+		}
+	})
+}
+
+// deletePlaylistControls 渲染删除二次确认行（照抄 recent.go 的 clearHistory 写法）。
+func (s *Shell) deletePlaylistControls(c *ui.Context, t *ui.Theme) {
+	ui.Text(c, "确认删除歌单「"+s.detailRow.Title+"」？删除后不可恢复。").TextColor(t.TextMuted).FontSize(12)
+	ui.Row(c).Gap(8).Children(func() {
+		if s.detailBusy {
+			ui.Text(c, "删除中…").TextColor(t.TextMuted).FontSize(12)
+			return
+		}
+		if ui.PrimaryButton(c, "确认删除").Clicked() {
+			s.confirmDeletePlaylist()
+		}
+		if ui.Button(c, "取消").Clicked() {
+			s.cancelDeletePlaylist()
+		}
+	})
+}
+
+// editableTrackRows 渲染可写歌单的曲目行：整行点击播放，右侧「上移/下移/移出」。
+// 与 trackRows 共用播放路径（s.playRows）；写操作期间禁用按钮并显示「处理中…」。
+func (s *Shell) editableTrackRows(c *ui.Context, t *ui.Theme, list *ui.ListState, rows []SearchRow, files []uint64) {
+	playingID := s.currentSongID()
+	ui.List(c, list, len(rows), func(i int) {
+		row := rows[i]
+		idx := i
+		ui.Row(c).FillWidth().Gap(6).Padding(4, 8).
+			Background(rowBackground(t, row.Song.ID == playingID)).Radius(t.Radius).
+			Children(func() {
+				line := fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
+				if row.Duration != "" {
+					line += "  ·  " + row.Duration
+				}
+				if ui.Text(c, line).Grow(1).MaxLines(1).RowClicked() {
+					s.playRows(rows, idx)
+				}
+				if s.detailBusy {
+					ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(11)
+					return
+				}
+				if s.deps.SortPlaylistTracks != nil {
+					if i > 0 {
+						if ui.Button(c, "上移").Clicked() {
+							s.moveTrack(idx, -1)
+						}
+					}
+					if i < len(rows)-1 {
+						if ui.Button(c, "下移").Clicked() {
+							s.moveTrack(idx, 1)
+						}
+					}
+				}
+				if s.deps.RemovePlaylistTracks != nil && files[idx] != 0 {
+					if ui.Button(c, "移出").Clicked() {
+						s.removeTrack(idx)
+					}
+				}
+			})
+	}).Grow(1)
+}
+
+// ---------------- 歌单写操作（改名 / 删除 / 移出 / 排序）----------------
+
+// beginRename 打开重命名输入，预填当前标题。
+func (s *Shell) beginRename() {
+	if !s.canManagePlaylist() || s.deps.RenamePlaylist == nil || s.detailBusy {
+		return
+	}
+	s.detailRenaming = true
+	s.detailRenameInput = s.detailRow.Title
+	s.detailDeleteConfirm = false
+	s.refresh()
+}
+
+// cancelRename 取消重命名。
+func (s *Shell) cancelRename() {
+	s.detailRenaming = false
+	s.refresh()
+}
+
+// requestDeletePlaylist 进入删除二次确认（不直接删除）。
+func (s *Shell) requestDeletePlaylist() {
+	if !s.canManagePlaylist() || s.deps.DeletePlaylist == nil || s.detailBusy {
+		return
+	}
+	s.detailDeleteConfirm = true
+	s.detailRenaming = false
+	s.refresh()
+}
+
+// cancelDeletePlaylist 取消删除。
+func (s *Shell) cancelDeletePlaylist() {
+	s.detailDeleteConfirm = false
+	s.refresh()
+}
+
+// submitRename 校验标题并异步提交改名。成功后更新标题并刷新歌单列表。
+func (s *Shell) submitRename() {
+	if s.detailBusy {
+		return
+	}
+	title := strings.TrimSpace(s.detailRenameInput)
+	if title == "" {
+		s.notice = "歌单标题不能为空"
+		s.refresh()
+		return
+	}
+	if s.deps.RenamePlaylist == nil {
+		s.notice = "未接入歌单服务"
+		s.refresh()
+		return
+	}
+	cloudListID := s.detailRow.CloudListID
+	revision := s.detailRevision
+	if revision == 0 {
+		revision = s.detailRow.Revision
+	}
+	sortIndex := s.detailRow.SortIndex
+	rename := s.deps.RenamePlaylist
+	s.detailRenaming = false
+	s.detailBusy = true
+	s.notice = ""
+	s.refresh()
+	go func() {
+		err := rename(context.Background(), cloudListID, title, revision, sortIndex)
+		s.update(func() { s.applyRename(cloudListID, title, err) })
+	}()
+}
+
+func (s *Shell) applyRename(cloudListID uint64, title string, err error) {
+	s.detailBusy = false
+	if err != nil {
+		log.Printf("ui: 重命名歌单失败: %v", err)
+		s.notice = "重命名失败：" + briefReason(err)
+		s.refresh()
+		return
+	}
+	if s.detailRow.CloudListID == cloudListID {
+		s.detailRow.Title = title
+	}
+	s.notice = "已重命名为「" + title + "」"
+	s.loadLibrary()
+	s.refresh()
+}
+
+// confirmDeletePlaylist 二次确认后异步删除；成功后返回「我的歌单」并刷新。
+func (s *Shell) confirmDeletePlaylist() {
+	if s.detailBusy {
+		return
+	}
+	if s.deps.DeletePlaylist == nil {
+		s.notice = "未接入歌单服务"
+		s.refresh()
+		return
+	}
+	cloudListID := s.detailRow.CloudListID
+	del := s.deps.DeletePlaylist
+	s.detailDeleteConfirm = false
+	s.detailBusy = true
+	s.notice = ""
+	s.refresh()
+	go func() {
+		err := del(context.Background(), cloudListID)
+		s.update(func() { s.applyDeletePlaylist(err) })
+	}()
+}
+
+func (s *Shell) applyDeletePlaylist(err error) {
+	s.detailBusy = false
+	if err != nil {
+		log.Printf("ui: 删除歌单失败: %v", err)
+		s.notice = "删除歌单失败：" + briefReason(err)
+		s.refresh()
+		return
+	}
+	s.navigate(pageLibrary)
+	s.notice = "已删除歌单"
+	s.loadLibrary()
+	s.refresh()
+}
+
+// removeTrack 移出第 idx 首（file_id 来自 PlaylistTracksDetailed）。
+func (s *Shell) removeTrack(idx int) {
+	if s.detailBusy {
+		return
+	}
+	if idx < 0 || idx >= len(s.detailFiles) || idx >= len(s.detailTracks) {
+		return
+	}
+	if s.deps.RemovePlaylistTracks == nil {
+		s.notice = "未接入歌单服务"
+		s.refresh()
+		return
+	}
+	fileID := s.detailFiles[idx]
+	title := s.detailTracks[idx].Title
+	cloudListID := s.detailRow.CloudListID
+	remove := s.deps.RemovePlaylistTracks
+	s.detailBusy = true
+	s.notice = ""
+	s.refresh()
+	go func() {
+		err := remove(context.Background(), cloudListID, []uint64{fileID})
+		s.update(func() { s.applyTrackWrite(cloudListID, "移出《"+title+"》", err) })
+	}()
+}
+
+// moveTrack 把第 idx 首上移(delta=-1)/下移(delta=+1)一格，然后按新顺序提交排序。
+func (s *Shell) moveTrack(idx, delta int) {
+	if s.detailBusy {
+		return
+	}
+	j := idx + delta
+	if idx < 0 || idx >= len(s.detailFiles) || j < 0 || j >= len(s.detailFiles) {
+		return
+	}
+	if s.deps.SortPlaylistTracks == nil {
+		s.notice = "未接入歌单服务"
+		s.refresh()
+		return
+	}
+	files := append([]uint64(nil), s.detailFiles...)
+	files[idx], files[j] = files[j], files[idx]
+	s.sortTracks(files)
+}
+
+// sortTracks 按 files 的给定顺序提交一次完整排序（position 由下标决定）。
+func (s *Shell) sortTracks(files []uint64) {
+	if s.deps.SortPlaylistTracks == nil {
+		s.notice = "未接入歌单服务"
+		s.refresh()
+		return
+	}
+	cloudListID := s.detailRow.CloudListID
+	revision := s.detailRevision
+	if revision == 0 {
+		revision = s.detailRow.Revision
+	}
+	sort := s.deps.SortPlaylistTracks
+	s.detailBusy = true
+	s.notice = ""
+	s.refresh()
+	go func() {
+		err := sort(context.Background(), cloudListID, revision, files)
+		s.update(func() { s.applyTrackWrite(cloudListID, "调整曲序", err) })
+	}()
+}
+
+// applyTrackWrite 处理行级写操作的结果：成功后重读曲目并刷新歌单列表；
+// 失败给可读提示，绝不静默。detailBusy 一定复位，避免按钮永久卡死。
+func (s *Shell) applyTrackWrite(cloudListID uint64, action string, err error) {
+	s.detailBusy = false
+	if err != nil {
+		log.Printf("ui: %s失败: %v", action, err)
+		s.notice = action + "失败：" + briefReason(err)
+		s.refresh()
+		return
+	}
+	s.notice = action + "成功"
+	if s.page == pagePlaylist && s.detailRow.CloudListID == cloudListID {
+		s.reloadPlaylistTracks()
+	}
+	s.loadLibrary()
+	s.refresh()
+}
+
+// ---------------- 新建歌单 ----------------
+
+// beginCreatePlaylist 打开「新建歌单」输入行。
+func (s *Shell) beginCreatePlaylist() {
+	if s.deps.CreatePlaylist == nil || s.libraryBusy {
+		return
+	}
+	s.libraryCreating = true
+	s.newPlaylistTitle = ""
+	s.refresh()
+}
+
+// cancelCreatePlaylist 关闭创建输入行。
+func (s *Shell) cancelCreatePlaylist() {
+	s.libraryCreating = false
+	s.newPlaylistTitle = ""
+	s.refresh()
+}
+
+// submitCreatePlaylist 校验标题并异步创建；成功后刷新歌单列表并提示。
+func (s *Shell) submitCreatePlaylist() {
+	if s.libraryBusy {
+		return
+	}
+	title := strings.TrimSpace(s.newPlaylistTitle)
+	if title == "" {
+		s.notice = "歌单标题不能为空"
+		s.refresh()
+		return
+	}
+	if s.deps.CreatePlaylist == nil {
+		s.notice = "未接入歌单服务"
+		s.refresh()
+		return
+	}
+	create := s.deps.CreatePlaylist
+	s.libraryBusy = true
+	s.notice = ""
+	s.refresh()
+	go func() {
+		_, err := create(context.Background(), title, false)
+		s.update(func() { s.applyCreatePlaylist(title, err) })
+	}()
+}
+
+func (s *Shell) applyCreatePlaylist(title string, err error) {
+	s.libraryBusy = false
+	if err != nil {
+		log.Printf("ui: 新建歌单失败: %v", err)
+		s.notice = "新建歌单失败：" + briefReason(err)
+		s.refresh()
+		return
+	}
+	s.libraryCreating = false
+	s.newPlaylistTitle = ""
+	s.notice = "已创建歌单「" + title + "」"
+	s.loadLibrary()
+	s.refresh()
+}
+
+// createPlaylistControls 渲染「新建歌单」输入行：标题输入 + 创建/取消。
+// 提交中禁用并显示「正在创建…」，避免重复提交。
+func (s *Shell) createPlaylistControls(c *ui.Context, t *ui.Theme) {
+	if s.libraryBusy {
+		ui.Text(c, "正在创建歌单…").TextColor(t.TextMuted).FontSize(12)
+		return
+	}
+	ui.Row(c).Gap(8).Children(func() {
+		in := ui.TextInput(c, &s.newPlaylistTitle).Placeholder("歌单标题").Label("新歌单标题").Width(280)
+		submit := ui.PrimaryButton(c, "创建").Clicked() || in.Submitted()
+		if submit {
+			s.submitCreatePlaylist()
+		}
+		if ui.Button(c, "取消").Clicked() {
+			s.cancelCreatePlaylist()
+		}
 	})
 }

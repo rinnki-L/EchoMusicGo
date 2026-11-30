@@ -63,11 +63,29 @@ type PlaylistRow struct {
 	SongCount   int
 	// Kind 取 "owned" / "collected" / 其它；收藏歌单只列出并标注。
 	Kind string
+	// Revision 是歌单 list_ver，用作改名乐观锁与排序 revision。
+	Revision uint64
+	// SortIndex 是歌单在用户列表里的排序值，改名时原样带回。
+	SortIndex int64
 }
 
 // Collected 报告这是否是收藏歌单（服务端对该类歌单常返回 0 曲目）。
 func (r PlaylistRow) Collected() bool {
 	return strings.EqualFold(strings.TrimSpace(r.Kind), "collected")
+}
+
+// PlaylistTrackRow 是歌单详情的一首歌 + 写操作需要的 file_id。
+// 由接线层把 services.PlaylistTrackEntry 映射而来（用 NewPlaylistTrackRow）。
+type PlaylistTrackRow struct {
+	Row    SearchRow
+	FileID uint64
+}
+
+// NewPlaylistTrackRow 把一条歌曲摘要映射成歌单详情行，供接线层构造
+// PlaylistTracksDetailed 的返回值（复用搜索/曲目同一套 SearchRow 映射）。
+func NewPlaylistTrackRow(song domain.SongSummary, fileID uint64) PlaylistTrackRow {
+	row := mapRows([]domain.SearchSong{{SongSummary: song}})[0]
+	return PlaylistTrackRow{Row: row, FileID: fileID}
 }
 
 // RecentPlayRow 是「最近播放」的界面 view model：歌曲元数据 + 播放时间。
@@ -117,6 +135,21 @@ type ShellDeps struct {
 	// 我的 / 歌单详情
 	MyPlaylists    func(ctx context.Context) ([]PlaylistRow, error)
 	PlaylistTracks func(ctx context.Context, cloudListID uint64) ([]domain.SearchSong, error)
+
+	// --- 歌单写操作（services.PlaylistWriteService 适配）---
+	// PlaylistTracksDetailed 读取曲目并附带 file_id 与 revision，供自建歌单的
+	// 移出/排序写操作使用；nil 时详情页退回 PlaylistTracks（只读）。
+	PlaylistTracksDetailed func(ctx context.Context, cloudListID uint64) ([]PlaylistTrackRow, uint64, error)
+	// CreatePlaylist 新建歌单，返回新歌单 cloud_list_id（0 表示服务端未返回 ID）。
+	CreatePlaylist func(ctx context.Context, title string, private bool) (uint64, error)
+	// RenamePlaylist 改名；revision 是乐观锁，sortIndex 原样带回。
+	RenamePlaylist func(ctx context.Context, cloudListID uint64, title string, revision uint64, sortIndex int64) error
+	// DeletePlaylist 删除歌单。
+	DeletePlaylist func(ctx context.Context, cloudListID uint64) error
+	// RemovePlaylistTracks 移出曲目（fileIDs 来自 PlaylistTracksDetailed）。
+	RemovePlaylistTracks func(ctx context.Context, cloudListID uint64, fileIDs []uint64) error
+	// SortPlaylistTracks 按 fileIDs 顺序重排曲目。
+	SortPlaylistTracks func(ctx context.Context, cloudListID uint64, revision uint64, fileIDs []uint64) error
 
 	// 最近播放：返回已按 SongID 去重、带歌曲元数据的记录。
 	// nil 时页面显示「未接入」。limit 是原始历史窗口大小。
@@ -266,14 +299,27 @@ type Shell struct {
 	libraryErr   string
 	libraryGen   uint64
 	libraryList  ui.ListState
+	// libraryCreating / libraryBusy 控制「新建歌单」输入行与提交中禁用。
+	libraryCreating  bool
+	libraryBusy      bool
+	newPlaylistTitle string
 
 	// --- 歌单详情 ---
 	detailRow    PlaylistRow
 	detailTracks []SearchRow
+	detailFiles  []uint64 // 与 detailTracks 对齐的 file_id；nil 表示未知（只读）
 	detailState  searchState
 	detailErr    string
 	detailGen    uint64
 	detailList   ui.ListState
+	// detailRevision 来自曲目读取的 list_ver，供排序乐观锁；0 时回落 detailRow.Revision。
+	detailRevision uint64
+	// detailBusy 表示一次写操作（改名/删除/移出/排序）正在进行，禁用按钮防重复提交。
+	detailBusy bool
+	// detailRenaming / detailDeleteConfirm 是重命名输入、删除二次确认的界面态。
+	detailRenaming      bool
+	detailRenameInput   string
+	detailDeleteConfirm bool
 
 	// --- 发现页曲目详情（榜单 / 推荐歌单）---
 	tracksKind     string // "榜单" / "歌单"，只用于空态文案
