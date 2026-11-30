@@ -11,22 +11,23 @@ import (
 
 // ApiError 的 kind 全量取值（上游 grep 实测，契约 §2）。
 const (
-	KindAuthentication            = "authentication"
-	KindBusiness                  = "business"
-	KindCancelled                 = "cancelled"
-	KindChallenge                 = "challenge"
-	KindClock                     = "clock"
-	KindDecode                    = "decode"
-	KindDeviceRegistrationDecrypt = "device_registration_decrypt"
-	KindHTTP                      = "http"
-	KindInput                     = "input"
-	KindInternal                  = "internal"
-	KindLimit                     = "limit"
-	KindNumericOverflow           = "numeric_overflow"
-	KindProvider                  = "provider"
-	KindResourceLimit             = "resource_limit"
-	KindTransport                 = "transport"
-	KindUnsupported               = "unsupported"
+	KindAuthentication               = "authentication"
+	KindBusiness                     = "business"
+	KindCancelled                    = "cancelled"
+	KindChallenge                    = "challenge"
+	KindClock                        = "clock"
+	KindDecode                       = "decode"
+	KindDeviceRegistrationDecrypt    = "device_registration_decrypt"
+	KindDeviceRegistrationUnassigned = "device_registration_unassigned"
+	KindHTTP                         = "http"
+	KindInput                        = "input"
+	KindInternal                     = "internal"
+	KindLimit                        = "limit"
+	KindNumericOverflow              = "numeric_overflow"
+	KindProvider                     = "provider"
+	KindResourceLimit                = "resource_limit"
+	KindTransport                    = "transport"
+	KindUnsupported                  = "unsupported"
 )
 
 // Transport 失败类别（util/request.rs:171-186），只做安全的诊断分类，
@@ -172,7 +173,7 @@ func (e *ApiError) AtServiceResponse(phase string, status uint32, receivedBytes 
 }
 
 // Success 判定业务成功：status==1 && code==0，否则返回 business(code)
-//（util/request.rs:1032-1038）。成功时返回 nil。
+// （util/request.rs:1032-1038）。成功时返回 nil。
 func Success(status uint32, code int64) *ApiError {
 	if status == 1 && code == 0 {
 		return nil
@@ -181,7 +182,7 @@ func Success(status uint32, code int64) *ApiError {
 }
 
 // IsLoginExpired 判定登录过期：code==20018 或消息含「登录已过期」
-//（util/request.rs:894-896, 920-940）。code 来自响应体 error_code 的
+// （util/request.rs:894-896, 920-940）。code 来自响应体 error_code 的
 // 精确解码，message 来自 msg 字段；由调用方（apiutil）扫描响应体后传入。
 func IsLoginExpired(code int64, message string) bool {
 	return code == CodeLoginExpired || strings.Contains(message, "登录已过期")

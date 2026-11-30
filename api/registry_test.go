@@ -22,6 +22,7 @@ import (
 	_ "probe/api/playlist_detail"
 	_ "probe/api/playlist_track_all"
 	_ "probe/api/playlist_track_all_new"
+	_ "probe/api/register_dev"
 	_ "probe/api/search"
 	_ "probe/api/user_detail"
 	_ "probe/api/user_info"
@@ -30,29 +31,29 @@ import (
 	_ "probe/api/user_vip_detail"
 
 	// L1-P1（逐批登记）
+	_ "probe/api/album_detail"
+	_ "probe/api/artist_detail"
+	_ "probe/api/comment_album"
+	_ "probe/api/comment_count"
+	_ "probe/api/comment_floor"
+	_ "probe/api/comment_music"
+	_ "probe/api/comment_music_classify"
+	_ "probe/api/comment_music_hotword"
+	_ "probe/api/comment_playlist"
+	_ "probe/api/everyday_recommend"
+	_ "probe/api/everyday_style_recommend"
+	_ "probe/api/favorite_count"
+	_ "probe/api/rank_list"
+	_ "probe/api/rank_top"
+	_ "probe/api/search_default"
 	_ "probe/api/search_hot"
 	_ "probe/api/search_lyric"
 	_ "probe/api/search_suggest"
+	_ "probe/api/song_climax"
 	_ "probe/api/song_ranking"
 	_ "probe/api/song_ranking_filter"
-	_ "probe/api/comment_music"
-	_ "probe/api/comment_album"
-	_ "probe/api/comment_playlist"
-	_ "probe/api/comment_floor"
-	_ "probe/api/comment_music_classify"
-	_ "probe/api/comment_music_hotword"
-	_ "probe/api/comment_count"
-	_ "probe/api/favorite_count"
-	_ "probe/api/search_default"
-	_ "probe/api/song_climax"
-	_ "probe/api/album_detail"
-	_ "probe/api/artist_detail"
-	_ "probe/api/rank_top"
-	_ "probe/api/rank_list"
 	_ "probe/api/top_ip"
 	_ "probe/api/top_playlist"
-	_ "probe/api/everyday_recommend"
-	_ "probe/api/everyday_style_recommend"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -112,6 +113,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpSearchDefault, api.OpSongClimax, api.OpAlbumDetail, api.OpArtistDetail,
 		api.OpRankTop, api.OpRankList, api.OpTopIp, api.OpTopPlaylist,
 		api.OpEverydayRecommend, api.OpEverydayStyleRecommend,
+		api.OpRegisterDev,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)
