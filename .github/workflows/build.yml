@@ -127,15 +127,16 @@ jobs:
   build-macos:
     name: Package macOS (${{ matrix.arch }})
     needs: verify
-    # macos-13 = x86_64, macos-14 = arm64；dmg/签名只能在 Mac 上生成。
+    # Intel 用 macos-15-intel (amd64)，Apple Silicon 用 macos-15 (arm64)。
+    # macos-13/14 已不在 GitHub 当前 runner 标签表；dmg/签名只能在 Mac 上生成。
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: amd64
-            runner: macos-13
+            runner: macos-15-intel
           - arch: arm64
-            runner: macos-14
+            runner: macos-15
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -152,38 +153,20 @@ jobs:
 
       # ad hoc 签名（-sign -）：app 能在本机跑，Gatekeeper 会拦外部机器。
       # 有 Developer ID 时改在 mygo.json 配置 macos.signingIdentity 并注入证书。
+      # macOS 分发用 .dmg（MyGo 原生产出，文件名 slug-version-<arch>.dmg，
+      # arch 即 amd64/arm64，与 CI/其它平台统一）；不出 .pkg。
       - name: Build (MyGo) — .app + .dmg
         run: go tool mygo build -platform darwin/${{ matrix.arch }} -sign -
-
-      # MyGo 原生不出 .pkg（linuxFormats 仅 deb/rpm/pkgbuild），这里从 .app 生成。
-      - name: Make .pkg installer
-        run: |
-          set -euo pipefail
-          VERSION="$(python3 -c 'import json;print(json.load(open("mygo.json"))["version"])')"
-          APP="build/darwin-${{ matrix.arch }}/EchoMusicGo.app"
-          PKG="build/darwin-${{ matrix.arch }}/echo-music-go-${VERSION}-macos-${{ matrix.arch }}.pkg"
-          if [ ! -d "$APP" ]; then
-            echo "::error::expected app bundle not found: $APP"
-            find build -maxdepth 3 -type d -name '*.app'
-            exit 1
-          fi
-          pkgbuild --root "$APP" \
-            --identifier com.rinnki.echomusicgo \
-            --version "$VERSION" \
-            --install-location /Applications \
-            "$PKG"
 
       - name: List artifacts
         # macOS 自带 BSD find，不支持 -printf，用 ls 代替。
         run: ls -1 build/darwin-${{ matrix.arch }}
 
-      # 只分发 .dmg 与 .pkg；.app 是中间产物，不作为独立发布物。
+      # 只分发 .dmg；.app 是中间产物，不作为独立发布物。
       - uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.arch }}
-          path: |
-            build/darwin-${{ matrix.arch }}/*.dmg
-            build/darwin-${{ matrix.arch }}/*.pkg
+          path: build/darwin-${{ matrix.arch }}/*.dmg
           if-no-files-found: error
           retention-days: 7
 
