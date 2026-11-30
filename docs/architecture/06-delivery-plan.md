@@ -35,7 +35,7 @@
 | --- | --- | --- | --- |
 | **S0 验证底座** | 真机设备身份（`register_dev`）+ 凭证/设置持久化（JSON）+ live 冒烟脚本 | 主代理 | 8 个关键端点真网跑通或给出明确错误分类；结论写进 commit body |
 | **S1 播放内核** | `player` Range 流式读取、预取下一首、`OnEnd` 自动续播、进度拖拽 | 子代理 A（只写 `player/`） | 真网播 flac 能即时拖进度；`httptest` 假源验证 seek/取消/回退 |
-| **S2 服务层** | `services/{auth,library,discovery,playback}` 编排 + `store/`（JSON 首版） | 子代理 B（只写 `services/`、`store/`） | 每个 service 有 fake client 单测；不 import `ui` |
+| **S2 服务层** | `services/{auth,library,discovery,playback}` 编排 + `store/`（JSON 偏好 + SQLite 资料库） | 子代理 B（只写 `services/`、`store/`） | 每个 service 有 fake client 单测；不 import `ui`；库迁移幂等 |
 | **S3 UI 外壳** | 三段式布局 + 播放栏 + 队列抽屉 + 搜索/发现/歌单/歌词/登录遮罩 | 子代理 C（只写 `ui/`） | `go tool mygo vet .` + dev 窗口走完「扫码登录 → 榜单 → 歌单 → 播第 3 首」 |
 | **S4 端点补齐** | 剩余 22 个 L1-P1 + 界面真正调用的 P2 | 子代理 D（只写 `api/`） | 注册机检 + 四件套测试 + live 冒烟 |
 | **S5 收尾** | 设置页 / 托盘 / 快捷键 / 迷你播放器 / 桌面歌词 | 主代理 | `mygo vet` + 手验清单 |
@@ -54,8 +54,14 @@ S4 内部端点优先级（按界面需要排序）：
 P2 只搬界面用到的写操作（`playlist_add/del/update/tracks_add/tracks_del/tracks_sort`、`user_history`、
 `user_preference`）；P3（一起听 / MV / EQ / 识曲 / 插件）默认不做，除非点名。
 
-持久化：`store/` 第一版用 JSON 文件（设置 / 凭证 / 搜索历史，凭证权限 0600）。
-数据长到需要查询、分页、迁移时换 `modernc.org/sqlite`（纯 Go、无 cgo），单独提交并补迁移测试。
+持久化（2026-11-30 用户确认，按数据形态分两套）：
+
+- **配置偏好 / 小对象 → JSON**（沿用 `store/`）：设备身份、账号凭证、音量/音质/主题、
+  搜索历史；目录 0700、凭证 0600，原子写入。理由：稀疏、小、需要可手工查看/编辑。
+- **主资料库 → SQLite**（新增 `store/library.go`，驱动 `modernc.org/sqlite v1.63.0`，
+  纯 Go、无 cgo）：歌曲/歌单/曲目索引、播放历史、收藏缓存。理由：需要按歌单、时间查询、
+  分页、去重，JSON 做不动。库文件与目录 0600/0700，WAL，`user_version` 迁移。
+- 换库/加表必须单独提交并补迁移测试（旧库能升级、重复迁移幂等）。
 
 ### S0 结果（2026-11-30）
 

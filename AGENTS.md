@@ -77,7 +77,7 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 - 已落地：M0 `domain`/`apierr`、M1 `apiutil`（request/signature/crypto/verification）、M2 `api/search`、M3 `api/playback`、M4 `player`（WAV/mp3/flac/aac/mp4/vorbis）、M5 `ui`（五态搜索播放界面）。`main.go` 已接入 `ui.AppView`（`57c806e`），后台回调经 `win.Update` 刷新。
 - S0（2026-11-30）真机联调首次跑通：设备注册/凭证持久化/9 条关键链路全绿，工具 `go run ./tools/livecheck -smoke`（`-login` 扫码）。登录态在 `store`，不进 git、不进日志。
 - 端点：注册表累计 **42 个 operation**（search/playback 2 + L1-P0 16 + L1-P1 23 + register_dev 1/S0），L1-P0 全部落地；进度与剩余项见 `docs/architecture/06-delivery-plan.md`。
-- `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）；`store/` JSON 首版已落地（设备/凭证/搜索历史，凭证 0600，量大再换 SQLite）；L2 其余业务编排（auth/library/discovery/playback）待 S2。
+- `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；L2 其余业务编排（auth/library/discovery/playback）待 S2。
 - 上游协议更新时，90% 的改动只落在 `api/`，UI 一行不碰。
 
 ## 本地文档在哪
