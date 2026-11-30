@@ -275,7 +275,8 @@ func TestSettingsCloseToTrayNotWired(t *testing.T) {
 	}
 }
 
-func TestSidebarOpensSettings(t *testing.T) {	s := newTestShell(ShellDeps{})
+func TestSidebarOpensSettings(t *testing.T) {
+	s := newTestShell(ShellDeps{})
 	tt := ui.NewTester(ShellView(s), 960, 640)
 	tt.Frame()
 	if err := tt.Click("设置"); err != nil {
