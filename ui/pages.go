@@ -149,6 +149,8 @@ func (s *Shell) discoveryPage(c *ui.Context) {
 		ui.Scroll(c).Fill().Grow(1).Children(func() {
 			ui.Column(c).FillWidth().Gap(18).Children(func() {
 				s.ranksSection(c, t)
+				s.newSongsSection(c, t)
+				s.newAlbumsSection(c, t)
 				s.dailySection(c, t)
 				s.topPlaylistsSection(c, t)
 			})
@@ -197,15 +199,17 @@ func (s *Shell) dailySection(c *ui.Context, t *ui.Theme) {
 		playingID := s.currentSongID()
 		for i, row := range s.daily {
 			idx := i
+			// 与「新歌」区块同一纪律：不在 ui.List 里，RowClicked 永不触发，
+			// 整行用 OnClick（LESSON §五）。
 			ui.Row(c).FillWidth().Background(rowBackground(t, row.Song.ID == playingID)).
-				Radius(t.Radius).Children(func() {
+				Radius(t.Radius).OnClick(func() {
+				s.playRows(s.daily, idx)
+			}).Children(func() {
 				line := fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
 				if row.Duration != "" {
 					line += "  ·  " + row.Duration
 				}
-				if ui.Text(c, line).FillWidth().Padding(6, 8).RowClicked() {
-					s.playRows(s.daily, idx)
-				}
+				ui.Text(c, line).FillWidth().Padding(6, 8)
 			})
 		}
 	})
@@ -242,6 +246,236 @@ func (s *Shell) topPlaylistsSection(c *ui.Context, t *ui.Theme) {
 			s.openTopPlaylist(s.topCards[s.topPick])
 		}
 	})
+}
+
+// ---------------- 新歌 / 新碟 ----------------
+
+// NewAlbumRegionRow 是新碟区块的界面 view model：一个地区分组。
+// 服务层用 chn/eur/jpn/kor 作 key，中文文案留在界面层。
+type NewAlbumRegionRow struct {
+	Key   string
+	Cards []NewAlbumCardRow
+}
+
+// NewAlbumCardRow 是一张新碟卡片。AlbumID 已解析成数字，0 表示不可点
+// （服务端给了空/非数字 ID，点进去必然失败）。
+type NewAlbumCardRow struct {
+	AlbumID     uint64
+	Title       string
+	Creator     string
+	CoverURL    string
+	SongCount   *uint64
+	PublishedAt string
+}
+
+func (s *Shell) loadNewSongs() {
+	s.newSongGen++
+	gen := s.newSongGen
+	s.newSongErr = ""
+	if s.deps.TopNewSongs == nil {
+		s.newSongState = stateUnavailable
+		s.newSongErr = "未接入新歌服务"
+		return
+	}
+	s.newSongState = stateLoading
+	fetch := s.deps.TopNewSongs
+	go func() {
+		songs, err := fetch(context.Background())
+		s.update(func() { s.applyNewSongs(gen, songs, err) })
+	}()
+}
+
+func (s *Shell) applyNewSongs(gen uint64, songs []domain.SearchSong, err error) {
+	if gen != s.newSongGen {
+		return
+	}
+	if err != nil {
+		log.Printf("ui: 新歌加载失败: %v", err)
+		s.newSongState = stateError
+		s.newSongErr = briefReason(err)
+		return
+	}
+	if len(songs) == 0 {
+		s.newSongState = stateEmpty
+		s.newSongErr = ""
+		return
+	}
+	s.newSongs = mapRows(songs)
+	s.newSongState = stateLoaded
+}
+
+func (s *Shell) loadNewAlbums() {
+	s.newAlbumGen++
+	gen := s.newAlbumGen
+	s.newAlbumErr = ""
+	if s.deps.TopNewAlbums == nil {
+		s.newAlbumState = stateUnavailable
+		s.newAlbumErr = "未接入新碟服务"
+		return
+	}
+	s.newAlbumState = stateLoading
+	fetch := s.deps.TopNewAlbums
+	go func() {
+		regions, err := fetch(context.Background())
+		s.update(func() { s.applyNewAlbums(gen, regions, err) })
+	}()
+}
+
+func (s *Shell) applyNewAlbums(gen uint64, regions []NewAlbumRegionRow, err error) {
+	if gen != s.newAlbumGen {
+		return
+	}
+	if err != nil {
+		log.Printf("ui: 新碟加载失败: %v", err)
+		s.newAlbumState = stateError
+		s.newAlbumErr = briefReason(err)
+		return
+	}
+	if len(regions) == 0 {
+		s.newAlbumState = stateEmpty
+		s.newAlbumErr = ""
+		return
+	}
+	s.newAlbumRegions = regions
+	s.newAlbumState = stateLoaded
+	s.newAlbumPick = -1
+	s.newAlbumGrid = ui.GridState{}
+}
+
+// newAlbumVisibleCards 返回当前地区选择下的卡片：0 = 全部（按 chn/eur/jpn/kor
+// 顺序拼接），其余下标对应单个地区（上游 ExploreService.cpp:352-355 的
+// projectAlbums 同一口径）。
+func (s *Shell) newAlbumVisibleCards() []NewAlbumCardRow {
+	if s.newAlbumRegion <= 0 {
+		out := make([]NewAlbumCardRow, 0)
+		for _, region := range s.newAlbumRegions {
+			out = append(out, region.Cards...)
+		}
+		return out
+	}
+	idx := s.newAlbumRegion - 1
+	if idx >= len(s.newAlbumRegions) {
+		return nil
+	}
+	return s.newAlbumRegions[idx].Cards
+}
+
+// newAlbumRegionLabel 返回地区名；未知 key 原样显示，不吞掉服务端新地区。
+func newAlbumRegionLabel(key string) string {
+	switch key {
+	case "chn":
+		return "华语"
+	case "eur":
+		return "欧美"
+	case "jpn":
+		return "日本"
+	case "kor":
+		return "韩国"
+	default:
+		return key
+	}
+}
+
+// newAlbumRegionLabels 按服务端返回的地区顺序生成选择器文案，首项固定是
+// 「全部」；未知地区原样显示，不因为不认识就把它藏起来。
+func (s *Shell) newAlbumRegionLabels() []string {
+	labels := make([]string, 0, len(s.newAlbumRegions)+1)
+	labels = append(labels, "全部")
+	for _, region := range s.newAlbumRegions {
+		labels = append(labels, newAlbumRegionLabel(region.Key))
+	}
+	return labels
+}
+
+func (s *Shell) newSongsSection(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Text(c, "新歌").FontSize(15).Bold()
+		if msg, show := stateMessage(s.newSongState, s.newSongErr,
+			"新歌列表为空：服务端没有返回新歌。可点「刷新」重试"); show {
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12)
+			return
+		}
+		// 发现页区块不在 ui.List 里，RowClicked 永远不触发（LESSON §五），
+		// 所以整行用 OnClick 挂点击。
+		playingID := s.currentSongID()
+		for i, row := range s.newSongs {
+			idx := i
+			ui.Row(c).FillWidth().Background(rowBackground(t, row.Song.ID == playingID)).
+				Radius(t.Radius).OnClick(func() {
+				s.playRows(s.newSongs, idx)
+			}).Children(func() {
+				line := fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
+				if row.Duration != "" {
+					line += "  ·  " + row.Duration
+				}
+				ui.Text(c, line).FillWidth().Padding(6, 8)
+			})
+		}
+	})
+}
+
+func (s *Shell) newAlbumsSection(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		ui.Text(c, "新碟").FontSize(15).Bold()
+		if msg, show := stateMessage(s.newAlbumState, s.newAlbumErr,
+			"新碟列表为空：服务端没有返回新碟。可点「刷新」重试"); show {
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12)
+			return
+		}
+		// 地区选择：0 = 全部。选中项只在本地筛选，不重新请求
+		// （端点一次返回四个地区，见 api/top_album/convert.go:11-40）。
+		// 文案按服务端返回的地区顺序生成，未知地区原样显示。
+		labels := s.newAlbumRegionLabels()
+		if s.newAlbumRegion >= len(labels) {
+			s.newAlbumRegion = 0
+		}
+		if ui.Segmented(c, &s.newAlbumRegion, labels...).Changed() {
+			s.newAlbumPick = -1
+			s.newAlbumGrid = ui.GridState{}
+		}
+		cards := s.newAlbumVisibleCards()
+		if len(cards) == 0 {
+			ui.Text(c, "这个地区暂时没有新碟：换个地区看看").TextColor(t.TextMuted).FontSize(12)
+			return
+		}
+		s.newAlbumGrid.Selected = &s.newAlbumPick
+		grid := ui.GridView(c, &s.newAlbumGrid, len(cards), 150, 196, func(i int) {
+			card := cards[i]
+			ui.Column(c).FillWidth().Gap(4).Padding(6).Background(t.Surface).
+				Radius(t.Radius).Children(func() {
+				s.coverElem(c, card.CoverURL, 138, 138)
+				title := card.Title
+				if title == "" {
+					title = "未知专辑"
+				}
+				ui.Text(c, title).Bold().MaxLines(1)
+				meta := card.Creator
+				if card.SongCount != nil {
+					if meta != "" {
+						meta += " · "
+					}
+					meta += fmt.Sprintf("%d 首", *card.SongCount)
+				}
+				if meta == "" {
+					meta = "专辑"
+				}
+				ui.Text(c, meta).TextColor(t.TextMuted).FontSize(11).MaxLines(1)
+			})
+		}).FillWidth().Height(420)
+		if grid.Changed() && s.newAlbumPick >= 0 && s.newAlbumPick < len(cards) {
+			s.openNewAlbum(cards[s.newAlbumPick])
+		}
+	})
+}
+
+// openNewAlbum 从新碟卡进入专辑详情页。AlbumID 无效时只提示，不切页
+// （与 openRank/openTopPlaylist 同一纪律）。
+func (s *Shell) openNewAlbum(card NewAlbumCardRow) {
+	if card.AlbumID == 0 {
+		s.notice = "这张专辑没有可用的 ID：换一张，或点「刷新」重试"
+		return
+	}
+	s.openAlbum(card.AlbumID, card.Title)
 }
 
 // ---------------- 搜索 ----------------

@@ -102,6 +102,11 @@ type ShellDeps struct {
 	// PublicPlaylistTracks 拉推荐歌单曲目（services.DiscoveryService.PublicPlaylistTracks 适配）。
 	// 入参是卡片的 global_collection_id；内部两跳（playlist_detail → playlist_track_all）。
 	PublicPlaylistTracks func(ctx context.Context, cardID string) ([]domain.SearchSong, error)
+	// TopNewSongs 拉新歌（services.DiscoveryService.TopNewSongs 适配）。
+	TopNewSongs func(ctx context.Context) ([]domain.SearchSong, error)
+	// TopNewAlbums 拉新碟，按 chn/eur/jpn/kor 分组返回
+	// （services.DiscoveryService.TopNewAlbums 适配）。
+	TopNewAlbums func(ctx context.Context) ([]NewAlbumRegionRow, error)
 
 	// 搜索页顶部三个区块
 	// HotSearches 拉热搜分组；nil 时该区块显示「未接入」，搜索照常可用。
@@ -260,6 +265,21 @@ type Shell struct {
 	topGrid  ui.GridState
 	topPick  int
 
+	// 新歌（top_song）：与每日推荐同一套行渲染，点行播放。
+	newSongs     []SearchRow
+	newSongState searchState
+	newSongErr   string
+	newSongGen   uint64
+
+	// 新碟（top_album）：四个地区分组 + 地区选择（默认「全部」）。
+	newAlbumRegions []NewAlbumRegionRow
+	newAlbumState   searchState
+	newAlbumErr     string
+	newAlbumGen     uint64
+	newAlbumRegion  int // 地区选择器下标，0 = 全部
+	newAlbumGrid    ui.GridState
+	newAlbumPick    int
+
 	// --- 我的歌单 ---
 	playlists    []PlaylistRow
 	libraryState searchState
@@ -384,6 +404,7 @@ func NewShell(deps ShellDeps) *Shell {
 		volume:       1,
 		login:        loginClosed,
 		topPick:      -1,
+		newAlbumPick: -1,
 		searchStatus: "输入歌名，回车或点「搜索歌曲」开始",
 		covers:       newCoverCache(deps.FetchCover, deps.Update),
 	}
@@ -656,11 +677,14 @@ func (s *Shell) ensureDiscovery() {
 	s.reloadDiscovery()
 }
 
-// reloadDiscovery 并发刷新榜单/每日推荐/推荐歌单，各自带请求代号。
+// reloadDiscovery 并发刷新榜单/每日推荐/推荐歌单/新歌/新碟，各自带请求代号。
+// 五个区块互相独立：任一失败只影响自己，不影响其它区块的加载与显示。
 func (s *Shell) reloadDiscovery() {
 	s.loadRanks()
 	s.loadDaily()
 	s.loadTopPlaylists()
+	s.loadNewSongs()
+	s.loadNewAlbums()
 }
 
 func (s *Shell) ensureLibrary() {

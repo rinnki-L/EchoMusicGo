@@ -201,6 +201,7 @@
 **为什么**：`RowClicked` 只在 `List`/`Table` 的 row 上下文里有效（`mygo@v0.10.0/ui/rowclick.go:41`：`e.c.row == nil` 直接返回 false）；普通元素上它永远为 false，且没有编译期提示。
 **怎么断**：列表外的可点元素一律用 `OnClick(fn)`；只有 `ui.List`/`ui.Table` 的 row 内才用 `RowClicked()`。新增可点区块时用 Tester 点一次验证。
 （2026-12-01 搜索页三区块手测踩到，依 `ui/rowclick.go:41-45`）
+**复发（2026-12-01）**：发现页「每日推荐」行也是同一种写法（区块在 `ui.Scroll` 里，没有 `ui.List`），点行不播。新歌区块一开始照抄这个写法，测试当场点不动。`OnClick` 要挂在行容器上、文本保持纯展示；`pages.go` 的每日推荐与新歌都已改。
 
 ### Tester 测试里后台回调直接执行会和帧构建抢状态　复发：✕
 **现象**：`Update: func(fn func()) { fn() }` 时 `go test -race ./ui/` 报 data race：后台 goroutine 在 `applySearch` 写 `s.searchState`，同时帧构建在读。
