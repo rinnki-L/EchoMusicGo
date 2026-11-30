@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"probe/api"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 	"probe/domain"
 )
 
@@ -24,7 +24,11 @@ func init() {
 			if !ok {
 				return nil, apierr.New(apierr.KindInput, "get_verify_info 查询类型不匹配")
 			}
-			return Execute(ctx, c, id, *query)
+			dto, apiErr := Execute(ctx, c, id, *query)
+			if apiErr != nil {
+				return nil, apiErr
+			}
+			return dto, nil
 		},
 	})
 }

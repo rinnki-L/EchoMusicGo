@@ -6,8 +6,8 @@ import (
 	"net/http"
 
 	"probe/api"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 func init() {
@@ -22,7 +22,11 @@ func init() {
 			if !ok {
 				return nil, apierr.New(apierr.KindInput, "user_playlist 查询类型不匹配")
 			}
-			return Execute(ctx, c, id, *query)
+			dto, apiErr := Execute(ctx, c, id, *query)
+			if apiErr != nil {
+				return nil, apiErr
+			}
+			return dto, nil
 		},
 	})
 }

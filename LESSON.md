@@ -58,6 +58,12 @@
 **怎么断**：占位符按原样使用，不猜、不展开；验证签名用上游 `tests/protocol.rs` 的固定向量，精确匹配才算对。
 （依 `00-SHARED-CONTRACT.md` §4 与 `signature.go:13`；向量验证见 `7ec16cf` commit body）
 
+### Handler 直接 `return Execute(...)` 会把 typed-nil 变成非 nil error　复发：✕
+**现象**：`Execute` 返回 `(*DTO, *apierr.ApiError)`，`api.Handler` 签名是 `(any, error)`；成功时第二个返回值是 typed-nil 指针，装进 `error` 接口后 `err != nil` 成立，注册表调用方把成功当成失败。
+**为什么**：Go 的接口非 nil 只看动态类型；`(*apierr.ApiError)(nil)` 赋给 `error` 不是 nil。
+**怎么断**：Handler 里显式接住再转：`dto, apiErr := Execute(...); if apiErr != nil { return nil, apiErr }; return dto, nil`。`api/registry_test.go` 的 `TestHandlerReturnsNilErrorOnSuccess` 用 user_playlist 当金丝雀。
+（2026-11-30 S4b 发现，修复 playlist_detail / user_playlist / playlist_track_all / playlist_track_all_new / get_verify_info / user_verify）
+
 ### loopback 代理通过 ≠ 连上真实 Kugou 服务　复发：✕
 **现象**：`apiutil` 的 18 个 origin→host、签名/验证全绿，但从未连过真实服务。
 **为什么**：测试走本地回环代理，线上真实响应形态未实测。

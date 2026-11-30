@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"probe/api"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 	"probe/domain"
 )
 
@@ -24,7 +24,11 @@ func init() {
 			if !ok {
 				return nil, apierr.New(apierr.KindInput, "playlist_track_all 查询类型不匹配")
 			}
-			return Execute(ctx, c, id, *query)
+			dto, apiErr := Execute(ctx, c, id, *query)
+			if apiErr != nil {
+				return nil, apiErr
+			}
+			return dto, nil
 		},
 	})
 }
@@ -54,14 +58,14 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 		Path:   "/pubsongs/v2/get_other_list_file_nofilt",
 		Method: http.MethodGet,
 		Params: map[string]string{
-			"area_code":          "1",
-			"begin_idx":          strconv.FormatUint(beginIdx, 10),
-			"plat":               "1",
-			"type":               "1",
-			"mode":               "1",
-			"personal_switch":    "1",
-			"extend_fields":      strings.Join([]string{"abtags", "hot_cmt", "popularization"}, ","),
-			"pagesize":           strconv.FormatUint(uint64(q.PageSize), 10),
+			"area_code":            "1",
+			"begin_idx":            strconv.FormatUint(beginIdx, 10),
+			"plat":                 "1",
+			"type":                 "1",
+			"mode":                 "1",
+			"personal_switch":      "1",
+			"extend_fields":        strings.Join([]string{"abtags", "hot_cmt", "popularization"}, ","),
+			"pagesize":             strconv.FormatUint(uint64(q.PageSize), 10),
 			"global_collection_id": q.GlobalID,
 		},
 	}

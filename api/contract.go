@@ -106,6 +106,17 @@ type Client interface {
 	RequestEndpoint(ctx context.Context, id apiutil.Identity, ep apiutil.Endpoint) ([]byte, error)
 }
 
+// ExtendedClient 是带 cloud / clear_defaults 传输变体的客户端；
+// apiutil.Client 天然满足。普通端点只依赖 Client，需要特殊传输的端点
+// 在 Handler 里断言本接口，断言失败返回固定 internal 文案。
+type ExtendedClient interface {
+	Client
+	RequestCloud(ctx context.Context, id apiutil.Identity, ep apiutil.Endpoint) ([]byte, error)
+	RequestComment(ctx context.Context, id apiutil.Identity, ep apiutil.Endpoint) ([]byte, error)
+	RequestDiscovery(ctx context.Context, id apiutil.Identity, ep apiutil.Endpoint) ([]byte, error)
+	RequestClearDefaults(ctx context.Context, id apiutil.Identity, ep apiutil.Endpoint) ([]byte, error)
+}
+
 // Handler 是端点的统一执行签名。Query 用 any，由注册项保证与端点的具体类型对应。
 // 返回 any 是端点产出的稳定 DTO（由 endpoint 包定义，ui/services 消费）。
 type Handler func(ctx context.Context, c Client, id apiutil.Identity, query any) (dto any, err error)

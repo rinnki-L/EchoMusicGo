@@ -4,10 +4,13 @@
 package api_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"probe/api"
+	"probe/api/user_playlist"
+	"probe/apiutil"
 
 	// 空导入触发各端点的 init() 注册。
 	_ "probe/api/captcha_sent"
@@ -137,5 +140,38 @@ func TestLookupKnownOperations(t *testing.T) {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)
 		}
+	}
+}
+
+// handlerMock 只实现 api.Client 的最小方法，用于验证 Handler 的返回值语义。
+type handlerMock struct{ raw []byte }
+
+func (m handlerMock) RequestEndpoint(context.Context, apiutil.Identity, apiutil.Endpoint) ([]byte, error) {
+	return m.raw, nil
+}
+
+// TestHandlerReturnsNilErrorOnSuccess 守住 typed-nil 陷阱：
+// Execute 返回 (*DTO, *apierr.ApiError) 时，Handler 若直接 `return Execute(...)`，
+// 成功时会把 typed-nil 的 *ApiError 变成非 nil error。这里用 user_playlist 作金丝雀，
+// 其余同类端点的修复见 LESSON §二。
+func TestHandlerReturnsNilErrorOnSuccess(t *testing.T) {
+	entry, ok := api.Lookup(api.OpUserPlaylist)
+	if !ok {
+		t.Fatal("user_playlist 未注册")
+	}
+	query, ok := entry.NewQuery().(*user_playlist.Query)
+	if !ok {
+		t.Fatalf("NewQuery 返回 %T", entry.NewQuery())
+	}
+	query.Page, query.PageSize = 1, 1
+	raw := []byte(`{"status":1,"error_code":0,"data":{"info":[],"list_count":0}}`)
+	id := apiutil.Identity{UserID: 1, Token: "t", MID: "m", DFID: "d"}
+
+	dto, err := entry.Handler(context.Background(), handlerMock{raw: raw}, id, query)
+	if err != nil {
+		t.Fatalf("成功响应被 Handler 报成错误（typed-nil?）: %v", err)
+	}
+	if dto == nil {
+		t.Fatal("成功响应返回了 nil DTO")
 	}
 }

@@ -5,8 +5,8 @@ import (
 	"net/http"
 
 	"probe/api"
-	"probe/apiutil"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
 func init() {
@@ -21,12 +21,20 @@ func init() {
 			if !ok {
 				// 兼容 nil query（无入参端点）。
 				if q == nil {
-					return Execute(ctx, c, id)
+					dto, apiErr := Execute(ctx, c, id)
+					if apiErr != nil {
+						return nil, apiErr
+					}
+					return dto, nil
 				}
 				return nil, apierr.New(apierr.KindInput, "user_verify 查询类型不匹配")
 			}
 			_ = query
-			return Execute(ctx, c, id)
+			dto, apiErr := Execute(ctx, c, id)
+			if apiErr != nil {
+				return nil, apiErr
+			}
+			return dto, nil
 		},
 	})
 }
