@@ -483,26 +483,38 @@ func TestDecodeSecretEncryptedNonObject(t *testing.T) {
 	}
 }
 
-// 上游 WireAccount 的 token/secu_params 是 `response::scalar`（必填、无 default），
-// 缺键或不可解码即整条 decode 失败；当前 DecodeAccountFields 宽容成空串、
-// 永远返回 nil error。已写入任务报告，钉住现状。
+// 上游 WireAccount 的 token/secu_params 是 `#[serde(default)]` +
+// `response::scalar`：缺键 → 默认空串（宽容），但**存在却不可解码**的值
+// （对象/数组/bool）必须整条失败。当前 DecodeAccountFields 用 jsonutil.Text
+// 把不可读值也吞成空串且永不报错。已写入任务报告，钉住现状。
 func TestDecodeAccountFieldsRequiredScalarsDocumentsDeviation(t *testing.T) {
+	// 缺键：两版一致，宽容成空串。
+	for _, obj := range []map[string]any{{}, {"userid": 1}, {"token": nil, "secu_params": nil}} {
+		got, err := DecodeAccountFields(obj)
+		if err != nil {
+			t.Errorf("obj=%v: 缺键应宽容，得到 %v", obj, err)
+			continue
+		}
+		if got.Token != "" || got.Secu != "" {
+			t.Errorf("obj=%v: 缺键应落空串: %+v", obj, got)
+		}
+	}
+	// 存在但不可解码：上游 decode 失败，当前实现仍返回空串。
 	for _, obj := range []map[string]any{
-		{},            // 两个都缺
-		{"userid": 1}, // 缺 token/secu_params
-		{"token": nil, "secu_params": nil},
-		{"token": map[string]any{}}, // 对象形态 → text 宽容为空串
+		{"token": map[string]any{}},
+		{"secu_params": []any{1}},
+		{"token": true},
 	} {
 		got, err := DecodeAccountFields(obj)
 		if err != nil {
 			t.Errorf("obj=%v: 当前实现应宽容，得到 %v（上游应为 decode）", obj, err)
 			continue
 		}
-		if got.Token != "" {
-			t.Errorf("obj=%v: token 坏值应落空串: %q", obj, got.Token)
+		if got.Token != "" || got.Secu != "" {
+			t.Errorf("obj=%v: 坏值应落空串: %+v", obj, got)
 		}
 	}
-	// 数字形态走 text 语义（"1"），这与上游 scalar(String) 的字符串要求不同。
+	// 数字形态走 text 语义（"1"），与上游 response::scalar(String) 一致。
 	got, err := DecodeAccountFields(map[string]any{"secu_params": 1})
 	if err != nil {
 		t.Fatal(err)
