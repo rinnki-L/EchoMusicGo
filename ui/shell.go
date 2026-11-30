@@ -182,6 +182,15 @@ type ShellDeps struct {
 	// 返回 nil 文档或空 Lines 都按「没有可用歌词」处理。
 	Lyrics func(ctx context.Context, song domain.SearchSong) (*LyricDoc, error)
 
+	// --- 云盘（services.CloudService 适配）---
+	// CloudList 拉一页云盘文件（pageSize 传 0 由服务层归一化成默认值）。
+	CloudList func(ctx context.Context, page, pageSize uint32) (*CloudPage, error)
+	// PlayCloud 播放一个云盘文件：走云盘自己的取址（user_cloud_url 普通签名 GET），
+	// 不经过 playback 三段链。nil 时点行提示「未接入云盘播放服务」。
+	PlayCloud func(ctx context.Context, track CloudTrack) error
+	// DeleteCloud 删除一个云盘文件（kv_id + album_audio_id）。nil 时不显示删除按钮。
+	DeleteCloud func(ctx context.Context, fileID, albumAudioID uint64) error
+
 	// Login 登录编排。
 	Login LoginDeps
 
@@ -242,6 +251,8 @@ const (
 	pageArtist
 	// pagePersonalFM 是「私人 FM」电台页（预览取批 + 上一首/不喜欢/下一首）。
 	pagePersonalFM
+	// pageCloud 是「云盘」页（云盘文件列表 + 云盘自己的取址播放）。
+	pageCloud
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -377,6 +388,14 @@ type Shell struct {
 	fmState  searchState
 	fmErr    string
 	fmGen    uint64
+
+	// --- 云盘 ---
+	cloudRows          pagedRows[CloudTrack]
+	cloudGen           uint64
+	cloudQuota         CloudQuota
+	cloudPlaying       bool   // 当前播放是否来自云盘（阻止队列同步覆盖 nowPlaying）
+	cloudDeleteConfirm uint64 // 待二次确认删除的 file_id（0 表示无）
+	cloudBusy          bool   // 删除进行中
 
 	// --- 专辑详情 ---
 	albumID        uint64
@@ -566,6 +585,9 @@ func (s *Shell) View(c *ui.Context) {
 	if s.page == pagePersonalFM {
 		s.ensurePersonalFM()
 	}
+	if s.page == pageCloud {
+		s.ensureCloud()
+	}
 
 	ui.Column(c).Fill().Children(func() {
 		ui.Row(c).Fill().Grow(1).Children(func() {
@@ -609,6 +631,9 @@ func (s *Shell) switchPage(p page) {
 	case pageRecent:
 		// 每次进入最近播放都重新读一次：别的页面播放后历史会增长。
 		s.loadRecent()
+	case pageCloud:
+		// 云盘首屏由 ensureCloud 按需加载（未登录时先给登录引导）。
+		s.ensureCloud()
 	}
 }
 
@@ -648,6 +673,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 			{pagePersonalFM, "私人 FM"},
 			{pageLibrary, "我的"},
 			{pageRecent, "最近播放"},
+			{pageCloud, "云盘"},
 			{pageSettings, "设置"},
 		}
 		for _, item := range nav {
@@ -718,6 +744,8 @@ func (s *Shell) contentArea(c *ui.Context) {
 			s.settingsPage(c)
 		case pagePersonalFM:
 			s.personalFMPage(c)
+		case pageCloud:
+			s.cloudPage(c)
 		}
 	})
 }
@@ -859,6 +887,10 @@ func (s *Shell) syncQueueCurrent() {
 	if s.queue == nil {
 		return
 	}
+	// 云盘播放不经过队列：若此刻正在放云盘曲目，别用队列里的旧曲覆盖它。
+	if s.cloudPlaying {
+		return
+	}
 	song, ok := s.queue.Current()
 	if !ok || song.ID == "" || song.ID == s.nowPlaying.ID {
 		return
@@ -897,6 +929,7 @@ func (s *Shell) playRows(rows []SearchRow, i int) {
 
 // playSong 立即更新「正在播放」状态，再异步取址/打开/播放。
 func (s *Shell) playSong(song domain.SearchSong) {
+	s.cloudPlaying = false // 回到普通播放：队列同步恢复接管 nowPlaying
 	gen := s.beginPlay(song)
 	s.ensureLyrics()
 	s.refresh()
