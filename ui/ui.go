@@ -27,6 +27,8 @@ type SearchRow struct {
 	Artists  string
 	Album    string
 	Duration string
+	// Trailing 是行尾可选的附加文本（如最近播放的相对时间）；空则不显示。
+	Trailing string
 	Song     domain.SearchSong
 }
 

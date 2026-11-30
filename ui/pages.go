@@ -431,6 +431,9 @@ func (s *Shell) trackRows(c *ui.Context, t *ui.Theme, list *ui.ListState, rows [
 			if row.Duration != "" {
 				line += "  ·  " + row.Duration
 			}
+			if row.Trailing != "" {
+				line += "  ·  " + row.Trailing
+			}
 			if ui.Text(c, line).FillWidth().Padding(6, 8).RowClicked() {
 				s.playRows(rows, idx)
 			}

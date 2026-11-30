@@ -70,6 +70,15 @@ func (r PlaylistRow) Collected() bool {
 	return strings.EqualFold(strings.TrimSpace(r.Kind), "collected")
 }
 
+// RecentPlayRow 是「最近播放」的界面 view model：歌曲元数据 + 播放时间。
+// HasMeta=false 表示歌曲缓存里没有这条记录（Song 只填了 ID），界面显示占位。
+type RecentPlayRow struct {
+	Song     domain.SearchSong
+	PlayedAt time.Time
+	Source   string
+	HasMeta  bool
+}
+
 // ShellDeps 是界面外壳的全部外部依赖。任何函数为 nil 时对应区块显示
 // 「未接入」，不 panic；这既方便 Tester，也让 main.go 可以分步接线。
 type ShellDeps struct {
@@ -97,6 +106,12 @@ type ShellDeps struct {
 	// 我的 / 歌单详情
 	MyPlaylists    func(ctx context.Context) ([]PlaylistRow, error)
 	PlaylistTracks func(ctx context.Context, cloudListID uint64) ([]domain.SearchSong, error)
+
+	// 最近播放：返回已按 SongID 去重、带歌曲元数据的记录。
+	// nil 时页面显示「未接入」。limit 是原始历史窗口大小。
+	RecentPlays func(ctx context.Context, limit int) ([]RecentPlayRow, error)
+	// ClearPlayHistory 清空全部播放历史（页面「清空历史」二次确认后调用）。
+	ClearPlayHistory func() error
 
 	// Lyrics 可选：返回定时歌词文档（services.LyricsService 适配，见 LyricDoc）。
 	// 返回 nil 文档或空 Lines 都按「没有可用歌词」处理。
@@ -154,6 +169,8 @@ const (
 	// pageTracks 是发现页来源的曲目详情（榜单 / 推荐歌单）。返回目标是发现页，
 	// 与「我的歌单」的 pagePlaylist 分开，避免返回时串到歌单库。
 	pageTracks
+	// pageRecent 是「最近播放」页（SQLite 播放历史 + 歌曲元数据）。
+	pageRecent
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -217,6 +234,14 @@ type Shell struct {
 	tracksGen      uint64
 	tracksList     ui.ListState
 	tracksBack     page // 返回目标页（发现页）
+
+	// --- 最近播放 ---
+	recentRows         []RecentPlayRow
+	recentState        searchState
+	recentErr          string
+	recentGen          uint64
+	recentList         ui.ListState
+	recentClearConfirm bool // 「清空历史」二次确认：true 时操作行显示确认/取消
 
 	// --- 队列抽屉 / 歌词 ---
 	queueOpen bool
@@ -373,6 +398,9 @@ func (s *Shell) View(c *ui.Context) {
 	if s.page == pageLibrary {
 		s.ensureLibrary()
 	}
+	if s.page == pageRecent {
+		s.ensureRecent()
+	}
 
 	ui.Column(c).Fill().Children(func() {
 		ui.Row(c).Fill().Grow(1).Children(func() {
@@ -403,6 +431,9 @@ func (s *Shell) navigate(p page) {
 		s.ensureDiscovery()
 	case pageLibrary:
 		s.ensureLibrary()
+	case pageRecent:
+		// 每次进入最近播放都重新读一次：别的页面播放后历史会增长。
+		s.loadRecent()
 	}
 }
 
@@ -436,6 +467,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 			{pageDiscover, "发现"},
 			{pageSearch, "搜索"},
 			{pageLibrary, "我的"},
+			{pageRecent, "最近播放"},
 			{pageSettings, "设置"},
 		}
 		for _, item := range nav {
@@ -496,6 +528,8 @@ func (s *Shell) contentArea(c *ui.Context) {
 			s.playlistPage(c)
 		case pageTracks:
 			s.tracksPage(c)
+		case pageRecent:
+			s.recentPage(c)
 		case pageSettings:
 			s.settingsPage(c)
 		}

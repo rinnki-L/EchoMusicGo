@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -330,6 +331,77 @@ func (l *Library) RecentPlays(limit int) ([]PlayRecord, error) {
 	}
 	if err := rows.Err(); err != nil {
 		return nil, libErr("store: 无法读取播放历史", err)
+	}
+	return out, nil
+}
+
+// ClearPlayHistory 清空全部播放历史。历史是辅助数据，清空后不影响歌曲缓存。
+func (l *Library) ClearPlayHistory() error {
+	if l == nil || l.db == nil {
+		return errNilStore
+	}
+	if _, err := l.db.Exec(`DELETE FROM play_history`); err != nil {
+		return libErr("store: 无法清空播放历史", err)
+	}
+	return nil
+}
+
+// SongsByIDs 按 ID 批量读取歌曲元数据，返回以 ID 为键的映射。
+// 不存在的 ID 不出现在结果里（调用方按「元数据缺失」处理），空输入返回空映射。
+// 播放历史只存 song_id，界面要显示歌名/歌手/封面时靠这里回查缓存表。
+func (l *Library) SongsByIDs(ids []string) (map[string]domain.SongSummary, error) {
+	if l == nil || l.db == nil {
+		return nil, errNilStore
+	}
+	out := make(map[string]domain.SongSummary, len(ids))
+
+	// 去重并跳过空 ID：IN 查询无需重复键，空 ID 也不会命中任何行。
+	uniq := make([]string, 0, len(ids))
+	seen := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		uniq = append(uniq, id)
+	}
+	if len(uniq) == 0 {
+		return out, nil
+	}
+
+	// SQLite 的 SQL 变量个数有上限（旧版 999）；分块查询，每块 400 个。
+	const chunk = 400
+	for start := 0; start < len(uniq); start += chunk {
+		end := start + chunk
+		if end > len(uniq) {
+			end = len(uniq)
+		}
+		part := uniq[start:end]
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(part)), ",")
+		args := make([]any, len(part))
+		for i, id := range part {
+			args[i] = id
+		}
+		rows, err := l.db.Query(
+			`SELECT id, hash, title, artists, album_id, album_title,
+			        duration_ms, cover_url
+			   FROM songs WHERE id IN (`+placeholders+`)`,
+			args...,
+		)
+		if err != nil {
+			return nil, libErr("store: 无法读取歌曲缓存", err)
+		}
+		songs, err := scanSongs(rows)
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range songs {
+			out[s.ID] = s
+		}
 	}
 	return out, nil
 }
