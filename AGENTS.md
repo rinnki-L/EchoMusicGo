@@ -40,7 +40,7 @@
 Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个 commit 一个目标，body 写清**验证了什么、没验证什么**。阶段结束即提交。AI 协作如实署名，不冒充纯人工。
 
 ### 验证现状（重要）
-`57e44fc` 曾移除全部 `_test.go`；架构阶段起已恢复。**数字口径的唯一来源是 `bash scripts/ci-stats.sh`**（CI 每次跑完写进 `$GITHUB_STEP_SUMMARY`），别在别处再抄一份。截至 2026-11-30 的盘点快照：**148 个 `_test.go`、549 个测试函数、97 个 Go 包（86 个包有测试、11 个无测试文件）**，`api/registry_test.go` 机检 registration，各端点另有 `convert_test.go`/`op_test.go`；`go test -race ./...` 本地约 23s，已是 CI 门禁。
+`57e44fc` 曾移除全部 `_test.go`；架构阶段起已恢复。**数字口径的唯一来源是 `bash scripts/ci-stats.sh`**（CI 每次跑完写进 `$GITHUB_STEP_SUMMARY`），别在别处再抄一份。截至 2026-11-30 的盘点快照：**148 个 `_test.go`、549 个测试函数、97 个 Go 包（86 个包有测试、11 个无测试文件）**，`api/registry_test.go` 机检 registration，各端点另有 `convert_test.go`/`op_test.go`；`go test -race ./...` 本地约 13–23s（视缓存冷热），已是 CI 门禁。
 
 按包看，`api/` 129 个测试文件、`services/` 7、`ui/` 5、`store/` 3、`player/` 2、`domain/` 1、`apiutil/` 1；测试函数数 `ui` 45、`services` 50、`player` 24、`store` 24、`apiutil` 9。`domain` 主体测试见 `domain/*_test.go`（并行线在补，当前只有 `domain/jsonutil` 的用例），`api/search`、`api/playback`、`apierr` 等仍是"无测试文件的包"——**这份清单会随并行开发变化，别写死**。
 
@@ -54,7 +54,7 @@ Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个
 go build ./...                 # 编译全仓（当前通过）
 go vet ./...                   # Go 静态检查（当前通过）
 go test ./...                  # 全量测试；文件数等数字以 scripts/ci-stats.sh 为准
-go test -race ./...            # CI 门禁用的同一命令（本地约 23s）
+go test -race ./...            # CI 门禁用的同一命令（本地约 13–23s）
 bash scripts/ci-stats.sh       # 打印测试文件/测试函数/包/operation 的实测数字（CI 写进 step summary）
 go tool mygo vet .             # MyGo 专项：Go vet + native UI 生命周期检查（见下）
 go tool mygo doctor            # 检查 MyGo 开发环境是否就绪
