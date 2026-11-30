@@ -378,7 +378,16 @@ func main() {
 			}
 			lines := make([]appui.LyricLine, 0, len(doc.Lines))
 			for _, line := range doc.Lines {
-				lines = append(lines, appui.LyricLine{At: line.At, Text: line.Text})
+				// 逐字时间轴必须一并搬过去：ui 侧靠 Words 判断按字高亮还是
+				// 整行高亮（纯 LRC 的 Words 为 nil，退化为旧行为）。
+				var words []appui.LyricWord
+				if len(line.Words) > 0 {
+					words = make([]appui.LyricWord, 0, len(line.Words))
+					for _, w := range line.Words {
+						words = append(words, appui.LyricWord{At: w.At, Duration: w.Duration, Text: w.Text})
+					}
+				}
+				lines = append(lines, appui.LyricLine{At: line.At, Text: line.Text, Words: words})
 			}
 			return &appui.LyricDoc{Lines: lines}, nil
 		},
