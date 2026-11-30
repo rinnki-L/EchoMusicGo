@@ -285,3 +285,49 @@
 | E | P3 + 系统集成 | ~26 | 逼近上游 |
 
 每批结束跑：注册表机检 + `go build/vet/test ./...` + `tools/check-upstream.sh`。
+
+---
+
+## 7. 已实现但无界面入口的端点（2026-12-01 盘点）
+
+> 本节记录「协议层已落地、`ui/`+`services/`+`main.go` 零调用」的端点，
+> 用于回答「还缺什么」。分类依据：扫全仓 `import "probe/api/<op>"`，
+> 排除 `api/registry_test.go` 的空导入（那是注册机检，不是真实调用方）。
+
+### 7.1 被上层内部协议替代，不需要界面入口（3）
+
+| 端点 | 说明 |
+| --- | --- |
+| `get_verify_info` | `api/playback` 自己实现了取址链里的同源请求，不 import 本包 |
+| `user_verify` | 同上，取址链内部协议 |
+| `privilege_lite` | 音质权益，取址链已在 `playback` 内处理 |
+
+### 7.2 明确不做（设计决定，改前需用户点头）（11）
+
+- **评论 7 个**：`comment_music` `comment_album` `comment_playlist` `comment_floor`
+  `comment_music_classify` `comment_music_hotword` `comment_count`
+  （`ui/ui.go:4` 明写「明确不做：…评论」）
+- **弹幕 4 个**：`song_barrage` `song_barrage_send` `video_barrage` `video_barrage_send`
+
+### 7.3 待评估（长尾，按需）（27）
+
+发现类：`home_discover` `discovery_card_recommend` `discovery_card_single`
+`discovery_card_tag` `everyday_style_recommend` `ai_recommend_song` `rank_top` `top_ip`
+搜索类：`search_default`
+歌手/图片：`artist_lists` `images_audio` `album_dycover`
+MV/音频：`kmr_audio_mv` `krm_audio`
+榜单：`song_ranking` `song_ranking_filter` `song_climax`
+登录辅助：`login` `login_cellphone` `captcha_sent` `user_info` `user_detail`
+`user_vip_detail` `user_preference` `user_preference_update` `user_history`
+云盘：`user_cloud_match` `user_cloud_upload`
+
+> 其中 `user_cloud_upload` 依赖 BSS 外部上传传输（`apiutil` 未实现），
+> 运行期返回 `KindUnsupported`；`user_history`/`user_preference` 已有服务层，
+> 只是界面未展示。
+
+### 7.4 判断口径
+
+「有端点没入口」本身不是缺陷——有些是基础设施（7.1），有些是设计上不做（7.2）。
+真正的浪费是「用户会用、端点也验证过，却没有任何入口」：本轮已把这类
+（榜单/推荐歌单详情、专辑页、歌手页、最近播放、搜索历史、播放模式、
+新歌新碟、私人 FM、歌单写操作、云盘）全部接通。
