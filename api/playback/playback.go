@@ -233,9 +233,10 @@ func convertSongAuth(bytes []byte) (songAuthorization, error) {
 		return songAuthorization{}, failure
 	}
 	return songAuthorization{
-		// TODO: upstream placeholder data.auth, at song_auth.rs:38
-		// （真实赋值表达式运行时替换，按提示词要求不猜；临时取 data.auth，
-		//   与上游该处不一致，已在 commit body 标注）。
+		// 对齐 song_auth.rs:38：上游就是 `authorization: data.auth`，与这里
+		// 从响应的 data.auth 取值完全一致，不存在占位符，也不存在与上游不一致。
+		// （旧注释曾误记为「上游占位符」，实际是终端输出把 data.auth 遮蔽成了
+		//   {{SECRET_…}} 形式；依上游 song_auth.rs:38 的 od -c 原始字节修正。）
 		Authorization: auth,
 		OpensAt:       opensAt,
 	}, nil
