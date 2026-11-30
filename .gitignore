@@ -13,3 +13,5 @@ mygo_windows_*.syso
 # Python 缓存
 __pycache__/
 *.pyc
+/livecheck
+/probe
