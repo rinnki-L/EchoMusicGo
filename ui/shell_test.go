@@ -419,6 +419,9 @@ func TestShellRenderSmoke(t *testing.T) {
 	if !tt.HasText("排行榜") || !tt.HasText("每日推荐") || !tt.HasText("推荐歌单") {
 		t.Fatal("发现页三个区块未渲染")
 	}
+	if !tt.HasText("新歌") || !tt.HasText("新碟") {
+		t.Fatal("发现页「新歌」「新碟」两个区块未渲染")
+	}
 	if !tt.HasText("未接入") {
 		t.Fatal("nil 依赖应显示「未接入」，而不是空白或 panic")
 	}

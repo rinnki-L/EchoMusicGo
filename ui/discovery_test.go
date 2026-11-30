@@ -328,3 +328,28 @@ func TestDiscoverPlaylistCardOpensTracks(t *testing.T) {
 		t.Fatal("曲目列表未渲染")
 	}
 }
+
+// 每日推荐行在发现页区块里（不在 ui.List 中）：整行必须用 OnClick，
+// 否则 RowClicked 永远为 false，点了没反应（LESSON.md §五）。
+func TestDiscoverDailyRowPlays(t *testing.T) {
+	q := newLocalQueue()
+	s := newTestShell(ShellDeps{Queue: q})
+	s.discoveryStarted = true
+	s.rankState = stateEmpty
+	s.topState = stateEmpty
+	s.newSongState = stateEmpty
+	s.newAlbumState = stateEmpty
+	s.loggedIn = true
+	s.daily = mapRows([]domain.SearchSong{song("1", "每日一"), song("2", "每日二")})
+	s.dailyState = stateLoaded
+
+	tt := ui.NewTester(ShellView(s), 960, 900)
+	tt.Frame()
+	if err := tt.Click("2. 每日二  ·  歌手"); err != nil {
+		t.Fatalf("点击每日推荐行失败: %v", err)
+	}
+	tt.Frame()
+	if q.Len() != 2 || q.Index() != 1 || s.nowPlaying.ID != "2" {
+		t.Fatalf("点每日推荐后 queue len=%d idx=%d now=%q", q.Len(), q.Index(), s.nowPlaying.ID)
+	}
+}

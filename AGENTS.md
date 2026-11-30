@@ -114,6 +114,13 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
     「开着迷你窗关主窗后托盘/迷你窗的『主界面』全部失效」的真实缺陷。
 - 曲目行渲染收敛为一处：`ui/pages.go` 的 `trackRows`（搜索/歌单详情/榜单/
   推荐歌单/专辑/歌手/最近播放共用），搜索结果因行内链接改走 `searchRows`。
+- 发现页新增「新歌」「新碟」两个区块（`services/newmusic.go` + `ui/pages.go`）：
+  `TopNewSongs` 复用 5 分钟 TTL 缓存、丢弃空 ID 并按首次出现去重；`TopNewAlbums`
+  按 chn/eur/jpn/kor 固定顺序返回四个地区，界面用 `ui.Segmented` 本地筛选
+  （对齐上游 `ExploreService.cpp:352-355` 的 `projectAlbums`，不重复请求）。
+  新歌点行播放、新碟点卡进专辑详情页；两区块各有三态，失败互不影响，
+  「刷新」一并重拉五个区块。`top_album.AlbumCard.id` 是十进制字符串，
+  接线层 `parseUintID` 解析失败即按不可点处理。
 - 本轮修掉 5 处与上游不一致的语义（见 `6b7de98`）：`playlistsong` 的
   payment/failure 优先级、相关资源回退、主资源来源、空 language、
   非对象 trans_param；以及 `loginkit` 数字字段因 float64 丢精度导致

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -354,6 +355,35 @@ func main() {
 		// 发现页两个详情入口：榜单曲目 / 推荐歌单（公开歌单）曲目。
 		RankSongs:            discovery.RankSongs,
 		PublicPlaylistTracks: discovery.PublicPlaylistTracks,
+		// 发现页「新歌」「新碟」两个区块。
+		TopNewSongs: discovery.TopNewSongs,
+		TopNewAlbums: func(ctx context.Context) ([]appui.NewAlbumRegionRow, error) {
+			regions, err := discovery.TopNewAlbums(ctx)
+			if err != nil {
+				return nil, err
+			}
+			rows := make([]appui.NewAlbumRegionRow, 0, len(regions))
+			for _, region := range regions {
+				row := appui.NewAlbumRegionRow{Key: region.Key}
+				for _, card := range region.Cards {
+					item := appui.NewAlbumCardRow{
+						Title:       card.Title,
+						Creator:     card.Creator,
+						CoverURL:    card.CoverURL,
+						SongCount:   card.SongCount,
+						PublishedAt: card.PublishedAt,
+					}
+					// 上游 AlbumCard.id 是十进制字符串；解析不了就当不可点，
+					// 不把 0 当成合法专辑 ID 传给详情页。
+					if id, ok := parseUintID(card.ID); ok {
+						item.AlbumID = id
+					}
+					row.Cards = append(row.Cards, item)
+				}
+				rows = append(rows, row)
+			}
+			return rows, nil
+		},
 		// 搜索页顶部三个区块：热搜 / 联想 / 搜索历史。
 		HotSearches: searchSvc.HotSearches,
 		Suggest:     searchSvc.Suggest,
@@ -663,6 +693,16 @@ func main() {
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// parseUintID 把上游的十进制文本 ID 解析成数字；空/非数字/0 都按不可用处理
+// （与 ui 层 parseAlbumID 同一口径，但这里用于接线层，不引入 ui 的展示类型）。
+func parseUintID(raw string) (uint64, bool) {
+	id, err := strconv.ParseUint(strings.TrimSpace(raw), 10, 64)
+	if err != nil || id == 0 {
+		return 0, false
+	}
+	return id, true
 }
 
 func aboutString() string {
