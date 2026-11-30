@@ -22,6 +22,43 @@
 
 ---
 
+## 1.5 执行顺序调整：垂直切片优先（2026-11-30 用户确认）
+
+原顺序是「端点搬完 → 服务层 → UI」。实际做到 41 个端点后量出的体量是：
+`api/` 9592 行（含 5587 行测试），而 `services` 96 + `player` 234 + `ui` 270 + `main` 58 = **658 行**；
+同时 41 个端点**全部只有 loopback 验证，没有一次真网请求**（登录态始终缺席）。
+按原顺序再搬 22 + 73 个端点，只会得到更大的未验证协议层，而不是能听歌的软件。
+
+调整后的顺序（L0/L1 的成果全部保留，只是把 L2/L3 提到 L1 剩余端点之前）：
+
+| 冲刺 | 目标 | 负责 | 完成定义（DoD） |
+| --- | --- | --- | --- |
+| **S0 验证底座** | 真机设备身份（`register_dev`）+ 凭证/设置持久化（JSON）+ live 冒烟脚本 | 主代理 | 8 个关键端点真网跑通或给出明确错误分类；结论写进 commit body |
+| **S1 播放内核** | `player` Range 流式读取、预取下一首、`OnEnd` 自动续播、进度拖拽 | 子代理 A（只写 `player/`） | 真网播 flac 能即时拖进度；`httptest` 假源验证 seek/取消/回退 |
+| **S2 服务层** | `services/{auth,library,discovery,playback}` 编排 + `store/`（JSON 首版） | 子代理 B（只写 `services/`、`store/`） | 每个 service 有 fake client 单测；不 import `ui` |
+| **S3 UI 外壳** | 三段式布局 + 播放栏 + 队列抽屉 + 搜索/发现/歌单/歌词/登录遮罩 | 子代理 C（只写 `ui/`） | `go tool mygo vet .` + dev 窗口走完「扫码登录 → 榜单 → 歌单 → 播第 3 首」 |
+| **S4 端点补齐** | 剩余 22 个 L1-P1 + 界面真正调用的 P2 | 子代理 D（只写 `api/`） | 注册机检 + 四件套测试 + live 冒烟 |
+| **S5 收尾** | 设置页 / 托盘 / 快捷键 / 迷你播放器 / 桌面歌词 | 主代理 | `mygo vet` + 手验清单 |
+
+顺序约束：
+
+1. **S0 先跑**：没有真网结论，S1–S3 都是在猜签名/参数对不对。
+2. S1 与 S2 可并行调研，但按 §3 纪律**一次只有一个写手提交**。
+3. S3 需要 S2 的导出签名，由主代理先定 `services` 接口再派 UI。
+4. S4 可与 S3 并行，但子代理只碰 `api/`，`api/registry.go` 与注册机检表仍由主代理改。
+
+S4 内部端点优先级（按界面需要排序）：
+`album_songs` `artist_audios_new` `artist_albums` `rank_audio` `home_discover` `top_song` `top_album`
+`personal_fm` `krm_audio` `privilege_lite` → 再 `discovery_card_*` `ai_recommend_song`
+`song_barrage*` `video_barrage*` `album_dycover` `artist_lists` `images_audio` `kmr_audio_mv`。
+P2 只搬界面用到的写操作（`playlist_add/del/update/tracks_add/tracks_del/tracks_sort`、`user_history`、
+`user_preference`）；P3（一起听 / MV / EQ / 识曲 / 插件）默认不做，除非点名。
+
+持久化：`store/` 第一版用 JSON 文件（设置 / 凭证 / 搜索历史，凭证权限 0600）。
+数据长到需要查询、分页、迁移时换 `modernc.org/sqlite`（纯 Go、无 cgo），单独提交并补迁移测试。
+
+---
+
 ## 2. 单个模块的标准流水线（每个模块都要走完）
 
 ```
@@ -90,17 +127,17 @@ bash tools/check-upstream.sh    # 上游协议面是否变化（起步应为 0�
 | --- | --- | --- | --- | --- | --- |
 | L0 接线 | ✅ 完成 | 通过（H1/M2 打回已修） | 通过 | 完成（M1/L2/L3/L5/M6） | — |
 | L1-P0 端点 | ✅ 完成（16 端点） | 通过（CRITICAL Host/Router 回退 + HIGH 测试修复） | 通过（18 端点注册机检） | 完成（常量统一/userkit/死代码） | MD5 key 公式按源码修正；`07/08` 契约已校正 |
-| L1-P1 端点 | 🔄 进行中（23/45 落地，全绿） | 部分（主代理自查） | 通过（41 端点注册机检） | 部分（共享 helper 已提取） | 9 共享 helper + 23 端点；**子代理机制 stall 故障**，主代理接管；剩余 22 端点待续 |
-| L1-P2/P3 端点 | 待开始 | — | — | — | — |
-| L2 服务/存储 | 待开始 | — | — | — | — |
-| L3-P0 UI | 待开始 | — | — | — | — |
-| L3-P1 UI | 待开始 | — | — | — | — |
+| L1-P1 端点 | ⏸ 暂停（23/45） | 部分（主代理自查） | 通过（41 端点注册机检） | 部分（9 共享 helper 已提取） | 剩 22 个转入 S4，按界面需求排序（§1.5） |
+| L1-P2/P3 端点 | ⏸ 降级为按需 | — | — | — | 不再整批搬；只搬界面真正调用的写操作（§1.5） |
+| L2 服务/存储 | 🔄 S2 | — | — | — | 替换为 S2：`services` 四件 + `store/` JSON |
+| L3-P0 UI | 🔄 S3 | — | — | — | 替换为 S3：三段式外壳 |
+| L3-P1 UI | ⬜ S5 | — | — | — | 设置/托盘/迷你/桌面歌词 |
 
-### ⚠️ 执行障碍记录（2026-11-30）
+> 进度（2026-11-30）：协议层 41/134（api 9592 行 + 测试 5587 行）；服务层 + UI 合计 658 行；
+> 真网验证 0/41；`apiutil`/`domain`/`apiutil`/`player`/`ui` 仍无测试（`services` 只有 bridge 一处）。
 
-子代理机制在本会话发生 **stall 故障**：L1-P1 派出的 4 个端点开发代理 + 1 个 UI 调研代理
-全部"运行 19 分钟、15 分钟无进展"（系统 background-agent-stall 报告），停止后新派的单端点
-代理仍 stall。已通过 TaskStop 清理。改为**主代理手工批量落地**，`api/` 下的共享 helper 已增至 9 个
-（catalog/recommend/comment/apivalidate/rankcatalog/playlistcard/playlistsong/loginkit/userkit），
-L1-P1 端点已落地 23 个，全仓门禁全绿。剩余 22 个 L1-P1 端点 + L2 + L3 待继续；复杂端点（top_song/personal_fm/
-discovery_card 等）需逐字段移植，工作量大。真机联调始终待登录态。
+### 执行障碍记录（2026-11-30，含更正）
+
+首次 L1-P1 批量派发时，4 个端点代理 + 1 个 UI 调研代理全部 stall（系统 background-agent-stall 报告），
+随后改为主代理手工批量落地 23 个端点。**事后确认是当时子代理额度耗尽，不是机制故障**，
+不得据此禁用于代理：后续 S1–S4 照常派发，靠「一个写手 + 文件归属」防冲突，见 §3。
