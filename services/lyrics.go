@@ -1,0 +1,160 @@
+package services
+
+// 歌词编排：调 search_lyric 找候选 → lyric 取文档 → 解码 KRC/LRC/纯文本。
+//
+// 解析规则对齐上游 services/lyrics/LyricParser.cpp 的 KRC 解包
+// （base64 → "krc1" → 16 字节 XOR → zlib）与 LRC 时间戳语义；不引入
+// 第三方依赖，只用标准库 base64/zlib。
+//
+// 依赖方向：services → api/lyric + api/search_lyric + store，不碰 ui。
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"probe/api/lyric"
+	"probe/api/search_lyric"
+	"probe/apiutil"
+	"probe/domain"
+	"probe/store"
+)
+
+// LyricLine 是一行带起始时间的歌词。
+type LyricLine struct {
+	At   time.Duration
+	Text string
+}
+
+// Lyrics 是解码后的歌词文档。Synced=false 表示没有时间轴（纯文本）。
+type Lyrics struct {
+	Lines  []LyricLine
+	Synced bool
+}
+
+// At 返回 position 处应显示的当前行与下一行；越界/空文档返回 ok=false。
+func (l *Lyrics) At(position time.Duration) (line, next string, ok bool) {
+	if l == nil || len(l.Lines) == 0 {
+		return "", "", false
+	}
+	idx := sort.Search(len(l.Lines), func(i int) bool { return l.Lines[i].At > position }) - 1
+	if idx < 0 {
+		idx = 0
+	}
+	line = l.Lines[idx].Text
+	if idx+1 < len(l.Lines) {
+		next = l.Lines[idx+1].Text
+	}
+	return line, next, true
+}
+
+// LyricsService 负责按歌曲取歌词并解码。
+type LyricsService struct {
+	st     *store.Store
+	client EndpointCaller
+}
+
+// NewLyrics 构造歌词服务；st 用于合成身份（匿名也可取公开歌词）。
+func NewLyrics(st *store.Store, client EndpointCaller) *LyricsService {
+	return &LyricsService{st: st, client: client}
+}
+
+// Fetch 对齐「搜索候选 + 下载文档」两步：先按 hash/songid/时长找歌词候选，
+// 再用 SourceID + AccessKey 下载。没有候选时返回空文档而非错误。
+func (s *LyricsService) Fetch(ctx context.Context, song domain.SearchSong) (*Lyrics, error) {
+	if s == nil || s.client == nil {
+		return nil, fmt.Errorf("services: 缺少传输客户端")
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	songID, _ := parseID("歌曲", song.ID)
+	var duration uint64
+	if song.DurationMS != nil {
+		duration = *song.DurationMS
+	}
+	candidates, err := search_lyric.Execute(ctx, s.client, id, search_lyric.Query{
+		Hash: song.Hash, SongID: songID, DurationMS: duration,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(candidates) == 0 {
+		return &Lyrics{}, nil
+	}
+	doc, err := lyric.Execute(ctx, s.client, id, lyric.Query{
+		ID: candidates[0].SourceID, AccessKey: candidates[0].AccessKey,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if doc == nil {
+		return &Lyrics{}, nil
+	}
+	return DecodeLyrics(doc.Format, doc.Encoding, doc.Content)
+}
+
+func (s *LyricsService) identity() (apiutil.Identity, error) {
+	if s == nil || s.st == nil {
+		return apiutil.Identity{}, fmt.Errorf("services: 缺少存储")
+	}
+	return Identity(s.st)
+}
+
+// 解析资源上限，对齐 LyricParser.cpp:16-18 的预算（4 MiB / 20000 行）。
+const (
+	maxLyricEncodedBytes = 4 << 20
+	maxLyricLines        = 20000
+	maxLyricDecodedBytes = 16 << 20
+)
+
+// krcKey 对齐 LyricParser.cpp:520-523 的 XOR key。
+var krcKey = [16]byte{0x40, 0x47, 0x61, 0x77, 0x5e, 0x32, 0x74, 0x47, 0x51, 0x36, 0x31, 0x2d, 0xce, 0xd2, 0x6e, 0x69}
+
+// DecodeLyrics 解码歌词文档。format: krc/lrc/text/yrc/ttml（后两者暂不支持）；
+// encoding: base64/text。
+func DecodeLyrics(format, encoding, content string) (*Lyrics, error) {
+	format = strings.ToLower(strings.TrimSpace(format))
+	encoding = strings.ToLower(strings.TrimSpace(encoding))
+	if len(content) > maxLyricEncodedBytes {
+		return nil, resourceLimitLyrics()
+	}
+	text := content
+	switch encoding {
+	case "base64":
+		switch format {
+		case "krc":
+			decoded, err := decodeKRC(content)
+			if err != nil {
+				return nil, err
+			}
+			return parseKRC(decoded)
+		case "lrc", "text":
+			decoded, err := decodeBase64String(content)
+			if err != nil {
+				return nil, err
+			}
+			text = string(decoded)
+		default:
+			return nil, fmt.Errorf("services: 不支持解析该歌词格式")
+		}
+	case "text", "":
+		// 原样
+	default:
+		return nil, fmt.Errorf("services: 不支持该歌词编码")
+	}
+
+	switch format {
+	case "krc":
+		return parseKRC(text)
+	case "lrc":
+		return parseLRC(text)
+	case "text":
+		return parsePlain(text), nil
+	default:
+		return nil, fmt.Errorf("services: 不支持解析该歌词格式")
+	}
+}
