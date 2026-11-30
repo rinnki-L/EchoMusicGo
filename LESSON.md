@@ -178,8 +178,13 @@
 **怎么断**：切换函数里记录"本次是否刚创建"，创建分支直接返回，只有已存在的窗口才走显示/隐藏翻转。
 （2026-11-30 手验，依 MyGo v0.10.0 `window.go` 的 `NewWindow` 行为）
 
-### 用空 slice 推断"加载完成"，空结果与未加载混淆　复发：✕
-**现象**：搜索无结果时界面分不清"还没搜 / 搜索中 / 加载完为空 / 出错"。
+### 关主窗留托盘不能靠「销毁后重建」，要拦 OnClose　复发：✕
+**现象**：`main.go` 只在 `WhenReady` 建一次主窗并 `mainWin.Store`；主窗一旦被销毁，`showMain` 里 `w.IsDestroyed()` 成立就静默空转。迷你窗/歌词窗都是顶层窗（全仓无 `Parent`），主窗关掉后 `len(Windows()) != 0`，进程不退，用户被困在迷你窗里。
+**为什么**：MyGo 的关闭按钮走 `Window.OnClose` → 不拦就 `destroy()`（`window.go:924-936`）；`mainWin` 是快照指针，销毁后无法复原。且 `App.lastWindowClosed` 在**没有** `OnWindowAllClosed` 监听器时直接 `a.Quit()`（`app.go:343-352`），所以「只剩迷你窗」和「最后一个窗口关了」两种情况都会误退出/误留。
+**怎么断**：`OnClose` 里按设置 `PreventDefault()+Hide()`；必须注册 `OnWindowAllClosed` 接管「窗口数归零」（有监听器才不自动退）；退出前先置 `quitting` 标记解除拦截，`OnWillQuit` 里再停播放器/销毁托盘（`OnBeforeQuit` 只置标记，否则退出被取消时音乐已被停掉）。`closepolicy.go` 的 `decideClose`/`effectiveCloseToTray` 把决策做成纯函数并单测；没有托盘时偏好必须降级为「关闭即退出」。
+（2026-11-30 依 `mygo@v0.10.0/app.go:343-352`、`window.go:924-936` 与 main.go 原实现）
+
+### 用空 slice 推断"加载完成"，空结果与未加载混淆　复发：✕**现象**：搜索无结果时界面分不清"还没搜 / 搜索中 / 加载完为空 / 出错"。
 **为什么**：`nil`/空 slice 没有区分能力。
 **怎么断**：显式五态 `idle/loading/loaded/empty/error`（`ui/ui.go:33-40`），不靠空 slice；空态文案含原因+下一步，不写"暂无数据"。
 （依 `fb53d15` commit body 与 `ui/ui.go`）

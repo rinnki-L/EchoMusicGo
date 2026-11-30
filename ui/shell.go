@@ -116,6 +116,11 @@ type ShellDeps struct {
 	ShowMain            func()
 	Quit                func()
 
+	// LoadCloseToTray / SaveCloseToTray 读写「关闭主窗口时最小化到托盘」。
+	// 关闭决策在 main.go（窗口生命周期），这里只负责偏好与展示。
+	LoadCloseToTray func() (bool, error)
+	SaveCloseToTray func(bool) error
+
 	// 音量偏好（store.LoadPreferences / SavePreferences 的适配）。
 	LoadVolume func() (float64, error)
 	SaveVolume func(volume float64) error
@@ -203,6 +208,7 @@ type Shell struct {
 	// --- 设置 ---
 	quality      string
 	qualityPick  int
+	closeToTray  bool
 	storageDir   string
 	storageLib   string
 	about        string
@@ -287,6 +293,16 @@ func NewShell(deps ShellDeps) *Shell {
 		}
 	}
 	s.qualityPick = qualityIndex(s.quality)
+	// 关闭到托盘默认开启：读取失败也按开启显示，与实际关闭行为一致
+	// （main.go 读不到偏好时同样按开启处理）。
+	s.closeToTray = true
+	if deps.LoadCloseToTray != nil {
+		if on, err := deps.LoadCloseToTray(); err == nil {
+			s.closeToTray = on
+		} else {
+			log.Printf("ui: 读取关闭到托盘偏好失败: %v", err)
+		}
+	}
 	if deps.StorageInfo != nil {
 		s.storageDir, s.storageLib = deps.StorageInfo()
 	}
