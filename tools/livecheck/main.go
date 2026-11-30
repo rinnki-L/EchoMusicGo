@@ -35,6 +35,7 @@ import (
 	"probe/api/search_lyric"
 	"probe/api/user_detail"
 	"probe/api/user_playlist"
+	"probe/apierr"
 	"probe/apiutil"
 	"probe/domain"
 	"probe/services"
@@ -65,9 +66,16 @@ func main() {
 	}
 
 	// 1) 设备身份：首次运行会调 register_dev 换取 DFID。
+	// 服务端风控可能对 status=1 的确认不分配身份（上游 register_dev.rs:1-2 已记载），
+	// 此时按上游语义保持"未注册"，用临时身份继续——不伪造 DFID。
 	_, err = services.LoadOrRegister(ctx, st, services.RegisterVia(client))
 	if err != nil {
-		fail("设备注册失败: %s", describe(err))
+		var apiErr *apierr.ApiError
+		if errors.As(err, &apiErr) && apiErr.Kind == apierr.KindDeviceRegistrationUnassigned {
+			fmt.Println("提醒：设备服务本次未分配 DFID（风控），用临时身份继续；稍后可重跑 -login 重试注册")
+		} else {
+			fail("设备注册失败: %s", describe(err))
+		}
 	}
 	device := loadDevice(st)
 	id := identityWithCredentials(st, device)
