@@ -24,7 +24,9 @@ func TestEditingQueryClearsPreviousResults(t *testing.T) {
 
 	tt := ui.NewTester(ShellView(s), 960, 640)
 	tt.Frame()
-	if !tt.HasText("晴天  ·  歌手") {
+	// 搜索结果行现在是「标题 + 独立可点的歌手/专辑名」多个文本节点，
+	// 不再是一条拼接字符串；按标题判定结果是否渲染。
+	if !tt.HasText("晴天") {
 		t.Fatalf("结果未渲染：%v", tt.Texts())
 	}
 
@@ -34,7 +36,7 @@ func TestEditingQueryClearsPreviousResults(t *testing.T) {
 	if s.searchState != stateIdle || len(s.results) != 0 {
 		t.Fatalf("输入变化后应收起结果：state=%v results=%d", s.searchState, len(s.results))
 	}
-	if tt.HasText("晴天  ·  歌手") {
+	if tt.HasText("晴天") {
 		t.Fatal("旧结果行仍然可见")
 	}
 	if s.suggestState != stateLoading {

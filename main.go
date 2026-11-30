@@ -102,6 +102,8 @@ func main() {
 	lyrics := services.NewLyrics(st, client)
 	searchSvc := services.NewSearch(st, client)
 	history := services.NewHistory(lib)
+	album := services.NewAlbum(st, client)
+	artist := services.NewArtist(st, client)
 	queue := playback.Queue()
 
 	// 播放历史只存 song_id，最近播放页要显示歌名/歌手/封面，因此在开始播放时
@@ -413,6 +415,45 @@ func main() {
 			return rows, nil
 		},
 		ClearPlayHistory: history.ClearPlayHistory,
+		// 专辑详情：元数据 + 分页曲目（pageSize 传 0 由服务层取上游默认值）。
+		AlbumDetail: func(ctx context.Context, albumID uint64) (*appui.AlbumInfo, error) {
+			detail, err := album.Detail(ctx, albumID)
+			if err != nil || detail == nil {
+				return nil, err
+			}
+			info := &appui.AlbumInfo{
+				Title:       detail.Title,
+				Artists:     detail.Artists,
+				CoverURL:    detail.CoverURL,
+				PublishedAt: detail.PublishedAt,
+				Publisher:   detail.Publisher,
+			}
+			if detail.ID != nil {
+				info.ID = *detail.ID
+			}
+			return info, nil
+		},
+		AlbumSongs: album.Songs,
+		// 歌手详情：元数据 + 分页歌曲 + 分页专辑。
+		ArtistDetail: func(ctx context.Context, artistID uint64) (*appui.ArtistInfo, error) {
+			detail, err := artist.Detail(ctx, artistID)
+			if err != nil || detail == nil {
+				return nil, err
+			}
+			info := &appui.ArtistInfo{
+				Name:        detail.Name,
+				AvatarURL:   detail.AvatarURL,
+				Description: detail.Description,
+				Fans:        detail.Fans,
+				AlbumCount:  detail.AlbumCount,
+			}
+			if detail.ID != nil {
+				info.ID = *detail.ID
+			}
+			return info, nil
+		},
+		ArtistSongs:  artist.Songs,
+		ArtistAlbums: artist.Albums,
 		Lyrics: func(ctx context.Context, song domain.SearchSong) (*appui.LyricDoc, error) {
 			doc, err := lyrics.Fetch(ctx, song)
 			if err != nil || doc == nil {

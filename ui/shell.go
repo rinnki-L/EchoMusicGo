@@ -123,6 +123,15 @@ type ShellDeps struct {
 	RecentPlays func(ctx context.Context, limit int) ([]RecentPlayRow, error)
 	// ClearPlayHistory 清空全部播放历史（页面「清空历史」二次确认后调用）。
 	ClearPlayHistory func() error
+	// 专辑详情（services.AlbumService 适配）。Songs 返回分页结果，
+	// pageSize 传 0 由服务层归一化成与上游一致的默认值。
+	AlbumDetail func(ctx context.Context, albumID uint64) (*AlbumInfo, error)
+	AlbumSongs  func(ctx context.Context, albumID uint64, page, pageSize uint32) (*domain.Page[domain.SearchSong], error)
+
+	// 歌手详情（services.ArtistService 适配）。Albums 返回分页专辑摘要。
+	ArtistDetail func(ctx context.Context, artistID uint64) (*ArtistInfo, error)
+	ArtistSongs  func(ctx context.Context, artistID uint64, page, pageSize uint32) (*domain.Page[domain.SearchSong], error)
+	ArtistAlbums func(ctx context.Context, artistID uint64, page, pageSize uint32) (*domain.Page[domain.AlbumSummary], error)
 
 	// Lyrics 可选：返回定时歌词文档（services.LyricsService 适配，见 LyricDoc）。
 	// 返回 nil 文档或空 Lines 都按「没有可用歌词」处理。
@@ -182,6 +191,10 @@ const (
 	pageTracks
 	// pageRecent 是「最近播放」页（SQLite 播放历史 + 歌曲元数据）。
 	pageRecent
+	// pageAlbum / pageArtist 是专辑与歌手详情页。两页可互跳，返回目标记在
+	// Shell.back 栈里（见 pages_album_artist.go），不写死页号。
+	pageAlbum
+	pageArtist
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -280,6 +293,31 @@ type Shell struct {
 	recentGen          uint64
 	recentList         ui.ListState
 	recentClearConfirm bool // 「清空历史」二次确认：true 时操作行显示确认/取消
+	// --- 返回栈（详情页互跳）---
+	back []navTarget
+
+	// --- 专辑详情 ---
+	albumID        uint64
+	albumTitle     string
+	albumInfo      *AlbumInfo
+	albumInfoState searchState
+	albumInfoErr   string
+	albumGen       uint64
+	albumSongs     pagedRows[SearchRow]
+	albumSongGen   uint64
+
+	// --- 歌手详情 ---
+	artistID        uint64
+	artistName      string
+	artistInfo      *ArtistInfo
+	artistInfoState searchState
+	artistInfoErr   string
+	artistGen       uint64
+	artistTab       int
+	artistSongs     pagedRows[SearchRow]
+	artistSongGen   uint64
+	artistAlbums    pagedRows[domain.AlbumSummary]
+	artistAlbumGen  uint64
 
 	// --- 队列抽屉 / 歌词 ---
 	queueOpen bool
@@ -464,7 +502,15 @@ func (s *Shell) View(c *ui.Context) {
 
 // navigate 切页；发现/我的首次进入时异步加载，已加载的页面保留状态。
 // 返回发现页时 discoveryStarted 已置位，不会重新拉取三个区块。
+// 侧栏切页视为新的起点，返回栈一并清空。
 func (s *Shell) navigate(p page) {
+	s.back = nil
+	s.switchPage(p)
+}
+
+// switchPage 只切页与触发懒加载，不动返回栈：goBack 弹栈后用它，
+// 免得把栈里还该保留的层级一起清掉。
+func (s *Shell) switchPage(p page) {
 	s.page = p
 	s.notice = ""
 	switch p {
@@ -491,6 +537,10 @@ func (s *Shell) navActive(p page) bool {
 		return s.page == pagePlaylist
 	case pageDiscover:
 		return s.page == pageTracks
+	case pageSearch:
+		// 专辑/歌手详情多从搜索结果进入，挂在「搜索」下；
+		// 从发现页进入时也保持这一归属，避免侧栏空高亮。
+		return s.page == pageAlbum || s.page == pageArtist
 	}
 	return false
 }
@@ -573,6 +623,10 @@ func (s *Shell) contentArea(c *ui.Context) {
 			s.tracksPage(c)
 		case pageRecent:
 			s.recentPage(c)
+		case pageAlbum:
+			s.albumPage(c)
+		case pageArtist:
+			s.artistPage(c)
 		case pageSettings:
 			s.settingsPage(c)
 		}

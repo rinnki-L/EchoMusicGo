@@ -519,7 +519,8 @@ func TestShellClickSearchRowPlays(t *testing.T) {
 
 	tt := ui.NewTester(ShellView(s), 960, 640)
 	tt.Frame()
-	if err := tt.Click("晴天  ·  歌手"); err != nil {
+	// 行内歌手名/专辑名现在各自可点；点标题这类非链接文字仍按整行播放。
+	if err := tt.Click("晴天"); err != nil {
 		t.Fatalf("点击搜索结果失败: %v", err)
 	}
 	tt.Frame()
