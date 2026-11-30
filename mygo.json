@@ -1,0 +1,17 @@
+{
+  "name": "EchoMusicGo",
+  "slug": "echo-music-go",
+  "identifier": "com.rinnki.echomusicgo",
+  "version": "0.1.0",
+  "copyright": "Copyright © 2026 rinnki-L",
+  "license": "GPL-3.0-only",
+  "main": ".",
+  "out": "build",
+  "linux": {
+    "comment": "A third-party KuGou music player built with Go and MyGo",
+    "categories": ["AudioVideo", "Audio"],
+    "webview": false,
+    "command": "echo-music-go",
+    "formats": ["deb", "rpm", "pkgbuild"]
+  }
+}

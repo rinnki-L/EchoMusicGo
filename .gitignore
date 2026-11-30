@@ -7,3 +7,9 @@ mygo_windows_*.syso
 # 本地开发用的提示词/契约文档，不入库
 /PROMPT.md
 /docs/
+# 本地工程纪律文档（只在本机看，不入库）
+/AGENTS.md
+/LESSON.md
+# Python 缓存
+__pycache__/
+*.pyc

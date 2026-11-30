@@ -1,0 +1,230 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# job 级并发：同分支/同 tag 的重复触发只保留最新，避免相互踩踏。
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: '1.27.4'
+  MYGO_VERSION: 'v0.10.0'
+  APP_NAME: echo-music-go
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 门禁：所有平台共用的纯 Go 检查。push/PR/tag 都跑，失败即阻断。
+  # ---------------------------------------------------------------------------
+  verify:
+    name: Verify (build + vet)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: go build
+        run: go build ./...
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test (当前无测试文件；空绿仅作记录)
+        run: go test ./...
+
+      - name: mygo vet (native UI 生命周期)
+        run: go tool mygo vet .
+
+  # ---------------------------------------------------------------------------
+  # 打包：每个平台独立 runner，分 amd64 / arm64 架构。
+  # 非 tag 的 push 也打包并上传 artifacts；tag 额外上传 GitHub Release。
+  # ---------------------------------------------------------------------------
+  build-linux:
+    name: Package Linux (${{ matrix.arch }})
+    needs: verify
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set version from ref
+        run: python scripts/ci-version.py
+
+      - name: Build (MyGo) — exe + deb/rpm/PKGBUILD + tar.gz
+        run: go tool mygo build -platform linux/${{ matrix.arch }}
+
+      - name: List artifacts
+        run: find build/linux-${{ matrix.arch }} -maxdepth 1 -type f -printf '%f\n' | sort
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: build/linux-${{ matrix.arch }}/*
+          if-no-files-found: error
+          retention-days: 7
+
+  build-windows:
+    name: Package Windows (${{ matrix.arch }})
+    needs: verify
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set version from ref
+        shell: bash
+        run: python scripts/ci-version.py
+
+      # NSIS installer 只在 Windows runner 上自动生成（mygo/cmd/mygo/nsis.go:50）。
+      - name: Build (MyGo) — exe + NSIS setup.exe
+        shell: bash
+        run: go tool mygo build -platform windows/${{ matrix.arch }}
+
+      - name: List artifacts
+        shell: bash
+        run: find build/windows-${{ matrix.arch }} -maxdepth 1 -type f -printf '%f\n' | sort
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: build/windows-${{ matrix.arch }}/*
+          if-no-files-found: error
+          retention-days: 7
+
+  build-macos:
+    name: Package macOS (${{ matrix.arch }})
+    needs: verify
+    # macos-13 = x86_64, macos-14 = arm64；dmg/签名只能在 Mac 上生成。
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: macos-13
+          - arch: arm64
+            runner: macos-14
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set version from ref
+        run: python scripts/ci-version.py
+
+      # ad hoc 签名（-sign -）：app 能在本机跑，Gatekeeper 会拦外部机器。
+      # 有 Developer ID 时改在 mygo.json 配置 macos.signingIdentity 并注入证书。
+      - name: Build (MyGo) — .app + .dmg
+        run: go tool mygo build -platform darwin/${{ matrix.arch }} -sign -
+
+      # MyGo 原生不出 .pkg（linuxFormats 仅 deb/rpm/pkgbuild），这里从 .app 生成。
+      - name: Make .pkg installer
+        run: |
+          set -euo pipefail
+          VERSION="$(python3 -c 'import json;print(json.load(open("mygo.json"))["version"])')"
+          APP="build/darwin-${{ matrix.arch }}/EchoMusicGo.app"
+          PKG="build/darwin-${{ matrix.arch }}/echo-music-go-${VERSION}-macos-${{ matrix.arch }}.pkg"
+          if [ ! -d "$APP" ]; then
+            echo "::error::expected app bundle not found: $APP"
+            find build -maxdepth 3 -type d -name '*.app'
+            exit 1
+          fi
+          pkgbuild --root "$APP" \
+            --identifier com.rinnki.echomusicgo \
+            --version "$VERSION" \
+            --install-location /Applications \
+            "$PKG"
+
+      - name: List artifacts
+        # macOS 自带 BSD find，不支持 -printf，用 ls 代替。
+        run: ls -1 build/darwin-${{ matrix.arch }}
+
+      # 只分发 .dmg 与 .pkg；.app 是中间产物，不作为独立发布物。
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: |
+            build/darwin-${{ matrix.arch }}/*.dmg
+            build/darwin-${{ matrix.arch }}/*.pkg
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # 发布：tag 触发，汇总所有平台产物建 Release。
+  # 门禁与全部 build.* 成功后才跑；macOS 为 ad hoc 签名、未做真机验证，如实在正文标注。
+  # ---------------------------------------------------------------------------
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-linux, build-windows, build-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # 不设 merge-multiple：每个 artifact 下载到自己的子目录，避免多平台
+      # 同名文件（install.sh / PKGBUILD）互相覆盖。
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*'
+          path: release-assets
+
+      - name: Verify expected artifacts present
+        run: |
+          set -euo pipefail
+          echo "Downloaded artifacts:"
+          find release-assets -type f | sort
+          # 每个平台/架构至少要有文件产物；缺一个就失败，不发布半成品。
+          for d in linux-amd64 linux-arm64 windows-amd64 windows-arm64 darwin-amd64 darwin-arm64; do
+            if [ ! -d "release-assets/$d" ] || [ -z "$(find "release-assets/$d" -type f -print -quit)" ]; then
+              echo "::error::missing artifacts for $d"
+              exit 1
+            fi
+          done
+
+      - name: Create Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # 只上传文件：macOS 的 .app 是目录，gh release create 不接受目录。
+          mapfile -t files < <(find release-assets -type f | sort)
+          gh release create "$TAG" "${files[@]}" --title "$TAG" --generate-notes
