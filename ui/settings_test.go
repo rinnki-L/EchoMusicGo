@@ -197,8 +197,85 @@ func TestSettingsWindowEntries(t *testing.T) {
 	}
 }
 
-func TestSidebarOpensSettings(t *testing.T) {
+// 关闭到托盘开关：默认开启、能读到持久化的 false、点击即保存。
+func TestSettingsCloseToTrayToggle(t *testing.T) {
+	saved := make(chan bool, 2)
+	s := newTestShell(ShellDeps{
+		LoadCloseToTray: func() (bool, error) { return true, nil },
+		SaveCloseToTray: func(on bool) error { saved <- on; return nil },
+	})
+	if !s.closeToTray {
+		t.Fatal("读取到开启时状态应为 true")
+	}
+	s.page = pageSettings
+	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt.Frame()
+	if !tt.HasText("关闭主窗口时最小化到托盘") {
+		t.Fatal("设置页缺少关闭到托盘开关")
+	}
+
+	if err := tt.Click("关闭主窗口时最小化到托盘"); err != nil {
+		t.Fatalf("点击开关失败: %v", err)
+	}
+	tt.Frame()
+	select {
+	case got := <-saved:
+		if got {
+			t.Fatalf("点击后应保存 false，实际 %v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("点击开关后未调用 SaveCloseToTray")
+	}
+	if s.closeToTray {
+		t.Fatal("点击后本地状态应为 false")
+	}
+	if !strings.Contains(s.notice, "退出应用") {
+		t.Fatalf("关闭开关的提示不合格: %q", s.notice)
+	}
+}
+
+func TestSettingsCloseToTrayReadsPersistedFalse(t *testing.T) {
+	s := newTestShell(ShellDeps{
+		LoadCloseToTray: func() (bool, error) { return false, nil },
+	})
+	if s.closeToTray {
+		t.Fatal("持久化为 false 时开关应关闭")
+	}
+}
+
+// 读取失败按缺省（开启）显示，与 main.go 的关闭行为保持一致，
+// 不能出现「界面显示关、实际却留在托盘」。
+func TestSettingsCloseToTrayLoadErrorDefaultsOn(t *testing.T) {
+	s := newTestShell(ShellDeps{
+		LoadCloseToTray: func() (bool, error) { return false, errors.New("磁盘只读") },
+	})
+	if !s.closeToTray {
+		t.Fatal("读取失败应显示为开启（缺省值）")
+	}
+}
+
+func TestSettingsCloseToTraySaveError(t *testing.T) {
+	s := newTestShell(ShellDeps{
+		SaveCloseToTray: func(bool) error { return errors.New("磁盘只读") },
+	})
+	s.setCloseToTray(true)
+	if !strings.Contains(s.notice, "失败") {
+		t.Fatalf("保存失败应有提示: %q", s.notice)
+	}
+}
+
+// 未接线时设置页不出现假入口，但也不 panic。
+func TestSettingsCloseToTrayNotWired(t *testing.T) {
 	s := newTestShell(ShellDeps{})
+	s.page = pageSettings
+	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt.Frame()
+	if tt.HasText("关闭主窗口时最小化到托盘") {
+		t.Fatal("未接线时不应出现关闭到托盘开关")
+	}
+}
+
+func TestSidebarOpensSettings(t *testing.T) {	s := newTestShell(ShellDeps{})
 	tt := ui.NewTester(ShellView(s), 960, 640)
 	tt.Frame()
 	if err := tt.Click("设置"); err != nil {

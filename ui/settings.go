@@ -80,6 +80,10 @@ func (s *Shell) settingsPage(c *ui.Context) {
 				s.volumeSection(c, t)
 				ui.Divider(c)
 				s.infoSection(c, t)
+				if s.deps.LoadCloseToTray != nil || s.deps.SaveCloseToTray != nil {
+					ui.Divider(c)
+					s.traySection(c, t)
+				}
 				if s.deps.ToggleMini != nil || s.deps.ToggleDesktopLyrics != nil {
 					ui.Divider(c)
 					s.windowSection(c, t)
@@ -171,6 +175,46 @@ func (s *Shell) infoRow(c *ui.Context, t *ui.Theme, label, value string) {
 		ui.Text(c, label).Width(96).TextColor(t.TextMuted).FontSize(12)
 		ui.Text(c, value).FontSize(12).Wrap().Grow(1)
 	})
+}
+
+// traySection 只在接线层提供了偏好读写时出现，避免假入口。
+//
+// 关闭决策在 main.go：这里只改偏好，下一次关闭主窗才按新值走。
+func (s *Shell) traySection(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Text(c, "托盘").FontSize(15).Bold()
+		ui.Text(c, "开启后点主窗口关闭按钮只隐藏窗口，音乐继续播放；"+
+			"真正退出走托盘菜单的「退出」。").
+			TextColor(t.TextMuted).FontSize(11).Wrap()
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			// 用 Checkbox 而不是 Switch：标签与开关同属一行可点区域，
+			// 点文字也能切换（Tester 按文字定位，真实使用也更宽容）。
+			cb := ui.Checkbox(c, &s.closeToTray, "关闭主窗口时最小化到托盘")
+			if cb.Changed() {
+				s.setCloseToTray(s.closeToTray)
+			}
+		})
+	})
+}
+
+// setCloseToTray 应用并保存开关；失败只提示，不改变已显示的状态。
+func (s *Shell) setCloseToTray(on bool) {
+	s.closeToTray = on
+	save := s.deps.SaveCloseToTray
+	if save == nil {
+		s.notice = "未接入设置服务：关闭到托盘开关只在本次运行生效"
+		return
+	}
+	if err := save(on); err != nil {
+		log.Printf("ui: 保存关闭到托盘偏好失败: %v", err)
+		s.notice = "保存「关闭到托盘」设置失败：" + briefReason(err)
+		return
+	}
+	if on {
+		s.notice = "已开启：关闭主窗口时留在托盘"
+		return
+	}
+	s.notice = "已关闭：关闭主窗口将退出应用"
 }
 
 // windowSection 只在接线层提供了窗口动作时出现，避免假入口。

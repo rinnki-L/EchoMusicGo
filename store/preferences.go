@@ -12,32 +12,38 @@ var errNilStore = errors.New("store: 缺少存储")
 // PreferencesFile 是偏好的数据集名。
 const PreferencesFile = "preferences"
 
-// 偏好缺省值。音量默认满格，音质默认标准档。
+// 偏好缺省值。音量默认满格，音质默认标准档，关闭主窗默认留在托盘。
 const (
-	defaultVolume  = 1.0
-	defaultQuality = "standard"
+	defaultVolume      = 1.0
+	defaultQuality     = "standard"
+	defaultCloseToTray = true
 )
 
 // Preferences 是用户可调设置。字段越少越稳定：新增字段时保持零值可解释。
+//
+// CloseToTray 的零值是 false，但缺省值是 true：零值 Preferences{} 表示
+// 「用户显式关掉了」，文件里缺这个键才取缺省值（见 preferencesWire）。
 type Preferences struct {
-	Volume   float64 `json:"volume"`
-	Quality  string  `json:"quality"`
-	Theme    string  `json:"theme,omitempty"`
-	LastPage string  `json:"last_page,omitempty"`
+	Volume      float64 `json:"volume"`
+	Quality     string  `json:"quality"`
+	Theme       string  `json:"theme,omitempty"`
+	LastPage    string  `json:"last_page,omitempty"`
+	CloseToTray bool    `json:"close_to_tray"`
 }
 
 // DefaultPreferences 返回缺省偏好。
 func DefaultPreferences() Preferences {
-	return Preferences{Volume: defaultVolume, Quality: defaultQuality}
+	return Preferences{Volume: defaultVolume, Quality: defaultQuality, CloseToTray: defaultCloseToTray}
 }
 
-// preferencesWire 用指针区分「文件里没有这个字段」与「显式写成 0/空串」：
-// 前者套缺省值，后者尊重用户选择（例如静音 volume=0）。
+// preferencesWire 用指针区分「文件里没有这个字段」与「显式写成 0/空串/false」：
+// 前者套缺省值，后者尊重用户选择（例如静音 volume=0、关掉关闭到托盘）。
 type preferencesWire struct {
-	Volume   *float64 `json:"volume"`
-	Quality  *string  `json:"quality"`
-	Theme    *string  `json:"theme,omitempty"`
-	LastPage *string  `json:"last_page,omitempty"`
+	Volume      *float64 `json:"volume"`
+	Quality     *string  `json:"quality"`
+	Theme       *string  `json:"theme,omitempty"`
+	LastPage    *string  `json:"last_page,omitempty"`
+	CloseToTray *bool    `json:"close_to_tray,omitempty"`
 }
 
 // LoadPreferences 读取偏好；文件不存在时返回缺省值。内容损坏时报错，
@@ -69,6 +75,9 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.LastPage != nil {
 		prefs.LastPage = *wire.LastPage
+	}
+	if wire.CloseToTray != nil {
+		prefs.CloseToTray = *wire.CloseToTray
 	}
 	return prefs, nil
 }

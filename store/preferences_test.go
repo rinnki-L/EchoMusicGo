@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -100,5 +101,98 @@ func TestPreferencesCorruptFileFails(t *testing.T) {
 	}
 	if _, err := LoadPreferences(st); err == nil {
 		t.Fatal("损坏的偏好文件应报错，不能静默重置")
+	}
+}
+
+// 关闭到托盘默认开启：老版本偏好文件里没有这个键时不能变成 false，
+// 否则升级后第一次关主窗就直接退出。
+func TestCloseToTrayDefaultsOn(t *testing.T) {
+	st := openTemp(t)
+	prefs, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !prefs.CloseToTray {
+		t.Fatal("缺省偏好应开启关闭到托盘")
+	}
+
+	// 模拟旧版本写出的文件：只有音量与音质。
+	legacy := `{"volume":0.5,"quality":"higher"}`
+	if err := os.WriteFile(filepath.Join(st.Dir(), PreferencesFile+".json"), []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prefs, err = LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !prefs.CloseToTray {
+		t.Fatalf("旧偏好文件缺键时应回落开启，得到 %+v", prefs)
+	}
+	if prefs.Volume != 0.5 || prefs.Quality != "higher" {
+		t.Fatalf("旧字段读取错误: %+v", prefs)
+	}
+}
+
+// 显式关掉必须持久化：重启后仍是关，不能被缺省值盖回来。
+func TestCloseToTrayRoundTrip(t *testing.T) {
+	st := openTemp(t)
+	prefs := DefaultPreferences()
+	prefs.CloseToTray = false
+	if err := SavePreferences(st, prefs); err != nil {
+		t.Fatal(err)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(st.Dir(), PreferencesFile+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"close_to_tray": false`) {
+		t.Fatalf("显式 false 必须写进文件（不能用 omitempty 省掉），实际 %s", raw)
+	}
+
+	got, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.CloseToTray {
+		t.Fatalf("显式关闭被缺省值覆盖: %+v", got)
+	}
+
+	// 再打开一次，确认能往返。
+	got.CloseToTray = true
+	if err := SavePreferences(st, got); err != nil {
+		t.Fatal(err)
+	}
+	again, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !again.CloseToTray {
+		t.Fatalf("重新开启后读取失败: %+v", again)
+	}
+}
+
+// 其他字段的保存不能顺手把关闭到托盘改回缺省值。
+func TestSavePreferencesKeepsCloseToTray(t *testing.T) {
+	st := openTemp(t)
+	prefs := DefaultPreferences()
+	prefs.CloseToTray = false
+	if err := SavePreferences(st, prefs); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded.Volume = 0.2
+	if err := SavePreferences(st, loaded); err != nil {
+		t.Fatal(err)
+	}
+	final, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if final.CloseToTray || final.Volume != 0.2 {
+		t.Fatalf("保存音量时改动了关闭到托盘: %+v", final)
 	}
 }

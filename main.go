@@ -58,6 +58,17 @@ func (w *windowRegistry) update(fn func()) {
 
 var mainWin atomic.Pointer[mygo.Window]
 
+// quitting 标记「已经在退出」：此后主窗的 OnClose 不再拦截，让默认动作
+// 销毁窗口；退出被取消时（OnQuitCanceled）复位，否则以后关窗就再也留不住。
+var quitting atomic.Bool
+
+// trayAvailable 记录托盘是否真的建起来了。没有托盘就没有「留在托盘」，
+// 关闭偏好必须降级为「关闭即退出」，否则窗口会藏进一个不存在的地方。
+var trayAvailable atomic.Bool
+
+// trayPtr 供退出时销毁图标（进程结束时部分桌面环境会留下残影）。
+var trayPtr atomic.Pointer[mygo.Tray]
+
 func main() {
 	client, err := apiutil.NewClient()
 	if err != nil {
@@ -125,11 +136,26 @@ func main() {
 	var app *appui.Shell
 	var winMu sync.Mutex
 	var miniWin, lyricWin *mygo.Window
+	// newMainWindow 由 WhenReady 里赋值（建窗需要 App 就绪）；showMain 用它
+	// 在窗口被销毁后重建。nil 表示还没就绪，此时静默返回即可。
+	var newMainWindow func()
 
 	showMain := func() {
 		if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
+			// 最小化状态 Show 不会还原，先 Restore；隐藏（关闭到托盘）时
+			// Restore 是空操作。顺序固定为 Restore → Show → Focus，
+			// 不能反着来，否则窗口可能已经可见但仍在最小化。
+			if w.IsMinimized() {
+				w.Restore()
+			}
 			w.Show()
 			w.Focus()
+			return
+		}
+		// 主窗被销毁（只可能发生在退出被取消之后）：重建一个并重新挂
+		// 上同一份 Shell 状态，页/队列/播放器都不随窗口走，所以不丢。
+		if create := newMainWindow; create != nil {
+			create()
 		}
 	}
 
@@ -237,15 +263,44 @@ func main() {
 		}
 	}
 
+	// quit 是唯一真正的退出路径（托盘「退出」、Ctrl+Q、关闭即退出）。
+	// 只做两件事：标记退出（解除主窗 OnClose 拦截）并请求 App.Quit。
+	// 停播放器、销毁托盘放在 OnWillQuit——那条路径也覆盖系统信号
+	// （SIGINT/SIGTERM 直接走 App.Quit，不经过这里），且只有在退出
+	// 确实进行到那一步时才动音频设备，退出被取消时音乐不断。
 	quit := func() {
-		winMu.Lock()
-		for _, w := range []*mygo.Window{miniWin, lyricWin} {
-			if w != nil && !w.IsDestroyed() {
-				w.Close()
-			}
-		}
-		winMu.Unlock()
+		quitting.Store(true)
 		mygo.App.Quit()
+	}
+
+	// closeToTrayPref 是「用户设置」与「托盘可用」的合成结果；没有托盘时
+	// 一律按关闭即退出，避免把窗口藏进不存在的地方。
+	closeToTrayPref := func() bool {
+		prefs, err := store.LoadPreferences(st)
+		if err != nil {
+			// 读不到偏好按缺省值（开启）处理，但托盘不可用时仍然退出。
+			return trayAvailable.Load()
+		}
+		return effectiveCloseToTray(prefs.CloseToTray, trayAvailable.Load())
+	}
+
+	// handleMainClose 是主窗关闭请求的唯一决策点，返回是否已拦截。
+	// 与 closepolicy.go 的 decideClose 一一对应，便于单测。
+	handleMainClose := func() bool {
+		if quitting.Load() {
+			return false // 退出流程中：放行默认关闭
+		}
+		switch decideClose(closeToTrayPref()) {
+		case closeToTray:
+			if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
+				w.Hide()
+			}
+			return true
+		default:
+			// 不拦截：本次关闭照常销毁主窗，quit 负责停播放器并结束进程。
+			quit()
+			return false
+		}
 	}
 
 	app = appui.NewShell(appui.ShellDeps{
@@ -383,21 +438,83 @@ func main() {
 		ToggleDesktopLyrics: toggleDesktopLyrics,
 		ShowMain:            showMain,
 		Quit:                quit,
-		Update:              updater,
+		LoadCloseToTray: func() (bool, error) {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				return true, err
+			}
+			return prefs.CloseToTray, nil
+		},
+		SaveCloseToTray: func(on bool) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.CloseToTray = on
+			return store.SavePreferences(st, prefs)
+		},
+		Update: updater,
 	})
 
 	mygo.App.WhenReady(func() {
-		w := mygo.NewWindow(mygo.WindowOptions{
-			Title:     "echo-music-go",
-			Width:     1100,
-			Height:    720,
-			MinWidth:  640,
-			MinHeight: 480,
-			StateKey:  "main",
-			Content:   mygoui.View(appui.ShellView(app)),
+		// 主窗的创建收成一个闭包：首次创建与「退出被取消后重建」共用
+		// 同一条路径，避免两套窗口选项漂移。
+		newMainWindow = func() {
+			w := mygo.NewWindow(mygo.WindowOptions{
+				Title:     "echo-music-go",
+				Width:     1100,
+				Height:    720,
+				MinWidth:  640,
+				MinHeight: 480,
+				StateKey:  "main",
+				Content:   mygoui.View(appui.ShellView(app)),
+			})
+			// OnClose 是「关主窗」的唯一入口（关闭按钮、Ctrl+W、wmctrl 等
+			// 都走它）：PreventDefault 即取消销毁，改隐藏到托盘。
+			w.OnClose(func(e *mygo.CloseEvent) {
+				if handleMainClose() {
+					e.PreventDefault()
+				}
+			})
+			wins.add(w)
+			mainWin.Store(w)
+		}
+		newMainWindow()
+
+		// 有监听器时 MyGo 不再在「最后一个窗口关闭」时自动退出
+		// （app.go:343-352）：迷你窗/歌词窗是顶层窗，主窗关掉后
+		// len(Windows()) 可能非 0，但用户要的是进程留着；没有监听器
+		// 时又会在辅助窗全关后偷偷退出。这里显式接管：只要还在跑，
+		// 就不因为「窗口数归零」退出——真正的退出只走 quit()。
+		mygo.App.OnWindowAllClosed(func() {
+			if quitting.Load() {
+				return
+			}
+			log.Printf("所有窗口已关闭，应用留在托盘运行（托盘菜单「退出」可结束）")
 		})
-		wins.add(w)
-		mainWin.Store(w)
+
+		// 系统信号（SIGINT/SIGTERM）走 App.Quit() → OnBeforeQuit →
+		// 逐窗 OnClose。必须先在这里把 quitting 置位，否则主窗的 OnClose
+		// 会把「信号退出」也当成关窗而拦下来，prepareQuit 返回 false，
+		// 进程退不掉。
+		mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
+			quitting.Store(true)
+		})
+		// 所有窗口已关闭、事件循环即将停止：这里才停播放器并销毁托盘，
+		// 早于此刻退出仍可能被取消，不该提前停掉音乐。
+		mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+			p.Close()
+			if tray := trayPtr.Load(); tray != nil {
+				tray.Destroy()
+				trayPtr.Store(nil)
+			}
+		})
+		// 退出被取消时复位，否则此后关主窗就再也留不住托盘。
+		mygo.App.OnQuitCanceled(func() {
+			if quitting.Swap(false) {
+				log.Printf("退出被取消，继续运行")
+			}
+		})
 
 		warnOverlaySupport()
 		openDevWindows(toggleMini, toggleDesktopLyrics)
@@ -406,9 +523,13 @@ func main() {
 			ID: "main", Icon: trayIcon, ToolTip: "echo-music-go",
 		})
 		if err != nil {
-			log.Printf("托盘创建失败（继续无托盘运行）: %v", err)
+			// 没有托盘就不能「隐藏到托盘」：关闭偏好降级为关闭即退出，
+			// 否则窗口会藏进一个不存在的地方，用户找不回来。
+			log.Printf("托盘创建失败（关闭主窗口将直接退出）: %v", err)
 			return
 		}
+		trayAvailable.Store(true)
+		trayPtr.Store(tray)
 		tray.OnClick(showMain)
 		tray.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 			{ID: "show", Label: "显示主窗口", Click: func(*mygo.MenuItem, *mygo.Window) { showMain() }},
