@@ -105,7 +105,23 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 - P2 写链路（2026-11-30）真网验收通过：`livecheck -write` 走完建单/加歌/改名/排序/删曲/删单 7 步（临时歌单，跑完即删，账号歌单数不变）。
 - S5（2026-11-30）收尾：设置页（音质/音量/存储信息）、窗口快捷键、迷你播放器、桌面歌词（`services/lyrics` KRC/LRC 解码，真机《晴天》63 行）、托盘与多窗口；手验清单见 `docs/architecture/09-s5-manual-checklist.md`。
 - S2（2026-11-30）服务层：`services/{auth,library,discovery,playback}` + `store/library.go`（SQLite 主资料库，WAL/`user_version` 迁移）+ `store/preferences.go`（JSON 偏好）。自动续播（`p.SetNext`）与音量应用已在 `main.go` 接线。
-- 端点：注册表累计 **73 个 operation**（= search/playback 2 + L1-P0 16 + L1-P1 45 + register_dev 1 + P2 写操作/历史/偏好 9；`grep -rn 'SnakeName:' api/` 实测），L1 全部落地；剩余 61 个是 P2/P3 长尾，按需搬。进度与剩余项见 `docs/architecture/06-delivery-plan.md`。
+- 端点：注册表累计 **78 个 operation**（= search/playback 2 + L1-P0 16 + L1-P1 45 +
+  register_dev 1 + P2 写操作/历史/偏好 9 + 云盘 5；`grep -rn 'SnakeName:' api/` 实测），
+  L1 全部落地；剩余 56 个是 P2/P3 长尾，按需搬。进度与剩余项见 `docs/architecture/06-delivery-plan.md`。
+- S7（2026-12-01）第三波：把「协议层有、界面没有」的最后一类缺口补上
+  - 发现页新增「新歌」「新碟」两个区块（`top_song`/`top_album`，按 chn/eur/jpn/kor 分组），
+    并修掉一个从 S3 起就存在的真 bug：每日推荐的行在 `ui.Scroll` 里用 `RowClicked`
+    挂点击，而 Scroll 内 `RowClicked` 永为 false，所以「点每日推荐不播」一直是坏的。
+  - 私人 FM（`ui/personal_fm.go`）：侧栏电台页，大封面 + 推荐理由/相似度 +
+    上一首/不喜欢/下一首；songid 回退链对齐上游 `ApiClient::FmRequest`。
+  - 歌单写操作（`services/playlist_write.go`）：新建/改名/删除/移出/上移下移，
+    自建歌单才显示写入口，删除有二次确认，写操作期间禁用防重复提交。
+    `Tracks()` 提供新鲜读取带 `file_id`（删曲/排序必须用新鲜 file_id）。
+  - 云盘 5 端点（`api/user_cloud*`）+ 读侧界面（`ui/cloud.go`）：
+    列表/取址/删除已接界面；上传的 BSS 四阶段明确返回 `KindUnsupported`
+    （`apiutil` 还没有外部上传传输能力），不假装可用。
+  - 云盘播放刻意不进 playback 队列（云盘 hash 不能走三段链），并在进入云盘播放时
+    清空队列，避免播完 `SetNext` 从旧队列错误续播。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：
   - 发现页榜单卡 / 推荐歌单卡接入曲目详情（`pageTracks`）；推荐歌单走

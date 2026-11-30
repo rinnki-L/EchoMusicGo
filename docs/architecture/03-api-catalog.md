@@ -7,7 +7,8 @@
 > 以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test | wc -l` 实测为准），
 > 另有 9 个共享 helper 包（`catalog`/`recommend`/
 > `comment`/`apivalidate`/`rankcatalog`/`playlistcard`/`playlistsong`/`loginkit`/`userkit`）支撑端点复用。
-> **剩余 61 个**（134 − 73）是 P2/P3 长尾，按界面需要搬，不再整批推进。
+> **剩余 56 个**（134 − 78）是 P2/P3 长尾，按界面需要搬，不再整批推进。
+> 2026-12-01 已补云盘 5 个（`user_cloud*`），§4.2 全部落地。
 >
 > 说明：部分 operation 名与 module 文件名不一致（上游自身的历史遗留，如
 > `ArtistSongs` ↔ `module/artist_audios_new.rs`），表中已标注。Go 版目录名**以 module 文件名为准**
