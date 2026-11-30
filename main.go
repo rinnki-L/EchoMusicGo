@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -135,22 +136,28 @@ func main() {
 	toggleMini := func() {
 		winMu.Lock()
 		defer winMu.Unlock()
+		created := false
 		if miniWin == nil {
-			mx, my := placeWindow(380, 140, anchorBottomRight)
+			created = true
+			mx, my := placeWindow(miniWidth, miniHeight, anchorBottomRight)
 			miniWin = mygo.NewWindow(mygo.WindowOptions{
 				Title:          "echo-music-go mini",
-				Width:          380,
-				Height:         140,
+				Width:          miniWidth,
+				Height:         miniHeight,
 				UseContentSize: true,
 				Frameless:      true,
 				X:              mx, Y: my,
 				DisableResize: true,
 				AlwaysOnTop:   true,
 				SkipTaskbar:   true, // 与歌词窗一致：Wayland 下只有 overlay 层能真正置顶
-				StateKey:      "mini",
 				Content:       mygoui.View(appui.MiniView(app)),
 			})
 			wins.add(miniWin)
+		}
+		// NewWindow 默认已经显示；刚创建时不能再走下面的 IsVisible 分支，
+		// 否则第一次切换会立刻把自己藏起来。
+		if created {
+			return
 		}
 		if miniWin.IsVisible() {
 			miniWin.Hide()
@@ -162,12 +169,14 @@ func main() {
 	toggleDesktopLyrics := func() {
 		winMu.Lock()
 		defer winMu.Unlock()
+		created := false
 		if lyricWin == nil {
-			lx, ly := placeWindow(900, 120, anchorBottomCenter)
+			created = true
+			lx, ly := placeWindow(lyricsWidth, lyricsHeight, anchorBottomCenter)
 			lyricWin = mygo.NewWindow(mygo.WindowOptions{
 				Title:          "echo-music-go lyrics",
-				Width:          900,
-				Height:         120,
+				Width:          lyricsWidth,
+				Height:         lyricsHeight,
 				UseContentSize: true,
 				Frameless:      true,
 				Transparent:    true,
@@ -175,11 +184,13 @@ func main() {
 				SkipTaskbar:    true,
 				X:              lx, Y: ly,
 				DisableResize: true,
-				StateKey:      "desktop-lyrics",
 				// 视图自带拖动区与关闭按钮，这里不再包一层。
 				Content: mygoui.View(appui.DesktopLyricsView(app)),
 			})
 			wins.add(lyricWin)
+		}
+		if created {
+			return
 		}
 		if lyricWin.IsVisible() {
 			lyricWin.Hide()
@@ -389,6 +400,7 @@ func main() {
 		mainWin.Store(w)
 
 		warnOverlaySupport()
+		openDevWindows(toggleMini, toggleDesktopLyrics)
 
 		tray, err := mygo.NewTray(mygo.TrayOptions{
 			ID: "main", Icon: trayIcon, ToolTip: "echo-music-go",
@@ -434,6 +446,17 @@ func aboutString() string {
 
 // 窗口落位：Wayland 下应用不能自己定位窗口（合成器决定），但 X11/Windows/
 // macOS 能。这里按主屏工作区给出初始位置，Wayland 会忽略 X/Y。
+// 辅助窗口不设 StateKey：尺寸由这里决定，旧状态会把它覆盖回旧值。
+//
+// 辅助窗口尺寸。迷你窗按内容高度给足（标题 24 + 主体 56 + 进度 18 + 内边距），
+// 否则进度条会被裁掉。
+const (
+	miniWidth    = 380
+	miniHeight   = 168
+	lyricsWidth  = 900
+	lyricsHeight = 120
+)
+
 type windowAnchor int
 
 const (
@@ -447,6 +470,8 @@ func placeWindow(width, height int, anchor windowAnchor) (int, int) {
 	y := area.Y + area.Height - height - 24
 	if anchor == anchorBottomRight {
 		x = area.X + area.Width - width - 24
+		// 迷你窗叠在歌词窗上方：两者都在底部时默认会完全重叠。
+		y = area.Y + area.Height - height - 24 - lyricsHeight - 12
 	}
 	if x < area.X {
 		x = area.X
@@ -469,4 +494,26 @@ func warnOverlaySupport() {
 	}
 	log.Printf("提示：未找到 libgtk-layer-shell.so.0，Wayland 下桌面歌词/迷你窗无法真正置顶；" +
 		"安装 gtk-layer-shell 后重启即可")
+}
+
+// openDevWindows 让开发期用环境变量直接开辅助窗口，免去每次点托盘：
+//
+//	ECHO_DEV_WINDOWS=mini,lyrics go run .
+//
+// 生产使用不设该变量，行为不变。
+func openDevWindows(toggleMini, toggleLyrics func()) {
+	spec := os.Getenv("ECHO_DEV_WINDOWS")
+	if spec == "" {
+		return
+	}
+	for _, name := range strings.Split(spec, ",") {
+		switch strings.TrimSpace(name) {
+		case "mini":
+			toggleMini()
+			log.Printf("开发模式：已打开迷你播放器")
+		case "lyrics", "desktop-lyrics":
+			toggleLyrics()
+			log.Printf("开发模式：已打开桌面歌词")
+		}
+	}
 }

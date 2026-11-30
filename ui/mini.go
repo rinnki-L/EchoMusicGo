@@ -1,14 +1,15 @@
 package ui
 
-// 迷你播放器视图（独立紧凑窗口，约 380×140）。
+// 迷你播放器视图（独立紧凑窗口，380×156）。
 //
 // 无边框窗口没有标题栏，所以整块区域都是拖动柄（DragWindow），只有按钮
-// 是可交互元素——MyGo 的拖窗判定要求指针下的第一个交互元素「只负责拖动」，
-// 因此标题/封面不能再挂 OnClick，否则点到那里就拖不动。回主界面用专门的
-// 「主界面」按钮，关闭用「×」。
+// 是可交互元素——MyGo 的拖窗判定要求指针下的第一个交互元素「只负责拖动」
+// （ui/input.go:642），因此标题/封面不能再挂 OnClick，否则点到那里就拖不动。
+// 回主界面用「主界面」按钮，关闭用「×」。
 //
-// 只读进度条：每帧从 player.Position/Duration 取值；播放中每 100ms 请求
-// 下一帧，保证进度走动。所有元素都在 UI 线程构建，不在 goroutine 里碰。
+// 布局按固定高度分配，避免内容溢出窗口：标题行 24、主体 56、进度 18。
+// 只读进度条每帧从 player.Position/Duration 取值；播放中每 100ms 请求
+// 下一帧。所有元素都在 UI 线程构建，不在 goroutine 里碰。
 
 import (
 	"time"
@@ -65,11 +66,17 @@ func (s *Shell) miniView(c *ui.Context) {
 		artistColor = t.Danger
 	}
 
+	playing := s.player != nil && s.player.Playing()
+	playLabel := "播放"
+	if playing {
+		playLabel = "暂停"
+	}
+
 	// 整块可拖动；子元素里只有按钮是交互元素。
-	ui.Column(c).Fill().Padding(10, 12).Gap(8).Background(t.Surface).
+	ui.Column(c).Fill().Padding(10, 12).Gap(6).Background(t.Surface).
 		DragWindow().Children(func() {
-		// 顶部：标题 + 主界面 + 关闭。标题不挂点击，保证这一条能拖窗。
-		ui.Row(c).FillWidth().Height(22).Gap(8).DragWindow().Children(func() {
+		// 标题行：曲名 + 主界面 + 关闭。曲名不挂点击，保证这一条能拖窗。
+		ui.Row(c).FillWidth().Height(24).Gap(6).DragWindow().Children(func() {
 			ui.Text(c, title).Bold().MaxLines(1).Grow(1).FontSize(13)
 			if ui.Button(c, "主界面").Clicked() {
 				s.showMain()
@@ -79,38 +86,36 @@ func (s *Shell) miniView(c *ui.Context) {
 			}
 		})
 
-		ui.Row(c).Grow(1).Gap(10).DragWindow().Children(func() {
-			s.coverElem(c, s.nowPlaying.CoverURL, 64, 64)
+		// 主体行：封面 + 歌手 + 三个控制按钮。
+		ui.Row(c).FillWidth().Height(56).Gap(10).DragWindow().Children(func() {
+			s.coverElem(c, s.nowPlaying.CoverURL, 56, 56)
 
-			ui.Column(c).Grow(1).Gap(4).Justify(ui.Center).DragWindow().Children(func() {
+			ui.Column(c).Grow(1).Justify(ui.Center).DragWindow().Children(func() {
 				ui.Text(c, artist).TextColor(artistColor).FontSize(11).MaxLines(1)
+			})
 
-				ui.Row(c).Gap(6).Children(func() {
-					if ui.Button(c, "⏮").Clicked() {
-						s.prevSong()
-					}
-					playLabel := "播放"
-					if s.player != nil && s.player.Playing() {
-						playLabel = "暂停"
-					}
-					if ui.PrimaryButton(c, playLabel).Clicked() {
-						s.togglePlay()
-					}
-					if ui.Button(c, "⏭").Clicked() {
-						s.nextSong()
-					}
-				})
+			ui.Row(c).Gap(4).Children(func() {
+				if ui.Button(c, "⏮").Clicked() {
+					s.prevSong()
+				}
+				if ui.PrimaryButton(c, playLabel).Clicked() {
+					s.togglePlay()
+				}
+				if ui.Button(c, "⏭").Clicked() {
+					s.nextSong()
+				}
 			})
 		})
 
-		ui.Progress(c, ratio).FillWidth().Height(4).Label("播放进度")
-		ui.Row(c).FillWidth().Children(func() {
+		// 进度行：细条 + 时间。
+		ui.Row(c).FillWidth().Gap(8).Children(func() {
+			ui.Progress(c, ratio).Grow(1).Height(4).Label("播放进度")
 			ui.Text(c, formatDuration(pos)+" / "+formatDuration(dur)).
 				TextColor(t.TextMuted).FontSize(10)
 		})
 	})
 
-	if s.player != nil && s.player.Playing() {
+	if playing {
 		c.After(100 * time.Millisecond)
 		c.Invalidate()
 	}
