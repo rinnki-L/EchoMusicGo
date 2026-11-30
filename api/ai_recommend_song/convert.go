@@ -192,3 +192,42 @@ func firstNonEmpty(values ...string) string {
 }
 
 func strPtr(s string) *string { return &s }
+
+// ConvertSong 对齐 ai_recommend_song.rs:584-595 convert_song，供概念发现卡片
+// （util/discovery_cards.rs:224-227）复用同一首歌的转换：
+// 与 Convert 不同的是 songname 为空时回退 ori_audio_name，并在存在
+// suffix_audio_name 时追加 " (suffix)"。输入可为 jsonutil.Parse 的 IR、
+// 原始 JSON 字节或 json.RawMessage；错误只来自 apierr 工厂。
+func ConvertSong(raw any) (domain.DiscoverySong, error) {
+	value := raw
+	switch v := raw.(type) {
+	case json.RawMessage:
+		parsed, err := jsonutil.Parse(v)
+		if err != nil {
+			return domain.DiscoverySong{}, apierr.Decode()
+		}
+		value = parsed
+	case []byte:
+		parsed, err := jsonutil.Parse(v)
+		if err != nil {
+			return domain.DiscoverySong{}, apierr.Decode()
+		}
+		value = parsed
+	}
+	obj, ok := value.(map[string]any)
+	if !ok {
+		// Song 是结构体：serde from_value 对非对象直接报错，不能默默产出空歌。
+		return domain.DiscoverySong{}, apierr.Decode()
+	}
+	var song wireSong
+	if err := jsonutil.FromValue(value, &song); err != nil {
+		return domain.DiscoverySong{}, apierr.Decode()
+	}
+	if song.Songname == "" {
+		song.Songname = song.OriAudioName
+		if song.SuffixAudioName != "" {
+			song.Songname += " (" + song.SuffixAudioName + ")"
+		}
+	}
+	return convertSong(song, obj), nil
+}
