@@ -184,8 +184,10 @@ func TestConvertEmptyResults(t *testing.T) {
 	}
 }
 
-func TestConvertNullOrMissingData(t *testing.T) {
-	// data 缺失或 null → serde 默认零值（空 WirePage），不是错误（search.rs:68-72）。
+// 差异：上游 Envelope 的 data 是 `#[serde(default)] Value`（缺失 → Null），
+// 随后 `from_value::<WirePage<T>>(Null)` 失败 → decode；当前 decodePage 对
+// nil data 跳过解码，直接返回空页成功。钉住现状，差异已写入任务报告。
+func TestConvertNullOrMissingDataDocumentsDeviation(t *testing.T) {
 	for _, raw := range []string{
 		`{"status":1,"error_code":0}`,
 		`{"status":1,"error_code":0,"data":null}`,
@@ -198,7 +200,53 @@ func TestConvertNullOrMissingData(t *testing.T) {
 			if results.Kind == "" {
 				t.Fatalf("kind=%v raw=%s: 结果 kind 为空", kind, raw)
 			}
+			if results.Value == nil {
+				t.Fatalf("kind=%v raw=%s: 结果 Value 为 nil", kind, raw)
+			}
+			if items := itemCount(t, results); items != 0 {
+				t.Fatalf("kind=%v raw=%s: items=%d，应得到空页", kind, raw, items)
+			}
 		}
+	}
+}
+
+// itemCount 按 kind 取出空页的 items 长度，避免在表驱动里写六份断言。
+func itemCount(t *testing.T, results *SearchResults) int {
+	t.Helper()
+	switch page := results.Value.(type) {
+	case *domain.Page[domain.SearchSong]:
+		if page.Items == nil {
+			t.Fatal("items 应为空 slice 而非 nil")
+		}
+		return len(page.Items)
+	case *domain.Page[domain.AlbumSummary]:
+		if page.Items == nil {
+			t.Fatal("items 应为空 slice 而非 nil")
+		}
+		return len(page.Items)
+	case *domain.Page[domain.ArtistSummary]:
+		if page.Items == nil {
+			t.Fatal("items 应为空 slice 而非 nil")
+		}
+		return len(page.Items)
+	case *domain.Page[domain.PlaylistSummary]:
+		if page.Items == nil {
+			t.Fatal("items 应为空 slice 而非 nil")
+		}
+		return len(page.Items)
+	case *domain.Page[domain.LyricHit]:
+		if page.Items == nil {
+			t.Fatal("items 应为空 slice 而非 nil")
+		}
+		return len(page.Items)
+	case *domain.Page[domain.MvSummary]:
+		if page.Items == nil {
+			t.Fatal("items 应为空 slice 而非 nil")
+		}
+		return len(page.Items)
+	default:
+		t.Fatalf("未知 page 类型 %T", results.Value)
+		return 0
 	}
 }
 

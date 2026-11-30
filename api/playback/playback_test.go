@@ -322,12 +322,15 @@ func TestConvertUserVerifyBranches(t *testing.T) {
 			name: "auth 非字符串", raw: `{"status":1,"error_code":0,"data":{"auth":123}}`,
 			wantKind: apierr.KindAuthentication, phase: "user_authorization_response",
 		},
+		// 差异：上游先 `from_value::<Data>(wire.data)`，data 非对象/缺失时
+		// 直接 decode 失败（user_verify.rs:38-39）；当前实现把它们归成
+		// authentication「播放授权无效」。钉住现状，已写入任务报告。
 		{
-			name: "data 非对象", raw: `{"status":1,"error_code":0,"data":"str"}`,
+			name: "data 非对象（当前归 authentication）", raw: `{"status":1,"error_code":0,"data":"str"}`,
 			wantKind: apierr.KindAuthentication, phase: "user_authorization_response",
 		},
 		{
-			name: "data 缺失", raw: `{"status":1,"error_code":0}`,
+			name: "data 缺失（当前归 authentication）", raw: `{"status":1,"error_code":0}`,
 			wantKind: apierr.KindAuthentication, phase: "user_authorization_response",
 		},
 	}
@@ -401,8 +404,10 @@ func TestConvertSongAuthBranches(t *testing.T) {
 			name: "auth 空", raw: `{"status":1,"error_code":0,"data":{"auth":"","open_time":1}}`,
 			wantKind: apierr.KindAuthentication,
 		},
+		// 差异：上游 data 缺失时 from_value::<Data>(Null) → decode；
+		// 当前实现归成 authentication「无法取得歌曲授权」。已报差异。
 		{
-			name: "data 缺失", raw: `{"status":1,"error_code":0}`,
+			name: "data 缺失（当前归 authentication）", raw: `{"status":1,"error_code":0}`,
 			wantKind: apierr.KindAuthentication,
 		},
 		{
@@ -503,11 +508,13 @@ func TestConvertTrackerURLListShapes(t *testing.T) {
 	}
 }
 
-func TestConvertTrackerUnwrapsData(t *testing.T) {
-	// tracker 响应可能把字段包在 data 里；status 在顶层。
+// 差异：上游 song_url_auth.rs:85 直接 `request::decode::<Wire>(bytes)`，
+// 字段必须在根；当前实现发现非空 `data` 会改从 data 里读，比上游宽松。
+// 钉住现状，差异已写入任务报告。
+func TestConvertTrackerUnwrapsDataDocumentsDeviation(t *testing.T) {
 	source, err := convertTracker([]byte(`{"status":1,"error_code":0,"data":{"hash":"H","url":["u"],"timeLength":10,"std_hash_time":10000,"bitRate":128}}`))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("当前实现会解包 data，不应报错: %v", err)
 	}
 	if source.Hash != "H" || len(source.URLs) != 1 || source.URLs[0] != "u" {
 		t.Fatalf("source=%+v", source)
