@@ -103,6 +103,13 @@ type ShellDeps struct {
 	// 入参是卡片的 global_collection_id；内部两跳（playlist_detail → playlist_track_all）。
 	PublicPlaylistTracks func(ctx context.Context, cardID string) ([]domain.SearchSong, error)
 
+	// 私人 FM（services.PersonalFMService 适配）。
+	// PersonalFMNext 取下一批 FM 歌曲（Action=play）；nil 时页面显示「未接入」。
+	PersonalFMNext func(ctx context.Context) ([]FMTrack, error)
+	// PersonalFMGarbage 把当前曲目标记为不喜欢（Action=garbage）；nil 时不反馈。
+	// playtimeMS 是当前播放位置毫秒，服务层换算成秒回传上游。
+	PersonalFMGarbage func(ctx context.Context, track FMTrack, playtimeMS uint64) error
+
 	// 搜索页顶部三个区块
 	// HotSearches 拉热搜分组；nil 时该区块显示「未接入」，搜索照常可用。
 	HotSearches func(ctx context.Context) ([]domain.HotSearchGroup, error)
@@ -195,6 +202,8 @@ const (
 	// Shell.back 栈里（见 pages_album_artist.go），不写死页号。
 	pageAlbum
 	pageArtist
+	// pagePersonalFM 是「私人 FM」电台页（预览取批 + 上一首/不喜欢/下一首）。
+	pagePersonalFM
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -295,6 +304,13 @@ type Shell struct {
 	recentClearConfirm bool // 「清空历史」二次确认：true 时操作行显示确认/取消
 	// --- 返回栈（详情页互跳）---
 	back []navTarget
+
+	// --- 私人 FM ---
+	fmTracks []FMTrack
+	fmIndex  int
+	fmState  searchState
+	fmErr    string
+	fmGen    uint64
 
 	// --- 专辑详情 ---
 	albumID        uint64
@@ -480,6 +496,9 @@ func (s *Shell) View(c *ui.Context) {
 	if s.page == pageRecent {
 		s.ensureRecent()
 	}
+	if s.page == pagePersonalFM {
+		s.ensurePersonalFM()
+	}
 
 	ui.Column(c).Fill().Children(func() {
 		ui.Row(c).Fill().Grow(1).Children(func() {
@@ -559,6 +578,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 		}{
 			{pageDiscover, "发现"},
 			{pageSearch, "搜索"},
+			{pagePersonalFM, "私人 FM"},
 			{pageLibrary, "我的"},
 			{pageRecent, "最近播放"},
 			{pageSettings, "设置"},
@@ -629,6 +649,8 @@ func (s *Shell) contentArea(c *ui.Context) {
 			s.artistPage(c)
 		case pageSettings:
 			s.settingsPage(c)
+		case pagePersonalFM:
+			s.personalFMPage(c)
 		}
 	})
 }

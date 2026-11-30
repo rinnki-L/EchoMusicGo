@@ -104,6 +104,7 @@ func main() {
 	history := services.NewHistory(lib)
 	album := services.NewAlbum(st, client)
 	artist := services.NewArtist(st, client)
+	personalFM := services.NewPersonalFM(st, client)
 	queue := playback.Queue()
 
 	// 播放历史只存 song_id，最近播放页要显示歌名/歌手/封面，因此在开始播放时
@@ -354,6 +355,30 @@ func main() {
 		// 发现页两个详情入口：榜单曲目 / 推荐歌单（公开歌单）曲目。
 		RankSongs:            discovery.RankSongs,
 		PublicPlaylistTracks: discovery.PublicPlaylistTracks,
+		// 私人 FM：取批（play）+ 标记不喜欢（garbage）。FmSong 走 DiscoverySong，
+		// ID=MixSongID、Hash、AudioID（反馈时优先用作 songid）。
+		PersonalFMNext: func(ctx context.Context) ([]appui.FMTrack, error) {
+			songs, err := personalFM.Next(ctx)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]appui.FMTrack, 0, len(songs))
+			for _, s := range songs {
+				out = append(out, appui.FMTrack{
+					Song: domain.SearchSong{
+						AudioID:     s.Metadata.AudioID,
+						SongSummary: s.SongSummary,
+					},
+					Mark:       s.PersonalFm.Mark,
+					Headline:   s.Metadata.Recommendation.Headline,
+					Similarity: s.PersonalFm.Similarity,
+				})
+			}
+			return out, nil
+		},
+		PersonalFMGarbage: func(ctx context.Context, track appui.FMTrack, playtimeMS uint64) error {
+			return personalFM.Garbage(ctx, track.Song, track.Mark, playtimeMS)
+		},
 		// 搜索页顶部三个区块：热搜 / 联想 / 搜索历史。
 		HotSearches: searchSvc.HotSearches,
 		Suggest:     searchSvc.Suggest,
