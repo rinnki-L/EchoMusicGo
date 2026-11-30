@@ -30,8 +30,8 @@
 ### 签名盐随源码落库，不得展开、替换或猜测
 `apiutil/signature.go` 的 `saltAndroid` / `saltWeb` / `saltAlbum`（32 / 32 / 26 字符）与 `apiutil/timestamp.go` 的 `timestampKeySecret`（41 字符）是**真实协议常量，已随源码入库**，与上游 `crates/echo-api/src/util/signature.rs:6/31/46`、`util/cloudlist.rs:51-56` 逐字节相同（`cmp` 实测；`timestampKeySecret` 恰好等于 `3116 + saltAndroid + 11440`）。clone 到新机器**不需要重新注入任何东西**；终端里看到 `{{SECRET_…}}` 形式是工具输出层的遮蔽，不是文件内容。这些常量不得展开成别的形式、不得替换、不得"猜一个更像真的"。
 签名正确性用上游 `tests/protocol.rs:117-165` 的固定向量钉住（android `d3bf3b33…`、二进制 body `309f8f75…`、web `1e8faf77…`、tracker `8f19054f…`），已按 Go 常量重算逐一匹配。
-唯一仍是占位符的是上游 `song_auth.rs:38` 的 `authorization: ICAgICAgICBhdXRob3JpemF0aW9uOiBkYXRhLmF1dGgs`（上游快照本身没给值）；Go 侧临时取响应的 `data.auth`，与上游该处不一致已在 commit body 标注。
-（依 `apiutil/signature.go:16-18`、`apiutil/timestamp.go:13`、上游 `util/signature.rs:6/31/46`、`tests/protocol.rs:117-165` 修正，原写"是 `{{SECRET_…}}` 形式的占位符，写入时由环境替换"）
+`song_auth.rs:38` 的 `authorization` 直接绑定响应里的 `data.auth`（该行把 `authorization` 绑到响应 `data` 对象的 `auth` 字段；`grep -c SECRET crates/echo-api/src/module/song_auth.rs` 为 0，`grep -c 'data\.auth'` 为 2）。Go 侧 `api/playback/playback.go` 的 `Authorization: auth`（`auth` 来自 `obj["auth"]`）同源，**与上游一致**。这里没有占位符，也没有待注入的常量。
+（依 `apiutil/signature.go:16-18`、`apiutil/timestamp.go:13`、上游 `util/signature.rs:6/31/46`、`tests/protocol.rs:117-165` 修正，原写"是 `{{SECRET_…}}` 形式的占位符，写入时由环境替换"；`song_auth.rs:38` 一句依上游该文件的 `grep -c` 计数修正，原误记为占位符）
 
 ### 不改 go.mod / 不动上游副本
 新增依赖写明理由。`MyGo` 核心只注册 WAV；`player/player.go` 空导入 `mygo/audio/{aac,flac,mp3,mp4,vorbis}` 触发内置解码器的 `RegisterFormat`（v0.10.0 自带，零新增解码库）。`../EchoMusicNext` 只读，它的 git 状态不要动。

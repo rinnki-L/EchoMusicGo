@@ -185,7 +185,8 @@ func Lookup(op Operation) (Entry, bool) { ... }
 - `apiutil.Identity` 不实现 `String()`，防止凭证被日志带出。
 - 签名盐（`saltAndroid` 32 / `saltWeb` 32 / `saltAlbum` 26 字符，`timestampKeySecret` 41 字符）**随源码落库**，
   与上游 `util/signature.rs:6/31/46`、`util/cloudlist.rs:51-56` 逐字节一致（`tests/protocol.rs:117-165` 固定向量已实跑匹配）；
-  不得展开、替换或猜测。`song_auth.rs:38` 的 `authorization: ICAgICAgICBhdXRob3JpemF0aW9uOiBkYXRhLmF1dGgs` 才是真占位符，Go 侧临时取 `data.auth` 并保持 TODO 标注。
+  不得展开、替换或猜测。`song_auth.rs:38` 的 `authorization` 直接绑定响应里的 `data.auth`（该行把 `authorization` 绑到响应 `data` 对象的 `auth` 字段，`grep -c SECRET` 为 0），
+  Go 侧 `api/playback/playback.go` 的 `Authorization: auth` 同源，**与上游一致**，不是占位符。
 - 传输策略集中在 `apiutil.Client` 的专用方法 + `Origin` 白名单；端点**不能传任意 URL**，
   只选预置策略（对齐上游 `Endpoint-controlled transport settings, never arbitrary URLs from QML`）。
 

@@ -44,8 +44,9 @@ ui / services / player → api → apiutil / domain / apierr
 - 错误文本固定模板，堆栈进日志不进 UI。
 - 签名盐随源码落库（`signature.go` 三个盐 32/32/26 字符，`timestamp.go` 的 `timestampKeySecret` 41 字符），
   与上游 `util/signature.rs:6/31/46`、`util/cloudlist.rs:51-56` 逐字节一致，`tests/protocol.rs:117-165`
-  的固定向量已实跑匹配；不得展开、替换或"猜一个更像真的"。上游 `song_auth.rs:38` 的
-  `authorization: ICAgICAgICBhdXRob3JpemF0aW9uOiBkYXRhLmF1dGgs` 才是真占位符（上游快照没给值），Go 侧临时取 `data.auth` 并保持 TODO 标注。
+  的固定向量已实跑匹配；不得展开、替换或"猜一个更像真的"。
+  `song_auth.rs:38` 的 `authorization` 直接绑定响应里的 `data.auth`（该行把 `authorization` 绑到响应 `data` 对象的 `auth` 字段；`grep -c SECRET` 为 0、`grep -c 'data\.auth'` 为 2），
+  Go 侧 `api/playback/playback.go` 的 `Authorization: auth` 同源，**与上游一致**，不是占位符。
 
 ---
 
