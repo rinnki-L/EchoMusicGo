@@ -130,6 +130,11 @@ type ShellDeps struct {
 	LoadVolume func() (float64, error)
 	SaveVolume func(volume float64) error
 
+	// LoadPlayMode / SavePlayMode 读写播放模式偏好（sequence/loop/single/shuffle）。
+	// nil 时按顺序播放，切模式只在本次运行生效。
+	LoadPlayMode func() (string, error)
+	SavePlayMode func(mode string) error
+
 	// FetchCover 可选：测试注入假下载器；nil 用 HTTP 下载并缩放到 256px。
 	FetchCover func(ctx context.Context, url string) ([]byte, error)
 
@@ -244,6 +249,9 @@ type Shell struct {
 	hasPlaying  bool
 	playErr     string
 	playGen     uint64
+	// playMode 是队列播放模式的界面副本，只用于渲染与切模式；
+	// 真值在队列上（Queue.Mode/SetMode），这样自动续播也走同一份状态。
+	playMode string
 
 	// --- 账号 / 登录 ---
 	loggedIn  bool
@@ -296,6 +304,19 @@ func NewShell(deps ShellDeps) *Shell {
 	} else {
 		s.queue = newLocalQueue()
 	}
+	// 播放模式：队列上已有的非顺序模式优先（main.go 可能先设过），
+	// 否则读偏好；坏值/读取失败一律按顺序播放，不阻断启动。
+	// 注意顺序：必须在 Replace/SetIndex 之前落到队列上，否则那些操作会
+	// 把当前曲记进随机模式的已播集合，导致第一轮少一首。
+	s.playMode = NormalizePlayMode(s.queue.Mode())
+	if s.playMode == PlayModeSequence && deps.LoadPlayMode != nil {
+		if mode, err := deps.LoadPlayMode(); err == nil {
+			s.playMode = NormalizePlayMode(mode)
+		} else {
+			log.Printf("ui: 读取播放模式偏好失败: %v", err)
+		}
+	}
+	s.queue.SetMode(s.playMode)
 	// 队列变更可能来自后台（自动续播），只触发重绘，不在回调里改元素。
 	// 注意：这里会覆盖队列上已有的 OnChange；main.go 接线时不要再设第二个。
 	s.queue.OnChange(func() { s.update(func() {}) })
@@ -341,6 +362,7 @@ func ShellView(s *Shell) func(c *ui.Context) { return s.View }
 // View 构建三段式界面。每帧只读状态；首次进入发现页时异步加载数据。
 func (s *Shell) View(c *ui.Context) {
 	s.syncQueueCurrent()
+	s.syncPlayMode()
 	s.registerShortcuts(c)
 	if s.lyricsOpen {
 		s.ensureLyrics()
@@ -624,6 +646,22 @@ func (s *Shell) syncQueueCurrent() {
 	s.ensureLyrics()
 }
 
+// syncPlayMode 让界面副本跟随队列上的模式（main.go/托盘等外部改动后）。
+func (s *Shell) syncPlayMode() {
+	if s.queue == nil {
+		return
+	}
+	s.playMode = NormalizePlayMode(s.queue.Mode())
+}
+
+// currentPlayMode 返回队列上的模式，队列未接入时按顺序播放。
+func (s *Shell) currentPlayMode() string {
+	if s.queue == nil {
+		return PlayModeSequence
+	}
+	return NormalizePlayMode(s.queue.Mode())
+}
+
 // playRows 把一组歌曲设为队列并从第 i 首开始播放。
 func (s *Shell) playRows(rows []SearchRow, i int) {
 	if i < 0 || i >= len(rows) || s.queue == nil {
@@ -674,17 +712,17 @@ func (s *Shell) applyPlay(gen uint64, err error) {
 }
 
 // preloadNext 在后台预取队列的下一首；失败只记日志。
+// 随机模式的下一首要消费随机状态才能确定，预取会打乱「已播集合」，
+// 因此跳过（少一次预取，不影响正确性）。
 func (s *Shell) preloadNext() {
 	preload := s.deps.Preload
 	if preload == nil || s.queue == nil {
 		return
 	}
-	items := s.queue.Items()
-	idx := s.queue.Index()
-	if idx < 0 || idx+1 >= len(items) {
+	next, ok := s.peekNext()
+	if !ok {
 		return
 	}
-	next := items[idx+1]
 	go func() {
 		if err := preload(context.Background(), next); err != nil {
 			log.Printf("ui: 预取下一首失败: %v", err)
@@ -692,7 +730,29 @@ func (s *Shell) preloadNext() {
 	}()
 }
 
-// selectNext 前进一首；到队尾返回 false 且不环绕。
+// peekNext 按播放模式预测下一首，不改队列状态。
+func (s *Shell) peekNext() (domain.SearchSong, bool) {
+	items := s.queue.Items()
+	idx := s.queue.Index()
+	if idx < 0 || idx >= len(items) {
+		return domain.SearchSong{}, false
+	}
+	switch NormalizePlayMode(s.queue.Mode()) {
+	case PlayModeSequence:
+		if idx+1 >= len(items) {
+			return domain.SearchSong{}, false
+		}
+		return items[idx+1], true
+	case PlayModeLoop:
+		return items[(idx+1)%len(items)], true
+	case PlayModeSingle:
+		return items[idx], true
+	default: // shuffle：见 preloadNext 的说明
+		return domain.SearchSong{}, false
+	}
+}
+
+// selectNext 前进一首，边界行为由队列的播放模式决定。
 func (s *Shell) selectNext() (domain.SearchSong, bool) {
 	if s.queue == nil {
 		return domain.SearchSong{}, false
@@ -700,7 +760,7 @@ func (s *Shell) selectNext() (domain.SearchSong, bool) {
 	return s.queue.Next()
 }
 
-// selectPrev 后退一首；到队首返回 false 且不环绕。
+// selectPrev 后退一首，边界行为由队列的播放模式决定。
 func (s *Shell) selectPrev() (domain.SearchSong, bool) {
 	if s.queue == nil {
 		return domain.SearchSong{}, false
@@ -760,6 +820,32 @@ func (s *Shell) jumpQueue(i int) {
 		return
 	}
 	s.playSong(song)
+}
+
+// cyclePlayMode 循环切换播放模式（顺序 → 列表循环 → 单曲循环 → 随机），
+// 写到队列上并持久化。保存失败只提示，模式仍然生效。
+func (s *Shell) cyclePlayMode() {
+	if s.queue == nil {
+		return
+	}
+	next := NextPlayMode(s.queue.Mode())
+	s.queue.SetMode(next)
+	s.playMode = next
+	save := s.deps.SavePlayMode
+	if save == nil {
+		s.notice = "未接入设置服务：播放模式只在本次运行生效"
+		s.refresh()
+		return
+	}
+	if err := save(next); err != nil {
+		log.Printf("ui: 保存播放模式失败: %v", err)
+		s.notice = "保存播放模式失败：" + briefReason(err) + "。本次运行仍按「" +
+			playModeLabel(next) + "」播放"
+		s.refresh()
+		return
+	}
+	s.notice = "播放模式：" + playModeLabel(next)
+	s.refresh()
 }
 
 // coverElem 按 URL 显示封面；缓存未命中时起一次异步下载，失败/无 URL 显示占位。

@@ -62,6 +62,15 @@ func (s *Shell) playerBar(c *ui.Context) {
 		if ui.Button(c, nextLabel).Clicked() {
 			s.nextSong()
 		}
+		// 播放模式按钮：点击循环切换四种模式，按钮上直接写模式名（不引图标资源）。
+		mode := s.currentPlayMode()
+		modeLabel := "模式：" + playModeLabel(mode)
+		if narrow {
+			modeLabel = playModeLabel(mode)
+		}
+		if ui.Button(c, modeLabel).Label("播放模式：" + playModeLabel(mode)).Clicked() {
+			s.cyclePlayMode()
+		}
 
 		ui.Column(c).Grow(1).Gap(2).MinWidth(40).Children(func() {
 			hi := dur.Seconds()

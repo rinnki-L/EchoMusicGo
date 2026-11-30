@@ -24,6 +24,7 @@ const (
 	shortcutToggleLyrics
 	shortcutOpenSettings
 	shortcutQuit
+	shortcutCyclePlayMode
 )
 
 const shortcutSeekStep = 5 * time.Second
@@ -41,6 +42,7 @@ var shortcutBindings = []struct {
 	{ui.Ctrl, ui.KeyLeft, shortcutPrev},
 	{ui.Ctrl, ui.KeyRight, shortcutNext},
 	{ui.Ctrl, ui.KeyL, shortcutToggleLyrics},
+	{ui.Ctrl, ui.KeyM, shortcutCyclePlayMode},
 	{ui.Ctrl, ui.KeyComma, shortcutOpenSettings},
 	{ui.Ctrl, ui.KeyQ, shortcutQuit},
 }
@@ -85,6 +87,8 @@ func (s *Shell) performShortcut(action shortcutAction) {
 		s.toggleLyrics()
 	case shortcutOpenSettings:
 		s.navigate(pageSettings)
+	case shortcutCyclePlayMode:
+		s.cyclePlayMode()
 	case shortcutQuit:
 		if s.deps.Quit != nil {
 			s.deps.Quit()

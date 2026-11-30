@@ -1,6 +1,9 @@
 package store
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 // errNilStore 是零值 *Store 的统一错误，避免各调用点各写一份。
 var errNilStore = errors.New("store: 缺少存储")
@@ -12,11 +15,22 @@ var errNilStore = errors.New("store: 缺少存储")
 // PreferencesFile 是偏好的数据集名。
 const PreferencesFile = "preferences"
 
-// 偏好缺省值。音量默认满格，音质默认标准档，关闭主窗默认留在托盘。
+// 偏好缺省值。音量默认满格，音质默认标准档，播放模式默认顺序，
+// 关闭主窗默认留在托盘。
 const (
 	defaultVolume      = 1.0
 	defaultQuality     = "standard"
+	defaultPlayMode    = "sequence"
 	defaultCloseToTray = true
+)
+
+// 播放模式取值，与 services.PlayMode* / ui.PlayMode* 逐字一致。
+// store 只存字符串，不认识上层枚举（与 Quality 同一做法）。
+const (
+	PlayModeSequence = "sequence"
+	PlayModeLoop     = "loop"
+	PlayModeSingle   = "single"
+	PlayModeShuffle  = "shuffle"
 )
 
 // Preferences 是用户可调设置。字段越少越稳定：新增字段时保持零值可解释。
@@ -28,12 +42,18 @@ type Preferences struct {
 	Quality     string  `json:"quality"`
 	Theme       string  `json:"theme,omitempty"`
 	LastPage    string  `json:"last_page,omitempty"`
+	PlayMode    string  `json:"play_mode"`
 	CloseToTray bool    `json:"close_to_tray"`
 }
 
 // DefaultPreferences 返回缺省偏好。
 func DefaultPreferences() Preferences {
-	return Preferences{Volume: defaultVolume, Quality: defaultQuality, CloseToTray: defaultCloseToTray}
+	return Preferences{
+		Volume:      defaultVolume,
+		Quality:     defaultQuality,
+		PlayMode:    defaultPlayMode,
+		CloseToTray: defaultCloseToTray,
+	}
 }
 
 // preferencesWire 用指针区分「文件里没有这个字段」与「显式写成 0/空串/false」：
@@ -43,7 +63,23 @@ type preferencesWire struct {
 	Quality     *string  `json:"quality"`
 	Theme       *string  `json:"theme,omitempty"`
 	LastPage    *string  `json:"last_page,omitempty"`
+	PlayMode    *string  `json:"play_mode,omitempty"`
 	CloseToTray *bool    `json:"close_to_tray,omitempty"`
+}
+
+// NormalizePlayMode 收敛到四种取值；空串与未知值回落顺序播放。
+// store 层自己判一次，避免坏偏好把非法模式漏给上层。
+func NormalizePlayMode(mode string) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case PlayModeLoop:
+		return PlayModeLoop
+	case PlayModeSingle:
+		return PlayModeSingle
+	case PlayModeShuffle:
+		return PlayModeShuffle
+	default:
+		return PlayModeSequence
+	}
 }
 
 // LoadPreferences 读取偏好；文件不存在时返回缺省值。内容损坏时报错，
@@ -76,6 +112,9 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	if wire.LastPage != nil {
 		prefs.LastPage = *wire.LastPage
 	}
+	if wire.PlayMode != nil {
+		prefs.PlayMode = NormalizePlayMode(*wire.PlayMode)
+	}
 	if wire.CloseToTray != nil {
 		prefs.CloseToTray = *wire.CloseToTray
 	}
@@ -90,6 +129,7 @@ func SavePreferences(st *Store, prefs Preferences) error {
 	if prefs.Quality == "" {
 		prefs.Quality = defaultQuality
 	}
+	prefs.PlayMode = NormalizePlayMode(prefs.PlayMode)
 	prefs.Volume = clampVolume(prefs.Volume)
 	return st.Write(PreferencesFile, prefs, false)
 }
