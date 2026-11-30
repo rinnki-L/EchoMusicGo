@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo"
 	mygoui "github.com/egoist/mygo/ui"
 
+	"probe/api/playlist_update"
 	"probe/api/playlistcard"
 	"probe/apiutil"
 	"probe/domain"
@@ -106,6 +107,7 @@ func main() {
 	album := services.NewAlbum(st, client)
 	artist := services.NewArtist(st, client)
 	personalFM := services.NewPersonalFM(st, client)
+	playlistWrite := services.NewPlaylistWrite(st, client)
 	queue := playback.Queue()
 
 	// 播放历史只存 song_id，最近播放页要显示歌名/歌手/封面，因此在开始播放时
@@ -438,6 +440,12 @@ func main() {
 				if item.SongCount != nil {
 					row.SongCount = int(*item.SongCount)
 				}
+				if item.Revision != nil {
+					row.Revision = *item.Revision
+				}
+				if item.SortIndex != nil {
+					row.SortIndex = *item.SortIndex
+				}
 				rows = append(rows, row)
 			}
 			return rows, nil
@@ -452,6 +460,46 @@ func main() {
 				out = append(out, services.SongFromSummary(song))
 			}
 			return out, nil
+		},
+		// 歌单写操作：详情页带 file_id/revision 读取 + 新建/改名/删除/移出/排序。
+		// 自建歌单才走带 file_id 的读取；收藏歌单在 UI 侧仍走 PlaylistTracks 只读。
+		PlaylistTracksDetailed: func(ctx context.Context, cloudListID uint64) ([]appui.PlaylistTrackRow, uint64, error) {
+			snap, err := playlistWrite.Tracks(ctx, cloudListID)
+			if err != nil {
+				return nil, 0, err
+			}
+			rows := make([]appui.PlaylistTrackRow, 0, len(snap.Tracks))
+			for _, entry := range snap.Tracks {
+				rows = append(rows, appui.NewPlaylistTrackRow(entry.Song, entry.FileID))
+			}
+			return rows, snap.Revision, nil
+		},
+		CreatePlaylist: func(ctx context.Context, title string, private bool) (uint64, error) {
+			change, err := playlistWrite.Create(ctx, title, private)
+			if err != nil {
+				return 0, err
+			}
+			if change == nil || change.CloudListID == nil {
+				return 0, nil
+			}
+			return *change.CloudListID, nil
+		},
+		RenamePlaylist: func(ctx context.Context, cloudListID uint64, title string, revision uint64, sortIndex int64) error {
+			// 只对自建歌单改名，Kind 固定 owned。
+			_, err := playlistWrite.Rename(ctx, cloudListID, title, revision, sortIndex, playlist_update.KindOwned)
+			return err
+		},
+		DeletePlaylist: func(ctx context.Context, cloudListID uint64) error {
+			_, err := playlistWrite.Delete(ctx, cloudListID)
+			return err
+		},
+		RemovePlaylistTracks: func(ctx context.Context, cloudListID uint64, fileIDs []uint64) error {
+			_, err := playlistWrite.RemoveTracks(ctx, cloudListID, fileIDs)
+			return err
+		},
+		SortPlaylistTracks: func(ctx context.Context, cloudListID uint64, revision uint64, fileIDs []uint64) error {
+			_, err := playlistWrite.SortTracks(ctx, cloudListID, revision, fileIDs)
+			return err
 		},
 		RecentPlays: func(ctx context.Context, limit int) ([]appui.RecentPlayRow, error) {
 			entries, err := history.RecentPlays(limit)
