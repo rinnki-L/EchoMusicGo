@@ -24,7 +24,7 @@ jobs:
   # 门禁：所有平台共用的纯 Go 检查。push/PR/tag 都跑，失败即阻断。
   # ---------------------------------------------------------------------------
   verify:
-    name: Verify (build + vet + race test)
+    name: Verify (build + vet + test + coverage + staticcheck)
     runs-on: ubuntu-latest
     # 本地实测：go test -race ./... 约 13–23s（12 核，视缓存冷热）；加 build/vet/mygo vet 仍远低于 10 分钟。
     timeout-minutes: 20
@@ -35,6 +35,18 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
+
+      # go.mod / go.sum 必须与源码同步。-diff 只打印差异不写盘，有差异即失败。
+      # Go 1.23+ 支持 -diff；本机实测干净（exit 0、无输出）。
+      - name: go mod tidy (go.mod/go.sum 干净检查)
+        run: |
+          set -euo pipefail
+          if ! out=$(go mod tidy -diff 2>&1); then
+            echo "::error::go mod tidy 检测到 go.mod/go.sum 需要更新，请本地运行 go mod tidy 并提交"
+            printf '%s\n' "$out"
+            exit 1
+          fi
+          echo "go mod tidy: 无差异" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: go build
         run: go build ./...
@@ -47,6 +59,15 @@ jobs:
 
       - name: go vet
         run: go vet ./...
+
+      # staticcheck 正确性门禁（最小集：仅 SA*，见 staticcheck.conf）。
+      # 工具用 go install 临时装到 runner 的临时目录，不进 go.mod/go.sum；
+      # 版本 pin 到 v0.8.2（= 工具版本 2026.2.2），避免 latest 漂移。
+      - name: staticcheck (SA* 正确性检查)
+        run: |
+          set -euo pipefail
+          GOBIN="$RUNNER_TEMP/bin" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+          "$RUNNER_TEMP/bin/staticcheck" ./...
 
       # 阻塞门禁：全仓已于 2026-11-30 统一 `gofmt -w .`（104 个文件），此后
       # 未格式化的文件直接失败。改完代码先跑 `gofmt -w .` 再提交。
@@ -67,8 +88,25 @@ jobs:
           fi
           echo "gofmt: 全部文件已格式化" | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # 机器测试 + 覆盖率一次跑完：-coverprofile 聚合全仓语句覆盖率（Go 1.20+ 跨包合并）。
+      # 架构机检 api/architecture_test.go 也在这条 `go test ./...` 里跑，无需单独一步。
       - name: go test -race
-        run: go test -race ./...
+        run: go test -race -coverprofile="$RUNNER_TEMP/cover.out" ./...
+
+      # 覆盖率门禁（防倒退，不苛求）：阈值 = 2026-12-01 实测 70.8% − 2pp = 68.8%。
+      # 只防明显下滑，留测试波动余量；需要时随实测上移。
+      - name: 覆盖率门禁 (语句覆盖率 ≥ 68.8%)
+        run: |
+          set -euo pipefail
+          total=$(go tool cover -func="$RUNNER_TEMP/cover.out" | tail -1 | awk '{print $3}' | tr -d '%')
+          echo "当前语句覆盖率: ${total}%"
+          awk -v t="$total" -v th="68.8" 'BEGIN {
+            if (t+0 < th+0) {
+              printf "::error::覆盖率 %.1f%% 低于阈值 %.1f%%（防倒退）\n", t, th
+              exit 1
+            }
+            printf "覆盖率 %.1f%% ≥ 阈值 %.1f%%\n", t, th
+          }' | tee -a "$GITHUB_STEP_SUMMARY"
 
       # 签名协议固定向量（上游 tests/protocol.rs:117-165）已入库为
       # apiutil/signature_test.go，并由上面的 `go test -race ./...` 覆盖。
