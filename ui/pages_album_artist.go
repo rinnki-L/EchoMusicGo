@@ -749,59 +749,80 @@ func (s *Shell) artistAlbumsSection(c *ui.Context, t *ui.Theme) {
 			}) {
 			return
 		}
-		ui.List(c, &p.list, len(p.rows), func(i int) {
-			album := p.rows[i]
-			body := ui.Row(c).FillWidth().Gap(10).Padding(6, 8)
-			body.Children(func() {
-				s.coverElem(c, album.CoverURL, 44, 44, CoverMedia)
-				ui.Column(c).Gap(2).Grow(1).Children(func() {
-					title := album.Title
-					if title == "" {
-						title = "未知专辑"
+		// 「共 N 张」+ 专辑网格（对照上游 ArtistDetailPage.qml 的 artistAlbumGrid：
+		// ContentCard 网格 + 总数行）。
+		ui.Text(c, albumCountLine(p)).TextColor(t.TextMuted).FontSize(CaptionSize)
+		ui.Scroll(c).FillWidth().Grow(1).Children(func() {
+			ui.Column(c).FillWidth().Gap(10).Children(func() {
+				ui.Row(c).FillWidth().Wrap().Gap(10).Children(func() {
+					for i := range p.rows {
+						album := p.rows[i]
+						title, meta := albumCardText(album)
+						s.contentCard(c, t, ContentCard{
+							Title:    title,
+							Subtitle: meta,
+							CoverURL: album.CoverURL,
+							Width:    150,
+							Cover:    CoverCard,
+							OnClick: func() {
+								if album.ID == nil || *album.ID == 0 {
+									s.notice = "这张专辑没有可用的 ID：换一张试试"
+									return
+								}
+								s.openAlbum(*album.ID, album.Title)
+							},
+						})
 					}
-					ui.Text(c, title).MaxLines(1)
-					meta := albumYear(album.PublishedAt)
-					if len(album.Artists) > 0 {
-						names := make([]string, 0, len(album.Artists))
-						for _, a := range album.Artists {
-							if a.Name != "" {
-								names = append(names, a.Name)
-							}
-						}
-						if len(names) > 0 {
-							if meta != "" {
-								meta = strings.Join(names, "、") + " · " + meta
-							} else {
-								meta = strings.Join(names, "、")
-							}
-						}
-					}
-					if meta == "" {
-						meta = "专辑"
-					}
-					ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
 				})
-			})
-			if body.RowClicked() {
-				if album.ID == nil || *album.ID == 0 {
-					s.notice = "这张专辑没有可用的 ID：换一张试试"
-					return
+				if p.moreErr != "" {
+					ui.Text(c, "加载更多失败："+p.moreErr+"。可再点一次重试").
+						TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 				}
-				s.openAlbum(*album.ID, album.Title)
-			}
-		}).Grow(1)
-		if p.moreErr != "" {
-			ui.Text(c, "加载更多失败："+p.moreErr+"。可再点一次重试").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-		}
-		if p.hasMore() {
-			if p.more {
-				ui.Text(c, "加载更多…").TextColor(t.TextMuted).FontSize(CaptionSize)
-			} else if iconButton(c, iconChevronDown, "加载更多", "加载更多").Clicked() {
-				s.loadMoreArtistAlbums()
-			}
-		}
+				if p.hasMore() {
+					if p.more {
+						ui.Text(c, "加载更多…").TextColor(t.TextMuted).FontSize(CaptionSize)
+					} else if iconButton(c, iconChevronDown, "加载更多", "加载更多").Clicked() {
+						s.loadMoreArtistAlbums()
+					}
+				}
+			})
+		})
 	})
+}
+
+// albumCardText 取专辑卡的标题与副文本（艺人 · 年份）；缺项时简洁回退。
+func albumCardText(album domain.AlbumSummary) (title, subtitle string) {
+	title = album.Title
+	if title == "" {
+		title = "未知专辑"
+	}
+	parts := make([]string, 0, 2)
+	if len(album.Artists) > 0 {
+		names := make([]string, 0, len(album.Artists))
+		for _, a := range album.Artists {
+			if a.Name != "" {
+				names = append(names, a.Name)
+			}
+		}
+		if len(names) > 0 {
+			parts = append(parts, strings.Join(names, "、"))
+		}
+	}
+	if y := albumYear(album.PublishedAt); y != "" {
+		parts = append(parts, y)
+	}
+	if len(parts) == 0 {
+		parts = append(parts, "专辑")
+	}
+	return title, strings.Join(parts, " · ")
+}
+
+// albumCountLine 拼「共 N 张」；优先用服务端 total，没有时按已加载数。
+func albumCountLine(p *pagedRows[domain.AlbumSummary]) string {
+	if p.total != nil {
+		return fmt.Sprintf("共 %d 张", *p.total)
+	}
+	return fmt.Sprintf("共 %d 张", len(p.rows))
 }
 
 // albumYear 取发行时间的年份部分（服务端形如 2004-08-03）。

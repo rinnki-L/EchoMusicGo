@@ -721,3 +721,42 @@ func TestArtistPageClickAlbumRow(t *testing.T) {
 		t.Fatalf("最终 page=%v", s.page)
 	}
 }
+
+// 歌手「专辑」Tab 现在渲染为 ContentCard 网格：带「共 N 张」总数行、每张专辑
+// 卡显示标题与年份（对照上游 ArtistDetailPage.qml 的 artistAlbumGrid）。
+func TestArtistAlbumsGridRendersCards(t *testing.T) {
+	up := newUpdates()
+	id7, id8 := uint64(7), uint64(8)
+	s := newTestShell(ShellDeps{
+		Update: up.send,
+		ArtistDetail: func(ctx context.Context, id uint64) (*ArtistInfo, error) {
+			return artistInfoOf(id, "周杰伦"), nil
+		},
+		ArtistSongs: func(ctx context.Context, id uint64, page, size uint32) (*domain.Page[domain.SearchSong], error) {
+			return pageOf[domain.SearchSong](nil, 0, 1, 0), nil
+		},
+		ArtistAlbums: func(ctx context.Context, id uint64, page, size uint32) (*domain.Page[domain.AlbumSummary], error) {
+			return pageOf([]domain.AlbumSummary{
+				{ID: &id7, Title: "叶惠美", PublishedAt: "2003-07-31"},
+				{ID: &id8, Title: "范特西", PublishedAt: "2001-09-14"},
+			}, 2, 1, 0), nil
+		},
+	})
+	s.page = pageSearch
+	s.openArtist(9, "周杰伦")
+	up.flush(t, 2)
+	s.artistTab = 1
+	s.ensureArtistAlbums()
+	up.flush(t, 1)
+
+	tt := ui.NewTester(ShellView(s), 960, 720)
+	tt.Frame()
+	if !tt.HasText("共 2 张") {
+		t.Fatalf("专辑网格缺少「共 2 张」：%q", tt.Texts())
+	}
+	for _, want := range []string{"叶惠美", "范特西", "2003", "2001"} {
+		if !tt.HasText(want) {
+			t.Fatalf("专辑网格缺少 %q：%q", want, tt.Texts())
+		}
+	}
+}

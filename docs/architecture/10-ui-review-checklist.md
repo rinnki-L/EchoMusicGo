@@ -109,10 +109,15 @@
 - [ ] P1 选中标签后按分类加载推荐歌单（卡片网格）
 - [ ] P2 标签滚动容器与「全部」重置
 
-### 3.8 专辑 / 歌手（`ui/pages_album_artist.go`，上游 `Albums/`、`Artists/`）
-- [ ] P0 详情头：封面 + 标题/艺人/发行 + 播放全部/收藏
-- [ ] P1 曲目表 / 专辑网格 / 艺人互跳返回栈
-- [ ] P1 歌手目录筛选（性别/曲风）Segmented 与分组渲染（`Artists/ArtistDirectoryPage.qml`）
+### 3.8 专辑 / 歌手（`ui/pages_album_artist.go`、`ui/artistdirectory.go`，上游 `Albums/`、`Artists/`）
+> 2026-12-02 本轮：歌手「专辑」Tab 由列表改为 **ContentCard 网格** + 「共 N 张」总数行
+> （对照 `ArtistDetailPage.qml` 的 `artistAlbumGrid`）；专辑/歌手详情头（封面 + 标题/艺人/发行 + 播放全部）、
+> 曲目表、艺人互跳返回栈、歌手目录（性别/曲风 Segmented + 分组卡片）此前已实现。
+> **收藏/分享未做**：无专辑收藏端点（仅 `mv_collect`，无 album/song favorite 写），不假装可收藏。
+> 新增测试 `TestArtistAlbumsGridRendersCards`。
+- [x] P0 详情头：封面 + 标题/艺人/发行 + 播放全部（收藏/分享无端点，未做）
+- [x] P1 曲目表 / 专辑网格（歌手专辑 Tab 改 ContentCard 网格）/ 艺人互跳返回栈
+- [x] P1 歌手目录筛选（性别/曲风）Segmented 与分组渲染（`Artists/ArtistDirectoryPage.qml`）
 
 ### 3.9 最近播放 / 云盘（`ui/recent.go`、`ui/cloudhistory.go`、`ui/cloud.go`，上游 `History/`、`Cloud/`）
 - [ ] P1 最近播放：本机/云端页签、行元数据（歌名/歌手/时间）、清空二次确认
