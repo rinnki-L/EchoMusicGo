@@ -122,15 +122,18 @@ func (s *Shell) applyClear(gen uint64, err error) {
 
 func (s *Shell) recentPage(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(10).Children(func() {
-		ui.Row(c).FillWidth().Children(func() {
-			ui.Text(c, "最近播放").FontSize(TitleSize).Bold()
-			ui.Spacer(c).Grow(1)
+	ui.Column(c).Fill().Gap(pageGap).Children(func() {
+		pageHeader(c, "最近播放", "本机与云端播放记录", func() {
 			// 「清空历史」只清本机 SQLite；云端历史是账号数据，不提供清空入口。
-			if s.recentTab == 0 && s.recentState == stateLoaded {
-				s.clearHistoryControls(c, t)
+			if s.recentTab == 0 && s.recentState == stateLoaded && !s.recentClearConfirm {
+				if iconButton(c, iconTrash, "清空历史", "清空本机播放历史").Clicked() {
+					s.requestClearHistory()
+				}
 			}
 		})
+		if s.recentClearConfirm && s.recentTab == 0 {
+			s.clearHistoryConfirm(c, t)
+		}
 
 		if ui.Segmented(c, &s.recentTab, "本机", "云端").Changed() {
 			if s.recentTab == 1 {
@@ -157,21 +160,17 @@ func (s *Shell) recentPage(c *ui.Context) {
 	})
 }
 
-// clearHistoryControls 渲染「清空历史」；点一次进入二次确认，确认后才清空。
-func (s *Shell) clearHistoryControls(c *ui.Context, t *ui.Theme) {
-	if !s.recentClearConfirm {
-		if ui.Button(c, "清空历史").Clicked() {
-			s.requestClearHistory()
+// clearHistoryConfirm 渲染清空的二次确认行；确认后才真正清空。
+func (s *Shell) clearHistoryConfirm(c *ui.Context, t *ui.Theme) {
+	ui.Row(c).FillWidth().Gap(8).Children(func() {
+		ui.Text(c, "确认清空全部播放历史？").TextColor(t.TextMuted).FontSize(CaptionSize).Grow(1)
+		if ui.PrimaryButton(c, "确认清空").Clicked() {
+			s.clearHistory()
 		}
-		return
-	}
-	ui.Text(c, "确认清空全部播放历史？").TextColor(t.TextMuted).FontSize(CaptionSize)
-	if ui.PrimaryButton(c, "确认清空").Clicked() {
-		s.clearHistory()
-	}
-	if ui.Button(c, "取消").Clicked() {
-		s.cancelClearHistory()
-	}
+		if iconButton(c, iconClose, "取消", "取消清空").Clicked() {
+			s.cancelClearHistory()
+		}
+	})
 }
 
 // recentSearchRow 把一条最近播放映射成可复用的曲目行；元数据缺失时显示占位。

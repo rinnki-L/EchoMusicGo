@@ -364,14 +364,14 @@ func (s *Shell) albumPage(c *ui.Context) {
 		cover = info.CoverURL
 	}
 
-	ui.Column(c).Fill().Gap(10).Children(func() {
-		ui.Row(c).FillWidth().Gap(12).Children(func() {
-			if ui.Button(c, s.backLabel()).Clicked() {
+	ui.Column(c).Fill().Gap(pageGap).Children(func() {
+		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+			if iconButton(c, iconBack, s.backLabel(), s.backLabel()).Clicked() {
 				s.goBack()
 			}
 			s.coverElem(c, cover, 88, 88, CoverMedia)
-			ui.Column(c).Gap(4).Grow(1).Children(func() {
-				ui.Text(c, title).FontSize(TitleSize).Bold().MaxLines(1)
+			ui.Column(c).Gap(pageHeadingGap).Grow(1).Children(func() {
+				pageHeading(c, title, "")
 				s.albumArtistRow(c, t)
 				if meta := s.albumMeta(); meta != "" {
 					ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
@@ -379,7 +379,7 @@ func (s *Shell) albumPage(c *ui.Context) {
 				s.albumInfoStateLine(c, t)
 			})
 			if s.albumSongs.state == stateLoaded {
-				if ui.PrimaryButton(c, "播放全部").Clicked() {
+				if roundIconButton(c, iconPlay, "播放全部", "播放全部").Clicked() {
 					s.playRows(s.albumSongs.rows, 0)
 				}
 			}
@@ -482,7 +482,7 @@ func (s *Shell) albumSongsSection(c *ui.Context, t *ui.Theme) {
 		if p.hasMore() {
 			if p.more {
 				ui.Text(c, "加载更多…").TextColor(t.TextMuted).FontSize(CaptionSize)
-			} else if ui.Button(c, "加载更多").Clicked() {
+			} else if iconButton(c, iconChevronDown, "加载更多", "加载更多").Clicked() {
 				s.loadMoreAlbumSongs()
 			}
 		}
@@ -673,17 +673,14 @@ func (s *Shell) artistPage(c *ui.Context) {
 		avatar = s.artistInfo.AvatarURL
 	}
 
-	ui.Column(c).Fill().Gap(10).Children(func() {
-		ui.Row(c).FillWidth().Gap(12).Children(func() {
-			if ui.Button(c, s.backLabel()).Clicked() {
+	ui.Column(c).Fill().Gap(pageGap).Children(func() {
+		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+			if iconButton(c, iconBack, s.backLabel(), s.backLabel()).Clicked() {
 				s.goBack()
 			}
 			s.coverElem(c, avatar, 88, 88, CoverCircle)
-			ui.Column(c).Gap(4).Grow(1).Children(func() {
-				ui.Text(c, name).FontSize(TitleSize).Bold().MaxLines(1)
-				if meta := s.artistMeta(); meta != "" {
-					ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
-				}
+			ui.Column(c).Gap(pageHeadingGap).Grow(1).Children(func() {
+				pageHeading(c, name, s.artistMeta())
 				if s.artistInfo != nil && s.artistInfo.Description != "" {
 					ui.Text(c, s.artistInfo.Description).TextColor(t.TextMuted).
 						FontSize(CaptionSize).MaxLines(3).Wrap()
@@ -763,7 +760,7 @@ func (s *Shell) artistSongsSection(c *ui.Context, t *ui.Theme) {
 		if p.hasMore() {
 			if p.more {
 				ui.Text(c, "加载更多…").TextColor(t.TextMuted).FontSize(CaptionSize)
-			} else if ui.Button(c, "加载更多").Clicked() {
+			} else if iconButton(c, iconChevronDown, "加载更多", "加载更多").Clicked() {
 				s.loadMoreArtistSongs()
 			}
 		}
@@ -841,7 +838,7 @@ func (s *Shell) artistAlbumsSection(c *ui.Context, t *ui.Theme) {
 		if p.hasMore() {
 			if p.more {
 				ui.Text(c, "加载更多…").TextColor(t.TextMuted).FontSize(CaptionSize)
-			} else if ui.Button(c, "加载更多").Clicked() {
+			} else if iconButton(c, iconChevronDown, "加载更多", "加载更多").Clicked() {
 				s.loadMoreArtistAlbums()
 			}
 		}

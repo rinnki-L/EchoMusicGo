@@ -138,27 +138,36 @@ func (s *Shell) applyTopPlaylists(gen uint64, cards []playlistcard.PlaylistCard,
 
 func (s *Shell) discoveryPage(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(12).Children(func() {
-		ui.Row(c).FillWidth().Children(func() {
-			ui.Text(c, "发现").FontSize(TitleSize).Bold()
-			ui.Spacer(c).Grow(1)
-			if ui.Button(c, "刷新").Clicked() {
+	ui.Column(c).Fill().Gap(pageGap).Children(func() {
+		pageHeader(c, "发现", s.discoverySubtitle(), func() {
+			if iconButton(c, iconRefresh, "刷新", "刷新发现页").Clicked() {
 				s.reloadDiscovery()
 			}
 		})
-		ui.Scroll(c).Fill().Grow(1).Children(func() {
-			ui.Column(c).FillWidth().Gap(18).Children(func() {
-				s.ranksSection(c, t)
-				s.newSongsSection(c, t)
-				s.newAlbumsSection(c, t)
-				s.dailySection(c, t)
-				s.homeSection(c, t)
-				s.styleSection(c, t)
-				s.topPlaylistsSection(c, t)
-				s.editorSection(c, t)
-			})
+		// 上游区块间距 32（HomePage.qml:75）；Go 卡片更高，取 24 保持同一
+		// 疏密节奏，同时不把后面的区块推得太远。
+		pageScroll(c, 24, func() {
+			s.ranksSection(c, t)
+			s.newSongsSection(c, t)
+			s.newAlbumsSection(c, t)
+			s.dailySection(c, t)
+			s.homeSection(c, t)
+			s.styleSection(c, t)
+			s.topPlaylistsSection(c, t)
+			s.editorSection(c, t)
 		})
 	})
+}
+
+// discoverySubtitle 对齐上游 HomePage.qml:142 的
+// `greeting + "，发现下一首心动好歌"`；Go 版没有时段问候，用登录昵称。
+func (s *Shell) discoverySubtitle() string {
+	if s.loggedIn {
+		if name := strings.TrimSpace(s.nickname); name != "" {
+			return name + "，发现下一首心动好歌"
+		}
+	}
+	return "发现下一首心动好歌"
 }
 
 func (s *Shell) ranksSection(c *ui.Context, t *ui.Theme) {
@@ -551,8 +560,8 @@ func (s *Shell) applySearch(gen uint64, songs []domain.SearchSong, err error) {
 
 func (s *Shell) searchPage(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(10).Children(func() {
-		ui.Text(c, "搜索").FontSize(TitleSize).Bold()
+	ui.Column(c).Fill().Gap(pageGap).Children(func() {
+		pageHeader(c, "搜索", "搜索歌曲、歌手与专辑")
 		ui.Row(c).Gap(8).Children(func() {
 			placeholder := "输入歌名"
 			// 服务端默认词兼作占位提示（搜什么会被推荐）；没有就退回通用文案。
@@ -698,20 +707,19 @@ func (s *Shell) applyLibrary(gen uint64, rows []PlaylistRow, err error) {
 
 func (s *Shell) libraryPage(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(10).Children(func() {
-		ui.Row(c).FillWidth().Children(func() {
-			ui.Text(c, "我的歌单").FontSize(TitleSize).Bold()
-			ui.Spacer(c).Grow(1)
-			if s.loggedIn {
-				if s.deps.CreatePlaylist != nil {
-					if ui.Button(c, "新建歌单").Clicked() {
-						s.beginCreatePlaylist()
-					}
+	ui.Column(c).Fill().Gap(pageGap).Children(func() {
+		pageHeader(c, "我的歌单", "自建与收藏歌单", func() {
+			if !s.loggedIn {
+				return
+			}
+			if s.deps.CreatePlaylist != nil {
+				if iconButton(c, iconPlus, "新建歌单", "新建歌单").Clicked() {
+					s.beginCreatePlaylist()
 				}
-				if ui.Button(c, "刷新").Clicked() {
-					s.loadLibrary()
-					s.loadAccount()
-				}
+			}
+			if iconButton(c, iconRefresh, "刷新", "刷新歌单与账号资料").Clicked() {
+				s.loadLibrary()
+				s.loadAccount()
 			}
 		})
 
@@ -885,17 +893,16 @@ func (s *Shell) tracksPage(c *ui.Context) {
 		count = fmt.Sprintf("%d 首", len(s.tracksRows))
 	}
 
-	ui.Column(c).Fill().Gap(10).Children(func() {
-		ui.Row(c).FillWidth().Gap(12).Children(func() {
-			if ui.Button(c, "返回发现").Clicked() {
+	ui.Column(c).Fill().Gap(pageGap).Children(func() {
+		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+			if iconButton(c, iconBack, "返回发现", "返回发现页").Clicked() {
 				s.navigate(s.tracksBack)
 			}
-			ui.Column(c).Gap(4).Grow(1).Children(func() {
-				ui.Text(c, title).FontSize(TitleSize).Bold().MaxLines(1)
-				ui.Text(c, count).TextColor(t.TextMuted).FontSize(CaptionSize)
+			ui.Column(c).Gap(pageHeadingGap).Grow(1).Children(func() {
+				pageHeading(c, title, count)
 			})
 			if s.tracksState == stateLoaded {
-				if ui.PrimaryButton(c, "播放全部").Clicked() {
+				if roundIconButton(c, iconPlay, "播放全部", "播放全部").Clicked() {
 					s.playRows(s.tracksRows, 0)
 				}
 			}
@@ -1053,37 +1060,35 @@ func (s *Shell) playlistPage(c *ui.Context) {
 		count = len(s.detailTracks)
 	}
 
-	ui.Column(c).Fill().Gap(10).Children(func() {
-		ui.Row(c).FillWidth().Gap(12).Children(func() {
-			if ui.Button(c, "返回我的歌单").Clicked() {
+	ui.Column(c).Fill().Gap(pageGap).Children(func() {
+		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+			if iconButton(c, iconBack, "返回我的歌单", "返回我的歌单").Clicked() {
 				s.navigate(pageLibrary)
 			}
 			s.coverElem(c, row.CoverURL, 72, 72, CoverMedia)
-			ui.Column(c).Gap(4).Grow(1).Children(func() {
+			ui.Column(c).Gap(pageHeadingGap).Grow(1).Children(func() {
 				title := row.Title
 				if title == "" {
 					title = "歌单"
 				}
-				ui.Text(c, title).FontSize(TitleSize).Bold().MaxLines(1)
-				ui.Text(c, fmt.Sprintf("%s · %d 首", kind, count)).
-					TextColor(t.TextMuted).FontSize(CaptionSize)
+				pageHeading(c, title, fmt.Sprintf("%s · %d 首", kind, count))
 			})
 			// 只有自建歌单显示改名/删除（收藏歌单不显示，避免误删）；
 			// 写操作进行中隐藏，避免重复提交。
 			if s.canManagePlaylist() && !s.detailBusy {
 				if s.deps.RenamePlaylist != nil && !s.detailRenaming && !s.detailDeleteConfirm {
-					if ui.Button(c, "重命名").Clicked() {
+					if iconButton(c, iconPencil, "重命名", "重命名歌单").Clicked() {
 						s.beginRename()
 					}
 				}
 				if s.deps.DeletePlaylist != nil && !s.detailRenaming && !s.detailDeleteConfirm {
-					if ui.Button(c, "删除歌单").Clicked() {
+					if iconButton(c, iconTrash, "删除歌单", "删除歌单").Clicked() {
 						s.requestDeletePlaylist()
 					}
 				}
 			}
 			if s.detailState == stateLoaded {
-				if ui.PrimaryButton(c, "播放全部").Clicked() {
+				if roundIconButton(c, iconPlay, "播放全部", "播放全部").Clicked() {
 					s.playRows(s.detailTracks, 0)
 				}
 			}
@@ -1156,7 +1161,7 @@ func (s *Shell) renameControls(c *ui.Context, t *ui.Theme) {
 		if submit {
 			s.submitRename()
 		}
-		if ui.Button(c, "取消").Clicked() {
+		if iconButton(c, iconClose, "取消", "取消").Clicked() {
 			s.cancelRename()
 		}
 	})
@@ -1173,7 +1178,7 @@ func (s *Shell) deletePlaylistControls(c *ui.Context, t *ui.Theme) {
 		if ui.PrimaryButton(c, "确认删除").Clicked() {
 			s.confirmDeletePlaylist()
 		}
-		if ui.Button(c, "取消").Clicked() {
+		if iconButton(c, iconClose, "取消", "取消").Clicked() {
 			s.cancelDeletePlaylist()
 		}
 	})
@@ -1202,18 +1207,18 @@ func (s *Shell) editableTrackRows(c *ui.Context, t *ui.Theme, list *ui.ListState
 				}
 				if s.deps.SortPlaylistTracks != nil {
 					if i > 0 {
-						if ui.Button(c, "上移").Clicked() {
+						if iconButton(c, iconArrowUp, "上移", "上移一首").Clicked() {
 							s.moveTrack(idx, -1)
 						}
 					}
 					if i < len(rows)-1 {
-						if ui.Button(c, "下移").Clicked() {
+						if iconButton(c, iconArrowDown, "下移", "下移一首").Clicked() {
 							s.moveTrack(idx, 1)
 						}
 					}
 				}
 				if s.deps.RemovePlaylistTracks != nil && files[idx] != 0 {
-					if ui.Button(c, "移出").Clicked() {
+					if iconButton(c, iconMinus, "移出", "从歌单移出").Clicked() {
 						s.removeTrack(idx)
 					}
 				}
@@ -1499,7 +1504,7 @@ func (s *Shell) createPlaylistControls(c *ui.Context, t *ui.Theme) {
 		if submit {
 			s.submitCreatePlaylist()
 		}
-		if ui.Button(c, "取消").Clicked() {
+		if iconButton(c, iconClose, "取消", "取消").Clicked() {
 			s.cancelCreatePlaylist()
 		}
 	})

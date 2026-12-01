@@ -152,16 +152,16 @@ func uniqueSongRows(songs []domain.SearchSong, seen map[string]struct{}) []Searc
 
 func (s *Shell) homeSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "为你推荐").FontSize(SectionSize).Bold()
 			ui.Spacer(c).Grow(1)
 			// 换一批 = 追加一批（page_size=4），不是整批替换；加载中禁用防连点。
-			label := "换一批"
+			tip := "换一批：再推荐 4 首"
 			if s.homeAppending {
-				label = "换一批中…"
+				tip = "正在换一批…"
 			}
-			batch := ui.Button(c, label)
-			batch.Disabled(s.homeAppending || s.homeState != stateLoaded)
+			batch := iconButton(c, iconRefresh, "换一批", tip).
+				Disabled(s.homeAppending || s.homeState != stateLoaded)
 			if batch.Clicked() {
 				s.appendHomeRecommendations()
 			}

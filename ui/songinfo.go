@@ -111,16 +111,14 @@ func (s *Shell) applySongInfo(gen uint64, info *SongInfo, err error) {
 
 func (s *Shell) songInfoPage(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(10).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			ui.Text(c, "歌曲资料").FontSize(TitleSize).Bold()
-			ui.Spacer(c).Grow(1)
-			if ui.Button(c, "刷新").Clicked() {
+	ui.Column(c).Fill().Gap(pageGap).Children(func() {
+		pageHeader(c, "歌曲资料", "当前播放曲目的资料", func() {
+			if iconButton(c, iconRefresh, "刷新", "重新加载歌曲资料").Clicked() {
 				if s.songInfoSongID != 0 {
 					s.loadSongInfo(s.songInfoSongID)
 				}
 			}
-			if ui.Button(c, s.backLabel()).Clicked() {
+			if iconButton(c, iconBack, s.backLabel(), s.backLabel()).Clicked() {
 				s.goBack()
 			}
 		})

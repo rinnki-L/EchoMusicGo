@@ -216,7 +216,7 @@ func (s *Shell) lyricsPanel(c *ui.Context) {
 			Children(func() {
 				ui.Row(c).FillWidth().Gap(8).Children(func() {
 					ui.Text(c, title).FontSize(SectionSize).Bold().MaxLines(1).Grow(1)
-					if ui.Button(c, "关闭").Clicked() {
+					if iconButton(c, iconClose, "关闭", "关闭歌词").Clicked() {
 						s.lyricsOpen = false
 					}
 				})

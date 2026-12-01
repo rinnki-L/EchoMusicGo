@@ -329,13 +329,13 @@ func (s *Shell) loginOverlay(c *ui.Context) {
 					ui.Text(c, s.loginStatus).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 				}
 
-				ui.Row(c).Gap(8).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					if s.login != loginAuthorized {
-						if ui.PrimaryButton(c, "刷新二维码").Clicked() {
+						if iconButton(c, iconRefresh, "刷新二维码", "刷新登录二维码").Clicked() {
 							s.beginLogin()
 						}
 					}
-					if ui.Button(c, "关闭").Clicked() {
+					if iconButton(c, iconClose, "关闭", "关闭登录").Clicked() {
 						s.closeLogin()
 					}
 				})

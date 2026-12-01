@@ -219,12 +219,10 @@ func (s *Shell) applyDeleteCloud(err error) {
 
 func (s *Shell) cloudPage(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(10).Children(func() {
-		ui.Row(c).FillWidth().Children(func() {
-			ui.Text(c, "云盘").FontSize(TitleSize).Bold()
-			ui.Spacer(c).Grow(1)
+	ui.Column(c).Fill().Gap(pageGap).Children(func() {
+		pageHeader(c, "云盘", "音乐云盘里的歌曲", func() {
 			if s.loggedIn {
-				if ui.Button(c, "刷新").Clicked() {
+				if iconButton(c, iconRefresh, "刷新", "刷新云盘").Clicked() {
 					s.reloadCloud()
 				}
 			}
@@ -273,7 +271,7 @@ func (s *Shell) cloudPage(c *ui.Context) {
 		if p.hasMore() {
 			if p.more {
 				ui.Text(c, "加载更多…").TextColor(t.TextMuted).FontSize(CaptionSize)
-			} else if ui.Button(c, "加载更多").Clicked() {
+			} else if iconButton(c, iconChevronDown, "加载更多", "加载更多云盘文件").Clicked() {
 				s.loadMoreCloud()
 			}
 		}
@@ -340,7 +338,7 @@ func (s *Shell) cloudDeleteControls(c *ui.Context, t *ui.Theme, track CloudTrack
 		if ui.PrimaryButton(c, "确认删除").Clicked() {
 			s.confirmDeleteCloudTrack(track.FileID, track.AlbumAudioID)
 		}
-		if ui.Button(c, "取消").Clicked() {
+		if iconButton(c, iconClose, "取消", "取消删除").Clicked() {
 			s.cancelDeleteCloudTrack()
 		}
 		return
@@ -348,7 +346,7 @@ func (s *Shell) cloudDeleteControls(c *ui.Context, t *ui.Theme, track CloudTrack
 	if s.cloudBusy {
 		return
 	}
-	if ui.Button(c, "删除").Clicked() {
+	if iconButton(c, iconTrash, "删除", "删除云盘文件").Clicked() {
 		s.requestDeleteCloudTrack(track.FileID)
 	}
 }

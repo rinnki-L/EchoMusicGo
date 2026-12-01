@@ -966,7 +966,7 @@ func (s *Shell) noticeBar(c *ui.Context) {
 	ui.Row(c).FillWidth().Padding(8, 10).Gap(8).Background(t.Surface).
 		Radius(ControlRadius).Children(func() {
 		ui.Text(c, s.notice).TextColor(t.TextMuted).FontSize(CaptionSize).Grow(1).Wrap()
-		if ui.Button(c, "关闭提示").Clicked() {
+		if iconButton(c, iconClose, "关闭提示", "关闭提示").Clicked() {
 			s.notice = ""
 		}
 	})

@@ -71,28 +71,26 @@ func (s *Shell) chooseQuality(q string) {
 
 func (s *Shell) settingsPage(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(10).Children(func() {
-		ui.Text(c, "设置").FontSize(TitleSize).Bold()
-		ui.Scroll(c).Fill().Grow(1).Children(func() {
-			ui.Column(c).FillWidth().Gap(12).Children(func() {
-				s.qualitySection(c, t)
+	ui.Column(c).Fill().Gap(pageGap).Children(func() {
+		pageHeader(c, "设置", "音质、音量、账号与窗口")
+		pageScroll(c, 12, func() {
+			s.qualitySection(c, t)
+			ui.Divider(c)
+			s.volumeSection(c, t)
+			ui.Divider(c)
+			s.infoSection(c, t)
+			if s.hasAccountSecurityDeps() {
 				ui.Divider(c)
-				s.volumeSection(c, t)
+				s.accountSecuritySection(c, t)
+			}
+			if s.deps.LoadCloseToTray != nil || s.deps.SaveCloseToTray != nil {
 				ui.Divider(c)
-				s.infoSection(c, t)
-				if s.hasAccountSecurityDeps() {
-					ui.Divider(c)
-					s.accountSecuritySection(c, t)
-				}
-				if s.deps.LoadCloseToTray != nil || s.deps.SaveCloseToTray != nil {
-					ui.Divider(c)
-					s.traySection(c, t)
-				}
-				if s.deps.ToggleMini != nil || s.deps.ToggleDesktopLyrics != nil {
-					ui.Divider(c)
-					s.windowSection(c, t)
-				}
-			})
+				s.traySection(c, t)
+			}
+			if s.deps.ToggleMini != nil || s.deps.ToggleDesktopLyrics != nil {
+				ui.Divider(c)
+				s.windowSection(c, t)
+			}
 		})
 	})
 }
@@ -227,12 +225,16 @@ func (s *Shell) windowSection(c *ui.Context, t *ui.Theme) {
 		ui.Text(c, "窗口").FontSize(SectionSize).Bold()
 		ui.Text(c, "迷你播放器与桌面歌词是独立窗口，可在这里开合。").
 			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-		ui.Row(c).Gap(8).Children(func() {
-			if s.deps.ToggleMini != nil && ui.Button(c, "迷你播放器").Clicked() {
-				s.deps.ToggleMini()
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			if s.deps.ToggleMini != nil {
+				if iconButton(c, iconPictureInPicture, "迷你播放器", "打开迷你播放器").Clicked() {
+					s.deps.ToggleMini()
+				}
 			}
-			if s.deps.ToggleDesktopLyrics != nil && ui.Button(c, "桌面歌词").Clicked() {
-				s.deps.ToggleDesktopLyrics()
+			if s.deps.ToggleDesktopLyrics != nil {
+				if iconButton(c, iconLyrics, "桌面歌词", "打开桌面歌词").Clicked() {
+					s.deps.ToggleDesktopLyrics()
+				}
 			}
 		})
 	})

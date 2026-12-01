@@ -147,11 +147,9 @@ func (s *Shell) clampArtistFilters() {
 
 func (s *Shell) artistDirectoryPage(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(10).Children(func() {
-		ui.Row(c).FillWidth().Children(func() {
-			ui.Text(c, "歌手").FontSize(TitleSize).Bold()
-			ui.Spacer(c).Grow(1)
-			if ui.Button(c, "刷新").Clicked() {
+	ui.Column(c).Fill().Gap(pageGap).Children(func() {
+		pageHeader(c, "歌手", "按性别与曲风浏览", func() {
+			if iconButton(c, iconRefresh, "刷新", "刷新歌手列表").Clicked() {
 				s.loadArtistDirectory()
 			}
 		})

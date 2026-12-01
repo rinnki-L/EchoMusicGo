@@ -400,7 +400,7 @@ func (s *Shell) historySection(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, "搜索历史").FontSize(SectionSize).Bold()
 			ui.Spacer(c).Grow(1)
 			if s.historyState == stateLoaded {
-				if ui.Button(c, "清空历史").Clicked() {
+				if iconButton(c, iconTrash, "清空历史", "清空搜索历史").Clicked() {
 					s.clearSearchHistory()
 				}
 			}

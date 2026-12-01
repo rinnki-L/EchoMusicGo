@@ -226,12 +226,10 @@ func (s *Shell) applyMoreFM(gen uint64, tracks []FMTrack, err error) {
 // personalFMPage 渲染私人 FM 电台页。
 func (s *Shell) personalFMPage(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(12).Children(func() {
-		ui.Row(c).FillWidth().Children(func() {
-			ui.Text(c, "私人 FM").FontSize(TitleSize).Bold()
-			ui.Spacer(c).Grow(1)
+	ui.Column(c).Fill().Gap(pageGap).Children(func() {
+		pageHeader(c, "私人 FM", "根据你的口味连续推荐", func() {
 			if s.loggedIn && s.fmState == stateLoaded {
-				if ui.Button(c, "刷新").Clicked() {
+				if iconButton(c, iconRefresh, "刷新", "刷新私人 FM").Clicked() {
 					s.loadPersonalFM()
 					s.refresh()
 				}
@@ -256,7 +254,7 @@ func (s *Shell) personalFMPage(c *ui.Context) {
 		case stateError:
 			ui.Text(c, "私人 FM 加载失败："+s.fmErr+"。可点「刷新」重试，或检查网络").
 				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			if ui.PrimaryButton(c, "刷新").Clicked() {
+			if iconButton(c, iconRefresh, "刷新", "重新加载私人 FM").Clicked() {
 				s.loadPersonalFM()
 				s.refresh()
 			}
@@ -264,7 +262,7 @@ func (s *Shell) personalFMPage(c *ui.Context) {
 		case stateEmpty:
 			ui.Text(c, "暂时没有推荐内容：稍后点「刷新」再试，或换个时间段").
 				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			if ui.PrimaryButton(c, "刷新").Clicked() {
+			if iconButton(c, iconRefresh, "刷新", "重新加载私人 FM").Clicked() {
 				s.loadPersonalFM()
 				s.refresh()
 			}
@@ -300,14 +298,14 @@ func (s *Shell) fmNowPlaying(c *ui.Context, t *ui.Theme) {
 				ui.Text(c, "相似度："+track.Similarity).TextColor(t.TextMuted).FontSize(CaptionSize)
 			}
 		})
-		ui.Row(c).Gap(12).Children(func() {
-			if ui.Button(c, "上一首").Clicked() {
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			if iconButton(c, iconPrev, "上一首", "上一首").Clicked() {
 				s.fmPrev()
 			}
-			if ui.Button(c, "不喜欢").Clicked() {
+			if iconButton(c, iconThumbsDown, "不喜欢", "不喜欢这首").Clicked() {
 				s.fmDislike()
 			}
-			if ui.PrimaryButton(c, "下一首").Clicked() {
+			if roundIconButton(c, iconNext, "下一首", "下一首").Clicked() {
 				s.fmNext()
 			}
 		})

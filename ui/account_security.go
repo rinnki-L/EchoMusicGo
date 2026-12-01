@@ -352,8 +352,10 @@ func (s *Shell) deviceBlock(c *ui.Context, t *ui.Theme) {
 				ui.Text(c, "加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 				return
 			}
-			if s.deps.DeviceSessions != nil && ui.Button(c, "刷新设备").Clicked() {
-				s.loadAccountSecurity()
+			if s.deps.DeviceSessions != nil {
+				if iconButton(c, iconRefresh, "刷新设备", "刷新登录设备").Clicked() {
+					s.loadAccountSecurity()
+				}
 			}
 		})
 		switch s.deviceState {
@@ -423,7 +425,7 @@ func (s *Shell) kickControls(c *ui.Context, t *ui.Theme, device DeviceSession) {
 		if ui.PrimaryButton(c, "确认踢出").Clicked() {
 			s.kickDevice(device.ID)
 		}
-		if ui.Button(c, "取消").Clicked() {
+		if iconButton(c, iconClose, "取消", "取消踢出").Clicked() {
 			s.cancelKickDevice()
 		}
 		return
@@ -431,7 +433,7 @@ func (s *Shell) kickControls(c *ui.Context, t *ui.Theme, device DeviceSession) {
 	if s.deviceKickBusy {
 		return
 	}
-	if ui.Button(c, "踢下线").Clicked() {
+	if iconButton(c, iconTrash, "踢下线", "将这台设备踢下线").Clicked() {
 		s.requestKickDevice(device.ID)
 	}
 }

@@ -178,7 +178,7 @@ func (s *Shell) queueDrawer(c *ui.Context) {
 				ui.Row(c).FillWidth().Children(func() {
 					ui.Text(c, fmt.Sprintf("播放队列 (%d)", len(items))).FontSize(SectionSize).Bold()
 					ui.Spacer(c).Grow(1)
-					if ui.Button(c, "关闭").Clicked() {
+					if iconButton(c, iconClose, "关闭", "关闭队列").Clicked() {
 						s.queueOpen = false
 					}
 				})
