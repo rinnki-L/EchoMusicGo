@@ -317,20 +317,26 @@
 ### 7.3 待评估（长尾，按需）（28）
 
 > 表头原写 27，实测下列 28 项（依 2026-12-01 逐项计数），已订正。
+> 28 个中 8 个已于 2026-12-01 接线（S8，标 ✅；此处 ✅ 指协议层之外
+> `services/`+`main.go` 已接、界面入口真正可用，与全文「已实现」含义不同），
+> 剩余 20 个待评估。§7 合计 41=3+10+28 不变，只是内部状态变化。
 
 发现类：`home_discover` `discovery_card_recommend` `discovery_card_single`
 `discovery_card_tag` `everyday_style_recommend` `ai_recommend_song` `rank_top` `top_ip`
-搜索类：`search_default`
-歌手/图片：`artist_lists` `images_audio` `album_dycover`
-MV/音频：`kmr_audio_mv` `krm_audio`
-榜单：`song_ranking` `song_ranking_filter` `song_climax`
-登录辅助：`login` `login_cellphone` `captcha_sent` `user_info` `user_detail`
-`user_vip_detail` `user_preference` `user_preference_update` `user_history`
+搜索类：`search_default`✅
+歌手/图片：`artist_lists`✅ `images_audio` `album_dycover`
+MV/音频：`kmr_audio_mv` `krm_audio`✅
+榜单：`song_ranking`✅ `song_ranking_filter` `song_climax`
+登录辅助：`login` `login_cellphone` `captcha_sent` `user_info`✅ `user_detail`✅
+`user_vip_detail`✅ `user_preference` `user_preference_update` `user_history`✅
 云盘：`user_cloud_match` `user_cloud_upload`
 
 > 其中 `user_cloud_upload` 依赖 BSS 外部上传传输（`apiutil` 未实现），
-> 运行期返回 `KindUnsupported`；`user_history`/`user_preference` 已有服务层，
-> 只是界面未展示。
+> 运行期返回 `KindUnsupported`；`user_preference`(+Update) 已有服务层、界面未展示。
+> 8 个 ✅ 的接线细节见 AGENTS.md「当前接线状态」S8 条与 commit `a9e53de`/`da54b1f`。
+> 剩余 20 个未接原因见 `a9e53de` commit body：MV/图集无展示位（`ui/ui.go:4` 明写不做 MV）、
+> 发现页区块重叠/需 tag 语义、榜单辅助参数与已接榜单重复、推荐权重语义风险/与扫码登录重复；
+> §7.1 内部协议 3 与 §7.2 评论弹幕 10 按分类不动。
 
 ### 7.4 判断口径
 

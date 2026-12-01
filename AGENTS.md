@@ -122,7 +122,13 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
     （`apiutil` 还没有外部上传传输能力），不假装可用。
   - 云盘播放刻意不进 playback 队列（云盘 hash 不能走三段链），并在进入云盘播放时
     清空队列，避免播完 `SetNext` 从旧队列错误续播。
-- `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。
+- S8（2026-12-01）接通 8 个「协议层已落地、`ui/`/`services/`/`main.go` 零调用」的端点（`a9e53de` 补服务层与界面、`da54b1f` 接 `main.go`）：账号资料
+  (`user_detail`+`user_info`+`user_vip_detail`，「我的」页账号卡片)、云端历史
+  (`user_history`，最近播放页「本机/云端」页签)、歌手分类
+  (`artist_lists`，侧栏歌手分类页)、歌曲资料
+  (`krm_audio`+`song_ranking`，播放栏「资料」页)、默认搜索词
+  (`search_default`，搜索页「推荐搜索」区)。5 个 dep 已接进 `ShellDeps`，入口此前显示「未接入」，现真正可用。验证：`go build/vet`、`gofmt -l`、`go test -race ./...`（101 包）、`go tool mygo vet .` 全绿；真窗口手验（屏幕锁定）与线上真实响应（缺登录态，以 `tools/livecheck` 为准）待验。
+- `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：
   - 发现页榜单卡 / 推荐歌单卡接入曲目详情（`pageTracks`）；推荐歌单走
     `playlist_detail → creator_global_id → playlist_track_all` 两跳，
