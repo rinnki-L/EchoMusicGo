@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo"
 	mygoui "github.com/egoist/mygo/ui"
 
+	"probe/api/comment"
 	"probe/api/import_playlist"
 	"probe/api/playlist_sort"
 	"probe/api/playlist_update"
@@ -160,6 +161,7 @@ func main() {
 	personalFM := services.NewPersonalFM(st, client)
 	playlistWrite := services.NewPlaylistWrite(st, client)
 	loginMethods := services.NewLoginMethods(st, client)
+	commentWrite := services.NewCommentWrite(st, client)
 	cloud := services.NewCloud(st, client)
 	// 无入口端点接线的服务层：账号资料 / 云端历史 / 歌手分类 / 歌曲资料。
 	account := services.NewAccount(st, client)
@@ -808,6 +810,40 @@ func main() {
 			}
 			return out, nil
 		},
+		// ---- B4：评论读一页 + 发 / 回复 / 删除 ----
+		Comments: func(ctx context.Context, resource, id string, page, pageSize uint32) ([]appui.CommentRow, string, uint64, error) {
+			entries, resID, total, err := commentWrite.Comments(ctx, commentResource(resource), id, page, pageSize)
+			if err != nil {
+				return nil, "", 0, err
+			}
+			rows := make([]appui.CommentRow, 0, len(entries))
+			for _, e := range entries {
+				c := e.Comment
+				rows = append(rows, appui.CommentRow{
+					ID: c.ID, ThreadID: c.ThreadID, ParentID: c.ParentID, UserID: c.UserID,
+					UserName: c.UserName, Content: c.Content, CreatedAt: c.CreatedAt,
+					ReplyCount: c.ReplyCount, Mine: e.Mine,
+				})
+			}
+			return rows, resID, total, nil
+		},
+		SendComment: func(ctx context.Context, resource, id string, mixSongID uint64, name, content string) error {
+			var mix *uint64
+			if mixSongID != 0 {
+				m := mixSongID
+				mix = &m
+			}
+			_, err := commentWrite.Send(ctx, commentResource(resource), id, mix, name, content)
+			return err
+		},
+		ReplyComment: func(ctx context.Context, resource, id, threadID, parentID, replyUserName, replyContent, name, content string) error {
+			_, err := commentWrite.Reply(ctx, commentResource(resource), id, threadID, parentID, replyUserName, replyContent, name, content)
+			return err
+		},
+		DeleteComment: func(ctx context.Context, resource, id, commentID, threadID string) error {
+			_, err := commentWrite.Delete(ctx, commentResource(resource), id, commentID, threadID)
+			return err
+		},
 		// 搜索页默认词（推荐搜索区 + 输入框占位）。
 		DefaultSearch: func(ctx context.Context) (*appui.DefaultSearchWords, error) {
 			words, err := searchSvc.DefaultWords(ctx)
@@ -1313,4 +1349,16 @@ func importTaskRow(t *import_playlist.ImportTask) *appui.ImportTaskRow {
 		row.CloudListID = *t.CloudListID
 	}
 	return row
+}
+
+// commentResource 把界面用的资源字符串映射成 api/comment.Resource。
+func commentResource(resource string) comment.Resource {
+	switch resource {
+	case "album":
+		return comment.ResourceAlbum
+	case "playlist":
+		return comment.ResourcePlaylist
+	default:
+		return comment.ResourceMusic
+	}
 }

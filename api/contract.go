@@ -139,6 +139,13 @@ const (
 	OpLoginQqQrCheck  Operation = "login_qq_qr_check"
 	OpLoginWxCreate   Operation = "login_wx_create"
 	OpLoginWxCheck    Operation = "login_wx_check"
+
+	// B4（可分发版）：评论写 5 端点。
+	OpCommentMusicSend    Operation = "comment_music_send"
+	OpCommentAlbumSend    Operation = "comment_album_send"
+	OpCommentPlaylistSend Operation = "comment_playlist_send"
+	OpCommentFloorSend    Operation = "comment_floor_send"
+	OpCommentMusicDel     Operation = "comment_music_del"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。

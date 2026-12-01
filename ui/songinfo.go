@@ -75,6 +75,15 @@ func (s *Shell) openSongInfo(song domain.SearchSong) {
 	s.page = pageSongInfo
 	s.notice = ""
 	s.loadSongInfo(songID)
+	// 评论跟随当前曲目：清空旧歌曲的评论态后重读一页。
+	s.comments = nil
+	s.commentsResourceID = ""
+	s.commentState = stateIdle
+	s.commentErr = ""
+	s.commentInput = ""
+	s.commentReplyActive = false
+	s.commentDeleteID = ""
+	s.loadComments(songID)
 }
 
 // loadSongInfo 拉一次资料；请求代号保证快速切歌时旧响应不覆盖新页面。
@@ -116,6 +125,7 @@ func (s *Shell) songInfoPage(c *ui.Context) {
 			if iconButton(c, iconRefresh, "刷新", "重新加载歌曲资料").Clicked() {
 				if s.songInfoSongID != 0 {
 					s.loadSongInfo(s.songInfoSongID)
+					s.loadComments(s.songInfoSongID)
 				}
 			}
 			if iconButton(c, iconBack, s.backLabel(), s.backLabel()).Clicked() {
@@ -138,6 +148,7 @@ func (s *Shell) songInfoPage(c *ui.Context) {
 			ui.Text(c, "部分资料不可用："+strings.Join(s.songInfo.Failures, "；")).
 				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		}
+		s.commentsSection(c, t)
 	})
 }
 

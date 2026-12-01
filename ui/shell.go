@@ -227,6 +227,16 @@ type ShellDeps struct {
 	// 入参是 MixSongID；nil 时「歌曲资料」页显示未接入。
 	SongInfo func(ctx context.Context, albumAudioID uint64) (*SongInfo, error)
 
+	// --- 评论（B4）：读一页 + 发/回复/删除（services.CommentWriteService 适配）---
+	// Comments 读一页评论，返回评论行 + 资源 childrenid + 总数。nil 时评论区显示未接入。
+	Comments func(ctx context.Context, resource, id string, page, pageSize uint32) ([]CommentRow, string, uint64, error)
+	// SendComment 发评论。resource 取 "music"/"album"/"playlist"；music 用 mixSongID。
+	SendComment func(ctx context.Context, resource, id string, mixSongID uint64, name, content string) error
+	// ReplyComment 楼层回复。threadID 是楼层，parentID 是被回复评论（顶层空）。
+	ReplyComment func(ctx context.Context, resource, id, threadID, parentID, replyUserName, replyContent, name, content string) error
+	// DeleteComment 删除评论。
+	DeleteComment func(ctx context.Context, resource, id, commentID, threadID string) error
+
 	// --- 云盘（services.CloudService 适配）---
 	// CloudList 拉一页云盘文件（pageSize 传 0 由服务层归一化成默认值）。
 	CloudList func(ctx context.Context, page, pageSize uint32) (*CloudPage, error)
@@ -552,6 +562,20 @@ type Shell struct {
 	songInfoErr    string
 	songInfoGen    uint64
 	songInfoSongID uint64
+
+	// --- 评论（B4，挂在歌曲资料页）---
+	comments           []CommentRow
+	commentsResourceID string
+	commentState       searchState
+	commentErr         string
+	commentGen         uint64
+	commentTotal       uint64
+	commentInput       string
+	commentBusy        bool
+	commentReplyActive bool
+	commentReplyTarget CommentRow
+	commentReplyInput  string
+	commentDeleteID    string // 非空表示等待二次确认删除该评论
 	// --- 返回 / 前进栈（详情页互跳；标题栏按钮驱动）---
 	back    []navTarget
 	forward []navTarget

@@ -107,6 +107,13 @@ import (
 	_ "probe/api/login_wx_check"
 	_ "probe/api/login_wx_create"
 
+	// B4（可分发版）：评论写 5 端点
+	_ "probe/api/comment_album_send"
+	_ "probe/api/comment_floor_send"
+	_ "probe/api/comment_music_del"
+	_ "probe/api/comment_music_send"
+	_ "probe/api/comment_playlist_send"
+
 	// L1-P1（逐批登记）
 	_ "probe/api/album_detail"
 	_ "probe/api/artist_detail"
@@ -211,6 +218,8 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpPlaylistTags, api.OpImportPlaylist, api.OpPlaylistSort,
 		api.OpLoginQq, api.OpLoginOpenplat, api.OpLoginQqQrCreate, api.OpLoginQqQrCheck,
 		api.OpLoginWxCreate, api.OpLoginWxCheck,
+		api.OpCommentMusicSend, api.OpCommentAlbumSend, api.OpCommentPlaylistSend,
+		api.OpCommentFloorSend, api.OpCommentMusicDel,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)
