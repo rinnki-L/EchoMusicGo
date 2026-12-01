@@ -49,10 +49,14 @@
 - [ ] P0 Linux 双标题栏限制已在注释说明（Wayland/KWin Frameless，待 MyGo 新版）
 
 ### 3.2 侧栏（`ui/nav.go`、`ui/shell.go`，上游 `Shell/Sidebar.qml`、`SidebarNavigation.qml`、`SidebarPlaylistRow.qml`）
-- [ ] P1 侧栏项顺序/分组、图标与 3px accent 指示条对齐上游
-- [ ] P1 「我的歌单」在侧栏可展开子列表（当前仅在「我的」页展示，上游侧栏直接列出）
+> 2026-12-02 本轮：导航区改为 `ui.Scroll(Grow 1)`，**底部登录/账号区固定不被挤出**（歌单多、窗口矮也可滚动，
+> 上游 `SidebarNavigation` 同样是可滚动列表）；新增**「我的歌单」侧栏子列表**（登录后任意页预加载一次，
+> 列出歌单、点击进详情、当前歌单高亮）。图标 + 3px accent 指示条此前已在位。
+> 新增测试：`TestSidebarShowsPlaylistsAndOpens`、`TestSidebarScrollKeepsAccountVisible`、`TestSidebarAnonymousShowsLoginNotPlaylists`。
+- [x] P1 侧栏项顺序/分组、图标与 3px accent 指示条对齐上游
+- [x] P1 「我的歌单」在侧栏可展开子列表（登录后列出，点击进详情）
+- [x] P0 条目较多/窗口较小时不把底部登录区挤出（导航区已改可滚动，账号区固定）
 - [ ] P2 折叠/展开动画、自定义侧栏布局（上游 `SidebarLayout*.qml`，可延后）
-- [ ] P0 条目较多/窗口较小时不把底部登录区挤出（现靠固定行高，建议改可滚动导航区）
 
 ### 3.3 播放栏（`ui/playerbar.go`，上游 `Shell/PlayerBar.qml`、`PlayerSongText.qml`、`PlayerVolumeWheelArea`）
 > 2026-12-02 本轮：P0 与按钮 tooltip 已对齐——单行「标题 - 歌手」（14 bold / 13 secondary）、

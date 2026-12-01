@@ -1001,6 +1001,11 @@ func (s *Shell) navActive(p page) bool {
 
 func (s *Shell) sidebar(c *ui.Context) {
 	t := c.Theme()
+	// 侧栏要在任意页都列出「我的歌单」，故登录后在首次渲染时预加载一次
+	// （不必先进「我的」页）。libraryState 离开 idle 后不再重复触发。
+	if s.loggedIn && s.deps.MyPlaylists != nil && s.libraryState == stateIdle {
+		s.loadLibrary()
+	}
 	sidebar := ui.Column(c).Width(230).FillHeight().Padding(14).Gap(6).Radius(CardRadius)
 	if s.atmoOn {
 		sidebar = sidebar.LinearGradient(atmospherePanelFill(s.atmoColor, colorShell))
@@ -1012,56 +1017,62 @@ func (s *Shell) sidebar(c *ui.Context) {
 		ui.Text(c, "酷狗音乐 · 自用").TextColor(t.TextMuted).FontSize(CaptionSize)
 		ui.Divider(c)
 
-		nav := []struct {
-			p     page
-			label string
-		}{
-			{pageDiscover, "发现"},
-			{pageSearch, "搜索"},
-			{pageArtists, "歌手分类"},
-			{pagePersonalFM, "私人 FM"},
-			{pageLibrary, "我的"},
-			{pagePlaylistTags, "歌单分类"},
-			{pageImportPlaylist, "导入歌单"},
-			{pageMV, "MV"},
-			{pageRecent, "最近播放"},
-			{pageCloud, "云盘"},
-			{pageSettings, "设置"},
-		}
-		for _, item := range nav {
-			entry := item
-			active := s.navActive(entry.p)
-			btn := ui.ButtonBase(c).FillWidth().Height(26).Gap(8).Padding(0, 8).
-				Radius(ControlRadius).Label(entry.label)
-			if active {
-				// 上游选中态是 accent × 0.12 的淡色底 + 白字
-				// （SidebarNavigation.qml:83-84、ThemeColors.qml:28），
-				// 不是实心蓝按钮；左侧另有 3px accent 竖条。
-				btn = btn.Background(selectedTone(t.Accent))
-			} else if btn.Hovered() {
-				btn = btn.Background(t.Surface)
-			}
-			iconColor := t.TextMuted
-			textColor := t.Text
-			barColor := ui.Transparent
-			if active {
-				iconColor = t.AccentText
-				textColor = t.AccentText
-				barColor = t.Accent
-			}
-			btn = btn.Children(func() {
-				// 指示条始终占 3px：选中与否文字都不横跳。
-				ui.Box(c).Width(3).Height(18).Radius(1.5).Background(barColor)
-				ui.Icon(c, navIcon(entry.p)).Size(17, 17).TextColor(iconColor)
-				ui.Text(c, entry.label).FontSize(BodySize).TextColor(textColor)
-				ui.Spacer(c).Grow(1)
+		// 导航区可滚动：加入「我的歌单」子列表后行数会变多，让滚动区吸收增长，
+		// 底部登录/账号区固定不被挤出（上游 SidebarNavigation 同样是可滚动列表）。
+		ui.Scroll(c).FillWidth().Grow(1).Children(func() {
+			ui.Column(c).FillWidth().Gap(6).Children(func() {
+				nav := []struct {
+					p     page
+					label string
+				}{
+					{pageDiscover, "发现"},
+					{pageSearch, "搜索"},
+					{pageArtists, "歌手分类"},
+					{pagePersonalFM, "私人 FM"},
+					{pageLibrary, "我的"},
+					{pagePlaylistTags, "歌单分类"},
+					{pageImportPlaylist, "导入歌单"},
+					{pageMV, "MV"},
+					{pageRecent, "最近播放"},
+					{pageCloud, "云盘"},
+					{pageSettings, "设置"},
+				}
+				for _, item := range nav {
+					entry := item
+					active := s.navActive(entry.p)
+					btn := ui.ButtonBase(c).FillWidth().Height(26).Gap(8).Padding(0, 8).
+						Radius(ControlRadius).Label(entry.label)
+					if active {
+						// 上游选中态是 accent × 0.12 的淡色底 + 白字
+						// （SidebarNavigation.qml:83-84、ThemeColors.qml:28），
+						// 不是实心蓝按钮；左侧另有 3px accent 竖条。
+						btn = btn.Background(selectedTone(t.Accent))
+					} else if btn.Hovered() {
+						btn = btn.Background(t.Surface)
+					}
+					iconColor := t.TextMuted
+					textColor := t.Text
+					barColor := ui.Transparent
+					if active {
+						iconColor = t.AccentText
+						textColor = t.AccentText
+						barColor = t.Accent
+					}
+					btn = btn.Children(func() {
+						// 指示条始终占 3px：选中与否文字都不横跳。
+						ui.Box(c).Width(3).Height(18).Radius(1.5).Background(barColor)
+						ui.Icon(c, navIcon(entry.p)).Size(17, 17).TextColor(iconColor)
+						ui.Text(c, entry.label).FontSize(BodySize).TextColor(textColor)
+						ui.Spacer(c).Grow(1)
+					})
+					if btn.Clicked() {
+						s.navigate(entry.p)
+					}
+				}
+				// 「我的歌单」子列表（登录后显示，点击直接进歌单详情）。
+				s.sidebarPlaylists(c, t)
 			})
-			if btn.Clicked() {
-				s.navigate(entry.p)
-			}
-		}
-
-		ui.Spacer(c).Grow(1)
+		})
 
 		ui.Divider(c)
 		if s.loggedIn {
@@ -1085,6 +1096,56 @@ func (s *Shell) sidebar(c *ui.Context) {
 			}
 			ui.Text(c, "未登录：可浏览发现页，歌单与每日推荐需登录").
 				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+		}
+	})
+}
+
+// sidebarPlaylists 在侧栏导航下方列出「我的歌单」子列表（对照上游
+// SidebarPlaylistHeader + SidebarPlaylistRow）。仅在登录后显示；点击进歌单详情，
+// 当前打开的歌单高亮。加载/失败/空各给一句提示，不占满侧栏。
+func (s *Shell) sidebarPlaylists(c *ui.Context, t *ui.Theme) {
+	if !s.loggedIn || s.deps.MyPlaylists == nil {
+		return
+	}
+	ui.Column(c).FillWidth().Gap(2).Children(func() {
+		ui.Text(c, "我的歌单").TextColor(t.TextMuted).FontSize(CaptionSize).Bold().
+			Padding(4, 8)
+		switch s.libraryState {
+		case stateLoading:
+			ui.Text(c, "加载中…").TextColor(t.TextMuted).FontSize(CaptionSize).Padding(0, 8)
+			return
+		case stateError:
+			ui.Text(c, "歌单加载失败").TextColor(t.TextMuted).FontSize(CaptionSize).Padding(0, 8)
+			return
+		case stateUnavailable:
+			return
+		}
+		if len(s.playlists) == 0 {
+			ui.Text(c, "暂无歌单").TextColor(t.TextMuted).FontSize(CaptionSize).Padding(0, 8)
+			return
+		}
+		for i := range s.playlists {
+			row := s.playlists[i]
+			active := s.page == pagePlaylist && s.detailRow.CloudListID == row.CloudListID
+			btn := ui.ButtonBase(c).FillWidth().Height(24).Padding(0, 8).
+				Radius(ControlRadius).Label(row.Title)
+			if active {
+				btn = btn.Background(selectedTone(t.Accent))
+			} else if btn.Hovered() {
+				btn = btn.Background(t.Surface)
+			}
+			textColor := t.Text
+			if active {
+				textColor = t.AccentText
+			}
+			btn = btn.Children(func() {
+				ui.Icon(c, iconLibrary).Size(13, 13).TextColor(t.TextMuted)
+				ui.Text(c, row.Title).FontSize(CaptionSize).TextColor(textColor).MaxLines(1)
+				ui.Spacer(c).Grow(1)
+			})
+			if btn.Clicked() {
+				s.openPlaylist(row)
+			}
 		}
 	})
 }

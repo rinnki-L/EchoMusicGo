@@ -280,7 +280,8 @@ func TestSettingsCloseToTrayNotWired(t *testing.T) {
 
 func TestSidebarOpensSettings(t *testing.T) {
 	s := newTestShell(ShellDeps{})
-	tt := ui.NewTester(ShellView(s), 960, 640)
+	// 侧栏导航区可滚动；窗口拉高到 900 让 11 个导航项都在可视区内，点「设置」。
+	tt := ui.NewTester(ShellView(s), 960, 900)
 	tt.Frame()
 	if err := tt.Click("设置"); err != nil {
 		t.Fatalf("点击侧栏「设置」失败: %v", err)
