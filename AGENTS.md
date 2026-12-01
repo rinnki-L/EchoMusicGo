@@ -222,6 +222,7 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
   （发版后可重估 Linux 分支，改回 `TitleBarHiddenInset` + GTK 原生按钮）。验证：
   `go build -tags e2e ./...` 通过，注入实测见 S13；未验证：PR #2154 的修复版
   （本机仍 v0.10.0）。
+- **方向变更（2026-12-01）**：从「自用 + L3-P1 停止线」升级为「可分发、开源共享、尽量对齐上游功能面」，原停止线作废。后续按 A 基建 → B 高价值端点（会员资产/歌单补齐/登录方式/评论写 20 个）→ C 能力模块 → D MV/视频（MyGo `ui/video` 已解锁）→ G 分发打磨推进；**排除**插件（不能复用 QML/JS 生态）、社交关系 12 端点、投屏；**EQ 触发式**等上游 `audio.NewOutput`（PR #2114）。详见 `docs/architecture/06-delivery-plan.md` §6（本章为规划，任务尚未执行）。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。UI 基础件（S12–S16）：`ui/theme.go`（上游语义 token）、`titlebar.go`（自绘标题栏）、`nav.go`、`playerbar.go`（88px 三段）、`account.go`、`cards.go`、`covercolor.go`、`atmosphere.go`、`pagechrome.go`、`glyphs.go`，以及 `main_e2e.go`（`//go:build e2e`）+ `tools/e2e/README.md`。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：
   - 发现页榜单卡 / 推荐歌单卡接入曲目详情（`pageTracks`）；推荐歌单走

@@ -175,6 +175,45 @@ bash tools/check-upstream.sh    # 上游协议面是否变化（起步应为 0�
 > 数字口径见 `scripts/ci-stats.sh`（CI 写进 step summary），不要在此抄写具体计数。
 > （依 2026-12-01 `go list -f '{{if and (not .TestGoFiles) (not .XTestGoFiles)}}…'` 实测与 AGENTS.md「验证现状」订正，原写 11 个无测试包）
 
+## 6. 后续规划：可分发开源版（2026-12-01 用户裁决）
+
+> **方向变更**：从「自用 + L3-P1 停止线」升级为「可分发、开源共享、尽量对齐上游功能面」。
+> 用户原话：「能够分发给大家使用……这不就是开源精神吗」「基本都可以搬的（社交关系确实不用、
+> 还有投屏）」「现在还是比较毛坯房，跟上游搞差异化是差不多完成后才的事」。
+> **原「完成 L3-P1 即停」的停止线作废**，按下表推进。**本章是规划，任务尚未执行。**
+
+### 6.1 明确排除（含依据）
+
+| 范围 | 决定 | 依据 |
+| --- | --- | --- |
+| 插件系统 | 不做 | 只读调研 ses_dcf3d1382ffetRn6ZCqajykc1G：上游插件是 `.echomod`（QML/JS 扩展），非 C ABI 动态库；官方仅 4 个同作者插件；MyGo 无 QML/JS 引擎，无法复用 |
+| 社交关系 12 端点 | 不做 | 用户明确排除（follow/fans/friends/visitors/blacklist 等） |
+| 投屏（UPnP/AirPlay） | 不做 | 用户明确排除 |
+| EQ / 音效（5 端点） | 触发式，等官方 | MyGo v0.10.0 audio 包无 DSP 挂点；官方 issue #2109 / PR #2114（`audio.NewOutput` 低延迟 PCM 输出）maintainer 已认可但 PR 未合并；合并/发版后升级 MyGo 再做 |
+
+### 6.2 路线（按批推进，每批可独立验证）
+
+| 批次 | 内容 | 规模 | 依赖 / 状态 |
+| --- | --- | --- | --- |
+| **A** | 基建收尾：ui 三态 16 处收敛为公共组件、services 6 份 `identity()` 收敛；版本号/关于页、结构化日志（`echo-log` 语义）、崩溃记录/诊断导出 | 小–中 | 无；趁 UI 结构还在脑子里先做 |
+| **B1** | 会员/资产 6 端点：`user_batch_union_vipinfo`（按上游 6635fda 新版字段）、`user_purchased_songs/albums`、`user_grade_info/progress`、`youth_listen_level_rank` | 中 | vipinfo 协议字段有上游变更，搬时按新版 |
+| **B2** | 歌单补齐 3 端点：`playlist_tags`、`import_playlist`、`playlist_sort` | 中 | 沿用 `services/playlist_write.go` 模式 |
+| **B3** | 登录方式 6 端点：`login_qq`、`login_openplat`、`login_qq_qr_create/check`、`login_wx_create/check` | 中 | 需登录态真网验 |
+| **B4** | 评论写 5 端点：`comment_music_send`、`comment_album_send`、`comment_playlist_send`、`comment_floor_send`、`comment_music_del` | 中 | 之前归「明确不做」，2026-12-01 用户裁决纳入 |
+| **C** | 能力模块：简繁转换（`echo-opencc`）、系统媒体控制（MPRIS）、音频体验层（淡入淡出/交叉淡入，MyGo 已有变速/混音）；听歌识曲需先验证系统音频采集能力，不行就搁置 | 中–大 | 听歌识曲可能像 EQ 一样卡住，先能力验证再定 |
+| **D** | MV/视频 6 端点：`video_detail`/`video_privilege`/`video_url`/`user_video_collect`/`mv_collect`/`mv_collect_del` + `ui/video` 播放 | 中 | ✅ 已解锁：MyGo v0.10.0 有 `ui/video`（MP4/H.264+AAC 硬解码带声音，跨平台）+ 移动端 `plugins/videoplayer` |
+| **G** | 分发打磨：安装包（CI 已覆盖三平台六架构）、自动更新、用户手册/开发文档、开源协议选择、多语言 | 中 | 追平功能面之后再做 |
+| **EQ** | 触发式：PR #2114 merged → 升级 MyGo → `audio.NewOutput` 做 DSP → UI 设置页 | 中 | 已设每小时自动检查，merged/closed 时唤醒 |
+
+### 6.3 执行纪律
+
+- 每批一个目标、Independent proof：协议四件套 + 注册机检 + services + UI + 测试 + CI 门禁全绿。
+- 机器测试全由 CI `verify` job 执行（tidy/build/build-e2e/vet/staticcheck/gofmt/test -race+覆盖率/协议向量/mygo vet），本地只做真机项。
+- **不改** `go.mod`（除非有理由且单独成提交）、`AGENTS.md` 硬约束、`../EchoMusicNext`、API 协议语义。
+- 整体是**按月算的长期路线**，按批交付而非一次全做。
+
+---
+
 ### 执行障碍记录（2026-11-30，含更正）
 
 首次 L1-P1 批量派发时，4 个端点代理 + 1 个 UI 调研代理全部 stall（系统 background-agent-stall 报告），
