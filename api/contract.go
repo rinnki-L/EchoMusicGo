@@ -126,6 +126,11 @@ const (
 	OpUserGradeInfo         Operation = "user_grade_info"
 	OpUserGradeProgress     Operation = "user_grade_progress"
 	OpYouthListenLevelRank  Operation = "youth_listen_level_rank"
+
+	// B2（可分发版）：歌单补齐 3 端点。
+	OpPlaylistTags   Operation = "playlist_tags"
+	OpImportPlaylist Operation = "import_playlist"
+	OpPlaylistSort   Operation = "playlist_sort"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。

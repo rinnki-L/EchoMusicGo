@@ -112,5 +112,7 @@ func (s *Shell) refreshPage() {
 		if s.songInfoSongID != 0 {
 			s.loadSongInfo(s.songInfoSongID)
 		}
+	case pagePlaylistTags:
+		s.loadPlaylistTags()
 	}
 }

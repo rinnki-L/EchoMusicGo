@@ -717,6 +717,15 @@ func (s *Shell) libraryPage(c *ui.Context) {
 					s.beginCreatePlaylist()
 				}
 			}
+			if s.deps.SortLibrary != nil && len(s.playlists) > 1 {
+				tip := "调整歌单顺序"
+				if s.librarySortMode {
+					tip = "完成排序"
+				}
+				if iconButton(c, iconArrowUp, "歌单排序", tip).Clicked() {
+					s.toggleLibrarySort()
+				}
+			}
 			if iconButton(c, iconRefresh, "刷新", "刷新歌单、账号资料与会员资产").Clicked() {
 				s.loadLibrary()
 				s.loadAccount()
@@ -750,6 +759,7 @@ func (s *Shell) libraryPage(c *ui.Context) {
 		}
 
 		rows := s.playlists
+		sorting := s.librarySortMode && s.deps.SortLibrary != nil
 		ui.List(c, &s.libraryList, len(rows), func(i int) {
 			row := rows[i]
 			idx := i
@@ -760,6 +770,24 @@ func (s *Shell) libraryPage(c *ui.Context) {
 					kind = "收藏"
 				}
 				line := fmt.Sprintf("%s  ·  %s  ·  %d 首", row.Title, kind, row.SongCount)
+				if sorting && !row.Collected() {
+					ui.Text(c, line).Grow(1).Padding(6, 8).MaxLines(1)
+					if s.librarySortBusy {
+						ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
+						return
+					}
+					if idx > 0 && !rows[idx-1].Collected() {
+						if iconButton(c, iconArrowUp, "上移歌单", "上移歌单").Clicked() {
+							s.moveLibrary(idx, -1)
+						}
+					}
+					if idx < len(rows)-1 && !rows[idx+1].Collected() {
+						if iconButton(c, iconArrowDown, "下移歌单", "下移歌单").Clicked() {
+							s.moveLibrary(idx, 1)
+						}
+					}
+					return
+				}
 				if ui.Text(c, line).FillWidth().Padding(6, 8).RowClicked() {
 					s.openPlaylist(rows[idx])
 				}

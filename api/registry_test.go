@@ -94,6 +94,11 @@ import (
 	_ "probe/api/user_purchased_songs"
 	_ "probe/api/youth_listen_level_rank"
 
+	// B2（可分发版）：歌单补齐 3 端点
+	_ "probe/api/import_playlist"
+	_ "probe/api/playlist_sort"
+	_ "probe/api/playlist_tags"
+
 	// L1-P1（逐批登记）
 	_ "probe/api/album_detail"
 	_ "probe/api/artist_detail"
@@ -195,6 +200,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpUserAvatarUpload, api.OpUserUpdateAvatar,
 		api.OpUserBatchUnionVipinfo, api.OpUserPurchasedSongs, api.OpUserPurchasedAlbums,
 		api.OpUserGradeInfo, api.OpUserGradeProgress, api.OpYouthListenLevelRank,
+		api.OpPlaylistTags, api.OpImportPlaylist, api.OpPlaylistSort,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)

@@ -186,6 +186,18 @@ type ShellDeps struct {
 	// SortPlaylistTracks 按 fileIDs 顺序重排曲目。
 	SortPlaylistTracks func(ctx context.Context, cloudListID uint64, revision uint64, fileIDs []uint64) error
 
+	// --- B2：歌单分类标签 / 导入 / 歌单库排序（services.PlaylistWriteService 适配）---
+	// PlaylistTags 拉歌单分类标签（Tag 分组 + 子标签）。
+	PlaylistTags func(ctx context.Context) ([]PlaylistTagGroup, error)
+	// PlaylistsByCategory 按标签 id 拉推荐歌单（services.DiscoveryService.TopPlaylists 适配）。
+	PlaylistsByCategory func(ctx context.Context, categoryID string) ([]playlistcard.PlaylistCard, error)
+	// ImportPlaylist 用分享链接发起导入（services.PlaylistWriteService.ImportLink 适配）。
+	ImportPlaylist func(ctx context.Context, url string) (*ImportTaskRow, error)
+	// ImportPlaylistStatus 查询导入任务状态（services.PlaylistWriteService.ImportStatus 适配）。
+	ImportPlaylistStatus func(ctx context.Context, taskIDs []uint64) ([]ImportTaskRow, error)
+	// SortLibrary 重排歌单库（services.PlaylistWriteService.SortLibrary 适配）。
+	SortLibrary func(ctx context.Context, targets []LibrarySortOrder) error
+
 	// 最近播放：返回已按 SongID 去重、带歌曲元数据的记录。
 	// nil 时页面显示「未接入」。limit 是原始历史窗口大小。
 	RecentPlays func(ctx context.Context, limit int) ([]RecentPlayRow, error)
@@ -309,6 +321,10 @@ const (
 	pageArtists
 	// pageSongInfo 是「歌曲资料」页（krm_audio + song_ranking），从播放栏进入。
 	pageSongInfo
+	// pagePlaylistTags 是「歌单分类」页（playlist_tags 标签筛选推荐歌单）。
+	pagePlaylistTags
+	// pageImportPlaylist 是「导入歌单」页（import_playlist 分享链接导入）。
+	pageImportPlaylist
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -448,6 +464,33 @@ type Shell struct {
 	detailRenaming      bool
 	detailRenameInput   string
 	detailDeleteConfirm bool
+
+	// --- 歌单分类标签（playlist_tags）---
+	tagLoaded    bool
+	tagGroups    []PlaylistTagGroup
+	tagState     searchState
+	tagErr       string
+	tagGen       uint64
+	tagSelected  string // 当前选中的子标签 id
+	tagCards     []playlistcard.PlaylistCard
+	tagCardState searchState
+	tagCardErr   string
+	tagCardGen   uint64
+	tagCardGrid  ui.GridState
+	tagCardPick  int
+
+	// --- 导入歌单（import_playlist）---
+	importURL        string
+	importState      searchState
+	importErr        string
+	importTask       *ImportTaskRow
+	importStatusRows []ImportTaskRow
+	importStatusErr  string
+	importBusy       bool
+
+	// --- 歌单库排序（playlist_sort）---
+	librarySortMode bool
+	librarySortBusy bool
 
 	// --- 发现页曲目详情（榜单 / 推荐歌单）---
 	tracksKind     string // "榜单" / "歌单"，只用于空态文案
@@ -829,6 +872,8 @@ func (s *Shell) switchPage(p page) {
 		s.ensureArtistDirectory()
 	case pageSettings:
 		s.ensureAccountSecurity()
+	case pagePlaylistTags:
+		s.ensurePlaylistTags()
 	}
 }
 
@@ -873,6 +918,8 @@ func (s *Shell) sidebar(c *ui.Context) {
 			{pageArtists, "歌手分类"},
 			{pagePersonalFM, "私人 FM"},
 			{pageLibrary, "我的"},
+			{pagePlaylistTags, "歌单分类"},
+			{pageImportPlaylist, "导入歌单"},
 			{pageRecent, "最近播放"},
 			{pageCloud, "云盘"},
 			{pageSettings, "设置"},
@@ -880,7 +927,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 		for _, item := range nav {
 			entry := item
 			active := s.navActive(entry.p)
-			btn := ui.ButtonBase(c).FillWidth().Height(34).Gap(8).Padding(0, 8).
+			btn := ui.ButtonBase(c).FillWidth().Height(30).Gap(8).Padding(0, 8).
 				Radius(ControlRadius).Label(entry.label)
 			if active {
 				// 上游选中态是 accent × 0.12 的淡色底 + 白字
@@ -911,6 +958,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 		}
 
 		ui.Spacer(c).Grow(1)
+
 		ui.Divider(c)
 		if s.loggedIn {
 			name := s.nickname
@@ -978,6 +1026,10 @@ func (s *Shell) contentArea(c *ui.Context) {
 			s.artistDirectoryPage(c)
 		case pageSongInfo:
 			s.songInfoPage(c)
+		case pagePlaylistTags:
+			s.playlistTagsPage(c)
+		case pageImportPlaylist:
+			s.importPlaylistPage(c)
 		}
 	})
 }

@@ -23,13 +23,17 @@ import (
 	"context"
 	"fmt"
 
+	"probe/api/import_playlist"
 	"probe/api/playlist_add"
 	"probe/api/playlist_del"
+	"probe/api/playlist_sort"
+	"probe/api/playlist_tags"
 	"probe/api/playlist_track_all_new"
 	"probe/api/playlist_tracks_add"
 	"probe/api/playlist_tracks_del"
 	"probe/api/playlist_tracks_sort"
 	"probe/api/playlist_update"
+	"probe/api/user_playlist"
 	"probe/apierr"
 	"probe/apiutil"
 	"probe/domain"
@@ -44,10 +48,12 @@ const playlistWriteTrackPageSize = 300
 const playlistWriteTrackMaxPages = 50
 
 // PlaylistWriteClient 是写操作需要的最小传输能力：明文端点走 RequestEndpoint，
-// 加密云端点（del/update/sort）走 RequestCloud。*apiutil.Client 同时满足两者。
+// 加密云端点（del/update/sort/sortLibrary）走 RequestCloud，导入端点（clear_defaults）
+// 走 RequestClearDefaults。*apiutil.Client 同时满足三者。
 type PlaylistWriteClient interface {
 	RequestEndpoint(ctx context.Context, id apiutil.Identity, ep apiutil.Endpoint) ([]byte, error)
 	RequestCloud(ctx context.Context, id apiutil.Identity, ep apiutil.Endpoint) ([]byte, error)
+	RequestClearDefaults(ctx context.Context, id apiutil.Identity, ep apiutil.Endpoint) ([]byte, error)
 }
 
 // AddTrack 是「加歌」的入参，逐项对齐 api/playlist_tracks_add.Track。
@@ -81,16 +87,20 @@ type PlaylistWriteService struct {
 	deleteFn func(ctx context.Context, c playlist_del.Client, id apiutil.Identity, q playlist_del.Query) (*domain.LibraryPlaylistChange, error)
 	updateFn func(ctx context.Context, c playlist_update.Client, id apiutil.Identity, q playlist_update.Query) (*domain.LibraryPlaylistChange, error)
 	sortFn   func(ctx context.Context, c playlist_tracks_sort.Client, id apiutil.Identity, q playlist_tracks_sort.Query) (*domain.CloudTrackChange, error)
+	// sortLibraryFn 是 playlist_sort（歌单库顺序）的执行缝，测试可替换以验证入参映射；
+	// 生产恒指向 playlist_sort.Execute。
+	sortLibraryFn func(ctx context.Context, c playlist_sort.Client, id apiutil.Identity, q playlist_sort.Query) (*playlist_sort.LibraryOrderChange, error)
 }
 
 // NewPlaylistWrite 构造歌单写服务。st 用于合成登录身份，client 是端点传输。
 func NewPlaylistWrite(st *store.Store, client PlaylistWriteClient) *PlaylistWriteService {
 	return &PlaylistWriteService{
-		st:       st,
-		client:   client,
-		deleteFn: playlist_del.Execute,
-		updateFn: playlist_update.Execute,
-		sortFn:   playlist_tracks_sort.Execute,
+		st:            st,
+		client:        client,
+		deleteFn:      playlist_del.Execute,
+		updateFn:      playlist_update.Execute,
+		sortFn:        playlist_tracks_sort.Execute,
+		sortLibraryFn: playlist_sort.Execute,
 	}
 }
 
@@ -258,4 +268,192 @@ func (s *PlaylistWriteService) Tracks(ctx context.Context, cloudListID uint64) (
 		}
 	}
 	return snapshot, nil
+}
+
+// ---------------- B2：歌单分类标签 / 导入 / 歌单库排序 ----------------
+
+// LibrarySortTarget 是歌单库排序的一格：歌单 ID + 归属（自建/收藏）+ 目标位置。
+// 逐项对齐 api/playlist_sort.Position。
+type LibrarySortTarget struct {
+	CloudListID uint64
+	Kind        playlist_sort.Kind
+	Position    uint32
+}
+
+// Tags 拉歌单分类标签（playlist_tags）。只读；不要求账号态（匿名也可取分类）。
+func (s *PlaylistWriteService) Tags(ctx context.Context) ([]playlist_tags.Category, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	return playlist_tags.Execute(ctx, s.client, id, playlist_tags.Query{})
+}
+
+// ImportLink 用歌单分享链接发起导入任务。逐项对齐 import_playlist.rs:273-282。
+func (s *PlaylistWriteService) ImportLink(ctx context.Context, url string) (*import_playlist.ImportTask, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	got, apiErr := import_playlist.Execute(ctx, s.client, id, import_playlist.Query{Action: import_playlist.ActionLink, URL: url})
+	if apiErr != nil {
+		return nil, apiErr
+	}
+	task, ok := got.(*import_playlist.ImportTask)
+	if !ok {
+		return nil, apierr.New(apierr.KindInternal, "导入歌单响应类型异常")
+	}
+	return task, nil
+}
+
+// ImportScreenshot 用截图任务号 + 目标歌单发起导入任务（导入流程的截图阶段）。
+func (s *PlaylistWriteService) ImportScreenshot(ctx context.Context, taskSN string, cloudListID uint64, title string) (*import_playlist.ImportTask, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	got, apiErr := import_playlist.Execute(ctx, s.client, id, import_playlist.Query{
+		Action: import_playlist.ActionScreenshot, TaskSN: taskSN, CloudListID: cloudListID, Title: title,
+	})
+	if apiErr != nil {
+		return nil, apiErr
+	}
+	task, ok := got.(*import_playlist.ImportTask)
+	if !ok {
+		return nil, apierr.New(apierr.KindInternal, "导入歌单响应类型异常")
+	}
+	return task, nil
+}
+
+// ImportSubmitImage 上传截图（base64，JSON body）。返回固定确认（uploaded=true）。
+func (s *PlaylistWriteService) ImportSubmitImage(ctx context.Context, taskSN, imageBase64 string) (*import_playlist.ImportUpload, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	got, apiErr := import_playlist.Execute(ctx, s.client, id, import_playlist.Query{
+		Action: import_playlist.ActionSubmitImage, TaskSN: taskSN, ImageBase64: imageBase64,
+	})
+	if apiErr != nil {
+		return nil, apiErr
+	}
+	upload, ok := got.(*import_playlist.ImportUpload)
+	if !ok {
+		return nil, apierr.New(apierr.KindInternal, "导入歌单响应类型异常")
+	}
+	return upload, nil
+}
+
+// ImportStatus 查询一批导入任务的状态（1..=100 个，由 api 层校验）。
+func (s *PlaylistWriteService) ImportStatus(ctx context.Context, taskIDs []uint64) ([]import_playlist.ImportTask, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	got, apiErr := import_playlist.Execute(ctx, s.client, id, import_playlist.Query{Action: import_playlist.ActionStatus, TaskIDs: taskIDs})
+	if apiErr != nil {
+		return nil, apiErr
+	}
+	tasks, ok := got.([]import_playlist.ImportTask)
+	if !ok {
+		return nil, apierr.New(apierr.KindInternal, "导入歌单响应类型异常")
+	}
+	return tasks, nil
+}
+
+// ImportResult 读取导入明细（按歌单 + 分页）。
+func (s *PlaylistWriteService) ImportResult(ctx context.Context, cloudListID uint64, page, pageSize uint32) (*import_playlist.ImportResult, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	got, apiErr := import_playlist.Execute(ctx, s.client, id, import_playlist.Query{
+		Action: import_playlist.ActionResult, CloudListID: cloudListID, Page: page, PageSize: pageSize,
+	})
+	if apiErr != nil {
+		return nil, apiErr
+	}
+	result, ok := got.(*import_playlist.ImportResult)
+	if !ok {
+		return nil, apierr.New(apierr.KindInternal, "导入歌单响应类型异常")
+	}
+	return result, nil
+}
+
+// ImportCount 读取导入任务计数。
+func (s *PlaylistWriteService) ImportCount(ctx context.Context) (*import_playlist.ImportCount, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	got, apiErr := import_playlist.Execute(ctx, s.client, id, import_playlist.Query{Action: import_playlist.ActionCount})
+	if apiErr != nil {
+		return nil, apiErr
+	}
+	count, ok := got.(*import_playlist.ImportCount)
+	if !ok {
+		return nil, apierr.New(apierr.KindInternal, "导入歌单响应类型异常")
+	}
+	return count, nil
+}
+
+// SortLibrary 重排歌单库（playlist_sort）：先「新鲜读取」user_playlist 的 total_ver
+// 作为乐观锁，再提交新顺序。对齐 playlist_write 的「新鲜读取」纪律（见文件头）。
+// targets 的 position 由界面按当前展示顺序给出（自建/收藏各自独立编号）。
+func (s *PlaylistWriteService) SortLibrary(ctx context.Context, targets []LibrarySortTarget) (*playlist_sort.LibraryOrderChange, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	if len(targets) == 0 {
+		return nil, apierr.New(apierr.KindInput, "歌单排序数量无效")
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	revision, apiErr := s.libraryRevision(ctx, id)
+	if apiErr != nil {
+		return nil, apiErr
+	}
+	positions := make([]playlist_sort.Position, 0, len(targets))
+	for _, t := range targets {
+		positions = append(positions, playlist_sort.Position{
+			CloudListID: t.CloudListID, Kind: t.Kind, Position: t.Position,
+		})
+	}
+	return s.sortLibraryFn(ctx, s.client, id, playlist_sort.Query{TotalRevision: revision, Positions: positions})
+}
+
+// libraryRevision 读一次新鲜的歌单库 total_ver（user_playlist 顶层字段）。
+// 缺失时返回 0（服务端不强校验该值，见 AGENTS「total_ver 语义」实测）。
+func (s *PlaylistWriteService) libraryRevision(ctx context.Context, id apiutil.Identity) (uint64, *apierr.ApiError) {
+	res, apiErr := user_playlist.Execute(ctx, s.client, id, user_playlist.Query{Page: 1, PageSize: 1})
+	if apiErr != nil {
+		return 0, apiErr
+	}
+	if res == nil || res.TotalRevision == nil {
+		return 0, nil
+	}
+	return *res.TotalRevision, nil
 }

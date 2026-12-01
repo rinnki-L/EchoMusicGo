@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"probe/api/playlist_del"
+	"probe/api/playlist_sort"
 	"probe/api/playlist_tracks_sort"
 	"probe/api/playlist_update"
 	"probe/apierr"
@@ -25,6 +26,10 @@ type fakeWriteClient struct {
 	cloudEndpoints []apiutil.Endpoint
 	cloudErr       error
 	cloudCalls     int
+	clearResponses [][]byte
+	clearEndpoints []apiutil.Endpoint
+	clearErr       error
+	clearCalls     int
 }
 
 func (f *fakeWriteClient) RequestEndpoint(_ context.Context, _ apiutil.Identity, ep apiutil.Endpoint) ([]byte, error) {
@@ -37,6 +42,20 @@ func (f *fakeWriteClient) RequestEndpoint(_ context.Context, _ apiutil.Identity,
 		return nil, errors.New("unexpected extra call")
 	}
 	return f.responses[i], nil
+}
+
+// RequestClearDefaults 记录 clear_defaults 通道（import_playlist 用），按预设序列返回。
+func (f *fakeWriteClient) RequestClearDefaults(_ context.Context, _ apiutil.Identity, ep apiutil.Endpoint) ([]byte, error) {
+	f.clearCalls++
+	f.clearEndpoints = append(f.clearEndpoints, ep)
+	if f.clearErr != nil {
+		return nil, f.clearErr
+	}
+	i := f.clearCalls - 1
+	if i >= len(f.clearResponses) {
+		return nil, errors.New("unexpected extra clear-defaults call")
+	}
+	return f.clearResponses[i], nil
 }
 
 func (f *fakeWriteClient) RequestCloud(_ context.Context, _ apiutil.Identity, ep apiutil.Endpoint) ([]byte, error) {
@@ -391,5 +410,87 @@ func TestTracksValidationAndErrors(t *testing.T) {
 	bad := &fakeWriteClient{responses: [][]byte{[]byte(`{"status":0,"error_code":31000,"data":{}}`)}}
 	if _, err := NewPlaylistWrite(st, bad).Tracks(context.Background(), 123); err == nil {
 		t.Fatal("业务失败应报错")
+	}
+}
+
+// ---------------- B2：标签 / 导入 / 歌单库排序 ----------------
+
+func TestTagsAssembly(t *testing.T) {
+	st := loggedInStore(t)
+	c := &fakeWriteClient{responses: [][]byte{[]byte(`{"status":1,"error_code":0,"data":[{"tag_id":"1","tag_name":"语种","parent_id":"0","sort":"1","son":[{"tag_id":"11","tag_name":"华语","parent_id":"1","sort":"1"}]}]}`)}}
+	s := NewPlaylistWrite(st, c)
+	got, err := s.Tags(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != "1" || len(got[0].Children) != 1 || got[0].Children[0].ID != "11" {
+		t.Fatalf("标签不符: %+v", got)
+	}
+	if len(c.endpoints) != 1 || c.endpoints[0].Path != "/pubsongs/v1/get_tags_by_type" {
+		t.Fatalf("endpoint=%+v", c.endpoints)
+	}
+}
+
+func TestImportLinkAssembly(t *testing.T) {
+	st := loggedInStore(t)
+	c := &fakeWriteClient{clearResponses: [][]byte{[]byte(`{"status":1,"errcode":0,"data":{"userid":900001,"id":42,"listid":7,"source":3,"task_type":0,"status":1}}`)}}
+	s := NewPlaylistWrite(st, c)
+	task, err := s.ImportLink(context.Background(), "https://music.kugou.com/playlist/1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.TaskID == nil || *task.TaskID != 42 {
+		t.Fatalf("task=%+v", task)
+	}
+	if c.clearCalls != 1 || c.clearEndpoints[0].Path != "/assetservice/import/v1/add_task" {
+		t.Fatalf("clear 通道不符: %+v", c.clearEndpoints)
+	}
+}
+
+func TestImportLinkBusinessError(t *testing.T) {
+	st := loggedInStore(t)
+	c := &fakeWriteClient{clearResponses: [][]byte{[]byte(`{"status":0,"errcode":30001}`)}}
+	_, err := NewPlaylistWrite(st, c).ImportLink(context.Background(), "https://x")
+	if err == nil {
+		t.Fatal("业务失败应报错")
+	}
+	assertNoSensitiveText(t, err)
+}
+
+func TestSortLibraryFreshRevisionThenSort(t *testing.T) {
+	st := loggedInStore(t)
+	// 第一次明文请求是 user_playlist（拿 total_ver），加密排序走执行缝替身。
+	c := &fakeWriteClient{responses: [][]byte{[]byte(`{"status":1,"error_code":0,"data":{"info":[],"total_ver":979,"list_count":0}}`)}}
+	var captured playlist_sort.Query
+	s := NewPlaylistWrite(st, c)
+	s.sortLibraryFn = func(_ context.Context, _ playlist_sort.Client, _ apiutil.Identity, q playlist_sort.Query) (*playlist_sort.LibraryOrderChange, error) {
+		captured = q
+		return &playlist_sort.LibraryOrderChange{}, nil
+	}
+	_, err := s.SortLibrary(context.Background(), []LibrarySortTarget{
+		{CloudListID: 111, Kind: playlist_sort.KindOwned, Position: 0},
+		{CloudListID: 222, Kind: playlist_sort.KindCollected, Position: 0},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if captured.TotalRevision != 979 {
+		t.Fatalf("应从新鲜 user_playlist 取 total_ver=979，实际 %d", captured.TotalRevision)
+	}
+	if len(captured.Positions) != 2 ||
+		captured.Positions[0].CloudListID != 111 || captured.Positions[0].Kind != playlist_sort.KindOwned || captured.Positions[0].Position != 0 ||
+		captured.Positions[1].CloudListID != 222 || captured.Positions[1].Kind != playlist_sort.KindCollected {
+		t.Fatalf("positions=%+v", captured.Positions)
+	}
+}
+
+func TestSortLibraryEmptyRejected(t *testing.T) {
+	st := loggedInStore(t)
+	c := &fakeWriteClient{}
+	if _, err := NewPlaylistWrite(st, c).SortLibrary(context.Background(), nil); err == nil {
+		t.Fatal("空排序应报错")
+	}
+	if len(c.endpoints) != 0 {
+		t.Fatal("空排序不应读取或写请求")
 	}
 }
