@@ -478,10 +478,12 @@ type Shell struct {
 	libraryErr   string
 	libraryGen   uint64
 	libraryList  ui.ListState
-	// libraryCreating / libraryBusy 控制「新建歌单」输入行与提交中禁用。
+	// libraryCreating / libraryBusy 控制「新建歌单」对话框与提交中禁用。
 	libraryCreating  bool
 	libraryBusy      bool
 	newPlaylistTitle string
+	// importDialogOpen 是「导入歌单」对话框（与侧栏的导入页共用 importURL/submitImport）。
+	importDialogOpen bool
 
 	// --- 歌单详情 ---
 	detailRow    PlaylistRow
@@ -920,6 +922,8 @@ func (s *Shell) View(c *ui.Context) {
 	if s.loginOpen {
 		s.loginOverlay(c)
 	}
+	// 歌单模态对话框（新建/重命名/删除/导入/排序）：无激活时为空操作。
+	s.playlistDialogs(c)
 }
 
 // navigate 切页；发现/我的首次进入时异步加载，已加载的页面保留状态。

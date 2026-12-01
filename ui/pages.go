@@ -717,6 +717,12 @@ func (s *Shell) libraryPage(c *ui.Context) {
 					s.beginCreatePlaylist()
 				}
 			}
+			if s.deps.ImportPlaylist != nil {
+				if iconButton(c, iconImport, "导入", "导入歌单").Clicked() {
+					s.importDialogOpen = true
+					s.refresh()
+				}
+			}
 			if s.deps.SortLibrary != nil && len(s.playlists) > 1 {
 				tip := "调整歌单顺序"
 				if s.librarySortMode {
@@ -749,17 +755,12 @@ func (s *Shell) libraryPage(c *ui.Context) {
 		// 会员 / 资产区块（批量会员 / 已购 / 等级 / 等级榜）。独立三态。
 		s.assetSection(c, t)
 
-		if s.libraryCreating {
-			s.createPlaylistControls(c, t)
-		}
-
 		if msg, show := stateMessage(s.libraryState, s.libraryErr, "账号下没有歌单：可在酷狗 App 创建或收藏歌单，然后点「刷新」"); show {
 			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		}
 
 		rows := s.playlists
-		sorting := s.librarySortMode && s.deps.SortLibrary != nil
 		ui.List(c, &s.libraryList, len(rows), func(i int) {
 			row := rows[i]
 			idx := i
@@ -770,24 +771,6 @@ func (s *Shell) libraryPage(c *ui.Context) {
 					kind = "收藏"
 				}
 				line := fmt.Sprintf("%s  ·  %s  ·  %d 首", row.Title, kind, row.SongCount)
-				if sorting && !row.Collected() {
-					ui.Text(c, line).Grow(1).Padding(6, 8).MaxLines(1)
-					if s.librarySortBusy {
-						ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-						return
-					}
-					if idx > 0 && !rows[idx-1].Collected() {
-						if iconButton(c, iconArrowUp, "上移歌单", "上移歌单").Clicked() {
-							s.moveLibrary(idx, -1)
-						}
-					}
-					if idx < len(rows)-1 && !rows[idx+1].Collected() {
-						if iconButton(c, iconArrowDown, "下移歌单", "下移歌单").Clicked() {
-							s.moveLibrary(idx, 1)
-						}
-					}
-					return
-				}
 				if ui.Text(c, line).FillWidth().Padding(6, 8).RowClicked() {
 					s.openPlaylist(rows[idx])
 				}
@@ -1081,44 +1064,42 @@ func (s *Shell) playlistPage(c *ui.Context) {
 	}
 
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+		// 头部对齐上游 Playlists/PlaylistDetailHeader.qml：返回 + 150 大封面 +
+		// 24 标题 + 统计 + 播放全部/重命名/删除。
+		ui.Row(c).FillWidth().Gap(20).AlignItems(ui.Start).Children(func() {
 			if iconButton(c, iconBack, "返回我的歌单", "返回我的歌单").Clicked() {
 				s.navigate(pageLibrary)
 			}
-			s.coverElem(c, row.CoverURL, 72, 72, CoverMedia)
-			ui.Column(c).Gap(pageHeadingGap).Grow(1).Children(func() {
+			s.coverElem(c, row.CoverURL, 150, 150, CoverMedia)
+			ui.Column(c).Grow(1).Gap(10).Children(func() {
 				title := row.Title
 				if title == "" {
 					title = "歌单"
 				}
-				pageHeading(c, title, fmt.Sprintf("%s · %d 首", kind, count))
+				ui.Text(c, title).FontSize(TitleSize).Bold().MaxLines(2).Wrap()
+				ui.Text(c, fmt.Sprintf("%s · %d 首歌曲", kind, count)).
+					TextColor(t.TextMuted).FontSize(CaptionSize)
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					if s.detailState == stateLoaded && len(s.detailTracks) > 0 {
+						if roundIconButton(c, iconPlay, "播放全部", "播放全部").Clicked() {
+							s.playRows(s.detailTracks, 0)
+						}
+					}
+					if s.canManagePlaylist() && !s.detailBusy {
+						if s.deps.RenamePlaylist != nil {
+							if iconButton(c, iconPencil, "重命名", "重命名歌单").Clicked() {
+								s.beginRename()
+							}
+						}
+						if s.deps.DeletePlaylist != nil {
+							if iconButton(c, iconTrash, "删除歌单", "删除歌单").Clicked() {
+								s.requestDeletePlaylist()
+							}
+						}
+					}
+				})
 			})
-			// 只有自建歌单显示改名/删除（收藏歌单不显示，避免误删）；
-			// 写操作进行中隐藏，避免重复提交。
-			if s.canManagePlaylist() && !s.detailBusy {
-				if s.deps.RenamePlaylist != nil && !s.detailRenaming && !s.detailDeleteConfirm {
-					if iconButton(c, iconPencil, "重命名", "重命名歌单").Clicked() {
-						s.beginRename()
-					}
-				}
-				if s.deps.DeletePlaylist != nil && !s.detailRenaming && !s.detailDeleteConfirm {
-					if iconButton(c, iconTrash, "删除歌单", "删除歌单").Clicked() {
-						s.requestDeletePlaylist()
-					}
-				}
-			}
-			if s.detailState == stateLoaded {
-				if roundIconButton(c, iconPlay, "播放全部", "播放全部").Clicked() {
-					s.playRows(s.detailTracks, 0)
-				}
-			}
 		})
-		if s.detailRenaming {
-			s.renameControls(c, t)
-		}
-		if s.detailDeleteConfirm {
-			s.deletePlaylistControls(c, t)
-		}
 		ui.Divider(c)
 
 		empty := "这个歌单没有曲目：可以返回换一个歌单。"
@@ -1156,41 +1137,6 @@ func (s *Shell) canEditTracks() bool {
 		return false
 	}
 	return s.deps.RemovePlaylistTracks != nil || s.deps.SortPlaylistTracks != nil
-}
-
-// renameControls 渲染重命名输入行。
-func (s *Shell) renameControls(c *ui.Context, t *ui.Theme) {
-	ui.Row(c).Gap(8).Children(func() {
-		in := ui.TextInput(c, &s.detailRenameInput).Placeholder("新标题").Label("歌单标题").Width(300)
-		submit := ui.PrimaryButton(c, "确定重命名").Clicked() || in.Submitted()
-		if s.detailBusy {
-			ui.Text(c, "提交中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-			return
-		}
-		if submit {
-			s.submitRename()
-		}
-		if iconButton(c, iconClose, "取消", "取消").Clicked() {
-			s.cancelRename()
-		}
-	})
-}
-
-// deletePlaylistControls 渲染删除二次确认行（照抄 recent.go 的 clearHistory 写法）。
-func (s *Shell) deletePlaylistControls(c *ui.Context, t *ui.Theme) {
-	ui.Text(c, "确认删除歌单「"+s.detailRow.Title+"」？删除后不可恢复。").TextColor(t.TextMuted).FontSize(CaptionSize)
-	ui.Row(c).Gap(8).Children(func() {
-		if s.detailBusy {
-			ui.Text(c, "删除中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-			return
-		}
-		if ui.PrimaryButton(c, "确认删除").Clicked() {
-			s.confirmDeletePlaylist()
-		}
-		if iconButton(c, iconClose, "取消", "取消").Clicked() {
-			s.cancelDeletePlaylist()
-		}
-	})
 }
 
 // editableTrackRows 渲染可写歌单的曲目行：整行点击播放，右侧「上移/下移/移出」。
@@ -1500,21 +1446,4 @@ func (s *Shell) applyCreatePlaylist(title string, err error) {
 	s.refresh()
 }
 
-// createPlaylistControls 渲染「新建歌单」输入行：标题输入 + 创建/取消。
-// 提交中禁用并显示「正在创建…」，避免重复提交。
-func (s *Shell) createPlaylistControls(c *ui.Context, t *ui.Theme) {
-	if s.libraryBusy {
-		ui.Text(c, "正在创建歌单…").TextColor(t.TextMuted).FontSize(CaptionSize)
-		return
-	}
-	ui.Row(c).Gap(8).Children(func() {
-		in := ui.TextInput(c, &s.newPlaylistTitle).Placeholder("歌单标题").Label("新歌单标题").Width(280)
-		submit := ui.PrimaryButton(c, "创建").Clicked() || in.Submitted()
-		if submit {
-			s.submitCreatePlaylist()
-		}
-		if iconButton(c, iconClose, "取消", "取消").Clicked() {
-			s.cancelCreatePlaylist()
-		}
-	})
-}
+// submitRename 校验标题并异步提交改名。成功后更新标题并刷新歌单列表。

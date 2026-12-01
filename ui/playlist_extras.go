@@ -306,6 +306,7 @@ func (s *Shell) applyImport(task *ImportTaskRow, err error) {
 	}
 	s.importState = stateLoaded
 	s.importTask = task
+	s.importDialogOpen = false
 	if task != nil && task.Title != "" {
 		s.notice = "已创建导入任务：" + task.Title
 	} else {

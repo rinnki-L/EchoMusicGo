@@ -77,12 +77,15 @@
 - [ ] P1 结果行内 歌手/专辑 可点跳转；结果分页/加载更多
 - [ ] P2 搜索建议高亮、最近搜索删除
 
-### 3.6 我的歌单 / 歌单详情（`ui/pages.go`，上游 `Library/`、`Playlists/`）
+### 3.6 我的歌单 / 歌单详情（`ui/pages.go`、`ui/playlist_dialogs.go`，上游 `Library/`、`Playlists/`）
+> 2026-12-02 本轮：详情头部对齐上游（150 大封面 / 24 标题 / 「类型 · N 首歌曲」统计 / 播放全部 +
+> 重命名 + 删除），并把 **新建 / 重命名 / 删除确认 / 导入 / 排序** 改为居中卡片模态对话框
+> （`ui/playlist_dialogs.go`，复用原 submit/cancel）。上移/下移/移出保持行内。
 - [ ] P0 我的歌单行：封面/标题/类型/歌曲数排版对齐 `Library/SidebarPlaylistRow.qml`
-- [ ] P0 歌单详情头部：返回 + 大封面 + 标题/统计 + 改名/删除 + 播放全部（`Playlists/PlaylistDetailHeader.qml`）
-- [ ] P1 新建/改名/导入/删除/排序的对话框式交互（上游 `PlaylistCreateDialog.qml`、`PlaylistEditDialog.qml`、`PlaylistImportDialog.qml`、`PlaylistOrderDialog.qml`）
-- [ ] P1 歌单封面设置：**文件选择 + 上传**（已备 `services.PlaylistWriteService.UploadCover`；UI 未接，见后端 `playlist_pic_upload`）
-- [ ] P1 曲目行上移/下移/移出的交互与禁用态（对齐现有 `editableTrackRows`）
+- [x] P0 歌单详情头部：返回 + 大封面 + 标题/统计 + 改名/删除 + 播放全部（`Playlists/PlaylistDetailHeader.qml`）
+- [x] P1 新建/改名/导入/删除/排序的对话框式交互（`Library/Playlist*Dialog.qml`）
+- [ ] P1 歌单封面设置：文件选择 + 上传（`services.PlaylistWriteService.UploadCover` 已备；弹窗上传入口未接）
+- [ ] P1 曲目行上移/下移/移出的交互与禁用态（行内已有，视觉待打磨）
 - [ ] P2 多选批量移出、拖拽排序
 
 ### 3.7 歌单分类标签（`ui/playlist_extras.go`，上游 `Discovery/PlaylistCategoriesPage.qml`）
