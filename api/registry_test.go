@@ -77,6 +77,13 @@ import (
 	_ "probe/api/user_cloud_upload"
 	_ "probe/api/user_cloud_url"
 
+	// 方向 B（账号安全与资料管理）
+	_ "probe/api/login_device"
+	_ "probe/api/login_device_kick"
+	_ "probe/api/user_avatar_upload"
+	_ "probe/api/user_update"
+	_ "probe/api/user_update_avatar"
+
 	// L1-P1（逐批登记）
 	_ "probe/api/album_detail"
 	_ "probe/api/artist_detail"
@@ -172,6 +179,8 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpPlaylistTracksAdd, api.OpPlaylistTracksDel, api.OpPlaylistTracksSort,
 		api.OpUserHistory, api.OpUserPreference, api.OpUserPreferenceUpdate,
 		api.OpUserCloud, api.OpUserCloudURL, api.OpUserCloudDel, api.OpUserCloudMatch, api.OpUserCloudUpload,
+		api.OpLoginDevice, api.OpLoginDeviceKick, api.OpUserUpdate,
+		api.OpUserAvatarUpload, api.OpUserUpdateAvatar,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)

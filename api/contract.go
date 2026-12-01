@@ -105,6 +105,13 @@ const (
 	OpUserCloudDel    Operation = "user_cloud_del"
 	OpUserCloudMatch  Operation = "user_cloud_match"
 	OpUserCloudUpload Operation = "user_cloud_upload"
+
+	// 方向 B（账号安全与资料管理）：登录设备列表/踢线 + 资料编辑/头像上传与更新。
+	OpLoginDevice      Operation = "login_device"
+	OpLoginDeviceKick  Operation = "login_device_kick"
+	OpUserUpdate       Operation = "user_update"
+	OpUserAvatarUpload Operation = "user_avatar_upload"
+	OpUserUpdateAvatar Operation = "user_update_avatar"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。
