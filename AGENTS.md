@@ -40,9 +40,9 @@
 Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个 commit 一个目标，body 写清**验证了什么、没验证什么**。阶段结束即提交。AI 协作如实署名，不冒充纯人工。
 
 ### 验证现状（重要）
-`57e44fc` 曾移除全部 `_test.go`；架构阶段起已恢复。**数字口径的唯一来源是 `bash scripts/ci-stats.sh`**（CI 每次跑完写进 `$GITHUB_STEP_SUMMARY`），别在别处再抄一份。截至 2026-12-01 的盘点快照：**197 个 `_test.go`、1007 个测试函数、102 个 Go 包（101 个包有测试、1 个无测试文件：`tools/livecheck`）**，`api/registry_test.go` 机检 registration，各端点另有 `convert_test.go`/`op_test.go`；`go test -race ./...` 本地约 13–23s（视缓存冷热），已是 CI 门禁。（依 2026-12-01 `bash scripts/ci-stats.sh` 实测修正，原写"148 个 `_test.go`、549 个测试函数、97 个 Go 包（86 个包有测试、11 个无测试文件）"；口径仍以脚本为准，不抄死）
+`57e44fc` 曾移除全部 `_test.go`；架构阶段起已恢复。**数字口径的唯一来源是 `bash scripts/ci-stats.sh`**（CI 每次跑完写进 `$GITHUB_STEP_SUMMARY`），别在别处再抄一份。截至 2026-12-01 的盘点快照：**227 个 `_test.go`、1173 个测试函数、109 个 Go 包（108 个包有测试、1 个无测试文件：`tools/livecheck`）**，`api/registry_test.go` 机检 registration，各端点另有 `convert_test.go`/`op_test.go`；`go test -race ./...` 本地约 13–23s（视缓存冷热），已是 CI 门禁。（依 2026-12-01 `bash scripts/ci-stats.sh` 实测修正，原写"197 个 `_test.go`、1007 个测试函数、102 个 Go 包（101 个包有测试、1 个无测试文件）"；口径仍以脚本为准，不抄死）
 
-按包看，`api/` 129 个测试文件、`services/` 7、`ui/` 5、`store/` 3、`player/` 2、`domain/` 1、`apiutil/` 1；测试函数数 `ui` 45、`services` 50、`player` 24、`store` 24、`apiutil` 9。`domain` 主体测试见 `domain/*_test.go`（并行线在补，当前只有 `domain/jsonutil` 的用例），`api/search`、`api/playback`、`apierr` 等仍是"无测试文件的包"——**这份清单会随并行开发变化，别写死**。
+按包看，`api/` 161 个测试文件、`services/` 24、`ui/` 22、`store/` 5、`domain/` 6（含 `domain/jsonutil`）、`apiutil/` 5、`player/` 2、`apierr/` 1；测试函数数 `api` 610、`ui` 218、`services` 198、`store` 41、`domain` 36、`apiutil` 28、`player` 24。`domain` 主体测试见 `domain/*_test.go`（discovery/identity/library/playback/search 五个文件已落），`api/search`、`api/playback`、`apierr` 现也均有测试，全仓仅 `tools/livecheck` 无测试文件——**这份清单会随并行开发变化，别写死**。（依 2026-12-01 按包 `find`/`grep` 实测修正，原写"`api/` 129、`services/` 7、`ui/` 5、`store/` 3、`domain/` 1、`apiutil/` 1；测试函数数 `ui` 45、`services` 50、`player` 24、`store` 24、`apiutil` 9，`domain` 只有 `jsonutil` 用例、`api/search`/`api/playback`/`apierr` 无测试文件"）
 
 所以"全绿"不等于全面覆盖：改行为时补针对性测试，或在 commit body 明确"仅 build/vet 通过，未测试"。仓库**已有 CI**：`.github/workflows/build.yml` 的 `verify` job 跑 `go build ./...`、`go vet ./...`、`gofmt -l`（阻塞：全仓已统一格式化，提交前跑 `gofmt -w .`）、`go test -race ./...`、apiutil 协议向量（有测试文件才跑）、`go tool mygo vet .`，并把进度数字写进 step summary；多平台打包+Release 见 `d88931f`/`7dd4bd1`。`docs/architecture/` 为随仓库走的架构规范（`.gitignore` 已放行）。
 
@@ -97,7 +97,7 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 
 ## 当前接线状态
 
-- 已落地：M0 `domain`/`apierr`、M1 `apiutil`（request/signature/crypto/verification）、M2 `api/search`、M3 `api/playback`、M4 `player`（WAV/mp3/flac/aac/mp4/vorbis）、M5 `ui`（五态搜索播放界面）。`main.go` 已接入 `ui.ShellView`（S3 起；早期 `57c806e` 接的是 `ui.AppView`），后台回调经 `win.Update` 刷新。
+- 已落地：M0 `domain`/`apierr`、M1 `apiutil`（request/signature/crypto/verification/SID-EDT 指纹）、M2 `api/search`、M3 `api/playback`、M4 `player`（WAV/mp3/flac/aac/mp4/vorbis）、M5 `ui`（五态搜索播放界面）。`main.go` 已接入 `ui.ShellView`（S3 起；早期 `57c806e` 接的是 `ui.AppView`），后台回调经 `win.Update` 刷新。
 - S0（2026-11-30）真机联调首次跑通：设备注册/凭证持久化/9 条关键链路全绿，工具 `go run ./tools/livecheck -smoke`（`-login` 扫码）。登录态在 `store`，不进 git、不进日志。
 - S1（2026-11-30）播放内核：`player/stream.go` 用 Range 分块 `io.ReadSeeker`（256 KiB/块、16 块 LRU、Seek 不从头下），不支持 Range 才整首兜底；`Preload` 预取下一首、`SetNext` 自然播完自动续播；`Open` 的 ctx 贯穿读取期（见 LESSON §四）。
 - S3（2026-11-30）UI 外壳：`ui/shell.go` 三段式（侧栏/内容/播放栏）+ 发现/搜索/我的/歌单详情/歌词/登录遮罩 + 队列抽屉；`main.go` 已接 `ShellView`（扫码→榜单→歌单→播放链路接线完成）。真窗口手验项见 `docs/architecture/09-s5-manual-checklist.md`（本机有图形环境但屏幕锁定，未能在锁屏上起窗口；解锁后可直接验收）。
@@ -105,9 +105,10 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 - P2 写链路（2026-11-30）真网验收通过：`livecheck -write` 走完建单/加歌/改名/排序/删曲/删单 7 步（临时歌单，跑完即删，账号歌单数不变）。
 - S5（2026-11-30）收尾：设置页（音质/音量/存储信息）、窗口快捷键、迷你播放器、桌面歌词（`services/lyrics` KRC/LRC 解码，真机《晴天》63 行）、托盘与多窗口；手验清单见 `docs/architecture/09-s5-manual-checklist.md`。
 - S2（2026-11-30）服务层：`services/{auth,library,discovery,playback}` + `store/library.go`（SQLite 主资料库，WAL/`user_version` 迁移）+ `store/preferences.go`（JSON 偏好）。自动续播（`p.SetNext`）与音量应用已在 `main.go` 接线。
-- 端点：注册表累计 **78 个 operation**（= search/playback 2 + L1-P0 16 + L1-P1 45 +
-  register_dev 1 + P2 写操作/历史/偏好 9 + 云盘 5；`grep -rn 'SnakeName:' api/` 实测），
-  L1 全部落地；剩余 56 个是 P2/P3 长尾，按需搬。进度与剩余项见 `docs/architecture/06-delivery-plan.md`。
+- 端点：注册表累计 **85 个 operation**（= search/playback 2 + L1-P0 16 + L1-P1 45 +
+  register_dev 1 + P2 写操作/历史/偏好 9 + 云盘 5 + 方向 B 账号安全 5 + sidedt 链路 2；
+  `grep -rn 'SnakeName:' api/` 实测），L1 全部落地；剩余 49 个是 P2/P3 长尾，按需搬。
+  进度与剩余项见 `docs/architecture/06-delivery-plan.md`。
 - S7（2026-12-01）第三波：把「协议层有、界面没有」的最后一类缺口补上
   - 发现页新增「新歌」「新碟」两个区块（`top_song`/`top_album`，按 chn/eur/jpn/kor 分组），
     并修掉一个从 S3 起就存在的真 bug：每日推荐的行在 `ui.Scroll` 里用 `RowClicked`
@@ -128,7 +129,37 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
   (`artist_lists`，侧栏歌手分类页)、歌曲资料
   (`krm_audio`+`song_ranking`，播放栏「资料」页)、默认搜索词
   (`search_default`，搜索页「推荐搜索」区)。5 个 dep 已接进 `ShellDeps`，入口此前显示「未接入」，现真正可用。验证：`go build/vet`、`gofmt -l`、`go test -race ./...`（101 包）、`go tool mygo vet .` 全绿；真窗口手验（屏幕锁定）与线上真实响应（缺登录态，以 `tools/livecheck` 为准）待验。
-- `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。
+- S9（2026-12-01）账号安全与资料管理 5 端点（`b4f8374` 补 api + `f60b967` 补 services +
+  `8b0133d` 补设置页「账号与安全」+ `22a3d90` 接 `main.go`）：`login_device`（设备列表）、
+  `login_device_kick`（踢下线）、`user_update`（资料编辑）、`user_avatar_upload`（头像上传）、
+  `user_update_avatar`（用已上传文件名更新头像）全部落地并真正可用，operation 78→83。
+  逐字移植上游 `login_device`/`login_device_kick`/`user_update`/`user_update_avatar`/
+  `user_avatar_upload` 同名 module；上传 checksum 固定向量钉住。头像上传依赖 BSS 外部传输，
+  `apiutil` 未接入，`user_avatar_upload` 校验通过后返回 `KindUnsupported`（同 `user_cloud_upload`
+  先例），UI 显示「当前环境不支持图片上传」，绝不显示「已更新」；`user_update_avatar`
+  用已上传文件名则可用。验证：`go build/vet`、`gofmt -l`、`go test -race ./...`（当时 106 包）、
+  `go tool mygo vet .` 全绿；真窗口手验、线上真实响应（需登录态，踢线不可重放）与真实图片上传
+  （传输未接入）待验。
+- S10（2026-12-01）登录验证码确认链路（`fc39478` 补 apiutil SID/EDT 指纹 + `a24ea71` 补
+  `verify_user_info`/`sidedt` 端点 + `b48b058` 补 services/verification.go）：`apiutil` 新增
+  SID/EDT 指纹生成（AES-128-CBC + RSA-OAEP-SHA256，公钥 `verification-public-key.pem` 随源码
+  落库、`//go:embed` 嵌入，逐字节核对上游 `generate_simulate.rs:1-123`），`api/verify_user_info`
+  + `api/sidedt` 注册，operation 83→85。`verify_user_info` 在上游 `470c938` 没有独立 `Request`
+  枚举，本次按任务注册（代码注释已说明）。属登录验证码确认链路、扫码登录不经过，**无界面入口**
+  （`services.VerificationService` 仅协议层编排）；本层不做登录态校验，确认成功不等于登录。
+  验证：`go build/vet`、`gofmt -l`、`go test -race ./api/...`、指纹黄金向量（上游
+  `generate_simulate.rs:125-141`）全绿；线上真实响应待验（需人工 event id + 验证码）。
+- S11（2026-12-01）待评估端点续接 4 个（`dd2899d` 补 services/discovery_extra.go +
+  `96d539c` 补发现页三区块 + `38d72d8` 接 `main.go`）：`home_discover`（为你推荐）、
+  `everyday_style_recommend`（风格推荐）、`top_ip`（编辑精选）进发现页，`rank_top` 经
+  `MergedRanks` 合并进榜单顺序（对齐上游 `mergeRanks`，UI 零改动）；`main.go` 接 3 个 dep
+  并把 `Ranks` 换成 `MergedRanks`。4 个均为已实现端点，operation 数不变（85）；待评估
+  剩余 20→16（跳过 `ai_recommend_song`/`discovery_card_*`/`images_audio`/`album_dycover`/
+  `kmr_audio_mv`/`song_ranking_filter`/`song_climax`/`login`/`login_cellphone`/`captcha_sent`/
+  `user_preference*`/`user_cloud_match`/`user_cloud_upload`）。验证：`go build/vet`、
+  `gofmt -l`、`go test -race ./...`、`go tool mygo vet .` 全绿；三新区块真实数据渲染与
+  「换一批」在真实 `home_discover` 响应下的行为、线上协议形态待验。
+- `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：
   - 发现页榜单卡 / 推荐歌单卡接入曲目详情（`pageTracks`）；推荐歌单走
     `playlist_detail → creator_global_id → playlist_track_all` 两跳，

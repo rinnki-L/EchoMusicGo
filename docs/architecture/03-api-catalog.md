@@ -2,13 +2,17 @@
 
 > 上游基准 commit `470c938`（v0.1.10）。清单从 `lib.rs:31-541` 的 `Request` 枚举实测提取：
 > **134 个 operation**（含本地操作 `Capabilities`），`module/` 下 **136 个 .rs 文件**
-> （135 个端点模块 + `mod.rs`）。Go 版当前已实现 **78 个 operation**
-> （= search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` 1 + P2 写操作/历史/偏好 9 + 云盘 5；
-> 以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test | wc -l` 实测为准），
+> （135 个端点模块 + `mod.rs`）。Go 版当前已实现 **85 个 operation**
+> （= search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` 1 + P2 写操作/历史/偏好 9 + 云盘 5
+> + 方向 B 账号安全 5（`login_device`/`login_device_kick`/`user_update`/`user_avatar_upload`/`user_update_avatar`）
+> + sidedt 链路 2（`verify_user_info`/`sidedt`）；
+> 以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test | wc -l` 实测为准，
+> 其中 `verify_user_info` 在上游 `470c938` 无独立 `Request` 枚举、本次按任务注册）。
 > 另有 9 个共享 helper 包（`catalog`/`recommend`/
 > `comment`/`apivalidate`/`rankcatalog`/`playlistcard`/`playlistsong`/`loginkit`/`userkit`）支撑端点复用。
-> **剩余 56 个**（134 − 78）是 P2/P3 长尾，按界面需要搬，不再整批推进。
-> 2026-12-01 已补云盘 5 个（`user_cloud*`），§4.2 全部落地。
+> **剩余 49 个**（134 − 85）是 P2/P3 长尾，按界面需要搬，不再整批推进。
+> 2026-12-01 已补云盘 5 个（`user_cloud*`），§4.2 全部落地；同日另接方向 B 5 + sidedt 2，
+> 并把 4 个已实现端点（发现页三区块 + 合并榜单）接进界面，见 AGENTS.md S9/S10/S11。
 >
 > 说明：部分 operation 名与 module 文件名不一致（上游自身的历史遗留，如
 > `ArtistSongs` ↔ `module/artist_audios_new.rs`），表中已标注。Go 版目录名**以 module 文件名为准**
@@ -99,11 +103,15 @@
 ### 4.4 社交（14）
 `ArtistFollow` `ArtistUnfollow` `UserFollow` `UserFollowAdd` `UserFollowDel`
 `UserFollowMessage` `UserFollowChat` `UserFans` `UserFriends` `UserVisitors`
-`Blacklist` `BlacklistList` `LoginDevice` `LoginDeviceKick`
+`Blacklist` `BlacklistList` `LoginDevice`✅ `LoginDeviceKick`✅
 
 ### 4.5 账号管理（6）
-`RegisterDev`✅ `UserUpdate` `UserAvatarUpload` `UserUpdateAvatar` `UserBatchUnionVipinfo`
-`Sidedt`*(module: `sidedt`)*
+`RegisterDev`✅ `UserUpdate`✅ `UserAvatarUpload`✅ `UserUpdateAvatar`✅ `UserBatchUnionVipinfo`
+`Sidedt`✅*(module: `sidedt`)*
+
+> 本组 5 个账号安全端点（方向 B）与 `sidedt` 于 2026-12-01 落地并接线，见 AGENTS.md S9/S10；
+> `user_avatar_upload` 的 BSS 外部传输未接入，运行期返回 `KindUnsupported`。
+> `verify_user_info` 在上游无独立 `Request` 枚举、本次按任务注册，见头部计数说明。
 
 ### 4.6 评论写操作（5）
 
@@ -130,7 +138,7 @@
 
 > 从 `lib.rs:31-541` 的 `Request` 枚举按声明顺序实测提取，共 **134 条**。⚠ 标记表示
 > operation 名与 module 文件名不一致（上游历史遗留，Go 版目录名以 module 文件名为准）。
-> 已实现的 78 条（= search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` 1 + P2 写操作/历史/偏好 9 + 云盘 5）见 §2/§3 的 ✅；本节只做映射，不重复状态。剩余 56 条未实现，按需搬。（依 2026-12-01 `bash scripts/ci-stats.sh` 实测，原写"已实现的 73 条……剩余 61 条"）
+> 已实现的 85 条（= search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` 1 + P2 写操作/历史/偏好 9 + 云盘 5 + 方向 B 账号安全 5 + sidedt 2）见 §2/§3/§4 的 ✅；本节只做映射，不重复状态。剩余 49 条未实现，按需搬。（依 2026-12-01 `bash scripts/ci-stats.sh` 实测，原写"已实现的 78 条……剩余 56 条"、更早写"73 条……剩余 61 条"）
 
 | 1 | AudioMatch | audio_match |
 | 2 | TopSong | top_song |
@@ -317,12 +325,12 @@
 ### 7.3 待评估（长尾，按需）（28）
 
 > 表头原写 27，实测下列 28 项（依 2026-12-01 逐项计数），已订正。
-> 28 个中 8 个已于 2026-12-01 接线（S8，标 ✅；此处 ✅ 指协议层之外
+> 28 个中 12 个已于 2026-12-01 接线（8 个 S8 + 4 个待评估批次，标 ✅；此处 ✅ 指协议层之外
 > `services/`+`main.go` 已接、界面入口真正可用，与全文「已实现」含义不同），
-> 剩余 20 个待评估。§7 合计 41=3+10+28 不变，只是内部状态变化。
+> 剩余 16 个待评估。§7 合计 41=3+10+28 不变，只是内部状态变化。
 
-发现类：`home_discover` `discovery_card_recommend` `discovery_card_single`
-`discovery_card_tag` `everyday_style_recommend` `ai_recommend_song` `rank_top` `top_ip`
+发现类：`home_discover`✅ `discovery_card_recommend` `discovery_card_single`
+`discovery_card_tag` `everyday_style_recommend`✅ `ai_recommend_song` `rank_top`✅ `top_ip`✅
 搜索类：`search_default`✅
 歌手/图片：`artist_lists`✅ `images_audio` `album_dycover`
 MV/音频：`kmr_audio_mv` `krm_audio`✅
@@ -333,8 +341,9 @@ MV/音频：`kmr_audio_mv` `krm_audio`✅
 
 > 其中 `user_cloud_upload` 依赖 BSS 外部上传传输（`apiutil` 未实现），
 > 运行期返回 `KindUnsupported`；`user_preference`(+Update) 已有服务层、界面未展示。
-> 8 个 ✅ 的接线细节见 AGENTS.md「当前接线状态」S8 条与 commit `a9e53de`/`da54b1f`。
-> 剩余 20 个未接原因见 `a9e53de` commit body：MV/图集无展示位（`ui/ui.go:4` 明写不做 MV）、
+> 8 个 ✅（S8）的接线细节见 AGENTS.md「当前接线状态」S8 条与 commit `a9e53de`/`da54b1f`；
+> 另 4 个 ✅（发现页三区块 + 合并榜单）见 AGENTS.md S11 条与 commit `dd2899d`/`96d539c`/`38d72d8`。
+> 剩余 16 个未接原因见 `a9e53de` commit body：MV/图集无展示位（`ui/ui.go:4` 明写不做 MV）、
 > 发现页区块重叠/需 tag 语义、榜单辅助参数与已接榜单重复、推荐权重语义风险/与扫码登录重复；
 > §7.1 内部协议 3 与 §7.2 评论弹幕 10 按分类不动。
 
@@ -343,4 +352,8 @@ MV/音频：`kmr_audio_mv` `krm_audio`✅
 「有端点没入口」本身不是缺陷——有些是基础设施（7.1），有些是设计上不做（7.2）。
 真正的浪费是「用户会用、端点也验证过，却没有任何入口」：本轮已把这类
 （榜单/推荐歌单详情、专辑页、歌手页、最近播放、搜索历史、播放模式、
-新歌新碟、私人 FM、歌单写操作、云盘）全部接通。
+新歌新碟、私人 FM、歌单写操作、云盘、账号资料/云端历史/歌手分类/歌曲资料/
+默认搜索词、账号安全、为你推荐/风格推荐/编辑精选/合并榜单）全部接通。
+余下情形同样有界：`sidedt`/`verify_user_info` 属登录验证码确认链路、扫码登录不经过
+（AGENTS.md S10）；`user_avatar_upload`/`user_cloud_upload` 的 BSS 外部传输未接入，
+运行期返回 `KindUnsupported`——都不是「用户会用却没入口」的浪费。
