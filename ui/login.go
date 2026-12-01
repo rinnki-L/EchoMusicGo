@@ -41,7 +41,10 @@ const loginPollInterval = 2 * time.Second
 // openLogin 打开遮罩并申请一张新二维码。
 func (s *Shell) openLogin() {
 	s.loginOpen = true
-	s.beginLogin()
+	// 每次打开回到酷狗二维码（QQ / 微信需用户显式切换）。
+	s.loginMethod = methodKugou
+	s.loginMethodIndex = methodKugou
+	s.beginMethodLogin()
 }
 
 // beginLogin 作废旧会话并异步申请二维码。界面可立即显示「正在获取二维码」。
@@ -162,29 +165,7 @@ func (s *Shell) applyLoginPoll(gen uint64, status domain.QrLoginStatus, err erro
 		s.login = loginAuthorized
 		s.stopLoginPoll()
 		if auth := status.Authorization; auth != nil {
-			s.loggedIn = true
-			s.nickname = auth.Nickname
-			s.avatarURL = auth.AvatarURL
-			if s.nickname == "" {
-				s.nickname = "已登录"
-			}
-			s.loginStatus = "登录成功：" + s.nickname + "。可以关闭此窗口了"
-			// 账号变了，作废在途的匿名/旧账号请求；下次进入「我的」时加载。
-			s.libraryGen++
-			s.libraryState = stateIdle
-			s.playlists = nil
-			// 账号资料卡也失效：登录后的昵称/会员与匿名时不同。
-			s.accountGen++
-			s.accountInfo = nil
-			s.accountState = stateIdle
-			s.recentTab = 0 // 云端历史属于上一个账号，切回本机页签
-			s.cloudHistoryRows = nil
-			s.cloudHistoryState = stateIdle
-			s.cloudHistoryGen++
-			// 登录后重拉发现页（每日推荐需要账号；榜单/推荐歌单一并刷新）。
-			if s.discoveryStarted {
-				s.reloadDiscovery()
-			}
+			s.applyAuthorizedLogin(auth)
 		} else {
 			// TODO(S3): 授权成功但没带账号信息时，接线层可再调 user_info 补昵称/头像。
 			s.loginStatus = "已授权，但服务端没有返回账号信息；可关闭后重试"
@@ -304,8 +285,11 @@ func (s *Shell) loginOverlay(c *ui.Context) {
 			Padding(20).Gap(12).Background(colorCard).Radius(CardRadius).
 			Shadow(0, 8, 28, 0, ui.RGBA(0, 0, 0, 0.35)).
 			Children(func() {
-				ui.Text(c, "扫码登录").FontSize(SectionSize).Bold()
-				ui.Text(c, "用酷狗 App 扫描二维码，授权后即可使用歌单与每日推荐").
+				ui.Text(c, "登录").FontSize(SectionSize).Bold()
+				if ui.Segmented(c, &s.loginMethodIndex, "酷狗二维码", "QQ", "微信").Changed() {
+					s.switchLoginMethod(s.loginMethodIndex)
+				}
+				ui.Text(c, loginMethodHint(s.loginMethod)).
 					TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 
 				if s.login == loginAuthorized {
@@ -332,7 +316,7 @@ func (s *Shell) loginOverlay(c *ui.Context) {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					if s.login != loginAuthorized {
 						if iconButton(c, iconRefresh, "刷新二维码", "刷新登录二维码").Clicked() {
-							s.beginLogin()
+							s.beginMethodLogin()
 						}
 					}
 					if iconButton(c, iconClose, "关闭", "关闭登录").Clicked() {

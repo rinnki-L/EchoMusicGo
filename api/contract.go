@@ -131,6 +131,14 @@ const (
 	OpPlaylistTags   Operation = "playlist_tags"
 	OpImportPlaylist Operation = "import_playlist"
 	OpPlaylistSort   Operation = "playlist_sort"
+
+	// B3（可分发版）：登录方式 6 端点（QQ / 微信）。
+	OpLoginQq         Operation = "login_qq"
+	OpLoginOpenplat   Operation = "login_openplat"
+	OpLoginQqQrCreate Operation = "login_qq_qr_create"
+	OpLoginQqQrCheck  Operation = "login_qq_qr_check"
+	OpLoginWxCreate   Operation = "login_wx_create"
+	OpLoginWxCheck    Operation = "login_wx_check"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。

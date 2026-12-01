@@ -99,6 +99,14 @@ import (
 	_ "probe/api/playlist_sort"
 	_ "probe/api/playlist_tags"
 
+	// B3（可分发版）：登录方式 6 端点
+	_ "probe/api/login_openplat"
+	_ "probe/api/login_qq"
+	_ "probe/api/login_qq_qr_check"
+	_ "probe/api/login_qq_qr_create"
+	_ "probe/api/login_wx_check"
+	_ "probe/api/login_wx_create"
+
 	// L1-P1（逐批登记）
 	_ "probe/api/album_detail"
 	_ "probe/api/artist_detail"
@@ -201,6 +209,8 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpUserBatchUnionVipinfo, api.OpUserPurchasedSongs, api.OpUserPurchasedAlbums,
 		api.OpUserGradeInfo, api.OpUserGradeProgress, api.OpYouthListenLevelRank,
 		api.OpPlaylistTags, api.OpImportPlaylist, api.OpPlaylistSort,
+		api.OpLoginQq, api.OpLoginOpenplat, api.OpLoginQqQrCreate, api.OpLoginQqQrCheck,
+		api.OpLoginWxCreate, api.OpLoginWxCheck,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)

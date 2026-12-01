@@ -238,6 +238,8 @@ type ShellDeps struct {
 
 	// Login 登录编排。
 	Login LoginDeps
+	// LoginMethods 额外登录方式（QQ / 微信）编排；全部为 nil 时只保留酷狗二维码。
+	LoginMethods LoginMethodDeps
 
 	// --- 设置 ---
 	// Quality 读默认音质（"standard"/"higher"/"flac"）；非法值回退 standard。
@@ -666,6 +668,12 @@ type Shell struct {
 	loginStatus string
 	loginGen    uint64
 	loginStop   chan struct{}
+
+	// B3：登录方式切换（0=酷狗二维码, 1=QQ, 2=微信）与其临时状态。
+	loginMethod      int
+	loginMethodIndex int
+	qqLogin          qqLoginState
+	wxKey            string
 
 	covers *coverCache
 

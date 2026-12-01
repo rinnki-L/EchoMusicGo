@@ -159,6 +159,7 @@ func main() {
 	artist := services.NewArtist(st, client)
 	personalFM := services.NewPersonalFM(st, client)
 	playlistWrite := services.NewPlaylistWrite(st, client)
+	loginMethods := services.NewLoginMethods(st, client)
 	cloud := services.NewCloud(st, client)
 	// 无入口端点接线的服务层：账号资料 / 云端历史 / 歌手分类 / 歌曲资料。
 	account := services.NewAccount(st, client)
@@ -999,6 +1000,12 @@ func main() {
 				}
 				return creds.Nickname, creds.UserID != 0
 			},
+		},
+		LoginMethods: appui.LoginMethodDeps{
+			QQCreate: loginMethods.QQCreate,
+			QQPoll:   loginMethods.QQPoll,
+			WXCreate: loginMethods.WXCreate,
+			WXPoll:   loginMethods.WXPoll,
 		},
 		LoadVolume: func() (float64, error) {
 			prefs, err := store.LoadPreferences(st)
