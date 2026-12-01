@@ -825,7 +825,7 @@ func (s *Shell) navActive(p page) bool {
 
 func (s *Shell) sidebar(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Width(180).FillHeight().Padding(14).Gap(6).
+	ui.Column(c).Width(230).FillHeight().Padding(14).Gap(6).
 		Background(colorShell).Radius(CardRadius).Children(func() {
 		ui.Text(c, "EchoMusic").FontSize(SectionSize).Bold()
 		ui.Text(c, "酷狗音乐 · 自用").TextColor(t.TextMuted).FontSize(CaptionSize)
@@ -845,20 +845,35 @@ func (s *Shell) sidebar(c *ui.Context) {
 			{pageSettings, "设置"},
 		}
 		for _, item := range nav {
-			label := item.label
-			active := s.navActive(item.p)
-			if active {
-				label = "● " + item.label
-			}
-			btn := ui.Button(c, label).FillWidth()
+			entry := item
+			active := s.navActive(entry.p)
+			btn := ui.ButtonBase(c).FillWidth().Height(34).Gap(8).Padding(0, 8).
+				Radius(ControlRadius).Label(entry.label)
 			if active {
 				// 上游选中态是 accent × 0.12 的淡色底 + 白字
 				// （SidebarNavigation.qml:83-84、ThemeColors.qml:28），
-				// 不是实心蓝按钮。
-				btn.Background(selectedTone(t.Accent)).TextColor(t.AccentText)
+				// 不是实心蓝按钮；左侧另有 3px accent 竖条。
+				btn = btn.Background(selectedTone(t.Accent))
+			} else if btn.Hovered() {
+				btn = btn.Background(t.Surface)
 			}
+			iconColor := t.TextMuted
+			textColor := t.Text
+			barColor := ui.Transparent
+			if active {
+				iconColor = t.AccentText
+				textColor = t.AccentText
+				barColor = t.Accent
+			}
+			btn = btn.Children(func() {
+				// 指示条始终占 3px：选中与否文字都不横跳。
+				ui.Box(c).Width(3).Height(18).Radius(1.5).Background(barColor)
+				ui.Icon(c, navIcon(entry.p)).Size(17, 17).TextColor(iconColor)
+				ui.Text(c, entry.label).FontSize(BodySize).TextColor(textColor)
+				ui.Spacer(c).Grow(1)
+			})
 			if btn.Clicked() {
-				s.navigate(item.p)
+				s.navigate(entry.p)
 			}
 		}
 
