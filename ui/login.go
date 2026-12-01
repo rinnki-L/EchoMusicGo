@@ -173,6 +173,14 @@ func (s *Shell) applyLoginPoll(gen uint64, status domain.QrLoginStatus, err erro
 			s.libraryGen++
 			s.libraryState = stateIdle
 			s.playlists = nil
+			// 账号资料卡也失效：登录后的昵称/会员与匿名时不同。
+			s.accountGen++
+			s.accountInfo = nil
+			s.accountState = stateIdle
+			s.recentTab = 0 // 云端历史属于上一个账号，切回本机页签
+			s.cloudHistoryRows = nil
+			s.cloudHistoryState = stateIdle
+			s.cloudHistoryGen++
 			// 登录后重拉发现页（每日推荐需要账号；榜单/推荐歌单一并刷新）。
 			if s.discoveryStarted {
 				s.reloadDiscovery()
@@ -230,6 +238,13 @@ func (s *Shell) logout() {
 			s.avatarURL = ""
 			s.playlists = nil
 			s.libraryState = stateIdle
+			s.accountInfo = nil
+			s.accountState = stateIdle
+			s.accountGen++
+			s.recentTab = 0
+			s.cloudHistoryRows = nil
+			s.cloudHistoryState = stateIdle
+			s.cloudHistoryGen++
 			s.daily = nil
 			s.dailyState = stateEmpty
 			s.libraryGen++ // 丢弃在途的旧账号响应

@@ -136,6 +136,9 @@ type ShellDeps struct {
 	// 搜索页顶部三个区块
 	// HotSearches 拉热搜分组；nil 时该区块显示「未接入」，搜索照常可用。
 	HotSearches func(ctx context.Context) ([]domain.HotSearchGroup, error)
+	// DefaultSearch 拉搜索框默认词（services.SearchService.DefaultWords 适配）。
+	// nil 时不显示推荐搜索区，也不改输入框占位文案。
+	DefaultSearch func(ctx context.Context) (*DefaultSearchWords, error)
 	// Suggest 拉输入联想（已按分组拍平成去重后的关键词）。
 	Suggest func(ctx context.Context, keyword string) ([]string, error)
 	// LoadSearchHistory / RecordSearch / ClearSearchHistory 是搜索历史的读写。
@@ -147,6 +150,9 @@ type ShellDeps struct {
 	// 我的 / 歌单详情
 	MyPlaylists    func(ctx context.Context) ([]PlaylistRow, error)
 	PlaylistTracks func(ctx context.Context, cloudListID uint64) ([]domain.SearchSong, error)
+	// Account 拉「我的」页账号资料（services.AccountService.Overview 适配）。
+	// nil 时账号卡片显示「未接入账号资料服务」，歌单列表照常可用。
+	Account func(ctx context.Context) (*AccountInfo, error)
 
 	// --- 歌单写操作（services.PlaylistWriteService 适配）---
 	// PlaylistTracksDetailed 读取曲目并附带 file_id 与 revision，供自建歌单的
@@ -168,6 +174,9 @@ type ShellDeps struct {
 	RecentPlays func(ctx context.Context, limit int) ([]RecentPlayRow, error)
 	// ClearPlayHistory 清空全部播放历史（页面「清空历史」二次确认后调用）。
 	ClearPlayHistory func() error
+	// CloudHistory 拉一页云端播放历史（services.CloudHistoryService.Page 适配），
+	// cursor 为空表示首页。nil 时最近播放页的「云端」页签显示未接入。
+	CloudHistory func(ctx context.Context, cursor string) (*CloudHistoryPage, error)
 	// 专辑详情（services.AlbumService 适配）。Songs 返回分页结果，
 	// pageSize 传 0 由服务层归一化成与上游一致的默认值。
 	AlbumDetail func(ctx context.Context, albumID uint64) (*AlbumInfo, error)
@@ -177,10 +186,17 @@ type ShellDeps struct {
 	ArtistDetail func(ctx context.Context, artistID uint64) (*ArtistInfo, error)
 	ArtistSongs  func(ctx context.Context, artistID uint64, page, pageSize uint32) (*domain.Page[domain.SearchSong], error)
 	ArtistAlbums func(ctx context.Context, artistID uint64, page, pageSize uint32) (*domain.Page[domain.AlbumSummary], error)
+	// ArtistDirectory 拉歌手分类目录（services.ArtistDirectoryService.Directory 适配）。
+	// sex/category/musician 取上一页返回的 ArtistFilterRow 原值；nil 时「歌手」页显示未接入。
+	ArtistDirectory func(ctx context.Context, sex, category, musician uint32) (*ArtistDirectoryPage, error)
 
 	// Lyrics 可选：返回定时歌词文档（services.LyricsService 适配，见 LyricDoc）。
 	// 返回 nil 文档或空 Lines 都按「没有可用歌词」处理。
 	Lyrics func(ctx context.Context, song domain.SearchSong) (*LyricDoc, error)
+
+	// SongInfo 拉歌曲资料 + 上榜记录（services.SongInfoService.Lookup 适配）。
+	// 入参是 MixSongID；nil 时「歌曲资料」页显示未接入。
+	SongInfo func(ctx context.Context, albumAudioID uint64) (*SongInfo, error)
 
 	// --- 云盘（services.CloudService 适配）---
 	// CloudList 拉一页云盘文件（pageSize 传 0 由服务层归一化成默认值）。
@@ -253,6 +269,10 @@ const (
 	pagePersonalFM
 	// pageCloud 是「云盘」页（云盘文件列表 + 云盘自己的取址播放）。
 	pageCloud
+	// pageArtists 是「歌手」分类目录页（artist_lists）。歌手详情仍走 pageArtist。
+	pageArtists
+	// pageSongInfo 是「歌曲资料」页（krm_audio + song_ranking），从播放栏进入。
+	pageSongInfo
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -282,6 +302,13 @@ type Shell struct {
 	hotState  searchState
 	hotErr    string
 	hotGen    uint64
+
+	// 搜索框默认词（search_default）：Main 兼作输入框占位文案。
+	searchDefaultWords []string
+	searchDefaultMain  string
+	searchDefaultState searchState
+	searchDefaultErr   string
+	searchDefaultGen   uint64
 
 	// 搜索历史（最新在前，上限由 store 统一为 20 条）
 	history      []string
@@ -379,6 +406,40 @@ type Shell struct {
 	recentGen          uint64
 	recentList         ui.ListState
 	recentClearConfirm bool // 「清空历史」二次确认：true 时操作行显示确认/取消
+
+	// --- 云端播放历史（user_history，最近播放页的第二个页签）---
+	recentTab           int // 0 = 本机，1 = 云端
+	cloudHistoryRows    []CloudHistoryItem
+	cloudHistoryState   searchState
+	cloudHistoryErr     string
+	cloudHistoryGen     uint64
+	cloudHistoryList    ui.ListState
+	cloudHistoryCursor  string
+	cloudHistoryHasMore bool
+	cloudHistoryMore    bool // 正在加载下一页
+	cloudHistoryMoreErr string
+
+	// --- 「我的」账号资料（user_detail + user_info + user_vip_detail）---
+	accountInfo  *AccountInfo
+	accountState searchState
+	accountErr   string
+	accountGen   uint64
+
+	// --- 歌手分类目录（artist_lists）---
+	artistDir      *ArtistDirectoryPage
+	artistDirState searchState
+	artistDirErr   string
+	artistDirGen   uint64
+	artistDirSex   int // SexFilters 下标
+	artistDirType  int // TypeFilters 下标
+	artistDirList  ui.ListState
+
+	// --- 歌曲资料（krm_audio + song_ranking）---
+	songInfo       *SongInfo
+	songInfoState  searchState
+	songInfoErr    string
+	songInfoGen    uint64
+	songInfoSongID uint64
 	// --- 返回栈（详情页互跳）---
 	back []navTarget
 
@@ -478,16 +539,18 @@ func NewShell(deps ShellDeps) *Shell {
 		deps.Update = func(fn func()) { fn() }
 	}
 	s := &Shell{
-		deps:         deps,
-		update:       deps.Update,
-		page:         pageDiscover,
-		player:       deps.Player,
-		volume:       1,
-		login:        loginClosed,
-		topPick:      -1,
-		newAlbumPick: -1,
-		searchStatus: "输入歌名，回车或点「搜索歌曲」开始",
-		covers:       newCoverCache(deps.FetchCover, deps.Update),
+		deps:          deps,
+		update:        deps.Update,
+		page:          pageDiscover,
+		player:        deps.Player,
+		volume:        1,
+		login:         loginClosed,
+		topPick:       -1,
+		newAlbumPick:  -1,
+		artistDirSex:  -1,
+		artistDirType: -1,
+		searchStatus:  "输入歌名，回车或点「搜索歌曲」开始",
+		covers:        newCoverCache(deps.FetchCover, deps.Update),
 	}
 	if s.player != nil {
 		s.player.SetVolume(s.volume)
@@ -581,12 +644,21 @@ func (s *Shell) View(c *ui.Context) {
 	}
 	if s.page == pageRecent {
 		s.ensureRecent()
+		if s.recentTab == 1 {
+			s.ensureCloudHistory()
+		}
 	}
 	if s.page == pagePersonalFM {
 		s.ensurePersonalFM()
 	}
 	if s.page == pageCloud {
 		s.ensureCloud()
+	}
+	if s.page == pageArtists {
+		s.ensureArtistDirectory()
+	}
+	if s.page == pageSongInfo {
+		s.ensureSongInfo()
 	}
 
 	ui.Column(c).Fill().Children(func() {
@@ -631,9 +703,14 @@ func (s *Shell) switchPage(p page) {
 	case pageRecent:
 		// 每次进入最近播放都重新读一次：别的页面播放后历史会增长。
 		s.loadRecent()
+		if s.recentTab == 1 {
+			s.loadCloudHistory("", false)
+		}
 	case pageCloud:
 		// 云盘首屏由 ensureCloud 按需加载（未登录时先给登录引导）。
 		s.ensureCloud()
+	case pageArtists:
+		s.ensureArtistDirectory()
 	}
 }
 
@@ -670,6 +747,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 		}{
 			{pageDiscover, "发现"},
 			{pageSearch, "搜索"},
+			{pageArtists, "歌手分类"},
 			{pagePersonalFM, "私人 FM"},
 			{pageLibrary, "我的"},
 			{pageRecent, "最近播放"},
@@ -746,6 +824,10 @@ func (s *Shell) contentArea(c *ui.Context) {
 			s.personalFMPage(c)
 		case pageCloud:
 			s.cloudPage(c)
+		case pageArtists:
+			s.artistDirectoryPage(c)
+		case pageSongInfo:
+			s.songInfoPage(c)
 		}
 	})
 }
@@ -787,6 +869,7 @@ func (s *Shell) ensureLibrary() {
 	if s.libraryState == stateIdle {
 		s.loadLibrary()
 	}
+	s.ensureAccount()
 }
 
 // --- 小工具 ---

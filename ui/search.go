@@ -38,8 +38,86 @@ func (s *Shell) ensureSearch() {
 		return
 	}
 	s.searchStarted = true
+	s.loadDefaultSearch()
 	s.loadHotSearches()
 	s.loadSearchHistory()
+}
+
+// ---------------- 默认搜索词 ----------------
+
+// DefaultSearchWords 是搜索框默认词（services.DefaultSearchWords 的适配目标）。
+// Main 兼作输入框占位文案；Words 是推荐入口。
+type DefaultSearchWords struct {
+	Main  string
+	Words []string
+}
+
+func (s *Shell) loadDefaultSearch() {
+	s.searchDefaultGen++
+	gen := s.searchDefaultGen
+	s.searchDefaultErr = ""
+	if s.deps.DefaultSearch == nil {
+		s.searchDefaultState = stateUnavailable
+		return
+	}
+	s.searchDefaultState = stateLoading
+	fetch := s.deps.DefaultSearch
+	go func() {
+		words, err := fetch(context.Background())
+		s.update(func() { s.applyDefaultSearch(gen, words, err) })
+	}()
+}
+
+func (s *Shell) applyDefaultSearch(gen uint64, words *DefaultSearchWords, err error) {
+	if gen != s.searchDefaultGen {
+		return
+	}
+	if err != nil {
+		// 默认词只是入口提示，失败不挡搜索：留一句原因即可。
+		log.Printf("ui: 默认搜索词加载失败: %v", err)
+		s.searchDefaultState = stateError
+		s.searchDefaultErr = briefReason(err)
+		return
+	}
+	if words == nil || len(words.Words) == 0 {
+		s.searchDefaultState = stateEmpty
+		s.searchDefaultMain = ""
+		s.searchDefaultWords = nil
+		return
+	}
+	s.searchDefaultWords = words.Words
+	s.searchDefaultMain = strings.TrimSpace(words.Main)
+	s.searchDefaultState = stateLoaded
+}
+
+// defaultSearchSection 画推荐搜索词；点一个即搜索。
+func (s *Shell) defaultSearchSection(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Text(c, "推荐搜索").FontSize(15).Bold()
+		switch s.searchDefaultState {
+		case stateLoading:
+			ui.Text(c, "推荐搜索加载中…").TextColor(t.TextMuted).FontSize(12)
+			return
+		case stateError:
+			ui.Text(c, "推荐搜索暂时不可用："+s.searchDefaultErr).TextColor(t.TextMuted).FontSize(12)
+			return
+		case stateEmpty:
+			ui.Text(c, "服务端没有推荐搜索词：可直接输入关键词").TextColor(t.TextMuted).FontSize(12)
+			return
+		case stateUnavailable:
+			ui.Text(c, "未接入推荐搜索服务").TextColor(t.TextMuted).FontSize(12)
+			return
+		}
+		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+			for _, word := range s.searchDefaultWords {
+				keyword := word
+				ui.Text(c, keyword).Padding(4, 8).Radius(t.Radius).
+					Background(t.Surface).OnClick(func() {
+					s.searchKeywordClicked(keyword)
+				})
+			}
+		})
+	})
 }
 
 // ---------------- 热搜 ----------------
@@ -242,6 +320,7 @@ func (s *Shell) applySuggest(gen uint64, words []string, err error) {
 func (s *Shell) searchTopBlocks(c *ui.Context, t *ui.Theme) {
 	keyword := strings.TrimSpace(s.query)
 	if keyword == "" {
+		s.defaultSearchSection(c, t)
 		s.hotSection(c, t)
 		s.historySection(c, t)
 		return

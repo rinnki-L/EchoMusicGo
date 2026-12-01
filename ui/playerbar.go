@@ -112,6 +112,13 @@ func (s *Shell) playerBar(c *ui.Context) {
 		if ui.Button(c, "歌词").Clicked() {
 			s.toggleLyrics()
 		}
+		if ui.Button(c, "资料").Label("歌曲资料").Clicked() {
+			if s.hasPlaying {
+				s.openSongInfo(s.nowPlaying)
+			} else {
+				s.notice = "先在搜索或歌单里播放一首歌，再看歌曲资料"
+			}
+		}
 
 		volW := float32(72)
 		if narrow {

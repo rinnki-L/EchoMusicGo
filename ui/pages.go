@@ -548,7 +548,12 @@ func (s *Shell) searchPage(c *ui.Context) {
 	ui.Column(c).Fill().Gap(10).Children(func() {
 		ui.Text(c, "搜索").FontSize(22).Bold()
 		ui.Row(c).Gap(8).Children(func() {
-			input := ui.TextInput(c, &s.query).Placeholder("输入歌名").
+			placeholder := "输入歌名"
+			// 服务端默认词兼作占位提示（搜什么会被推荐）；没有就退回通用文案。
+			if strings.TrimSpace(s.searchDefaultMain) != "" {
+				placeholder = s.searchDefaultMain
+			}
+			input := ui.TextInput(c, &s.query).Placeholder(placeholder).
 				Label("搜索关键词").Width(320)
 			if input.Submitted() || ui.PrimaryButton(c, "搜索歌曲").Clicked() {
 				s.doSearch()
@@ -699,6 +704,7 @@ func (s *Shell) libraryPage(c *ui.Context) {
 				}
 				if ui.Button(c, "刷新").Clicked() {
 					s.loadLibrary()
+					s.loadAccount()
 				}
 			}
 		})
@@ -713,6 +719,9 @@ func (s *Shell) libraryPage(c *ui.Context) {
 			})
 			return
 		}
+
+		// 账号卡片（资料 / 会员 / 身份标签）。三端点失败只影响这张卡。
+		s.accountSection(c, t)
 
 		if s.libraryCreating {
 			s.createPlaylistControls(c, t)

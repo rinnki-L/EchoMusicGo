@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"strings"
 
+	"probe/api/search_default"
 	"probe/api/search_hot"
 	"probe/api/search_suggest"
 	"probe/apiutil"
@@ -22,7 +23,14 @@ import (
 // 联想条数沿用上游默认值（search_suggest.rs:100-105 的 default_limit=10）：
 // 由 api/search_suggest.Execute 在 Query 的 limit 为 0 时填充，这里不重复默认值。
 
-// SearchService 是搜索页顶部三个区块的编排入口。零值不可用，必须用 NewSearch。
+// DefaultSearchWords 是搜索框默认词：Main 首选（空串表示服务端没给），
+// Words 是去重后的全部候选。
+type DefaultSearchWords struct {
+	Main  string
+	Words []string
+}
+
+// SearchService 是搜索页顶部区块的编排入口。零值不可用，必须用 NewSearch。
 type SearchService struct {
 	st     *store.Store
 	client EndpointCaller
@@ -106,6 +114,56 @@ func flattenSuggestions(res *search_suggest.Suggestions) []string {
 	}
 	return out
 }
+
+// DefaultWords 拉搜索框默认词（search_default）。这些词是搜索页在用户输入前
+// 展示的推荐入口，点击即搜索。服务端没给词时返回空结果，不编造默认关键词。
+// 上游该端点不要求登录（api/search_default/op.go 只用 userid 字段）。
+func (s *SearchService) DefaultWords(ctx context.Context) (*DefaultSearchWords, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := s.identity()
+	if err != nil {
+		return nil, err
+	}
+	res, apiErr := search_default.Execute(ctx, s.client, id)
+	if apiErr != nil {
+		return nil, apiErr
+	}
+	if res == nil {
+		return &DefaultSearchWords{}, nil
+	}
+	words := make([]string, 0, len(res.Promotions))
+	seen := make(map[string]struct{}, len(res.Promotions))
+	for _, promo := range res.Promotions {
+		// main_title 是搜索框里的主词，title 是活动标题；优先主词，
+		// 两者都为空就跳过（副标题不当作可搜索关键词）。
+		word := strings.TrimSpace(promo.MainTitle)
+		if word == "" {
+			word = strings.TrimSpace(promo.Title)
+		}
+		if word == "" {
+			continue
+		}
+		if _, ok := seen[word]; ok {
+			continue
+		}
+		seen[word] = struct{}{}
+		words = append(words, word)
+	}
+	if len(words) > defaultSearchWordsShown {
+		words = words[:defaultSearchWordsShown]
+	}
+	out := &DefaultSearchWords{Words: words}
+	if len(words) > 0 {
+		out.Main = words[0]
+	}
+	return out, nil
+}
+
+// defaultSearchWordsShown 是默认词最多展示条数：搜索框下的一排入口，
+// 铺太多会挤掉热搜。
+const defaultSearchWordsShown = 8
 
 // History 读搜索历史（最新在前）。
 func (s *SearchService) History() ([]string, error) {

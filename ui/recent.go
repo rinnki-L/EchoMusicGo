@@ -126,10 +126,21 @@ func (s *Shell) recentPage(c *ui.Context) {
 		ui.Row(c).FillWidth().Children(func() {
 			ui.Text(c, "最近播放").FontSize(22).Bold()
 			ui.Spacer(c).Grow(1)
-			if s.recentState == stateLoaded {
+			// 「清空历史」只清本机 SQLite；云端历史是账号数据，不提供清空入口。
+			if s.recentTab == 0 && s.recentState == stateLoaded {
 				s.clearHistoryControls(c, t)
 			}
 		})
+
+		if ui.Segmented(c, &s.recentTab, "本机", "云端").Changed() {
+			if s.recentTab == 1 {
+				s.ensureCloudHistory()
+			}
+		}
+		if s.recentTab == 1 {
+			s.cloudHistorySection(c, t)
+			return
+		}
 
 		if msg, show := stateMessage(s.recentState, s.recentErr,
 			"还没有播放记录：去搜索或发现页听一首"); show {
