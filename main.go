@@ -274,6 +274,14 @@ func main() {
 		}
 		return services.SearchFunc(client, id)(ctx, keyword)
 	}
+	// 分页搜索：带上 page/pageSize，返回是否还有更多；搜索页「加载更多」用。
+	searchPage := func(ctx context.Context, keyword string, page, pageSize uint32) ([]domain.SearchSong, bool, error) {
+		id, err := services.Identity(st)
+		if err != nil {
+			return nil, false, err
+		}
+		return services.SearchPageFunc(client, id)(ctx, keyword, page, pageSize)
+	}
 
 	// ---- 窗口：主窗口 / 迷你播放器 / 桌面歌词 ----
 	var app *appui.Shell
@@ -468,7 +476,8 @@ func main() {
 	}
 
 	app = appui.NewShell(appui.ShellDeps{
-		Search: search,
+		Search:     search,
+		SearchPage: searchPage,
 		Play: func(ctx context.Context, song domain.SearchSong) error {
 			cachePlayedSong(song)
 			reporter.ResetPosition() // 切歌：丢弃上一曲的采样点，避免跳变计入时长

@@ -101,8 +101,11 @@ type RecentPlayRow struct {
 // ShellDeps 是界面外壳的全部外部依赖。任何函数为 nil 时对应区块显示
 // 「未接入」，不 panic；这既方便 Tester，也让 main.go 可以分步接线。
 type ShellDeps struct {
-	// Search 搜索歌曲。
+	// Search 搜索歌曲（仅首页）。SearchPage 非 nil 时优先走分页搜索。
 	Search func(ctx context.Context, keyword string) ([]domain.SearchSong, error)
+	// SearchPage 是带分页的搜索，优先于 Search。page 从 1 开始，返回本页结果、
+	// 是否还有更多。未接入时回退到 Search（单页、不显示「加载更多」）。
+	SearchPage func(ctx context.Context, keyword string, page, pageSize uint32) (songs []domain.SearchSong, hasMore bool, err error)
 	// Play 完成取址 + Open + Play + 播放历史；由服务层实现。
 	Play func(ctx context.Context, song domain.SearchSong) error
 	// Preload 可选：播放成功后预取下一首（player.Preload 适配）。
@@ -383,6 +386,13 @@ type Shell struct {
 	searchCommitted bool
 	// searchStarted 让热搜/历史只在第一次进入搜索页时加载。
 	searchStarted bool
+	// 搜索结果分页（SearchPage 接入时生效）：searchPage 是已加载到第几页，
+	// searchHasMore 表示还有下一页，searchLoadingMore 表示正在追加，
+	// searchMoreGen 作废过期的「加载更多」响应。
+	searchPageNum     uint32
+	searchHasMore     bool
+	searchLoadingMore bool
+	searchMoreGen     uint64
 
 	// 热搜
 	hotGroups []domain.HotSearchGroup

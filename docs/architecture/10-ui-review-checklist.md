@@ -76,10 +76,16 @@
 - [ ] P2 首页骨架屏（上游 `SearchResultsSkeleton.qml` 风格）
 - [ ] P1 私人 FM 大封面/推荐理由/相似度/上一首/不喜欢/下一首对齐 `Discovery/PersonalFm*.qml`
 
-### 3.5 搜索（`ui/search.go`，上游 `Search/SearchPage.qml`、`SearchBox.qml`、`SearchHeader.qml`）
-- [ ] P0 搜索框样式、聚焦态、清除按钮、回车提交
-- [ ] P1 热搜/联想/历史三块的布局与三态；250ms 防抖联想
-- [ ] P1 结果行内 歌手/专辑 可点跳转；结果分页/加载更多
+### 3.5 搜索（`ui/search.go`、`ui/pages.go`，上游 `Search/SearchPage.qml`、`SearchBox.qml`、`SearchHeader.qml`）
+> 2026-12-02 本轮：搜索框加**清除按钮**（有输入时显示，`iconClose`，「清除搜索」），回车/「搜索歌曲」提交此前已在；
+> 结果**分页**：新增 `ShellDeps.SearchPage`（page/pageSize + hasMore），`doSearch` 优先走分页，
+> 结果底部「加载更多」追加下一页（`loadMoreSearch/applyMoreSearch`，同 `searchMoreGen` 丢弃过期响应），
+> `services.SearchPageFunc` 按 `total` 计算 hasMore。热搜/联想/历史三块与 250ms 防抖此前已实现；
+> 结果行内歌手/专辑可点跳转此前已实现（`searchArtistLinks/searchAlbumLink`）。
+> 新增测试：`TestSearchLoadMorePagination`、`TestSearchClearButtonResets`、`TestSearchPageFunc_*`。
+- [x] P0 搜索框样式、聚焦态、清除按钮、回车提交（清除按钮本轮加；聚焦/圆角沿用 TextInput 默认）
+- [x] P1 热搜/联想/历史三块的布局与三态；250ms 防抖联想
+- [x] P1 结果行内 歌手/专辑 可点跳转；结果分页/加载更多（`SearchPage` + 「加载更多」）
 - [ ] P2 搜索建议高亮、最近搜索删除
 
 ### 3.6 我的歌单 / 歌单详情（`ui/pages.go`、`ui/playlist_dialogs.go`，上游 `Library/`、`Playlists/`）

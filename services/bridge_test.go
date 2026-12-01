@@ -168,3 +168,33 @@ func TestResolveFunc_EmptyURLs(t *testing.T) {
 		t.Fatalf("空 URL 应报错，实际: %v", err)
 	}
 }
+
+func TestSearchPageFunc_FirstPageHasMore(t *testing.T) {
+	// total=3、page=1、size=2 → 还有更多。
+	raw := []byte(`{"status":1,"error_code":0,"data":{"page":1,"pagesize":2,"total":3,"lists":[{"MixSongID":"1","FileHash":"a","SongName":"甲","Singers":[{"id":1,"name":"歌手"}]},{"MixSongID":"2","FileHash":"b","SongName":"乙","Singers":[{"id":2,"name":"歌手"}]}]}}`)
+	c := &fakeClient{responses: [][]byte{raw}}
+	songs, hasMore, err := SearchPageFunc(c, AnonymousIdentity())(context.Background(), "测试", 1, 2)
+	if err != nil {
+		t.Fatalf("SearchPageFunc 失败: %v", err)
+	}
+	if len(songs) != 2 || !hasMore {
+		t.Fatalf("songs=%d hasMore=%v，期望 2/true", len(songs), hasMore)
+	}
+	ep := c.endpoints[0]
+	if ep.Params["page"] != "1" || ep.Params["pagesize"] != "2" {
+		t.Errorf("分页参数不符: %v", ep.Params)
+	}
+}
+
+func TestSearchPageFunc_LastPageNoMore(t *testing.T) {
+	// total=3、page=2、size=2 → 已到末页。
+	raw := []byte(`{"status":1,"error_code":0,"data":{"page":2,"pagesize":2,"total":3,"lists":[{"MixSongID":"3","FileHash":"c","SongName":"丙","Singers":[{"id":3,"name":"歌手"}]}]}}`)
+	c := &fakeClient{responses: [][]byte{raw}}
+	songs, hasMore, err := SearchPageFunc(c, AnonymousIdentity())(context.Background(), "测试", 2, 2)
+	if err != nil {
+		t.Fatalf("SearchPageFunc 失败: %v", err)
+	}
+	if len(songs) != 1 || hasMore {
+		t.Fatalf("songs=%d hasMore=%v，期望 1/false", len(songs), hasMore)
+	}
+}

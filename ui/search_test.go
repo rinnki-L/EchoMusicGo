@@ -481,3 +481,88 @@ func TestSearchBlocksUnavailableWithoutDeps(t *testing.T) {
 		t.Fatalf("未接线文案未渲染：%v", tt.Texts())
 	}
 }
+
+// ---------------- 结果分页 / 清除按钮 ----------------
+
+// SearchPage 接入时：首页 hasMore=true 显示「加载更多」，点击后追加下一页，
+// 末页 hasMore=false 后按钮消失（对齐上游 SearchPage.qml 的 loadMore）。
+func TestSearchLoadMorePagination(t *testing.T) {
+	q := newCallbackQueue()
+	var pages []uint32
+	s := newTestShell(ShellDeps{
+		Update: q.update,
+		SearchPage: func(ctx context.Context, keyword string, page, size uint32) ([]domain.SearchSong, bool, error) {
+			pages = append(pages, page)
+			if page == 1 {
+				return []domain.SearchSong{song("1", "第一页甲"), song("2", "第一页乙")}, true, nil
+			}
+			return []domain.SearchSong{song("3", "第二页丙")}, false, nil
+		},
+	})
+	s.page = pageSearch
+	s.searchStarted = true
+	s.query = "测试"
+	s.doSearch()
+	q.wait(t, 1)
+	if s.searchState != stateLoaded || len(s.results) != 2 || !s.searchHasMore {
+		t.Fatalf("首屏：state=%v results=%d hasMore=%v", s.searchState, len(s.results), s.searchHasMore)
+	}
+
+	tt := ui.NewTester(ShellView(s), 960, 720)
+	tt.Frame()
+	if !tt.HasText("加载更多") {
+		t.Fatalf("应显示「加载更多」；已渲染：%v", tt.Texts())
+	}
+	if err := tt.Click("加载更多"); err != nil {
+		t.Fatalf("点击加载更多失败: %v", err)
+	}
+	q.wait(t, 1)
+	if len(s.results) != 3 || s.searchHasMore {
+		t.Fatalf("追加后：results=%d hasMore=%v", len(s.results), s.searchHasMore)
+	}
+	if len(pages) != 2 || pages[0] != 1 || pages[1] != 2 {
+		t.Fatalf("请求页码=%v，期望 [1 2]", pages)
+	}
+	tt.Frame()
+	if !tt.HasText("第二页丙") {
+		t.Fatal("第二页结果未渲染")
+	}
+	if tt.HasText("加载更多") {
+		t.Fatal("没有更多时不应再显示「加载更多」")
+	}
+}
+
+// 清除按钮：点击后输入框清空、结果清空、回到 idle（热搜/历史重新可见）。
+func TestSearchClearButtonResets(t *testing.T) {
+	q := newCallbackQueue()
+	s := newTestShell(ShellDeps{
+		Update: q.update,
+		Search: func(ctx context.Context, keyword string) ([]domain.SearchSong, error) {
+			return []domain.SearchSong{song("1", "结果"+keyword)}, nil
+		},
+	})
+	s.page = pageSearch
+	s.searchStarted = true
+	s.query = "晴天"
+	s.doSearch()
+	q.wait(t, 1)
+
+	tt := ui.NewTester(ShellView(s), 960, 720)
+	tt.Frame()
+	if !tt.HasText("结果晴天") {
+		t.Fatalf("结果未渲染；已渲染：%v", tt.Texts())
+	}
+	if err := tt.Click("清除"); err != nil {
+		t.Fatalf("点击清除失败: %v", err)
+	}
+	tt.Frame()
+	if strings.TrimSpace(s.query) != "" {
+		t.Fatalf("清除后 query=%q", s.query)
+	}
+	if s.searchState != stateIdle || len(s.results) != 0 {
+		t.Fatalf("清除后 state=%v results=%d", s.searchState, len(s.results))
+	}
+	if tt.HasText("结果晴天") {
+		t.Fatal("清除后不应还显示旧结果")
+	}
+}

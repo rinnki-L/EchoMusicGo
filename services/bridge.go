@@ -50,6 +50,37 @@ func SearchFunc(c search.Client, id apiutil.Identity) func(context.Context, stri
 	}
 }
 
+// SearchPageFunc 返回带分页的搜索函数签名：page 从 1 开始，按服务端 total
+// 计算是否还有更多（total 缺失时退回「本页是否满页」的近似判断）。
+// 与 SearchFunc 共用 search.ExecuteDTO，只是把 page/pageSize 透传出去。
+func SearchPageFunc(c search.Client, id apiutil.Identity) func(context.Context, string, uint32, uint32) ([]domain.SearchSong, bool, error) {
+	return func(ctx context.Context, kw string, page, pageSize uint32) ([]domain.SearchSong, bool, error) {
+		if page == 0 {
+			page = 1
+		}
+		if pageSize == 0 {
+			pageSize = 30
+		}
+		res, err := search.ExecuteDTO(ctx, c, id, domain.SearchQuery{
+			Keyword: kw, Kind: domain.KindSong, Page: page, PageSize: pageSize,
+		})
+		if err != nil {
+			return nil, false, err
+		}
+		pg, ok := res.Value.(*domain.Page[domain.SearchSong])
+		if !ok || res.Kind != domain.ResultsSongs {
+			return nil, false, fmt.Errorf("搜索结果类型异常: %q", res.Kind)
+		}
+		hasMore := false
+		if pg.Total != nil {
+			hasMore = uint64(page)*uint64(pageSize) < *pg.Total
+		} else {
+			hasMore = len(pg.Items) == int(pageSize)
+		}
+		return pg.Items, hasMore, nil
+	}
+}
+
 // ResolveFunc 返回 ui.New 需要的取址函数签名。
 // 把 SearchSong 映射成 playback.Query（domain/playback.go:61-69），
 // 再把 PlaybackSource 映射成 player.Source。与 PlaybackService 共用
