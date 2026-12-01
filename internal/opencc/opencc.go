@@ -32,6 +32,8 @@ type dictionary struct {
 var (
 	once  sync.Once
 	dicts map[string]*dictionary
+	// 预合并后的阶段词典（loadAll 时构建一次），避免每次 Convert 重新合并。
+	st, ts, tw, hk, twr *dictionary
 )
 
 func loadAll() {
@@ -43,6 +45,11 @@ func loadAll() {
 	} {
 		dicts[name] = parseDict(name)
 	}
+	st = merge("STPhrases.txt", "STCharacters.txt")
+	ts = merge("TSPhrases.txt", "TSCharacters.txt")
+	tw = merge("TWPhrases.txt", "TWVariants.txt")
+	hk = merge("HKPhrases.txt", "HKVariants.txt")
+	twr = merge("TWVariantsRevPhrases.txt", "TWVariantsRev.txt")
 }
 
 func parseDict(name string) *dictionary {
@@ -144,18 +151,15 @@ func Convert(text, profile string) (string, error) {
 	once.Do(loadAll)
 	switch profile {
 	case "s2t":
-		return merge("STPhrases.txt", "STCharacters.txt").convert(text), nil
+		return st.convert(text), nil
 	case "t2s":
-		return merge("TSPhrases.txt", "TSCharacters.txt").convert(text), nil
+		return ts.convert(text), nil
 	case "s2tw":
-		out := merge("STPhrases.txt", "STCharacters.txt").convert(text)
-		return merge("TWPhrases.txt", "TWVariants.txt").convert(out), nil
+		return tw.convert(st.convert(text)), nil
 	case "s2hk":
-		out := merge("STPhrases.txt", "STCharacters.txt").convert(text)
-		return merge("HKPhrases.txt", "HKVariants.txt").convert(out), nil
+		return hk.convert(st.convert(text)), nil
 	case "s2t-variants":
-		out := merge("STPhrases.txt", "STCharacters.txt").convert(text)
-		return merge("TWVariantsRevPhrases.txt", "TWVariantsRev.txt").convert(out), nil
+		return twr.convert(st.convert(text)), nil
 	default:
 		return "", fmt.Errorf("opencc: 不支持的 profile %q", profile)
 	}
