@@ -115,6 +115,8 @@ func main() {
 	cloudHistory := services.NewCloudHistory(st, client)
 	artistDirectory := services.NewArtistDirectory(st, client)
 	songInfo := services.NewSongInfo(st, client)
+	// 方向 B：账号安全与资料管理（设备列表/踢线/资料编辑/头像）。
+	accountSecurity := services.NewAccountSecurity(st, client)
 	queue := playback.Queue()
 
 	// 播放历史只存 song_id，最近播放页要显示歌名/歌手/封面，因此在开始播放时
@@ -629,6 +631,46 @@ func main() {
 				return nil, err
 			}
 			return &appui.DefaultSearchWords{Main: words.Main, Words: words.Words}, nil
+		},
+		// ---- 方向 B：账号与安全（设备列表/踢线/资料编辑/头像）----
+		DeviceSessions: func(ctx context.Context) ([]appui.DeviceSession, error) {
+			devices, err := accountSecurity.Devices(ctx)
+			if err != nil {
+				return nil, err
+			}
+			rows := make([]appui.DeviceSession, 0, len(devices))
+			for _, d := range devices {
+				rows = append(rows, appui.DeviceSession{
+					ID: d.ID, TransportFingerprint: d.TransportFingerprint,
+					Model: d.Model, Platform: d.Platform, Location: d.Location,
+					LoginType: d.LoginType, ActiveAtSeconds: d.ActiveAtSeconds,
+					AppID: d.AppID, ClientVersion: d.ClientVersion, Current: d.Current,
+				})
+			}
+			return rows, nil
+		},
+		KickDevice: func(ctx context.Context, row appui.DeviceSession) error {
+			return accountSecurity.KickDevice(ctx, domain.LoginDevice{
+				ID: row.ID, TransportFingerprint: row.TransportFingerprint,
+				Model: row.Model, Platform: row.Platform, Location: row.Location,
+				LoginType: row.LoginType, ActiveAtSeconds: row.ActiveAtSeconds,
+				AppID: row.AppID, ClientVersion: row.ClientVersion, Current: row.Current,
+			})
+		},
+		UpdateProfile: func(ctx context.Context, patch appui.ProfilePatch) error {
+			return accountSecurity.UpdateProfile(ctx, services.ProfilePatch{
+				Nickname: patch.Nickname, Gender: patch.Gender, Birthday: patch.Birthday,
+				Signature: patch.Signature, Province: patch.Province, City: patch.City,
+			})
+		},
+		// 图片上传在无外部 BSS 传输时返回 KindUnsupported，UI 显示「不支持」。
+		UploadAvatar: accountSecurity.UploadAvatar,
+		UpdateAvatar: func(ctx context.Context, fileName string) (appui.AvatarUpdate, error) {
+			res, err := accountSecurity.UpdateAvatar(ctx, fileName)
+			if err != nil || res == nil {
+				return appui.AvatarUpdate{}, err
+			}
+			return appui.AvatarUpdate{AvatarURL: res.AvatarURL, ReviewPending: res.ReviewPending}, nil
 		},
 		// 专辑详情：元数据 + 分页曲目（pageSize 传 0 由服务层取上游默认值）。
 		AlbumDetail: func(ctx context.Context, albumID uint64) (*appui.AlbumInfo, error) {
