@@ -237,6 +237,19 @@ type ShellDeps struct {
 	// DeleteComment 删除评论。
 	DeleteComment func(ctx context.Context, resource, id, commentID, threadID string) error
 
+	// --- MV/视频（D 批，services.VideoService 适配）---
+	// MVCollected 列出收藏的 MV（user_video_collect）。
+	MVCollected func(ctx context.Context, page, pageSize uint32) ([]MVRow, error)
+	// MVOpenURL 按可播 hash 取直链（video_url，MP4）。
+	MVOpenURL func(ctx context.Context, hash string) (string, error)
+	// MVOpenPlayer 用直链创建 ui/video 播放器（main 用 video.OpenURL）。
+	MVOpenPlayer func(url string) (*ui.VideoPlayer, error)
+	// MVCollect / MVUncollect 收藏/取消收藏（mv_collect / mv_collect_del）。
+	MVCollect   func(ctx context.Context, videoID uint64) error
+	MVUncollect func(ctx context.Context, videoID uint64) error
+	// MVFullscreen 切换全屏（窗口级，可选）。
+	MVFullscreen func()
+
 	// --- 云盘（services.CloudService 适配）---
 	// CloudList 拉一页云盘文件（pageSize 传 0 由服务层归一化成默认值）。
 	CloudList func(ctx context.Context, page, pageSize uint32) (*CloudPage, error)
@@ -341,6 +354,8 @@ const (
 	pagePlaylistTags
 	// pageImportPlaylist 是「导入歌单」页（import_playlist 分享链接导入）。
 	pageImportPlaylist
+	// pageMV 是「MV」页（收藏 MV 列表 + ui/video 播放）。
+	pageMV
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -580,6 +595,19 @@ type Shell struct {
 	commentReplyTarget CommentRow
 	commentReplyInput  string
 	commentDeleteID    string // 非空表示等待二次确认删除该评论
+
+	// --- MV/视频（D 批）---
+	mvRows      []MVRow
+	mvState     searchState
+	mvErr       string
+	mvGen       uint64
+	mvCurrent   *MVRow
+	mvPlayer    *ui.VideoPlayer
+	mvURL       string
+	mvBusy      bool
+	mvCollected bool
+	mvPlaying   bool
+	mvSeek      float64
 	// --- 返回 / 前进栈（详情页互跳；标题栏按钮驱动）---
 	back    []navTarget
 	forward []navTarget
@@ -922,6 +950,8 @@ func (s *Shell) switchPage(p page) {
 		s.ensureAccountSecurity()
 	case pagePlaylistTags:
 		s.ensurePlaylistTags()
+	case pageMV:
+		s.loadMV()
 	}
 }
 
@@ -968,6 +998,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 			{pageLibrary, "我的"},
 			{pagePlaylistTags, "歌单分类"},
 			{pageImportPlaylist, "导入歌单"},
+			{pageMV, "MV"},
 			{pageRecent, "最近播放"},
 			{pageCloud, "云盘"},
 			{pageSettings, "设置"},
@@ -975,7 +1006,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 		for _, item := range nav {
 			entry := item
 			active := s.navActive(entry.p)
-			btn := ui.ButtonBase(c).FillWidth().Height(30).Gap(8).Padding(0, 8).
+			btn := ui.ButtonBase(c).FillWidth().Height(26).Gap(8).Padding(0, 8).
 				Radius(ControlRadius).Label(entry.label)
 			if active {
 				// 上游选中态是 accent × 0.12 的淡色底 + 白字
@@ -1078,6 +1109,8 @@ func (s *Shell) contentArea(c *ui.Context) {
 			s.playlistTagsPage(c)
 		case pageImportPlaylist:
 			s.importPlaylistPage(c)
+		case pageMV:
+			s.mvPage(c)
 		}
 	})
 }

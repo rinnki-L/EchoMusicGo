@@ -146,6 +146,14 @@ const (
 	OpCommentPlaylistSend Operation = "comment_playlist_send"
 	OpCommentFloorSend    Operation = "comment_floor_send"
 	OpCommentMusicDel     Operation = "comment_music_del"
+
+	// D（可分发版）：MV/视频 6 端点。
+	OpVideoDetail      Operation = "video_detail"
+	OpVideoPrivilege   Operation = "video_privilege"
+	OpVideoUrl         Operation = "video_url"
+	OpUserVideoCollect Operation = "user_video_collect"
+	OpMvCollect        Operation = "mv_collect"
+	OpMvCollectDel     Operation = "mv_collect_del"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。

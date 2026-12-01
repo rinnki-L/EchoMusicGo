@@ -114,6 +114,14 @@ import (
 	_ "probe/api/comment_music_send"
 	_ "probe/api/comment_playlist_send"
 
+	// D（可分发版）：MV/视频 6 端点
+	_ "probe/api/mv_collect"
+	_ "probe/api/mv_collect_del"
+	_ "probe/api/user_video_collect"
+	_ "probe/api/video_detail"
+	_ "probe/api/video_privilege"
+	_ "probe/api/video_url"
+
 	// L1-P1（逐批登记）
 	_ "probe/api/album_detail"
 	_ "probe/api/artist_detail"
@@ -220,6 +228,8 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpLoginWxCreate, api.OpLoginWxCheck,
 		api.OpCommentMusicSend, api.OpCommentAlbumSend, api.OpCommentPlaylistSend,
 		api.OpCommentFloorSend, api.OpCommentMusicDel,
+		api.OpVideoDetail, api.OpVideoPrivilege, api.OpVideoUrl,
+		api.OpUserVideoCollect, api.OpMvCollect, api.OpMvCollectDel,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)

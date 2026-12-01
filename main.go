@@ -16,12 +16,14 @@ import (
 
 	"github.com/egoist/mygo"
 	mygoui "github.com/egoist/mygo/ui"
+	mygovideo "github.com/egoist/mygo/ui/video"
 
 	"probe/api/comment"
 	"probe/api/import_playlist"
 	"probe/api/playlist_sort"
 	"probe/api/playlist_update"
 	"probe/api/playlistcard"
+	"probe/api/user_video_collect"
 	"probe/apiutil"
 	"probe/domain"
 	"probe/internal/version"
@@ -185,6 +187,7 @@ func main() {
 	playlistWrite := services.NewPlaylistWrite(st, client)
 	loginMethods := services.NewLoginMethods(st, client)
 	commentWrite := services.NewCommentWrite(st, client)
+	videoSvc := services.NewVideo(st, client)
 	cloud := services.NewCloud(st, client)
 	// 无入口端点接线的服务层：账号资料 / 云端历史 / 歌手分类 / 歌曲资料。
 	account := services.NewAccount(st, client)
@@ -893,6 +896,49 @@ func main() {
 			_, err := commentWrite.Delete(ctx, commentResource(resource), id, commentID, threadID)
 			return err
 		},
+		// ---- D：MV/视频 ----
+		MVCollected: func(ctx context.Context, page, pageSize uint32) ([]appui.MVRow, error) {
+			pg, err := videoSvc.Collected(ctx, page, pageSize)
+			if err != nil {
+				return nil, err
+			}
+			if pg == nil {
+				return nil, nil
+			}
+			rows := make([]appui.MVRow, 0, len(pg.Page.Items))
+			for _, it := range pg.Page.Items {
+				var id uint64
+				if it.ID != nil {
+					id = *it.ID
+				}
+				rows = append(rows, appui.MVRow{
+					ID: id, Title: it.Title, Artist: it.Artist, CoverURL: it.CoverURL,
+					Hash: pickMVHash(it.Variants), DurationMS: it.DurationMS,
+				})
+			}
+			return rows, nil
+		},
+		MVOpenURL: func(ctx context.Context, hash string) (string, error) {
+			v, err := videoSvc.URL(ctx, hash)
+			if err != nil {
+				return "", err
+			}
+			if v == nil || v.URL == "" {
+				return "", fmt.Errorf("该视频没有可用的播放地址")
+			}
+			return v.URL, nil
+		},
+		MVOpenPlayer: func(url string) (*mygoui.VideoPlayer, error) {
+			return mygovideo.OpenURL(url)
+		},
+		MVCollect: func(ctx context.Context, videoID uint64) error {
+			_, err := videoSvc.Collect(ctx, videoID)
+			return err
+		},
+		MVUncollect: func(ctx context.Context, videoID uint64) error {
+			_, err := videoSvc.Uncollect(ctx, videoID)
+			return err
+		},
 		// 搜索页默认词（推荐搜索区 + 输入框占位）。
 		DefaultSearch: func(ctx context.Context) (*appui.DefaultSearchWords, error) {
 			words, err := searchSvc.DefaultWords(ctx)
@@ -1422,4 +1468,16 @@ func commentResource(resource string) comment.Resource {
 	default:
 		return comment.ResourceMusic
 	}
+}
+
+// pickMVHash 从收藏视频的 variants 里挑一个可播 hash（优先 fhd/hd/qhd/sd/ld，再 mv）。
+func pickMVHash(variants []user_video_collect.VideoVariant) string {
+	for _, q := range []string{"fhd", "hd", "qhd", "sd", "ld", "mv"} {
+		for _, v := range variants {
+			if v.Quality == q && v.Hash != nil && *v.Hash != "" {
+				return *v.Hash
+			}
+		}
+	}
+	return ""
 }
