@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,6 +21,7 @@ import (
 	"probe/api/playlistcard"
 	"probe/apiutil"
 	"probe/domain"
+	"probe/internal/version"
 	"probe/player"
 	"probe/services"
 	"probe/store"
@@ -1075,10 +1075,7 @@ func parseUintID(raw string) (uint64, bool) {
 }
 
 func aboutString() string {
-	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
-		return "echo-music-go " + info.Main.Version
-	}
-	return "echo-music-go（自用构建）"
+	return version.Display()
 }
 
 // formatCloudSize 把云盘文件字节数渲染成 B/KB/MB/GB（1024 进制，一位小数）。
