@@ -111,9 +111,12 @@
 - [ ] P2 缓冲/错误态、进度条拖拽预览
 
 ### 3.11 歌曲资料 / 评论（`ui/songinfo.go`、`ui/comments.go`，上游 `Details/SongDetailPage.qml`、`CommentsView.qml`、`CommentRow.qml`、`CommentComposer.qml`、`FloorReplyComposer.qml`）
-- [ ] P0 评论列表：头像/昵称/时间/内容/点赞；空/错/加载态
-- [ ] P0 评论输入框 + 发送；楼层回复引用 + 取消；自己评论可删除（二次确认）
-- [ ] P1 分页/加载更多、回复展开
+> 2026-12-02 本轮：评论行改为「头像 + 昵称/时间 + 点赞数 + 内容 + 楼层引用 + 回复/删除」卡片布局；
+> 回复 composer 带引用行；删除二次确认；新增「加载更多评论」分页（services.Comments 支持分页）。
+> 点赞仅展示计数（无点赞端点，不可点）；回复二级展开、@/表情未做。
+- [x] P0 评论列表：头像/昵称/时间/内容/点赞；空/错/加载态
+- [x] P0 评论输入框 + 发送；楼层回复引用 + 取消；自己评论可删除（二次确认）
+- [x] P1 分页/加载更多（回复二级展开未做）
 - [ ] P2 富文本 @、表情、点赞/反对（需对应端点，未做）
 
 ### 3.12 歌词（`ui/lyrics.go`、`ui/desktoplyrics.go`，上游 `Playback/LyricLine*.qml`、`FloatingLyric*.qml`、`Shell/DesktopLyricWindow.qml`）

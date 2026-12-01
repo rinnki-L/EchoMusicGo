@@ -132,3 +132,53 @@ func TestDeleteConfirm(t *testing.T) {
 		t.Fatalf("删除参数不符: id=%q cid=%q tid=%q", gotResID, gotCommentID, gotThread)
 	}
 }
+
+func TestCommentsLikesAndQuote(t *testing.T) {
+	s := songInfoShell(ShellDeps{})
+	s.loggedIn = true
+	s.commentState = stateLoaded
+	s.commentsResourceID = "999"
+	likes := uint64(5)
+	s.comments = []CommentRow{{
+		ID: "c1", ThreadID: "t1", UserName: "甲", Content: "正文内容",
+		Likes: &likes, ParentContent: "原评论",
+	}}
+	tt := ui.NewTester(ShellView(s), 960, 720)
+	tt.Frame()
+	for _, want := range []string{"甲", "正文内容", "赞 5", "回复：原评论"} {
+		if !tt.HasText(want) {
+			t.Errorf("评论行缺少 %q", want)
+		}
+	}
+}
+
+func TestCommentsPagination(t *testing.T) {
+	updates := make(chan func(), 16)
+	s := songInfoShell(ShellDeps{
+		Comments: func(_ context.Context, _, _ string, page, _ uint32) ([]CommentRow, string, uint64, error) {
+			if page == 1 {
+				return []CommentRow{{ID: "c1", Content: "第一条"}, {ID: "c2", Content: "第二条"}}, "999", 3, nil
+			}
+			return []CommentRow{{ID: "c3", Content: "第三条"}}, "999", 3, nil
+		},
+		Update: func(fn func()) { updates <- fn },
+	})
+	s.commentState = stateLoading
+	s.loadComments(777)
+	pumpUpdates(t, updates, func() bool { return s.commentState == stateLoaded && len(s.comments) == 2 })
+	if !s.commentHasMore {
+		t.Fatal("total=3、首批 2 条，应还有更多")
+	}
+	tt := ui.NewTester(ShellView(s), 960, 720)
+	tt.Frame()
+	if !tt.HasText("加载更多评论") {
+		t.Fatal("应显示「加载更多评论」")
+	}
+	if err := tt.Click("加载更多评论"); err != nil {
+		t.Fatalf("点击加载更多失败: %v", err)
+	}
+	pumpUpdates(t, updates, func() bool { return len(s.comments) == 3 })
+	if s.commentHasMore {
+		t.Fatal("全部加载后不应再显示更多")
+	}
+}

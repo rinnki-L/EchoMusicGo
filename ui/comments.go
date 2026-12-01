@@ -17,15 +17,19 @@ import (
 
 // CommentRow 是一条评论的界面 view model。
 type CommentRow struct {
-	ID         string
-	ThreadID   string
-	ParentID   string
-	UserID     string
-	UserName   string
-	Content    string
-	CreatedAt  string
-	ReplyCount *uint64
-	Mine       bool
+	ID            string
+	ThreadID      string
+	ParentID      string
+	ParentUserID  string
+	ParentContent string
+	UserID        string
+	UserName      string
+	AvatarURL     string
+	Content       string
+	CreatedAt     string
+	Likes         *uint64
+	ReplyCount    *uint64
+	Mine          bool
 }
 
 const commentPageSize = 20
@@ -61,13 +65,54 @@ func (s *Shell) applyComments(gen uint64, rows []CommentRow, resourceID string, 
 	}
 	s.commentsResourceID = resourceID
 	s.commentTotal = total
+	s.commentPage = 1
 	if len(rows) == 0 {
 		s.comments = nil
+		s.commentHasMore = false
 		s.commentState = stateEmpty
 		return
 	}
 	s.comments = rows
+	s.commentHasMore = uint64(len(rows)) < total
 	s.commentState = stateLoaded
+}
+
+// loadMoreComments 追加下一页评论（分页）；用同一 generation 丢弃过期结果。
+func (s *Shell) loadMoreComments() {
+	if s.commentLoadingMore || !s.commentHasMore || s.deps.Comments == nil || s.songInfoSongID == 0 {
+		return
+	}
+	gen := s.commentGen
+	fetch := s.deps.Comments
+	id := strconv.FormatUint(s.songInfoSongID, 10)
+	next := s.commentPage + 1
+	s.commentLoadingMore = true
+	s.refresh()
+	go func() {
+		rows, resourceID, total, err := fetch(context.Background(), "music", id, next, commentPageSize)
+		s.update(func() { s.applyMoreComments(gen, next, rows, resourceID, total, err) })
+	}()
+}
+
+func (s *Shell) applyMoreComments(gen uint64, page uint32, rows []CommentRow, resourceID string, total uint64, err error) {
+	if gen != s.commentGen {
+		return
+	}
+	s.commentLoadingMore = false
+	if err != nil {
+		log.Printf("ui: 加载更多评论失败: %v", err)
+		s.notice = "加载更多评论失败：" + briefReason(err)
+		s.refresh()
+		return
+	}
+	if resourceID != "" {
+		s.commentsResourceID = resourceID
+	}
+	s.commentTotal = total
+	s.commentPage = page
+	s.comments = append(s.comments, rows...)
+	s.commentHasMore = uint64(len(s.comments)) < total
+	s.refresh()
 }
 
 // submitComment 发送一条当前曲目的评论。
@@ -239,25 +284,45 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 
 		for _, row := range s.comments {
 			comment := row
-			ui.Row(c).FillWidth().Gap(6).Padding(4, 6).Children(func() {
-				ui.Column(c).Grow(1).Gap(2).Children(func() {
-					name := comment.UserName
-					if name == "" {
-						name = "匿名用户"
-					}
-					ui.Text(c, name+"："+comment.Content).FontSize(CaptionSize).Wrap()
-					meta := comment.CreatedAt
-					if comment.ReplyCount != nil && *comment.ReplyCount > 0 {
-						if meta != "" {
-							meta += " · "
+			name := comment.UserName
+			if name == "" {
+				name = "匿名用户"
+			}
+			ui.Row(c).FillWidth().Gap(10).Padding(6, 8).
+				Background(t.Surface).Radius(CardRadius).Children(func() {
+				// 头像：有图用圆封面，无图用首字母头像。
+				if comment.AvatarURL != "" {
+					s.coverElem(c, comment.AvatarURL, 36, 36, CoverCircle)
+				} else {
+					ui.Avatar(c, name, nil)
+				}
+				ui.Column(c).Grow(1).Gap(3).Children(func() {
+					// 昵称 + 时间 + 点赞数
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, name).FontSize(CaptionSize).Bold().MaxLines(1)
+						if comment.CreatedAt != "" {
+							ui.Text(c, comment.CreatedAt).TextColor(t.TextMuted).
+								FontSize(CaptionSize).MaxLines(1)
 						}
-						meta += strconv.FormatUint(*comment.ReplyCount, 10) + " 回复"
+						ui.Spacer(c).Grow(1)
+						if comment.Likes != nil && *comment.Likes > 0 {
+							ui.Text(c, "赞 "+strconv.FormatUint(*comment.Likes, 10)).
+								TextColor(t.TextMuted).FontSize(CaptionSize)
+						}
+					})
+					// 楼层回复引用
+					if strings.TrimSpace(comment.ParentContent) != "" {
+						ui.Text(c, "回复："+comment.ParentContent).
+							TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1).Wrap()
 					}
-					if meta != "" {
-						ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize)
-					}
-					if s.commentDeleteID == comment.ID {
-						ui.Row(c).Gap(8).Children(func() {
+					ui.Text(c, comment.Content).FontSize(BodySize).Wrap()
+					// 元信息 + 操作
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+						if comment.ReplyCount != nil && *comment.ReplyCount > 0 {
+							ui.Text(c, strconv.FormatUint(*comment.ReplyCount, 10)+" 回复").
+								TextColor(t.TextMuted).FontSize(CaptionSize)
+						}
+						if s.commentDeleteID == comment.ID {
 							ui.Text(c, "确认删除该评论？").TextColor(t.TextMuted).FontSize(CaptionSize)
 							if s.commentBusy {
 								ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
@@ -266,24 +331,37 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 							if ui.PrimaryButton(c, "确认删除").Clicked() {
 								s.confirmDelete()
 							}
-							if iconButton(c, iconClose, "取消删除", "取消删除").Clicked() {
+							if ui.Button(c, "取消").Clicked() {
 								s.cancelDelete()
 							}
-						})
-					}
+							return
+						}
+						if s.commentBusy {
+							ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
+							return
+						}
+						if s.deps.ReplyComment != nil && s.commentsResourceID != "" {
+							if ui.Button(c, "回复").Clicked() {
+								s.beginReply(comment)
+							}
+						}
+						if comment.Mine && s.deps.DeleteComment != nil && s.commentsResourceID != "" {
+							if ui.Button(c, "删除").Clicked() {
+								s.requestDelete(comment.ID)
+							}
+						}
+					})
 				})
-				if s.commentBusy || s.commentDeleteID == comment.ID {
-					return
-				}
-				if s.deps.ReplyComment != nil && s.commentsResourceID != "" {
-					if iconButton(c, iconLyrics, "回复", "回复该评论").Clicked() {
-						s.beginReply(comment)
-					}
-				}
-				if comment.Mine && s.deps.DeleteComment != nil && s.commentsResourceID != "" {
-					if iconButton(c, iconTrash, "删除", "删除该评论").Clicked() {
-						s.requestDelete(comment.ID)
-					}
+			})
+		}
+
+		// 分页：还有更多时提供「加载更多评论」。
+		if s.commentHasMore || s.commentLoadingMore {
+			ui.Row(c).FillWidth().Justify(ui.Center).Padding(4, 4).Children(func() {
+				if s.commentLoadingMore {
+					ui.Text(c, "加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
+				} else if ui.Button(c, "加载更多评论").Clicked() {
+					s.loadMoreComments()
 				}
 			})
 		}

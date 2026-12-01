@@ -894,9 +894,11 @@ func main() {
 			for _, e := range entries {
 				c := e.Comment
 				rows = append(rows, appui.CommentRow{
-					ID: c.ID, ThreadID: c.ThreadID, ParentID: c.ParentID, UserID: c.UserID,
-					UserName: c.UserName, Content: c.Content, CreatedAt: c.CreatedAt,
-					ReplyCount: c.ReplyCount, Mine: e.Mine,
+					ID: c.ID, ThreadID: c.ThreadID, ParentID: c.ParentID,
+					ParentUserID: c.ParentUserID, ParentContent: c.ParentContent,
+					UserID: c.UserID, UserName: c.UserName, AvatarURL: c.AvatarURL,
+					Content: c.Content, CreatedAt: c.CreatedAt,
+					Likes: c.Likes.Count, ReplyCount: c.ReplyCount, Mine: e.Mine,
 				})
 			}
 			return rows, resID, total, nil
