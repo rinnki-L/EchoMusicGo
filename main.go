@@ -169,6 +169,22 @@ func main() {
 	accountSecurity := services.NewAccountSecurity(st, client)
 	queue := playback.Queue()
 
+	// 听歌时长上报：逐秒采样播放位置，累计满 60 秒时按上游 ListeningReporter
+	// 的账本语义（先 GET 基准、再写 60 秒，不确定结果不重放）上报一次。
+	// 未登录/暂停时只复位采样点，不发请求。
+	reporter := services.NewListeningReporter(st, client)
+	go func() {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			if p.Playing() && p.Duration() > 0 {
+				reporter.Tick(true, true, int64(p.Position()/time.Millisecond), 1)
+			} else {
+				reporter.Tick(false, false, 0, 1)
+			}
+		}
+	}()
+
 	// 播放历史只存 song_id，最近播放页要显示歌名/歌手/封面，因此在开始播放时
 	// 把歌曲元数据一并写进 SQLite 的 songs 缓存表（下次读历史即可关联）。
 	// 缓存写入是辅助数据，失败只记日志，不影响播放。
@@ -384,6 +400,7 @@ func main() {
 		Search: search,
 		Play: func(ctx context.Context, song domain.SearchSong) error {
 			cachePlayedSong(song)
+			reporter.ResetPosition() // 切歌：丢弃上一曲的采样点，避免跳变计入时长
 			return playback.Play(ctx, song)
 		},
 		Preload: func(ctx context.Context, song domain.SearchSong) error {
@@ -895,6 +912,7 @@ func main() {
 			if err := p.Open(ctx, src); err != nil {
 				return err
 			}
+			reporter.ResetPosition()
 			p.Play()
 			return nil
 		},
@@ -919,7 +937,10 @@ func main() {
 				}
 				return *status, err
 			},
-			Logout: auth.Logout,
+			Logout: func() error {
+				reporter.Reset() // 退出登录：作废未结算账本，不再以旧账号身份上报
+				return auth.Logout()
+			},
 			CurrentUser: func() (string, bool) {
 				creds, found, err := auth.Credentials()
 				if err != nil || !found {
