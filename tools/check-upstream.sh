@@ -2,7 +2,7 @@
 # 上游协议增量检查：对照 api/API_BASELINE.json 的哈希，判断上游哪些协议文件变了。
 # 用法：
 #   bash tools/check-upstream.sh           # 哈希对照（默认）
-#   bash tools/check-upstream.sh --diff    # 额外输出 470c938..HEAD 的协议增量（需 unshallow）
+#   bash tools/check-upstream.sh --diff    # 额外输出 470c938..HEAD 的协议增量（历史对象已在本地）
 # 见 docs/architecture/04-upstream-sync.md。
 set -uo pipefail
 
@@ -71,7 +71,7 @@ if mode == "--diff":
             capture_output=True, text=True, timeout=30,
         )
         if out.returncode != 0:
-            print("  (无法做历史 diff：上游可能是 shallow clone，需 git fetch --unshallow)")
+            print("  (无法做历史 diff：请检查上游仓库与基线 commit 是否可访问)")
             print(f"    git: {out.stderr.strip()[:200]}")
         else:
             files = [x for x in out.stdout.splitlines() if x.strip()]

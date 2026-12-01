@@ -32,15 +32,15 @@ Go 版记录基准快照的精确坐标：
 }
 ```
 
-**注意**：本地 `../EchoMusicNext` 是 **shallow clone（深度 1）**，只有一个 commit，
-两个 parent 缺失，无法做历史 diff。要真正跟进更新，第一步是补齐历史：
+**注意**（依 2026-12-01 实测修正，原写「shallow clone（深度 1）…需 `git fetch --unshallow`」）：
+本地 `../EchoMusicNext` 实测**已非 shallow clone**（`git rev-parse --is-shallow-repository`
+返回 false），基线 `470c938` 与 `origin/main`（当前 `6635fda`）之间的历史对象均在本地，
+无需补齐历史，直接只读比较即可：
 
 ```bash
 cd /home/rinnki/项目/EchoMusicNext
-git fetch --unshallow origin main      # 或重新完整 clone 到别处
+git diff 470c938..origin/main -- <watch_files>   # 上游协议增量（只读）
 ```
-
-补齐后，`git diff 470c938..origin/main -- <watch_files>` 就是上游的协议增量。
 
 ---
 
@@ -71,7 +71,7 @@ git fetch --unshallow origin main      # 或重新完整 clone 到别处
 
 ```bash
 bash tools/check-upstream.sh            # 用 baseline 的哈希对照当前上游快照
-bash tools/check-upstream.sh --diff     # 若已 unshallow：输出 470c938..HEAD 的协议增量
+bash tools/check-upstream.sh --diff     # 输出 470c938..HEAD 的协议增量（历史对象已在本地）
 ```
 
 行为：
@@ -122,7 +122,11 @@ bash tools/check-upstream.sh --diff     # 若已 unshallow：输出 470c938..HEA
 
 ## 6. 已知限制与待办
 
-- [ ] 上游 shallow clone 需 unshallow 才能做历史 diff（本次未做，保持只读副本原状）。
+- [x] 历史对象已在本地，可直接只读比较；2026-12-01 已用只读 `git log`/`git show` 核实
+      `470c938..origin/main` 的两个 commit（`0efa311` 非协议、`6635fda` 协议字段变更）。
+      （依 2026-12-01 `git rev-parse --is-shallow-repository` = false 实测修正，
+      原写「上游 shallow clone 需 unshallow 才能做历史 diff（本次未做）」）
 - [ ] `api/API_BASELINE.json` 的哈希由本次实测填入；后续每次跟进更新都要同步刷新。
 - [x] `tools/check-upstream.sh` 已实现（哈希对照 + `--diff` 增量），baseline 无变化时退出 0。
-- [ ] 上游副本 unshallow 后，用 `--diff` 跑一次真实增量（本次保持只读副本原状，未做）。
+- [x] `--diff` 无前置条件（历史对象已在本地），可直接跑；本轮已用只读方式核实增量，
+      未改上游副本。（依 2026-12-01 实测修正，原写「unshallow 后跑一次真实增量（本次未做）」）

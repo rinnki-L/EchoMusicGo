@@ -2,8 +2,8 @@
 
 > 上游基准 commit `470c938`（v0.1.10）。清单从 `lib.rs:31-541` 的 `Request` 枚举实测提取：
 > **134 个 operation**（含本地操作 `Capabilities`），`module/` 下 **136 个 .rs 文件**
-> （135 个端点模块 + `mod.rs`）。Go 版当前已实现 **73 个 operation**
-> （= search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` 1 + P2 写操作/历史/偏好 9；
+> （135 个端点模块 + `mod.rs`）。Go 版当前已实现 **78 个 operation**
+> （= search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` 1 + P2 写操作/历史/偏好 9 + 云盘 5；
 > 以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test | wc -l` 实测为准），
 > 另有 9 个共享 helper 包（`catalog`/`recommend`/
 > `comment`/`apivalidate`/`rankcatalog`/`playlistcard`/`playlistsong`/`loginkit`/`userkit`）支撑端点复用。
@@ -130,7 +130,7 @@
 
 > 从 `lib.rs:31-541` 的 `Request` 枚举按声明顺序实测提取，共 **134 条**。⚠ 标记表示
 > operation 名与 module 文件名不一致（上游历史遗留，Go 版目录名以 module 文件名为准）。
-> 已实现的 73 条（= search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` 1 + P2 写操作/历史/偏好 9）见 §2/§3 的 ✅；本节只做映射，不重复状态。剩余 61 条未实现，按需搬。
+> 已实现的 78 条（= search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` 1 + P2 写操作/历史/偏好 9 + 云盘 5）见 §2/§3 的 ✅；本节只做映射，不重复状态。剩余 56 条未实现，按需搬。（依 2026-12-01 `bash scripts/ci-stats.sh` 实测，原写"已实现的 73 条……剩余 61 条"）
 
 | 1 | AudioMatch | audio_match |
 | 2 | TopSong | top_song |
@@ -293,6 +293,7 @@
 > 本节记录「协议层已落地、`ui/`+`services/`+`main.go` 零调用」的端点，
 > 用于回答「还缺什么」。分类依据：扫全仓 `import "probe/api/<op>"`，
 > 排除 `api/registry_test.go` 的空导入（那是注册机检，不是真实调用方）。
+> 合计 41 个：内部替代 3 + 明确不做 10 + 待评估 28。
 
 ### 7.1 被上层内部协议替代，不需要界面入口（3）
 
@@ -302,14 +303,20 @@
 | `user_verify` | 同上，取址链内部协议 |
 | `privilege_lite` | 音质权益，取址链已在 `playback` 内处理 |
 
-### 7.2 明确不做（设计决定，改前需用户点头）（11）
+### 7.2 明确不做（设计决定，改前需用户点头）（10）
 
-- **评论 7 个**：`comment_music` `comment_album` `comment_playlist` `comment_floor`
-  `comment_music_classify` `comment_music_hotword` `comment_count`
+- **评论 6 个**：`comment_music` `comment_album` `comment_playlist` `comment_floor`
+  `comment_music_classify` `comment_music_hotword`
   （`ui/ui.go:4` 明写「明确不做：…评论」）
 - **弹幕 4 个**：`song_barrage` `song_barrage_send` `video_barrage` `video_barrage_send`
 
-### 7.3 待评估（长尾，按需）（27）
+> `comment_count` 已移出本节：`services/library.go:16` 已 import 并封装为
+> `CommentCount`（`:174`），属于已实现且有服务层调用方，不再算「明确不做」。
+> （依 2026-12-01 `services/library.go` import 实测修正，原写"评论 7 个"含 `comment_count`）
+
+### 7.3 待评估（长尾，按需）（28）
+
+> 表头原写 27，实测下列 28 项（依 2026-12-01 逐项计数），已订正。
 
 发现类：`home_discover` `discovery_card_recommend` `discovery_card_single`
 `discovery_card_tag` `everyday_style_recommend` `ai_recommend_song` `rank_top` `top_ip`

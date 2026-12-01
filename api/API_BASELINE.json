@@ -3,7 +3,7 @@
   "baseline_commit": "470c938694f85168c43f5e038469e4ef6b214e76",
   "baseline_version": "0.1.10",
   "sampled_at": "2026-11-29",
-  "note": "协议基准快照。上游本地副本为 shallow clone（深度1），做历史 diff 前需 git fetch --unshallow。见 docs/architecture/04-upstream-sync.md。",
+  "note": "协议基准快照。上游本地副本实测已非 shallow clone（`git rev-parse --is-shallow-repository` 返回 false），`origin/main` 与基线 `470c938` 之间的历史对象均在本地，可只读比较（如 `git log 470c938..origin/main`），无需 `git fetch --unshallow`。见 docs/architecture/04-upstream-sync.md。",
   "watch_files": {
     "crates/echo-api/src/lib.rs": "3cfe830c2196522e5c9ef9cbeb39b722c7ccc0ae09f4743d5cdb68270e206460",
     "crates/echo-api/src/util/request.rs": "8dfadcf09f36e3ed1b3e2a33db66552e32f823c2443eae30e96299b5053d6350",

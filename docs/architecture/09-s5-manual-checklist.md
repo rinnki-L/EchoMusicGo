@@ -10,7 +10,7 @@
 > 本清单验收；不需要额外装东西（除 `gtk-layer-shell` 影响 Wayland 置顶）。
 >
 > 自动化已覆盖：`go build/vet ./...`、`go test -race ./...`（测试文件/测试函数数见
-> `bash scripts/ci-stats.sh`，不在此抄写）、`go tool mygo vet .`、livecheck 27 条真网链路。
+> `bash scripts/ci-stats.sh`，不在此抄写）、`go tool mygo vet .`、livecheck 29 条真网链路（2026-12-01 实测 29/29，含云盘）。
 > 本清单只列**必须真人看/点**的部分。应用启动：仓库根 `go run .`。
 
 ## 1. 设置页
