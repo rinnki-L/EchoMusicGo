@@ -91,18 +91,18 @@ func (s *Shell) accountSection(c *ui.Context, t *ui.Theme) {
 		avatar = s.covers.get(url)
 	}
 	ui.Row(c).FillWidth().Padding(12).Gap(12).Background(t.Surface).
-		Radius(t.Radius).Children(func() {
+		Radius(CardRadius).Children(func() {
 		ui.Avatar(c, name, avatar)
 		ui.Column(c).Gap(4).Grow(1).Children(func() {
 			ui.Row(c).Gap(8).Children(func() {
-				ui.Text(c, name).FontSize(16).Bold().MaxLines(1)
+				ui.Text(c, name).FontSize(SectionSize).Bold().MaxLines(1)
 				if badge := s.accountBadge(); badge != "" {
-					ui.Text(c, badge).FontSize(11).TextColor(t.Accent)
+					ui.Text(c, badge).FontSize(CaptionSize).TextColor(t.Accent)
 				}
 			})
 			if s.accountInfo != nil && strings.TrimSpace(s.accountInfo.Biography) != "" {
 				ui.Text(c, s.accountInfo.Biography).TextColor(t.TextMuted).
-					FontSize(12).MaxLines(2).Wrap()
+					FontSize(CaptionSize).MaxLines(2).Wrap()
 			}
 			s.accountFactsLine(c, t)
 			s.accountStatusLine(c, t)
@@ -145,7 +145,7 @@ func (s *Shell) accountFactsLine(c *ui.Context, t *ui.Theme) {
 	if text == "" {
 		return
 	}
-	ui.Text(c, text).TextColor(t.TextMuted).FontSize(11).Wrap()
+	ui.Text(c, text).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 }
 
 // accountFactsText 把事实拼成「标签 值  ·  …」；空值/空事实返回空串。
@@ -170,17 +170,17 @@ func accountFactsText(facts []AccountFact) string {
 func (s *Shell) accountStatusLine(c *ui.Context, t *ui.Theme) {
 	switch s.accountState {
 	case stateLoading:
-		ui.Text(c, "账号资料加载中…").TextColor(t.TextMuted).FontSize(11)
+		ui.Text(c, "账号资料加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 	case stateError:
-		ui.Text(c, "账号资料暂时不可用："+s.accountErr).TextColor(t.TextMuted).FontSize(11)
+		ui.Text(c, "账号资料暂时不可用："+s.accountErr).TextColor(t.TextMuted).FontSize(CaptionSize)
 	case stateUnavailable:
-		ui.Text(c, s.accountErr).TextColor(t.TextMuted).FontSize(11)
+		ui.Text(c, s.accountErr).TextColor(t.TextMuted).FontSize(CaptionSize)
 	case stateEmpty:
-		ui.Text(c, "账号资料为空：服务端没有返回资料").TextColor(t.TextMuted).FontSize(11)
+		ui.Text(c, "账号资料为空：服务端没有返回资料").TextColor(t.TextMuted).FontSize(CaptionSize)
 	case stateLoaded:
 		if len(s.accountInfo.Failures) > 0 {
 			ui.Text(c, "部分资料不可用："+strings.Join(s.accountInfo.Failures, "；")).
-				TextColor(t.TextMuted).FontSize(11).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		}
 	}
 }

@@ -215,7 +215,7 @@ func (s *Shell) lyricsPanel(c *ui.Context) {
 			Shadow(-6, 0, 20, 0, ui.RGBA(0, 0, 0, 0.35)).
 			Children(func() {
 				ui.Row(c).FillWidth().Gap(8).Children(func() {
-					ui.Text(c, title).FontSize(16).Bold().MaxLines(1).Grow(1)
+					ui.Text(c, title).FontSize(SectionSize).Bold().MaxLines(1).Grow(1)
 					if ui.Button(c, "关闭").Clicked() {
 						s.lyricsOpen = false
 					}
@@ -223,18 +223,18 @@ func (s *Shell) lyricsPanel(c *ui.Context) {
 				ui.Divider(c)
 				switch s.lyricsState {
 				case stateLoading:
-					ui.Text(c, "歌词加载中…").TextColor(t.TextMuted).FontSize(12)
+					ui.Text(c, "歌词加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 					return
 				case stateError, stateEmpty, stateUnavailable:
 					msg := s.lyricsErr
 					if s.lyricsState == stateUnavailable {
 						msg = "未接入歌词服务：接线后这里会随播放进度高亮当前行。"
 					}
-					ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12).Wrap()
+					ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 					return
 				}
 				if s.lyricsState != stateLoaded || s.lyricDoc == nil {
-					ui.Text(c, "还没有歌词：先播放一首歌。").TextColor(t.TextMuted).FontSize(12)
+					ui.Text(c, "还没有歌词：先播放一首歌。").TextColor(t.TextMuted).FontSize(CaptionSize)
 					return
 				}
 				pos := time.Duration(0)
@@ -249,22 +249,22 @@ func (s *Shell) lyricsPanel(c *ui.Context) {
 					ui.Column(c).FillWidth().Gap(8).Children(func() {
 						for i, ln := range s.lyricDoc.Lines {
 							if i != current {
-								ui.Text(c, ln.Text).FontSize(13).Wrap().
+								ui.Text(c, ln.Text).FontSize(BodySize).Wrap().
 									LineHeight(1.6).TextColor(t.TextMuted)
 								continue
 							}
 							if !curHasWords {
-								ui.Text(c, ln.Text).FontSize(13).Wrap().
+								ui.Text(c, ln.Text).FontSize(BodySize).Wrap().
 									LineHeight(1.6).Bold().TextColor(t.Text)
 								continue
 							}
 							ui.RichText(c,
 								ui.Span{Text: curSung, Weight: 700, Color: t.Text},
 								ui.Span{Text: curUnsung, Color: t.TextMuted},
-							).FontSize(13).Wrap().LineHeight(1.6)
+							).FontSize(BodySize).Wrap().LineHeight(1.6)
 						}
 						ui.Text(c, "当前行随播放进度高亮").
-							TextColor(t.TextMuted).FontSize(10)
+							TextColor(t.TextMuted).FontSize(CaptionSize)
 					})
 				})
 			})

@@ -140,7 +140,7 @@ func (s *Shell) discoveryPage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(12).Children(func() {
 		ui.Row(c).FillWidth().Children(func() {
-			ui.Text(c, "发现").FontSize(22).Bold()
+			ui.Text(c, "发现").FontSize(TitleSize).Bold()
 			ui.Spacer(c).Grow(1)
 			if ui.Button(c, "刷新").Clicked() {
 				s.reloadDiscovery()
@@ -163,9 +163,9 @@ func (s *Shell) discoveryPage(c *ui.Context) {
 
 func (s *Shell) ranksSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "排行榜").FontSize(15).Bold()
+		ui.Text(c, "排行榜").FontSize(SectionSize).Bold()
 		if msg, show := stateMessage(s.rankState, s.rankErr, "榜单列表为空：服务端没有返回榜单。可点「刷新」重试"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		ui.ScrollHorizontal(c).FillWidth().Height(96).Gap(8).Children(func() {
@@ -175,13 +175,13 @@ func (s *Shell) ranksSection(c *ui.Context, t *ui.Theme) {
 					freq = "更新频率未知"
 				}
 				ui.Column(c).Width(200).Height(92).Padding(10).Gap(4).
-					Background(t.Surface).Radius(t.Radius).
+					Background(t.Surface).Radius(CardRadius).
 					OnClick(func() {
 						s.openRank(rank)
 					}).Children(func() {
 					ui.Text(c, rank.Title).Bold().MaxLines(1)
-					ui.Text(c, freq).TextColor(t.TextMuted).FontSize(11).MaxLines(1)
-					ui.Text(c, rank.Description).TextColor(t.TextMuted).FontSize(11).MaxLines(2)
+					ui.Text(c, freq).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
+					ui.Text(c, rank.Description).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(2)
 				})
 			}
 		})
@@ -194,9 +194,9 @@ func (s *Shell) dailySection(c *ui.Context, t *ui.Theme) {
 		empty = "每日推荐需要登录酷狗账号：点左下角「扫码登录」后即可查看"
 	}
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "每日推荐").FontSize(15).Bold()
+		ui.Text(c, "每日推荐").FontSize(SectionSize).Bold()
 		if msg, show := stateMessage(s.dailyState, s.dailyErr, empty); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		playingID := s.currentSongID()
@@ -205,7 +205,7 @@ func (s *Shell) dailySection(c *ui.Context, t *ui.Theme) {
 			// 与「新歌」区块同一纪律：不在 ui.List 里，RowClicked 永不触发，
 			// 整行用 OnClick（LESSON §五）。
 			ui.Row(c).FillWidth().Background(rowBackground(t, row.Song.ID == playingID)).
-				Radius(t.Radius).OnClick(func() {
+				Radius(ControlRadius).OnClick(func() {
 				s.playRows(s.daily, idx)
 			}).Children(func() {
 				line := fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
@@ -220,17 +220,17 @@ func (s *Shell) dailySection(c *ui.Context, t *ui.Theme) {
 
 func (s *Shell) topPlaylistsSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "推荐歌单").FontSize(15).Bold()
+		ui.Text(c, "推荐歌单").FontSize(SectionSize).Bold()
 		if msg, show := stateMessage(s.topState, s.topErr, "推荐歌单为空：服务端没有返回歌单。可点「刷新」重试"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		s.topGrid.Selected = &s.topPick
 		grid := ui.GridView(c, &s.topGrid, len(s.topCards), 150, 196, func(i int) {
 			card := s.topCards[i]
 			ui.Column(c).FillWidth().Gap(4).Padding(6).Background(t.Surface).
-				Radius(t.Radius).Children(func() {
-				s.coverElem(c, card.CoverURL, 138, 138)
+				Radius(CardRadius).Children(func() {
+				s.coverElem(c, card.CoverURL, 138, 138, MediaRadius)
 				ui.Text(c, card.Title).Bold().MaxLines(1)
 				meta := card.Creator
 				if card.SongCount != nil {
@@ -242,7 +242,7 @@ func (s *Shell) topPlaylistsSection(c *ui.Context, t *ui.Theme) {
 				if meta == "" {
 					meta = "歌单"
 				}
-				ui.Text(c, meta).TextColor(t.TextMuted).FontSize(11).MaxLines(1)
+				ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
 			})
 		}).FillWidth().Height(420)
 		if grid.Changed() && s.topPick >= 0 && s.topPick < len(s.topCards) {
@@ -392,10 +392,10 @@ func (s *Shell) newAlbumRegionLabels() []string {
 
 func (s *Shell) newSongsSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "新歌").FontSize(15).Bold()
+		ui.Text(c, "新歌").FontSize(SectionSize).Bold()
 		if msg, show := stateMessage(s.newSongState, s.newSongErr,
 			"新歌列表为空：服务端没有返回新歌。可点「刷新」重试"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		// 发现页区块不在 ui.List 里，RowClicked 永远不触发（LESSON §五），
@@ -404,7 +404,7 @@ func (s *Shell) newSongsSection(c *ui.Context, t *ui.Theme) {
 		for i, row := range s.newSongs {
 			idx := i
 			ui.Row(c).FillWidth().Background(rowBackground(t, row.Song.ID == playingID)).
-				Radius(t.Radius).OnClick(func() {
+				Radius(ControlRadius).OnClick(func() {
 				s.playRows(s.newSongs, idx)
 			}).Children(func() {
 				line := fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
@@ -419,10 +419,10 @@ func (s *Shell) newSongsSection(c *ui.Context, t *ui.Theme) {
 
 func (s *Shell) newAlbumsSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "新碟").FontSize(15).Bold()
+		ui.Text(c, "新碟").FontSize(SectionSize).Bold()
 		if msg, show := stateMessage(s.newAlbumState, s.newAlbumErr,
 			"新碟列表为空：服务端没有返回新碟。可点「刷新」重试"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		// 地区选择：0 = 全部。选中项只在本地筛选，不重新请求
@@ -438,15 +438,15 @@ func (s *Shell) newAlbumsSection(c *ui.Context, t *ui.Theme) {
 		}
 		cards := s.newAlbumVisibleCards()
 		if len(cards) == 0 {
-			ui.Text(c, "这个地区暂时没有新碟：换个地区看看").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "这个地区暂时没有新碟：换个地区看看").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		s.newAlbumGrid.Selected = &s.newAlbumPick
 		grid := ui.GridView(c, &s.newAlbumGrid, len(cards), 150, 196, func(i int) {
 			card := cards[i]
 			ui.Column(c).FillWidth().Gap(4).Padding(6).Background(t.Surface).
-				Radius(t.Radius).Children(func() {
-				s.coverElem(c, card.CoverURL, 138, 138)
+				Radius(CardRadius).Children(func() {
+				s.coverElem(c, card.CoverURL, 138, 138, MediaRadius)
 				title := card.Title
 				if title == "" {
 					title = "未知专辑"
@@ -462,7 +462,7 @@ func (s *Shell) newAlbumsSection(c *ui.Context, t *ui.Theme) {
 				if meta == "" {
 					meta = "专辑"
 				}
-				ui.Text(c, meta).TextColor(t.TextMuted).FontSize(11).MaxLines(1)
+				ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
 			})
 		}).FillWidth().Height(420)
 		if grid.Changed() && s.newAlbumPick >= 0 && s.newAlbumPick < len(cards) {
@@ -549,7 +549,7 @@ func (s *Shell) applySearch(gen uint64, songs []domain.SearchSong, err error) {
 func (s *Shell) searchPage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Children(func() {
-		ui.Text(c, "搜索").FontSize(22).Bold()
+		ui.Text(c, "搜索").FontSize(TitleSize).Bold()
 		ui.Row(c).Gap(8).Children(func() {
 			placeholder := "输入歌名"
 			// 服务端默认词兼作占位提示（搜什么会被推荐）；没有就退回通用文案。
@@ -565,7 +565,7 @@ func (s *Shell) searchPage(c *ui.Context) {
 		// 输入框已在上面写回 s.query：这里比对才能看到本帧的最新值。
 		s.syncSuggestions(c)
 		if s.searchStatus != "" {
-			ui.Text(c, s.searchStatus).TextColor(t.TextMuted).FontSize(12).Wrap()
+			ui.Text(c, s.searchStatus).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		}
 		// 热搜 / 历史 / 联想三选一；三者都不碰曲目列表。
 		s.searchTopBlocks(c, t)
@@ -588,7 +588,7 @@ func (s *Shell) searchRows(c *ui.Context, t *ui.Theme) {
 		row := s.results[i]
 		idx := i
 		body := ui.Row(c).FillWidth().Gap(2).Padding(6, 8).
-			Background(rowBackground(t, row.Song.ID == playingID)).Radius(t.Radius)
+			Background(rowBackground(t, row.Song.ID == playingID)).Radius(ControlRadius)
 		body.Children(func() {
 			ui.Text(c, row.Title).MaxLines(1)
 			ui.Text(c, "  ·  ").TextColor(t.TextMuted)
@@ -697,7 +697,7 @@ func (s *Shell) libraryPage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Children(func() {
 		ui.Row(c).FillWidth().Children(func() {
-			ui.Text(c, "我的歌单").FontSize(22).Bold()
+			ui.Text(c, "我的歌单").FontSize(TitleSize).Bold()
 			ui.Spacer(c).Grow(1)
 			if s.loggedIn {
 				if s.deps.CreatePlaylist != nil {
@@ -715,7 +715,7 @@ func (s *Shell) libraryPage(c *ui.Context) {
 		if !s.loggedIn {
 			ui.Row(c).Gap(8).Children(func() {
 				ui.Text(c, "未登录：歌单需要酷狗账号。扫码登录后这里会列出你的自建与收藏歌单。").
-					TextColor(t.TextMuted).FontSize(12).Wrap()
+					TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 				if ui.PrimaryButton(c, "扫码登录").Clicked() {
 					s.openLogin()
 				}
@@ -731,7 +731,7 @@ func (s *Shell) libraryPage(c *ui.Context) {
 		}
 
 		if msg, show := stateMessage(s.libraryState, s.libraryErr, "账号下没有歌单：可在酷狗 App 创建或收藏歌单，然后点「刷新」"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12).Wrap()
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		}
 
@@ -740,7 +740,7 @@ func (s *Shell) libraryPage(c *ui.Context) {
 			row := rows[i]
 			idx := i
 			ui.Row(c).FillWidth().Gap(8).Children(func() {
-				s.coverElem(c, row.CoverURL, 40, 40)
+				s.coverElem(c, row.CoverURL, 40, 40, MediaRadius)
 				kind := "自建"
 				if row.Collected() {
 					kind = "收藏"
@@ -763,7 +763,7 @@ func (s *Shell) trackRows(c *ui.Context, t *ui.Theme, list *ui.ListState, rows [
 		row := rows[i]
 		idx := i
 		ui.Row(c).FillWidth().Background(rowBackground(t, row.Song.ID == playingID)).
-			Radius(t.Radius).Children(func() {
+			Radius(ControlRadius).Children(func() {
 			line := fmt.Sprintf("%s  ·  %s", row.Title, row.Artists)
 			if numbered {
 				line = fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
@@ -888,8 +888,8 @@ func (s *Shell) tracksPage(c *ui.Context) {
 				s.navigate(s.tracksBack)
 			}
 			ui.Column(c).Gap(4).Grow(1).Children(func() {
-				ui.Text(c, title).FontSize(20).Bold().MaxLines(1)
-				ui.Text(c, count).TextColor(t.TextMuted).FontSize(12)
+				ui.Text(c, title).FontSize(TitleSize).Bold().MaxLines(1)
+				ui.Text(c, count).TextColor(t.TextMuted).FontSize(CaptionSize)
 			})
 			if s.tracksState == stateLoaded {
 				if ui.PrimaryButton(c, "播放全部").Clicked() {
@@ -901,18 +901,18 @@ func (s *Shell) tracksPage(c *ui.Context) {
 
 		switch s.tracksState {
 		case stateLoading:
-			ui.Text(c, "曲目加载中…").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "曲目加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateError:
 			ui.Text(c, "曲目加载失败："+s.tracksErr+"。可返回发现页重进，或检查网络").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		case stateEmpty:
 			ui.Text(c, "这个"+s.tracksKind+"没有曲目：可以返回换一个，或稍后再看").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		case stateUnavailable:
-			ui.Text(c, "未接入曲目服务").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "未接入曲目服务").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		if s.tracksState != stateLoaded {
@@ -1055,15 +1055,15 @@ func (s *Shell) playlistPage(c *ui.Context) {
 			if ui.Button(c, "返回我的歌单").Clicked() {
 				s.navigate(pageLibrary)
 			}
-			s.coverElem(c, row.CoverURL, 72, 72)
+			s.coverElem(c, row.CoverURL, 72, 72, MediaRadius)
 			ui.Column(c).Gap(4).Grow(1).Children(func() {
 				title := row.Title
 				if title == "" {
 					title = "歌单"
 				}
-				ui.Text(c, title).FontSize(20).Bold().MaxLines(1)
+				ui.Text(c, title).FontSize(TitleSize).Bold().MaxLines(1)
 				ui.Text(c, fmt.Sprintf("%s · %d 首", kind, count)).
-					TextColor(t.TextMuted).FontSize(12)
+					TextColor(t.TextMuted).FontSize(CaptionSize)
 			})
 			// 只有自建歌单显示改名/删除（收藏歌单不显示，避免误删）；
 			// 写操作进行中隐藏，避免重复提交。
@@ -1095,21 +1095,21 @@ func (s *Shell) playlistPage(c *ui.Context) {
 
 		switch s.detailState {
 		case stateLoading:
-			ui.Text(c, "曲目加载中…").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "曲目加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateError:
 			ui.Text(c, "曲目加载失败："+s.detailErr+"。可返回后重进，或检查网络").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		case stateEmpty:
 			msg := "这个歌单没有曲目：可以返回换一个歌单。"
 			if row.Collected() {
 				msg = "收藏歌单没有返回曲目：服务端对该类歌单只返回 0 首（已知行为）。请换一个自建歌单。"
 			}
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12).Wrap()
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		case stateUnavailable:
-			ui.Text(c, "未接入歌单曲目服务").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "未接入歌单曲目服务").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		if s.detailState != stateLoaded {
@@ -1147,7 +1147,7 @@ func (s *Shell) renameControls(c *ui.Context, t *ui.Theme) {
 		in := ui.TextInput(c, &s.detailRenameInput).Placeholder("新标题").Label("歌单标题").Width(300)
 		submit := ui.PrimaryButton(c, "确定重命名").Clicked() || in.Submitted()
 		if s.detailBusy {
-			ui.Text(c, "提交中…").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "提交中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		if submit {
@@ -1161,10 +1161,10 @@ func (s *Shell) renameControls(c *ui.Context, t *ui.Theme) {
 
 // deletePlaylistControls 渲染删除二次确认行（照抄 recent.go 的 clearHistory 写法）。
 func (s *Shell) deletePlaylistControls(c *ui.Context, t *ui.Theme) {
-	ui.Text(c, "确认删除歌单「"+s.detailRow.Title+"」？删除后不可恢复。").TextColor(t.TextMuted).FontSize(12)
+	ui.Text(c, "确认删除歌单「"+s.detailRow.Title+"」？删除后不可恢复。").TextColor(t.TextMuted).FontSize(CaptionSize)
 	ui.Row(c).Gap(8).Children(func() {
 		if s.detailBusy {
-			ui.Text(c, "删除中…").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "删除中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		if ui.PrimaryButton(c, "确认删除").Clicked() {
@@ -1184,7 +1184,7 @@ func (s *Shell) editableTrackRows(c *ui.Context, t *ui.Theme, list *ui.ListState
 		row := rows[i]
 		idx := i
 		ui.Row(c).FillWidth().Gap(6).Padding(4, 8).
-			Background(rowBackground(t, row.Song.ID == playingID)).Radius(t.Radius).
+			Background(rowBackground(t, row.Song.ID == playingID)).Radius(ControlRadius).
 			Children(func() {
 				line := fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
 				if row.Duration != "" {
@@ -1194,7 +1194,7 @@ func (s *Shell) editableTrackRows(c *ui.Context, t *ui.Theme, list *ui.ListState
 					s.playRows(rows, idx)
 				}
 				if s.detailBusy {
-					ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(11)
+					ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 					return
 				}
 				if s.deps.SortPlaylistTracks != nil {
@@ -1487,7 +1487,7 @@ func (s *Shell) applyCreatePlaylist(title string, err error) {
 // 提交中禁用并显示「正在创建…」，避免重复提交。
 func (s *Shell) createPlaylistControls(c *ui.Context, t *ui.Theme) {
 	if s.libraryBusy {
-		ui.Text(c, "正在创建歌单…").TextColor(t.TextMuted).FontSize(12)
+		ui.Text(c, "正在创建歌单…").TextColor(t.TextMuted).FontSize(CaptionSize)
 		return
 	}
 	ui.Row(c).Gap(8).Children(func() {

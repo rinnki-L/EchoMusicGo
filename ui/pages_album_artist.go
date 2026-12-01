@@ -360,12 +360,12 @@ func (s *Shell) albumPage(c *ui.Context) {
 			if ui.Button(c, s.backLabel()).Clicked() {
 				s.goBack()
 			}
-			s.coverElem(c, cover, 88, 88)
+			s.coverElem(c, cover, 88, 88, MediaRadius)
 			ui.Column(c).Gap(4).Grow(1).Children(func() {
-				ui.Text(c, title).FontSize(20).Bold().MaxLines(1)
+				ui.Text(c, title).FontSize(TitleSize).Bold().MaxLines(1)
 				s.albumArtistRow(c, t)
 				if meta := s.albumMeta(); meta != "" {
-					ui.Text(c, meta).TextColor(t.TextMuted).FontSize(12).MaxLines(1)
+					ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
 				}
 				s.albumInfoStateLine(c, t)
 			})
@@ -386,16 +386,16 @@ func (s *Shell) albumArtistRow(c *ui.Context, t *ui.Theme) {
 		return
 	}
 	ui.Row(c).Gap(2).Children(func() {
-		ui.Text(c, "歌手：").TextColor(t.TextMuted).FontSize(12)
+		ui.Text(c, "歌手：").TextColor(t.TextMuted).FontSize(CaptionSize)
 		for i, a := range s.albumInfo.Artists {
 			if i > 0 {
-				ui.Text(c, "、").TextColor(t.TextMuted).FontSize(12)
+				ui.Text(c, "、").TextColor(t.TextMuted).FontSize(CaptionSize)
 			}
 			name := a.Name
 			if name == "" {
 				name = "未知歌手"
 			}
-			el := ui.Text(c, name).FontSize(12)
+			el := ui.Text(c, name).FontSize(CaptionSize)
 			if a.ID != nil && *a.ID != 0 {
 				el.TextColor(t.Accent)
 				if el.Clicked() {
@@ -433,16 +433,16 @@ func (s *Shell) albumMeta() string {
 func (s *Shell) albumInfoStateLine(c *ui.Context, t *ui.Theme) {
 	switch s.albumInfoState {
 	case stateLoading:
-		ui.Text(c, "专辑信息加载中…").TextColor(t.TextMuted).FontSize(11)
+		ui.Text(c, "专辑信息加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 	case stateError:
 		ui.Text(c, "专辑信息加载失败："+s.albumInfoErr+"。曲目仍可尝试加载").
-			TextColor(t.TextMuted).FontSize(11).Wrap()
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 	case stateEmpty:
 		ui.Text(c, "没有找到这张专辑的详情：可能已下架。曲目仍可尝试加载").
-			TextColor(t.TextMuted).FontSize(11).Wrap()
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 	case stateUnavailable:
 		ui.Text(c, s.albumInfoErr+"；接线后会显示封面与发行信息").
-			TextColor(t.TextMuted).FontSize(11).Wrap()
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 	}
 }
 
@@ -451,28 +451,28 @@ func (s *Shell) albumSongsSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Grow(1).Gap(8).Children(func() {
 		switch p.state {
 		case stateLoading:
-			ui.Text(c, "曲目加载中…").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "曲目加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateError:
 			ui.Text(c, "曲目加载失败："+p.err+"。可返回后重进，或检查网络").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		case stateEmpty:
 			ui.Text(c, "这张专辑没有返回曲目：可以返回换一张，或稍后再看").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		case stateUnavailable:
-			ui.Text(c, p.err).TextColor(t.TextMuted).FontSize(12).Wrap()
+			ui.Text(c, p.err).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		}
 		s.trackRows(c, t, &p.list, p.rows, true)
 		if p.moreErr != "" {
 			ui.Text(c, "加载更多失败："+p.moreErr+"。可再点一次重试").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		}
 		if p.hasMore() {
 			if p.more {
-				ui.Text(c, "加载更多…").TextColor(t.TextMuted).FontSize(12)
+				ui.Text(c, "加载更多…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			} else if ui.Button(c, "加载更多").Clicked() {
 				s.loadMoreAlbumSongs()
 			}
@@ -669,15 +669,15 @@ func (s *Shell) artistPage(c *ui.Context) {
 			if ui.Button(c, s.backLabel()).Clicked() {
 				s.goBack()
 			}
-			s.coverElem(c, avatar, 88, 88)
+			s.coverElem(c, avatar, 88, 88, 44)
 			ui.Column(c).Gap(4).Grow(1).Children(func() {
-				ui.Text(c, name).FontSize(20).Bold().MaxLines(1)
+				ui.Text(c, name).FontSize(TitleSize).Bold().MaxLines(1)
 				if meta := s.artistMeta(); meta != "" {
-					ui.Text(c, meta).TextColor(t.TextMuted).FontSize(12).MaxLines(1)
+					ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
 				}
 				if s.artistInfo != nil && s.artistInfo.Description != "" {
 					ui.Text(c, s.artistInfo.Description).TextColor(t.TextMuted).
-						FontSize(11).MaxLines(3).Wrap()
+						FontSize(CaptionSize).MaxLines(3).Wrap()
 				}
 				s.artistInfoStateLine(c, t)
 			})
@@ -714,16 +714,16 @@ func (s *Shell) artistMeta() string {
 func (s *Shell) artistInfoStateLine(c *ui.Context, t *ui.Theme) {
 	switch s.artistInfoState {
 	case stateLoading:
-		ui.Text(c, "歌手信息加载中…").TextColor(t.TextMuted).FontSize(11)
+		ui.Text(c, "歌手信息加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 	case stateError:
 		ui.Text(c, "歌手信息加载失败："+s.artistInfoErr+"。歌曲与专辑仍可尝试加载").
-			TextColor(t.TextMuted).FontSize(11).Wrap()
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 	case stateEmpty:
 		ui.Text(c, "没有找到这位歌手的详情：可能已下架。歌曲与专辑仍可尝试加载").
-			TextColor(t.TextMuted).FontSize(11).Wrap()
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 	case stateUnavailable:
 		ui.Text(c, s.artistInfoErr+"；接线后会显示头像与简介").
-			TextColor(t.TextMuted).FontSize(11).Wrap()
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 	}
 }
 
@@ -732,28 +732,28 @@ func (s *Shell) artistSongsSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Grow(1).Gap(8).Children(func() {
 		switch p.state {
 		case stateLoading:
-			ui.Text(c, "歌曲加载中…").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "歌曲加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateError:
 			ui.Text(c, "歌曲加载失败："+p.err+"。可返回后重进，或检查网络").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		case stateEmpty:
 			ui.Text(c, "这位歌手没有返回歌曲：可以切到「专辑」，或稍后再看").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		case stateUnavailable:
-			ui.Text(c, p.err).TextColor(t.TextMuted).FontSize(12).Wrap()
+			ui.Text(c, p.err).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		}
 		s.trackRows(c, t, &p.list, p.rows, true)
 		if p.moreErr != "" {
 			ui.Text(c, "加载更多失败："+p.moreErr+"。可再点一次重试").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		}
 		if p.hasMore() {
 			if p.more {
-				ui.Text(c, "加载更多…").TextColor(t.TextMuted).FontSize(12)
+				ui.Text(c, "加载更多…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			} else if ui.Button(c, "加载更多").Clicked() {
 				s.loadMoreArtistSongs()
 			}
@@ -766,29 +766,29 @@ func (s *Shell) artistAlbumsSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Grow(1).Gap(8).Children(func() {
 		switch p.state {
 		case stateLoading:
-			ui.Text(c, "专辑加载中…").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "专辑加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateError:
 			ui.Text(c, "专辑加载失败："+p.err+"。可返回后重进，或检查网络").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		case stateEmpty:
 			ui.Text(c, "这位歌手没有返回专辑：可以切回「热门歌曲」，或稍后再看").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		case stateUnavailable:
-			ui.Text(c, p.err).TextColor(t.TextMuted).FontSize(12).Wrap()
+			ui.Text(c, p.err).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		case stateIdle:
 			ui.Text(c, "尚未加载专辑：切到「专辑」会开始加载").
-				TextColor(t.TextMuted).FontSize(12)
+				TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		ui.List(c, &p.list, len(p.rows), func(i int) {
 			album := p.rows[i]
 			body := ui.Row(c).FillWidth().Gap(10).Padding(6, 8)
 			body.Children(func() {
-				s.coverElem(c, album.CoverURL, 44, 44)
+				s.coverElem(c, album.CoverURL, 44, 44, MediaRadius)
 				ui.Column(c).Gap(2).Grow(1).Children(func() {
 					title := album.Title
 					if title == "" {
@@ -814,7 +814,7 @@ func (s *Shell) artistAlbumsSection(c *ui.Context, t *ui.Theme) {
 					if meta == "" {
 						meta = "专辑"
 					}
-					ui.Text(c, meta).TextColor(t.TextMuted).FontSize(11).MaxLines(1)
+					ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
 				})
 			})
 			if body.RowClicked() {
@@ -827,11 +827,11 @@ func (s *Shell) artistAlbumsSection(c *ui.Context, t *ui.Theme) {
 		}).Grow(1)
 		if p.moreErr != "" {
 			ui.Text(c, "加载更多失败："+p.moreErr+"。可再点一次重试").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		}
 		if p.hasMore() {
 			if p.more {
-				ui.Text(c, "加载更多…").TextColor(t.TextMuted).FontSize(12)
+				ui.Text(c, "加载更多…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			} else if ui.Button(c, "加载更多").Clicked() {
 				s.loadMoreArtistAlbums()
 			}

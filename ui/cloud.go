@@ -221,7 +221,7 @@ func (s *Shell) cloudPage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Children(func() {
 		ui.Row(c).FillWidth().Children(func() {
-			ui.Text(c, "云盘").FontSize(22).Bold()
+			ui.Text(c, "云盘").FontSize(TitleSize).Bold()
 			ui.Spacer(c).Grow(1)
 			if s.loggedIn {
 				if ui.Button(c, "刷新").Clicked() {
@@ -233,7 +233,7 @@ func (s *Shell) cloudPage(c *ui.Context) {
 		if !s.loggedIn {
 			ui.Row(c).Gap(8).Children(func() {
 				ui.Text(c, "未登录：云盘需要酷狗账号。扫码登录后这里会列出你云盘里的歌曲。").
-					TextColor(t.TextMuted).FontSize(12).Wrap()
+					TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 				if ui.PrimaryButton(c, "扫码登录").Clicked() {
 					s.openLogin()
 				}
@@ -242,37 +242,37 @@ func (s *Shell) cloudPage(c *ui.Context) {
 		}
 
 		if line := s.cloudQuotaLine(); line != "" {
-			ui.Text(c, line).TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, line).TextColor(t.TextMuted).FontSize(CaptionSize)
 		}
 
 		p := &s.cloudRows
 		switch p.state {
 		case stateLoading:
-			ui.Text(c, "云盘加载中…").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "云盘加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateError:
 			ui.Text(c, "云盘加载失败："+p.err+"。可点「刷新」重试").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		case stateEmpty:
 			ui.Text(c, "云盘里还没有歌曲：可在酷狗 App 上传后点「刷新」").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		case stateUnavailable:
-			ui.Text(c, p.err).TextColor(t.TextMuted).FontSize(12).Wrap()
+			ui.Text(c, p.err).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		case stateIdle:
-			ui.Text(c, "尚未加载：可点「刷新」开始").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "尚未加载：可点「刷新」开始").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		s.cloudTrackRows(c, t, &p.list, p.rows)
 		if p.moreErr != "" {
 			ui.Text(c, "加载更多失败："+p.moreErr+"。可再点一次重试").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		}
 		if p.hasMore() {
 			if p.more {
-				ui.Text(c, "加载更多…").TextColor(t.TextMuted).FontSize(12)
+				ui.Text(c, "加载更多…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			} else if ui.Button(c, "加载更多").Clicked() {
 				s.loadMoreCloud()
 			}
@@ -308,7 +308,7 @@ func (s *Shell) cloudTrackRows(c *ui.Context, t *ui.Theme, list *ui.ListState, r
 		idx := i
 		playing := playingID != "" && track.Song.ID == playingID
 		ui.Row(c).FillWidth().Gap(6).Padding(4, 8).
-			Background(rowBackground(t, playing)).Radius(t.Radius).
+			Background(rowBackground(t, playing)).Radius(ControlRadius).
 			Children(func() {
 				line := fmt.Sprintf("%d. %s  ·  %s", i+1, songTitle(track.Song), artistsOf(track.Song))
 				if track.Song.AlbumTitle != nil && *track.Song.AlbumTitle != "" {
@@ -334,7 +334,7 @@ func (s *Shell) cloudTrackRows(c *ui.Context, t *ui.Theme, list *ui.ListState, r
 func (s *Shell) cloudDeleteControls(c *ui.Context, t *ui.Theme, track CloudTrack) {
 	if s.cloudDeleteConfirm == track.FileID {
 		if s.cloudBusy {
-			ui.Text(c, "删除中…").TextColor(t.TextMuted).FontSize(11)
+			ui.Text(c, "删除中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		if ui.PrimaryButton(c, "确认删除").Clicked() {

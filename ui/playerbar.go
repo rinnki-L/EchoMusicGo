@@ -21,9 +21,10 @@ func (s *Shell) playerBar(c *ui.Context) {
 	narrow := w < 780
 
 	ui.Row(c).FillWidth().Height(72).Padding(10, 14).Gap(10).
-		Background(t.Surface).Children(func() {
+		Background(colorPlayer).Radius(CardRadius).
+		Shadow(0, 2, 12, 0, colorPanelShadow).Children(func() {
 		cover := s.nowPlaying.CoverURL
-		s.coverElem(c, cover, 48, 48)
+		s.coverElem(c, cover, 48, 48, MediaRadius)
 
 		titleW := float32(150)
 		if narrow {
@@ -42,7 +43,7 @@ func (s *Shell) playerBar(c *ui.Context) {
 				artistColor = t.Danger
 			}
 			ui.Text(c, title).Bold().MaxLines(1)
-			ui.Text(c, artist).TextColor(artistColor).FontSize(11).MaxLines(2).Wrap()
+			ui.Text(c, artist).TextColor(artistColor).FontSize(CaptionSize).MaxLines(2).Wrap()
 		})
 
 		prevLabel, nextLabel := "上一首", "下一首"
@@ -95,7 +96,7 @@ func (s *Shell) playerBar(c *ui.Context) {
 				shown = time.Duration(s.seekValue * float64(time.Second))
 			}
 			ui.Text(c, formatDuration(shown)+" / "+formatDuration(dur)).
-				TextColor(t.TextMuted).FontSize(11)
+				TextColor(t.TextMuted).FontSize(CaptionSize)
 		})
 
 		queueLen := 0
@@ -124,7 +125,7 @@ func (s *Shell) playerBar(c *ui.Context) {
 		if narrow {
 			volW = 60
 		} else {
-			ui.Text(c, "音量").TextColor(t.TextMuted).FontSize(11)
+			ui.Text(c, "音量").TextColor(t.TextMuted).FontSize(CaptionSize)
 		}
 		vol := ui.Slider(c, &s.volume, 0, 1).Width(volW)
 		if vol.Changed() {
@@ -176,11 +177,11 @@ func (s *Shell) queueDrawer(c *ui.Context) {
 			OnClick(func() { s.queueOpen = false })
 
 		ui.Column(c).Absolute().Right(0).Top(0).Width(320).Height(h).
-			Padding(14).Gap(8).Background(t.Background).
-			Shadow(-6, 0, 20, 0, ui.RGBA(0, 0, 0, 0.35)).
+			Padding(14).Gap(8).Background(colorElevated).Radius(CardRadius).
+			Shadow(-6, 0, 20, 0, colorPanelShadow).
 			Children(func() {
 				ui.Row(c).FillWidth().Children(func() {
-					ui.Text(c, fmt.Sprintf("播放队列 (%d)", len(items))).FontSize(16).Bold()
+					ui.Text(c, fmt.Sprintf("播放队列 (%d)", len(items))).FontSize(SectionSize).Bold()
 					ui.Spacer(c).Grow(1)
 					if ui.Button(c, "关闭").Clicked() {
 						s.queueOpen = false
@@ -189,7 +190,7 @@ func (s *Shell) queueDrawer(c *ui.Context) {
 
 				if len(items) == 0 {
 					ui.Text(c, "队列为空：搜索或打开歌单后点一首歌，就会出现在这里。").
-						TextColor(t.TextMuted).FontSize(12).Wrap()
+						TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 					return
 				}
 				idx := s.queue.Index()
@@ -197,7 +198,7 @@ func (s *Shell) queueDrawer(c *ui.Context) {
 					song := items[i]
 					j := i
 					ui.Row(c).FillWidth().Background(rowBackground(t, i == idx)).
-						Radius(t.Radius).Children(func() {
+						Radius(ControlRadius).Children(func() {
 						line := fmt.Sprintf("%d. %s  ·  %s", i+1, songTitle(song), artistsOf(song))
 						if ui.Text(c, line).FillWidth().Padding(6, 8).RowClicked() {
 							s.jumpQueue(j)

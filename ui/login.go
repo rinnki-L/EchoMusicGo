@@ -301,32 +301,32 @@ func (s *Shell) loginOverlay(c *ui.Context) {
 			OnClick(func() { s.closeLogin() })
 
 		ui.Column(c).Absolute().Left(x).Top(y).Width(cardW).
-			Padding(20).Gap(12).Background(t.Background).Radius(t.Radius).
+			Padding(20).Gap(12).Background(colorCard).Radius(CardRadius).
 			Shadow(0, 8, 28, 0, ui.RGBA(0, 0, 0, 0.35)).
 			Children(func() {
-				ui.Text(c, "扫码登录").FontSize(18).Bold()
+				ui.Text(c, "扫码登录").FontSize(SectionSize).Bold()
 				ui.Text(c, "用酷狗 App 扫描二维码，授权后即可使用歌单与每日推荐").
-					TextColor(t.TextMuted).FontSize(12).Wrap()
+					TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 
 				if s.login == loginAuthorized {
 					ui.Row(c).Gap(12).Children(func() {
 						ui.Avatar(c, s.nickname, nil)
 						ui.Column(c).Gap(2).Children(func() {
 							ui.Text(c, s.nickname).Bold()
-							ui.Text(c, "账号已登录").TextColor(t.TextMuted).FontSize(12)
+							ui.Text(c, "账号已登录").TextColor(t.TextMuted).FontSize(CaptionSize)
 						})
 					})
 				} else if s.loginQR != nil {
 					ui.Image(c, s.loginQR).Width(220).Height(220).Fit(ui.Contain)
 				} else {
 					ui.Box(c).Width(220).Height(220).Background(t.Surface).
-						Radius(t.Radius).Center().Children(func() {
+						Radius(CardRadius).Center().Children(func() {
 						ui.Text(c, "二维码准备中…").TextColor(t.TextMuted)
 					})
 				}
 
 				if s.loginStatus != "" {
-					ui.Text(c, s.loginStatus).TextColor(t.TextMuted).FontSize(12).Wrap()
+					ui.Text(c, s.loginStatus).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 				}
 
 				ui.Row(c).Gap(8).Children(func() {

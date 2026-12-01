@@ -153,7 +153,7 @@ func uniqueSongRows(songs []domain.SearchSong, seen map[string]struct{}) []Searc
 func (s *Shell) homeSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			ui.Text(c, "为你推荐").FontSize(15).Bold()
+			ui.Text(c, "为你推荐").FontSize(SectionSize).Bold()
 			ui.Spacer(c).Grow(1)
 			// 换一批 = 追加一批（page_size=4），不是整批替换；加载中禁用防连点。
 			label := "换一批"
@@ -168,7 +168,7 @@ func (s *Shell) homeSection(c *ui.Context, t *ui.Theme) {
 		})
 		if msg, show := stateMessage(s.homeState, s.homeErr,
 			"暂时没有推荐歌曲：可点「刷新」重试，或稍后再看"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		// 区块不在 ui.List 里：RowClicked 永不触发，整行用 OnClick（LESSON §五）。
@@ -176,7 +176,7 @@ func (s *Shell) homeSection(c *ui.Context, t *ui.Theme) {
 		for i, row := range s.homeRows {
 			idx := i
 			ui.Row(c).FillWidth().Background(rowBackground(t, row.Song.ID == playingID)).
-				Radius(t.Radius).OnClick(func() {
+				Radius(ControlRadius).OnClick(func() {
 				s.playRows(s.homeRows, idx)
 			}).Children(func() {
 				line := row.Title + "  ·  " + row.Artists
@@ -187,7 +187,7 @@ func (s *Shell) homeSection(c *ui.Context, t *ui.Theme) {
 			})
 		}
 		if s.homeNote != "" {
-			ui.Text(c, s.homeNote).TextColor(t.TextMuted).FontSize(11)
+			ui.Text(c, s.homeNote).TextColor(t.TextMuted).FontSize(CaptionSize)
 		}
 	})
 }
@@ -289,14 +289,14 @@ func (s *Shell) styleTagIDs() []string {
 
 func (s *Shell) styleSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "风格推荐").FontSize(15).Bold()
+		ui.Text(c, "风格推荐").FontSize(SectionSize).Bold()
 		// 标签可多选：改动即按当前选择重拉（上游 toggleTag 语义）。
 		// 即使歌曲区为空/出错，筛选行仍保留，便于换组合重试。
 		changed := false
 		for gi := range s.styleGroups {
 			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 				if name := s.styleGroups[gi].Name; name != "" {
-					ui.Text(c, name).TextColor(t.TextMuted).FontSize(11)
+					ui.Text(c, name).TextColor(t.TextMuted).FontSize(CaptionSize)
 				}
 				for ti := range s.styleGroups[gi].Tags {
 					tag := &s.styleGroups[gi].Tags[ti]
@@ -315,14 +315,14 @@ func (s *Shell) styleSection(c *ui.Context, t *ui.Theme) {
 		}
 		if msg, show := stateMessage(s.styleState, s.styleErr,
 			"这个偏好组合暂时没有推荐：换个标签，或点「刷新」重试"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		playingID := s.currentSongID()
 		for i, row := range s.styleRows {
 			idx := i
 			ui.Row(c).FillWidth().Background(rowBackground(t, row.Song.ID == playingID)).
-				Radius(t.Radius).OnClick(func() {
+				Radius(ControlRadius).OnClick(func() {
 				s.playRows(s.styleRows, idx)
 			}).Children(func() {
 				line := row.Title + "  ·  " + row.Artists
@@ -377,24 +377,24 @@ func (s *Shell) applyEditorPlaylists(gen uint64, cards []playlistcard.PlaylistCa
 
 func (s *Shell) editorSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "编辑精选").FontSize(15).Bold()
+		ui.Text(c, "编辑精选").FontSize(SectionSize).Bold()
 		if msg, show := stateMessage(s.editorState, s.editorErr,
 			"编辑精选为空：服务端没有返回歌单。可点「刷新」重试"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		s.editorGrid.Selected = &s.editorPick
 		grid := ui.GridView(c, &s.editorGrid, len(s.editorCards), 150, 196, func(i int) {
 			card := s.editorCards[i]
 			ui.Column(c).FillWidth().Gap(4).Padding(6).Background(t.Surface).
-				Radius(t.Radius).Children(func() {
-				s.coverElem(c, card.CoverURL, 138, 138)
+				Radius(CardRadius).Children(func() {
+				s.coverElem(c, card.CoverURL, 138, 138, MediaRadius)
 				ui.Text(c, card.Title).Bold().MaxLines(1)
 				meta := card.Creator
 				if meta == "" {
 					meta = "歌单"
 				}
-				ui.Text(c, meta).TextColor(t.TextMuted).FontSize(11).MaxLines(1)
+				ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
 			})
 		}).FillWidth().Height(420)
 		// 与「推荐歌单」共用打开的路径：卡片 ID 走公开歌单两跳链。

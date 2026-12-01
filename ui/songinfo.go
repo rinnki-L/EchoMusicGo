@@ -113,7 +113,7 @@ func (s *Shell) songInfoPage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			ui.Text(c, "歌曲资料").FontSize(22).Bold()
+			ui.Text(c, "歌曲资料").FontSize(TitleSize).Bold()
 			ui.Spacer(c).Grow(1)
 			if ui.Button(c, "刷新").Clicked() {
 				if s.songInfoSongID != 0 {
@@ -127,11 +127,11 @@ func (s *Shell) songInfoPage(c *ui.Context) {
 
 		if msg, show := stateMessage(s.songInfoState, s.songInfoErr,
 			"服务端没有返回这首歌的资料"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12).Wrap()
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		}
 		if s.songInfo == nil {
-			ui.Text(c, "歌曲资料为空：服务端没有返回内容").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "歌曲资料为空：服务端没有返回内容").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		s.songInfoHeader(c, t, s.songInfo)
@@ -139,7 +139,7 @@ func (s *Shell) songInfoPage(c *ui.Context) {
 		s.songInfoRankingSection(c, t, s.songInfo.Ranking)
 		if len(s.songInfo.Failures) > 0 {
 			ui.Text(c, "部分资料不可用："+strings.Join(s.songInfo.Failures, "；")).
-				TextColor(t.TextMuted).FontSize(11).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		}
 	})
 }
@@ -164,14 +164,14 @@ func (s *Shell) songInfoHeader(c *ui.Context, t *ui.Theme, info *SongInfo) {
 			}
 			album = strings.TrimSpace(facts.AlbumTitle)
 		}
-		s.coverElem(c, cover, 120, 120)
+		s.coverElem(c, cover, 120, 120, MediaRadius)
 		ui.Column(c).Gap(4).Grow(1).Children(func() {
-			ui.Text(c, title).FontSize(18).Bold().MaxLines(2).Wrap()
+			ui.Text(c, title).FontSize(SectionSize).Bold().MaxLines(2).Wrap()
 			if artists != "" {
-				ui.Text(c, artists).TextColor(t.TextMuted).FontSize(12).MaxLines(1)
+				ui.Text(c, artists).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
 			}
 			if album != "" {
-				ui.Text(c, "专辑："+album).TextColor(t.TextMuted).FontSize(12).MaxLines(1)
+				ui.Text(c, "专辑："+album).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
 			}
 		})
 	})
@@ -202,11 +202,11 @@ func (s *Shell) songInfoFactsSection(c *ui.Context, t *ui.Theme, facts *SongInfo
 		return
 	}
 	ui.Column(c).FillWidth().Gap(4).Children(func() {
-		ui.Text(c, "歌曲资料").FontSize(15).Bold()
+		ui.Text(c, "歌曲资料").FontSize(SectionSize).Bold()
 		for _, row := range rows {
 			ui.Row(c).FillWidth().Gap(8).Children(func() {
-				ui.Text(c, row.label).Width(64).TextColor(t.TextMuted).FontSize(12)
-				ui.Text(c, row.value).FontSize(12).Grow(1).Wrap()
+				ui.Text(c, row.label).Width(64).TextColor(t.TextMuted).FontSize(CaptionSize)
+				ui.Text(c, row.value).FontSize(CaptionSize).Grow(1).Wrap()
 			})
 		}
 	})
@@ -222,9 +222,9 @@ func (s *Shell) songInfoRankingSection(c *ui.Context, t *ui.Theme, ranking *Song
 		if ranking.PlatformNum != nil && ranking.PlatformTotal != nil {
 			summary = fmt.Sprintf("上榜记录：%d / %d 个平台", *ranking.PlatformNum, *ranking.PlatformTotal)
 		}
-		ui.Text(c, summary).FontSize(15).Bold()
+		ui.Text(c, summary).FontSize(SectionSize).Bold()
 		if len(ranking.Entries) == 0 {
-			ui.Text(c, "这首歌还没有上榜记录").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "这首歌还没有上榜记录").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		for _, entry := range ranking.Entries {
@@ -241,7 +241,7 @@ func (s *Shell) songInfoRankingSection(c *ui.Context, t *ui.Theme, ranking *Song
 			if last := strings.TrimSpace(entry.LastTime); last != "" {
 				line += " · 最近 " + last
 			}
-			ui.Text(c, line).FontSize(12).TextColor(t.TextMuted).Wrap()
+			ui.Text(c, line).FontSize(CaptionSize).TextColor(t.TextMuted).Wrap()
 		}
 	})
 }

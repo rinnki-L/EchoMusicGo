@@ -1,7 +1,7 @@
 package ui
 
-// 设置页：默认音质 / 音量 / 只读信息。主题切换不做（避免与系统外观打架），
-// 页面里也不放假入口。
+// 设置页：默认音质 / 音量 / 只读信息。主题固定为上游深色语义（见
+// theme.go），不做切换，页面里也不放假入口。
 //
 // 音质选择立即落盘（deps.SetQuality），下一次取址生效；音量复用播放栏的
 // 链路（Slider 改动即 SetVolume，松手后 SaveVolume）。
@@ -71,10 +71,10 @@ func (s *Shell) chooseQuality(q string) {
 
 func (s *Shell) settingsPage(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(14).Children(func() {
-		ui.Text(c, "设置").FontSize(22).Bold()
+	ui.Column(c).Fill().Gap(10).Children(func() {
+		ui.Text(c, "设置").FontSize(TitleSize).Bold()
 		ui.Scroll(c).Fill().Grow(1).Children(func() {
-			ui.Column(c).FillWidth().Gap(18).Children(func() {
+			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				s.qualitySection(c, t)
 				ui.Divider(c)
 				s.volumeSection(c, t)
@@ -99,9 +99,9 @@ func (s *Shell) settingsPage(c *ui.Context) {
 
 func (s *Shell) qualitySection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "默认音质").FontSize(15).Bold()
+		ui.Text(c, "默认音质").FontSize(SectionSize).Bold()
 		ui.Text(c, "选中即保存，下一次取址生效；正在播放的曲目不会重新加载。").
-			TextColor(t.TextMuted).FontSize(11).Wrap()
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		// qualityPick 由 Segmented 在点击时写回，chooseQuality 再对齐；
 		// 不要每帧用 s.quality 覆盖，否则会抹掉刚点下的选择。
 		seg := ui.Segmented(c, &s.qualityPick, qualityLabels...).
@@ -112,15 +112,15 @@ func (s *Shell) qualitySection(c *ui.Context, t *ui.Theme) {
 			}
 		}
 		ui.Text(c, "当前："+qualityLabel(s.quality)).
-			TextColor(t.TextMuted).FontSize(11)
+			TextColor(t.TextMuted).FontSize(CaptionSize)
 	})
 }
 
 func (s *Shell) volumeSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "音量").FontSize(15).Bold()
+		ui.Text(c, "音量").FontSize(SectionSize).Bold()
 		ui.Text(c, "拖动立即生效，松手后保存。").
-			TextColor(t.TextMuted).FontSize(11)
+			TextColor(t.TextMuted).FontSize(CaptionSize)
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			vol := ui.Slider(c, &s.volume, 0, 1).Width(220).Label("音量")
 			if vol.Changed() {
@@ -133,14 +133,14 @@ func (s *Shell) volumeSection(c *ui.Context, t *ui.Theme) {
 			if s.volumeDirty && !vol.Dragging() {
 				s.saveVolume()
 			}
-			ui.Text(c, percentText(s.volume)).TextColor(t.TextMuted).FontSize(11)
+			ui.Text(c, percentText(s.volume)).TextColor(t.TextMuted).FontSize(CaptionSize)
 		})
 	})
 }
 
 func (s *Shell) infoSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "存储与账号").FontSize(15).Bold()
+		ui.Text(c, "存储与账号").FontSize(SectionSize).Bold()
 
 		dir, library := "未接入", "未接入"
 		if s.deps.StorageInfo != nil {
@@ -176,8 +176,8 @@ func (s *Shell) infoSection(c *ui.Context, t *ui.Theme) {
 
 func (s *Shell) infoRow(c *ui.Context, t *ui.Theme, label, value string) {
 	ui.Row(c).FillWidth().Gap(12).Children(func() {
-		ui.Text(c, label).Width(96).TextColor(t.TextMuted).FontSize(12)
-		ui.Text(c, value).FontSize(12).Wrap().Grow(1)
+		ui.Text(c, label).Width(96).TextColor(t.TextMuted).FontSize(CaptionSize)
+		ui.Text(c, value).FontSize(CaptionSize).Wrap().Grow(1)
 	})
 }
 
@@ -186,10 +186,10 @@ func (s *Shell) infoRow(c *ui.Context, t *ui.Theme, label, value string) {
 // 关闭决策在 main.go：这里只改偏好，下一次关闭主窗才按新值走。
 func (s *Shell) traySection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "托盘").FontSize(15).Bold()
+		ui.Text(c, "托盘").FontSize(SectionSize).Bold()
 		ui.Text(c, "开启后点主窗口关闭按钮只隐藏窗口，音乐继续播放；"+
 			"真正退出走托盘菜单的「退出」。").
-			TextColor(t.TextMuted).FontSize(11).Wrap()
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			// 用 Checkbox 而不是 Switch：标签与开关同属一行可点区域，
 			// 点文字也能切换（Tester 按文字定位，真实使用也更宽容）。
@@ -224,9 +224,9 @@ func (s *Shell) setCloseToTray(on bool) {
 // windowSection 只在接线层提供了窗口动作时出现，避免假入口。
 func (s *Shell) windowSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "窗口").FontSize(15).Bold()
+		ui.Text(c, "窗口").FontSize(SectionSize).Bold()
 		ui.Text(c, "迷你播放器与桌面歌词是独立窗口，可在这里开合。").
-			TextColor(t.TextMuted).FontSize(11).Wrap()
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		ui.Row(c).Gap(8).Children(func() {
 			if s.deps.ToggleMini != nil && ui.Button(c, "迷你播放器").Clicked() {
 				s.deps.ToggleMini()

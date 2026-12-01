@@ -149,7 +149,7 @@ func (s *Shell) artistDirectoryPage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Children(func() {
 		ui.Row(c).FillWidth().Children(func() {
-			ui.Text(c, "歌手").FontSize(22).Bold()
+			ui.Text(c, "歌手").FontSize(TitleSize).Bold()
 			ui.Spacer(c).Grow(1)
 			if ui.Button(c, "刷新").Clicked() {
 				s.loadArtistDirectory()
@@ -158,7 +158,7 @@ func (s *Shell) artistDirectoryPage(c *ui.Context) {
 
 		if msg, show := stateMessage(s.artistDirState, s.artistDirErr,
 			"这个筛选组合没有歌手：换个性别或曲风试试"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12).Wrap()
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		}
 
@@ -171,17 +171,17 @@ func (s *Shell) artistDirectoryPage(c *ui.Context) {
 		ui.List(c, &s.artistDirList, len(dir.Groups), func(i int) {
 			group := dir.Groups[i]
 			ui.Column(c).FillWidth().Gap(6).Children(func() {
-				ui.Text(c, group.Label).FontSize(15).Bold()
+				ui.Text(c, group.Label).FontSize(SectionSize).Bold()
 				ui.Row(c).FillWidth().Wrap().Gap(10).Children(func() {
 					for _, artist := range group.Artists {
 						card := artist
 						ui.Column(c).Width(150).Gap(4).Padding(6).
-							Background(t.Surface).Radius(t.Radius).
+							Background(t.Surface).Radius(CardRadius).
 							OnClick(func() { s.openArtistCard(card) }).Children(func() {
-							s.coverElem(c, card.CoverURL, 96, 96)
+							s.coverElem(c, card.CoverURL, 96, 96, MediaRadius)
 							ui.Text(c, card.Name).Bold().MaxLines(1)
 							ui.Text(c, artistCardMeta(card)).TextColor(t.TextMuted).
-								FontSize(11).MaxLines(1)
+								FontSize(CaptionSize).MaxLines(1)
 						})
 					}
 				})
@@ -202,7 +202,7 @@ func (s *Shell) artistFilterControls(c *ui.Context, t *ui.Theme, dir *ArtistDire
 	if len(dir.TypeFilters) > 1 {
 		labels := artistFilterLabels(dir.TypeFilters)
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			ui.Text(c, "曲风").TextColor(t.TextMuted).FontSize(11)
+			ui.Text(c, "曲风").TextColor(t.TextMuted).FontSize(CaptionSize)
 			if ui.Segmented(c, &s.artistDirType, labels...).Changed() {
 				changed = true
 			}

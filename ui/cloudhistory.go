@@ -112,7 +112,7 @@ func (s *Shell) cloudHistorySection(c *ui.Context, t *ui.Theme) {
 	if !s.loggedIn {
 		ui.Row(c).Gap(8).Children(func() {
 			ui.Text(c, "云端播放历史需要酷狗账号：扫码登录后可在任何机器看到账号的听歌记录。").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			if ui.PrimaryButton(c, "扫码登录").Clicked() {
 				s.openLogin()
 			}
@@ -122,7 +122,7 @@ func (s *Shell) cloudHistorySection(c *ui.Context, t *ui.Theme) {
 
 	if msg, show := stateMessage(s.cloudHistoryState, s.cloudHistoryErr,
 		"云端还没有听歌记录：登录状态下听几首歌，稍后回来刷新"); show {
-		ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12).Wrap()
+		ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		return
 	}
 
@@ -135,13 +135,13 @@ func (s *Shell) cloudHistorySection(c *ui.Context, t *ui.Theme) {
 
 	ui.Row(c).FillWidth().Gap(8).Children(func() {
 		if s.cloudHistoryMoreErr != "" {
-			ui.Text(c, "加载更多失败："+s.cloudHistoryMoreErr).TextColor(t.TextMuted).FontSize(11)
+			ui.Text(c, "加载更多失败："+s.cloudHistoryMoreErr).TextColor(t.TextMuted).FontSize(CaptionSize)
 		}
 		if !s.cloudHistoryHasMore && !s.cloudHistoryMore {
 			return
 		}
 		if s.cloudHistoryMore {
-			ui.Text(c, "加载中…").TextColor(t.TextMuted).FontSize(11)
+			ui.Text(c, "加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		if ui.Button(c, "加载更多").Clicked() {

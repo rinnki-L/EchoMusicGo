@@ -124,7 +124,7 @@ func (s *Shell) recentPage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Children(func() {
 		ui.Row(c).FillWidth().Children(func() {
-			ui.Text(c, "最近播放").FontSize(22).Bold()
+			ui.Text(c, "最近播放").FontSize(TitleSize).Bold()
 			ui.Spacer(c).Grow(1)
 			// 「清空历史」只清本机 SQLite；云端历史是账号数据，不提供清空入口。
 			if s.recentTab == 0 && s.recentState == stateLoaded {
@@ -144,7 +144,7 @@ func (s *Shell) recentPage(c *ui.Context) {
 
 		if msg, show := stateMessage(s.recentState, s.recentErr,
 			"还没有播放记录：去搜索或发现页听一首"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(12).Wrap()
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		}
 
@@ -165,7 +165,7 @@ func (s *Shell) clearHistoryControls(c *ui.Context, t *ui.Theme) {
 		}
 		return
 	}
-	ui.Text(c, "确认清空全部播放历史？").TextColor(t.TextMuted).FontSize(12)
+	ui.Text(c, "确认清空全部播放历史？").TextColor(t.TextMuted).FontSize(CaptionSize)
 	if ui.PrimaryButton(c, "确认清空").Clicked() {
 		s.clearHistory()
 	}

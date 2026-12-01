@@ -692,6 +692,9 @@ func ShellView(s *Shell) func(c *ui.Context) { return s.View }
 
 // View 构建三段式界面。每帧只读状态；首次进入发现页时异步加载数据。
 func (s *Shell) View(c *ui.Context) {
+	// 每帧重建时挂上上游深色主题：MyGo 每次构建前会把主题重置为
+	// 系统外观（runtime.go defaultTheme），所以不能只在首次进入时设。
+	c.SetTheme(appTheme())
 	s.syncQueueCurrent()
 	s.syncPlayMode()
 	s.registerShortcuts(c)
@@ -730,11 +733,14 @@ func (s *Shell) View(c *ui.Context) {
 	}
 
 	ui.Column(c).Fill().Children(func() {
-		ui.Row(c).Fill().Grow(1).Children(func() {
+		ui.Row(c).Fill().Grow(1).Padding(6).Gap(6).Children(func() {
 			s.sidebar(c)
 			s.contentArea(c)
 		})
-		s.playerBar(c)
+		// 播放栏同样是浮在 shell 底上的面板（见 playerBar 的外边距）。
+		ui.Box(c).FillWidth().Padding(0, 6, 6, 6).Children(func() {
+			s.playerBar(c)
+		})
 	})
 
 	if s.queueOpen {
@@ -806,9 +812,9 @@ func (s *Shell) navActive(p page) bool {
 func (s *Shell) sidebar(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Width(180).FillHeight().Padding(14).Gap(6).
-		Background(t.Surface).Children(func() {
-		ui.Text(c, "EchoMusic").FontSize(18).Bold()
-		ui.Text(c, "酷狗音乐 · 自用").TextColor(t.TextMuted).FontSize(11)
+		Background(colorShell).Radius(CardRadius).Children(func() {
+		ui.Text(c, "EchoMusic").FontSize(SectionSize).Bold()
+		ui.Text(c, "酷狗音乐 · 自用").TextColor(t.TextMuted).FontSize(CaptionSize)
 		ui.Divider(c)
 
 		nav := []struct {
@@ -832,7 +838,10 @@ func (s *Shell) sidebar(c *ui.Context) {
 			}
 			btn := ui.Button(c, label).FillWidth()
 			if active {
-				btn.Background(t.Accent).TextColor(t.AccentText)
+				// 上游选中态是 accent × 0.12 的淡色底 + 白字
+				// （SidebarNavigation.qml:83-84、ThemeColors.qml:28），
+				// 不是实心蓝按钮。
+				btn.Background(selectedTone(t.Accent)).TextColor(t.AccentText)
 			}
 			if btn.Clicked() {
 				s.navigate(item.p)
@@ -849,8 +858,8 @@ func (s *Shell) sidebar(c *ui.Context) {
 			ui.Row(c).Gap(8).Children(func() {
 				ui.Avatar(c, name, nil)
 				ui.Column(c).Gap(2).Grow(1).Children(func() {
-					ui.Text(c, name).FontSize(13).MaxLines(1)
-					ui.Text(c, "已登录").TextColor(t.TextMuted).FontSize(10)
+					ui.Text(c, name).FontSize(BodySize).MaxLines(1)
+					ui.Text(c, "已登录").TextColor(t.TextMuted).FontSize(CaptionSize)
 				})
 				if ui.Button(c, "退出").Clicked() {
 					s.logout()
@@ -861,13 +870,17 @@ func (s *Shell) sidebar(c *ui.Context) {
 				s.openLogin()
 			}
 			ui.Text(c, "未登录：可浏览发现页，歌单与每日推荐需登录").
-				TextColor(t.TextMuted).FontSize(11).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		}
 	})
 }
 
 func (s *Shell) contentArea(c *ui.Context) {
-	ui.Column(c).Fill().Grow(1).Padding(16).Gap(10).Children(func() {
+	// 内容区是浮在 shell 底上的主面板：上游 main #29292b + cardRadius 10，
+	// 左右留白 32（Theme.qml:92/99）。
+	ui.Box(c).Fill().Grow(1).Background(colorMain).Radius(CardRadius).
+		Shadow(0, 2, 16, 0, colorPanelShadow).
+		Padding(12, PageInset).Gap(10).Children(func() {
 		if s.notice != "" {
 			s.noticeBar(c)
 		}
@@ -905,8 +918,8 @@ func (s *Shell) contentArea(c *ui.Context) {
 func (s *Shell) noticeBar(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().Padding(8, 10).Gap(8).Background(t.Surface).
-		Radius(t.Radius).Children(func() {
-		ui.Text(c, s.notice).TextColor(t.TextMuted).FontSize(12).Grow(1).Wrap()
+		Radius(ControlRadius).Children(func() {
+		ui.Text(c, s.notice).TextColor(t.TextMuted).FontSize(CaptionSize).Grow(1).Wrap()
 		if ui.Button(c, "关闭提示").Clicked() {
 			s.notice = ""
 		}
@@ -1032,9 +1045,10 @@ func (s *Shell) isPlayingID(id string) bool {
 }
 
 // rowBackground 给当前播放项一个高亮底色。
+// rowBackground 给当前播放行一层 accent × 0.12 的淡色（ThemeColors.qml:28）。
 func rowBackground(t *ui.Theme, playing bool) ui.Color {
 	if playing {
-		return t.Accent.Alpha(0.18)
+		return selectedTone(t.Accent)
 	}
 	return ui.Transparent
 }
@@ -1262,16 +1276,17 @@ func (s *Shell) cyclePlayMode() {
 	s.refresh()
 }
 
-// coverElem 按 URL 显示封面；缓存未命中时起一次异步下载，失败/无 URL 显示占位。
-func (s *Shell) coverElem(c *ui.Context, url string, w, h float32) ui.Element {
+// coverElem 按 URL 显示封面；radius 取 MediaRadius（封面）/ CardRadius（卡片）
+// / w/2（头像圆形）。缓存未命中时起一次异步下载，失败/无 URL 显示占位。
+func (s *Shell) coverElem(c *ui.Context, url string, w, h, radius float32) ui.Element {
 	t := c.Theme()
 	if bm := s.covers.get(url); bm != nil {
-		return ui.Image(c, bm).Width(w).Height(h).Fit(ui.Cover)
+		return ui.Image(c, bm).Width(w).Height(h).Fit(ui.Cover).Radius(radius)
 	}
 	if url != "" {
 		s.covers.request(url)
 	}
-	return ui.Box(c).Width(w).Height(h).Background(t.Surface).Radius(t.Radius).
+	return ui.Box(c).Width(w).Height(h).Background(colorElevated).Radius(radius).
 		Center().Children(func() {
 		ui.Text(c, "♪").FontSize(min32(w, h) * 0.38).TextColor(t.TextMuted)
 	})

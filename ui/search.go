@@ -93,25 +93,25 @@ func (s *Shell) applyDefaultSearch(gen uint64, words *DefaultSearchWords, err er
 // defaultSearchSection 画推荐搜索词；点一个即搜索。
 func (s *Shell) defaultSearchSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "推荐搜索").FontSize(15).Bold()
+		ui.Text(c, "推荐搜索").FontSize(SectionSize).Bold()
 		switch s.searchDefaultState {
 		case stateLoading:
-			ui.Text(c, "推荐搜索加载中…").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "推荐搜索加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateError:
-			ui.Text(c, "推荐搜索暂时不可用："+s.searchDefaultErr).TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "推荐搜索暂时不可用："+s.searchDefaultErr).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateEmpty:
-			ui.Text(c, "服务端没有推荐搜索词：可直接输入关键词").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "服务端没有推荐搜索词：可直接输入关键词").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateUnavailable:
-			ui.Text(c, "未接入推荐搜索服务").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "未接入推荐搜索服务").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 			for _, word := range s.searchDefaultWords {
 				keyword := word
-				ui.Text(c, keyword).Padding(4, 8).Radius(t.Radius).
+				ui.Text(c, keyword).Padding(4, 8).Radius(ControlRadius).
 					Background(t.Surface).OnClick(func() {
 					s.searchKeywordClicked(keyword)
 				})
@@ -351,20 +351,20 @@ func (s *Shell) searchKeywordClicked(keyword string) {
 
 func (s *Shell) hotSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "热搜").FontSize(15).Bold()
+		ui.Text(c, "热搜").FontSize(SectionSize).Bold()
 		switch s.hotState {
 		case stateLoading:
-			ui.Text(c, "热搜加载中…").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "热搜加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateError:
 			// 只隐藏区块并提示一句；搜索框与历史照常可用。
-			ui.Text(c, "热搜暂时不可用："+s.hotErr).TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "热搜暂时不可用："+s.hotErr).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateEmpty:
-			ui.Text(c, "热搜暂无内容：可直接输入关键词搜索").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "热搜暂无内容：可直接输入关键词搜索").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateUnavailable:
-			ui.Text(c, "未接入热搜服务").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "未接入热搜服务").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		for _, group := range s.hotGroups {
@@ -372,7 +372,7 @@ func (s *Shell) hotSection(c *ui.Context, t *ui.Theme) {
 				continue
 			}
 			if group.Title != "" {
-				ui.Text(c, group.Title).TextColor(t.TextMuted).FontSize(12).Bold()
+				ui.Text(c, group.Title).TextColor(t.TextMuted).FontSize(CaptionSize).Bold()
 			}
 			keywords := group.Keywords
 			if len(keywords) > hotKeywordsPerGroup {
@@ -384,7 +384,7 @@ func (s *Shell) hotSection(c *ui.Context, t *ui.Theme) {
 					if strings.TrimSpace(keyword) == "" {
 						continue
 					}
-					ui.Text(c, keyword).Padding(4, 8).Radius(t.Radius).
+					ui.Text(c, keyword).Padding(4, 8).Radius(ControlRadius).
 						Background(t.Surface).OnClick(func() {
 						s.searchKeywordClicked(keyword)
 					})
@@ -397,7 +397,7 @@ func (s *Shell) hotSection(c *ui.Context, t *ui.Theme) {
 func (s *Shell) historySection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			ui.Text(c, "搜索历史").FontSize(15).Bold()
+			ui.Text(c, "搜索历史").FontSize(SectionSize).Bold()
 			ui.Spacer(c).Grow(1)
 			if s.historyState == stateLoaded {
 				if ui.Button(c, "清空历史").Clicked() {
@@ -407,22 +407,22 @@ func (s *Shell) historySection(c *ui.Context, t *ui.Theme) {
 		})
 		switch s.historyState {
 		case stateLoading:
-			ui.Text(c, "搜索历史加载中…").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "搜索历史加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateError:
-			ui.Text(c, "搜索历史暂时不可用："+s.historyErr).TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "搜索历史暂时不可用："+s.historyErr).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateEmpty:
-			ui.Text(c, "还没有搜索历史：搜一首歌后会出现在这里").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "还没有搜索历史：搜一首歌后会出现在这里").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateUnavailable:
-			ui.Text(c, "未接入搜索历史").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "未接入搜索历史").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 			for _, term := range s.history {
 				keyword := term
-				ui.Text(c, keyword).Padding(4, 8).Radius(t.Radius).
+				ui.Text(c, keyword).Padding(4, 8).Radius(ControlRadius).
 					Background(t.Surface).OnClick(func() {
 					s.searchKeywordClicked(keyword)
 				})
@@ -433,20 +433,20 @@ func (s *Shell) historySection(c *ui.Context, t *ui.Theme) {
 
 func (s *Shell) suggestSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "联想").FontSize(13).Bold().TextColor(t.TextMuted)
+		ui.Text(c, "联想").FontSize(BodySize).Bold().TextColor(t.TextMuted)
 		switch s.suggestState {
 		case stateLoading:
-			ui.Text(c, "联想中…").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "联想中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateError:
 			ui.Text(c, "联想暂时不可用："+s.suggestErr+"。可直接回车搜索").
-				TextColor(t.TextMuted).FontSize(12)
+				TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateEmpty:
-			ui.Text(c, "没有匹配的联想词：可直接回车搜索").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "没有匹配的联想词：可直接回车搜索").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		case stateUnavailable:
-			ui.Text(c, "未接入联想服务：可直接回车搜索").TextColor(t.TextMuted).FontSize(12)
+			ui.Text(c, "未接入联想服务：可直接回车搜索").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
@@ -456,7 +456,7 @@ func (s *Shell) suggestSection(c *ui.Context, t *ui.Theme) {
 			}
 			for _, word := range words {
 				keyword := word
-				ui.Text(c, keyword).Padding(4, 8).Radius(t.Radius).
+				ui.Text(c, keyword).Padding(4, 8).Radius(ControlRadius).
 					Background(t.Surface).OnClick(func() {
 					s.searchKeywordClicked(keyword)
 				})

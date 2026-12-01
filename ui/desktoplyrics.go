@@ -15,6 +15,7 @@ import (
 func DesktopLyricsView(s *Shell) func(c *ui.Context) { return s.desktopLyricsView }
 
 func (s *Shell) desktopLyricsView(c *ui.Context) {
+	c.SetTheme(appTheme())
 	t := c.Theme()
 	s.syncQueueCurrent()
 	s.ensureLyrics()
@@ -48,10 +49,10 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 			Padding(10, 18).Gap(8).DragWindow().Children(func() {
 			switch {
 			case !s.hasPlaying:
-				ui.Text(c, "未在播放").FontSize(22).TextColor(nextColor).
+				ui.Text(c, "未在播放").FontSize(TitleSize).TextColor(nextColor).
 					TextShadow(0, 2, 10, shadowColor)
 			case !ok:
-				ui.Text(c, "还没有歌词").FontSize(22).TextColor(nextColor).
+				ui.Text(c, "还没有歌词").FontSize(TitleSize).TextColor(nextColor).
 					TextShadow(0, 2, 10, shadowColor)
 			default:
 				if !hasWords {
@@ -66,7 +67,7 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 					).FontSize(30).TextAlign(ui.Center).MaxLines(2)
 				}
 				if next != "" {
-					ui.Text(c, next).FontSize(15).TextAlign(ui.Center).MaxLines(1).
+					ui.Text(c, next).FontSize(SectionSize).TextAlign(ui.Center).MaxLines(1).
 						TextColor(nextColor).TextShadow(0, 2, 8, shadowColor)
 				}
 			}
@@ -74,7 +75,7 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 
 		// 关闭按钮贴右边缘：用无底色的文字，避免透明窗口上出现一个实心块。
 		ui.Column(c).Width(32).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "×").FontSize(18).TextColor(nextColor).
+			ui.Text(c, "×").FontSize(SectionSize).TextColor(nextColor).
 				TextShadow(0, 1, 6, shadowColor).
 				OnClick(func() { s.toggleDesktopLyrics() })
 		})

@@ -228,7 +228,7 @@ func (s *Shell) personalFMPage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(12).Children(func() {
 		ui.Row(c).FillWidth().Children(func() {
-			ui.Text(c, "私人 FM").FontSize(22).Bold()
+			ui.Text(c, "私人 FM").FontSize(TitleSize).Bold()
 			ui.Spacer(c).Grow(1)
 			if s.loggedIn && s.fmState == stateLoaded {
 				if ui.Button(c, "刷新").Clicked() {
@@ -241,7 +241,7 @@ func (s *Shell) personalFMPage(c *ui.Context) {
 		if !s.loggedIn {
 			ui.Column(c).Gap(8).Children(func() {
 				ui.Text(c, "私人 FM 需要登录酷狗账号：扫码登录后，电台会按你的口味推荐。").
-					TextColor(t.TextMuted).FontSize(12).Wrap()
+					TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 				if ui.PrimaryButton(c, "扫码登录").Clicked() {
 					s.openLogin()
 				}
@@ -251,11 +251,11 @@ func (s *Shell) personalFMPage(c *ui.Context) {
 
 		switch s.fmState {
 		case stateLoading:
-			ui.Text(c, "私人 FM 加载中…").TextColor(t.TextMuted).FontSize(12).Wrap()
+			ui.Text(c, "私人 FM 加载中…").TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		case stateError:
 			ui.Text(c, "私人 FM 加载失败："+s.fmErr+"。可点「刷新」重试，或检查网络").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			if ui.PrimaryButton(c, "刷新").Clicked() {
 				s.loadPersonalFM()
 				s.refresh()
@@ -263,14 +263,14 @@ func (s *Shell) personalFMPage(c *ui.Context) {
 			return
 		case stateEmpty:
 			ui.Text(c, "暂时没有推荐内容：稍后点「刷新」再试，或换个时间段").
-				TextColor(t.TextMuted).FontSize(12).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			if ui.PrimaryButton(c, "刷新").Clicked() {
 				s.loadPersonalFM()
 				s.refresh()
 			}
 			return
 		case stateUnavailable:
-			ui.Text(c, "未接入私人 FM 服务").TextColor(t.TextMuted).FontSize(12).Wrap()
+			ui.Text(c, "未接入私人 FM 服务").TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		}
 
@@ -287,17 +287,17 @@ func (s *Shell) fmNowPlaying(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).Fill().Grow(1).Gap(16).Children(func() {
 		ui.Row(c).FillWidth().Children(func() {
 			ui.Spacer(c).Grow(1)
-			s.coverElem(c, track.Song.CoverURL, 240, 240)
+			s.coverElem(c, track.Song.CoverURL, 240, 240, MediaRadius)
 			ui.Spacer(c).Grow(1)
 		})
 		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, songTitle(track.Song)).FontSize(22).Bold().MaxLines(1)
-			ui.Text(c, artistsOf(track.Song)).TextColor(t.TextMuted).FontSize(14).MaxLines(1)
+			ui.Text(c, songTitle(track.Song)).FontSize(TitleSize).Bold().MaxLines(1)
+			ui.Text(c, artistsOf(track.Song)).TextColor(t.TextMuted).FontSize(BodySize).MaxLines(1)
 			if track.Headline != "" {
-				ui.Text(c, "推荐理由："+track.Headline).TextColor(t.TextMuted).FontSize(12).Wrap()
+				ui.Text(c, "推荐理由："+track.Headline).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			}
 			if track.Similarity != "" {
-				ui.Text(c, "相似度："+track.Similarity).TextColor(t.TextMuted).FontSize(11)
+				ui.Text(c, "相似度："+track.Similarity).TextColor(t.TextMuted).FontSize(CaptionSize)
 			}
 		})
 		ui.Row(c).Gap(12).Children(func() {

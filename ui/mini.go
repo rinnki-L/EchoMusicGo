@@ -41,6 +41,7 @@ func (s *Shell) toggleDesktopLyrics() {
 }
 
 func (s *Shell) miniView(c *ui.Context) {
+	c.SetTheme(appTheme())
 	t := c.Theme()
 	s.syncQueueCurrent()
 
@@ -73,11 +74,11 @@ func (s *Shell) miniView(c *ui.Context) {
 	}
 
 	// 整块可拖动；子元素里只有按钮是交互元素。
-	ui.Column(c).Fill().Padding(10, 12).Gap(6).Background(t.Surface).
+	ui.Column(c).Fill().Padding(10, 12).Gap(6).Background(colorMain).
 		DragWindow().Children(func() {
 		// 标题行：曲名 + 主界面 + 关闭。曲名不挂点击，保证这一条能拖窗。
 		ui.Row(c).FillWidth().Height(24).Gap(6).DragWindow().Children(func() {
-			ui.Text(c, title).Bold().MaxLines(1).Grow(1).FontSize(13)
+			ui.Text(c, title).Bold().MaxLines(1).Grow(1).FontSize(BodySize)
 			if ui.Button(c, "主界面").Clicked() {
 				s.showMain()
 			}
@@ -88,10 +89,10 @@ func (s *Shell) miniView(c *ui.Context) {
 
 		// 主体行：封面 + 歌手 + 三个控制按钮。
 		ui.Row(c).FillWidth().Height(56).Gap(10).DragWindow().Children(func() {
-			s.coverElem(c, s.nowPlaying.CoverURL, 56, 56)
+			s.coverElem(c, s.nowPlaying.CoverURL, 56, 56, MediaRadius)
 
 			ui.Column(c).Grow(1).Justify(ui.Center).DragWindow().Children(func() {
-				ui.Text(c, artist).TextColor(artistColor).FontSize(11).MaxLines(1)
+				ui.Text(c, artist).TextColor(artistColor).FontSize(CaptionSize).MaxLines(1)
 			})
 
 			ui.Row(c).Gap(4).Children(func() {
@@ -114,7 +115,7 @@ func (s *Shell) miniView(c *ui.Context) {
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
 			ui.Progress(c, ratio).Grow(1).Height(4).Label("播放进度")
 			ui.Text(c, formatDuration(pos)+" / "+formatDuration(dur)).
-				TextColor(t.TextMuted).FontSize(10)
+				TextColor(t.TextMuted).FontSize(CaptionSize)
 		})
 	})
 

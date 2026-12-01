@@ -328,10 +328,10 @@ func (s *Shell) accountSecuritySection(c *ui.Context, t *ui.Theme) {
 		return
 	}
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "账号与安全").FontSize(15).Bold()
+		ui.Text(c, "账号与安全").FontSize(SectionSize).Bold()
 		if !s.loggedIn {
 			ui.Text(c, "登录后可管理登录设备、修改资料与头像。").
-				TextColor(t.TextMuted).FontSize(11).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		}
 		s.deviceBlock(c, t)
@@ -347,9 +347,9 @@ func (s *Shell) accountSecuritySection(c *ui.Context, t *ui.Theme) {
 func (s *Shell) deviceBlock(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "登录设备").FontSize(13).Bold().Grow(1)
+			ui.Text(c, "登录设备").FontSize(BodySize).Bold().Grow(1)
 			if s.deviceState == stateLoading {
-				ui.Text(c, "加载中…").TextColor(t.TextMuted).FontSize(11)
+				ui.Text(c, "加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 				return
 			}
 			if s.deps.DeviceSessions != nil && ui.Button(c, "刷新设备").Clicked() {
@@ -358,14 +358,14 @@ func (s *Shell) deviceBlock(c *ui.Context, t *ui.Theme) {
 		})
 		switch s.deviceState {
 		case stateIdle, stateLoading:
-			ui.Text(c, "设备列表加载中…").TextColor(t.TextMuted).FontSize(11)
+			ui.Text(c, "设备列表加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 		case stateUnavailable:
-			ui.Text(c, s.deviceErr).TextColor(t.TextMuted).FontSize(11)
+			ui.Text(c, s.deviceErr).TextColor(t.TextMuted).FontSize(CaptionSize)
 		case stateError:
-			ui.Text(c, "设备列表暂时不可用："+s.deviceErr).TextColor(t.TextMuted).FontSize(11).Wrap()
+			ui.Text(c, "设备列表暂时不可用："+s.deviceErr).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		case stateEmpty:
 			ui.Text(c, "没有登录设备记录；换设备登录后会出现在这里。").
-				TextColor(t.TextMuted).FontSize(11).Wrap()
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		case stateLoaded:
 			for _, device := range s.devices {
 				s.deviceRow(c, t, device)
@@ -385,13 +385,13 @@ func (s *Shell) deviceRow(c *ui.Context, t *ui.Theme, device DeviceSession) {
 	sub := deviceSessionDetail(device)
 	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Grow(1).Gap(2).Children(func() {
-			ui.Text(c, title).FontSize(12).Bold().MaxLines(1)
+			ui.Text(c, title).FontSize(CaptionSize).Bold().MaxLines(1)
 			if sub != "" {
-				ui.Text(c, sub).TextColor(t.TextMuted).FontSize(11).Wrap()
+				ui.Text(c, sub).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			}
 		})
 		if device.Current {
-			ui.Text(c, "当前设备").FontSize(11).TextColor(t.Accent)
+			ui.Text(c, "当前设备").FontSize(CaptionSize).TextColor(t.Accent)
 			return
 		}
 		s.kickControls(c, t, device)
@@ -417,7 +417,7 @@ func (s *Shell) kickControls(c *ui.Context, t *ui.Theme, device DeviceSession) {
 	}
 	if s.deviceKickConfirm == device.ID {
 		if s.deviceKickBusy {
-			ui.Text(c, "踢出中…").TextColor(t.TextMuted).FontSize(11)
+			ui.Text(c, "踢出中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
 		if ui.PrimaryButton(c, "确认踢出").Clicked() {
@@ -438,9 +438,9 @@ func (s *Shell) kickControls(c *ui.Context, t *ui.Theme, device DeviceSession) {
 
 func (s *Shell) profileBlock(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "资料编辑").FontSize(13).Bold()
+		ui.Text(c, "资料编辑").FontSize(BodySize).Bold()
 		ui.Text(c, "只提交填写了内容的字段；留空表示不修改。").
-			TextColor(t.TextMuted).FontSize(11).Wrap()
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		ui.Row(c).Gap(8).Children(func() {
 			ui.TextInput(c, &s.profileName).Placeholder("昵称").Label("昵称").Width(180)
 			ui.TextInput(c, &s.profileSignature).Placeholder("个性签名").Label("个性签名").Width(260)
@@ -448,7 +448,7 @@ func (s *Shell) profileBlock(c *ui.Context, t *ui.Theme) {
 		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if s.profileBusy {
-				ui.Text(c, "保存中…").TextColor(t.TextMuted).FontSize(11)
+				ui.Text(c, "保存中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 				return
 			}
 			if ui.PrimaryButton(c, "保存资料").Clicked() {
@@ -460,16 +460,16 @@ func (s *Shell) profileBlock(c *ui.Context, t *ui.Theme) {
 
 func (s *Shell) avatarBlock(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "头像").FontSize(13).Bold()
+		ui.Text(c, "头像").FontSize(BodySize).Bold()
 		ui.Text(c, "上传本地图片后设为头像；上传未接入时会明确提示，不会显示成功。").
-			TextColor(t.TextMuted).FontSize(11).Wrap()
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		if s.deps.UploadAvatar != nil {
 			ui.Row(c).Gap(8).Children(func() {
 				ui.TextInput(c, &s.avatarPath).Placeholder("头像图片路径").Label("头像图片路径").Width(420)
 			})
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				if s.avatarBusy {
-					ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(11)
+					ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 					return
 				}
 				if ui.PrimaryButton(c, "上传并更新头像").Clicked() {
@@ -483,7 +483,7 @@ func (s *Shell) avatarBlock(c *ui.Context, t *ui.Theme) {
 			})
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				if s.avatarBusy {
-					ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(11)
+					ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 					return
 				}
 				if ui.PrimaryButton(c, "使用已上传文件更新头像").Clicked() {
