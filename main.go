@@ -188,6 +188,7 @@ func main() {
 	loginMethods := services.NewLoginMethods(st, client)
 	commentWrite := services.NewCommentWrite(st, client)
 	videoSvc := services.NewVideo(st, client)
+	updateSvc := services.NewUpdate()
 	cloud := services.NewCloud(st, client)
 	// 无入口端点接线的服务层：账号资料 / 云端历史 / 歌手分类 / 歌曲资料。
 	account := services.NewAccount(st, client)
@@ -1186,6 +1187,17 @@ func main() {
 			prefs.ConvertProfile = profile
 			return store.SavePreferences(st, prefs)
 		},
+		CheckUpdate: func(ctx context.Context) (*appui.UpdateInfo, error) {
+			info, err := updateSvc.Check(ctx)
+			if err != nil || info == nil {
+				return nil, err
+			}
+			return &appui.UpdateInfo{
+				Current: info.Current, Latest: info.Latest, PageURL: info.PageURL,
+				Notes: info.Notes, Available: info.Available,
+			}, nil
+		},
+		OpenExternal: func(url string) error { return mygo.Shell.OpenExternal(url) },
 		StorageInfo: func() (string, string) {
 			return st.Dir(), filepath.Join(st.Dir(), store.LibraryFileName)
 		},

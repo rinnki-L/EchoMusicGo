@@ -273,6 +273,10 @@ type ShellDeps struct {
 	// 取值见 services.ConvertProfiles（s2t/t2s/s2tw/s2hk/s2t-variants）。
 	GetConvertProfile func() (string, error)
 	SetConvertProfile func(string) error
+	// CheckUpdate 查询 GitHub Releases 最新版本（services.UpdateService.Check 适配）。
+	CheckUpdate func(ctx context.Context) (*UpdateInfo, error)
+	// OpenExternal 用系统默认程序打开 URL（下载页）。
+	OpenExternal func(url string) error
 	// StorageInfo 返回只读展示用的存储目录与资料库文件路径；可为 nil。
 	StorageInfo func() (dir string, library string)
 	// About 返回版本/构建信息；可为空。
@@ -670,6 +674,10 @@ type Shell struct {
 	qualityPick    int
 	convertProfile string
 	convertPick    int
+	updateState    searchState
+	updateInfo     *UpdateInfo
+	updateErr      string
+	updateBusy     bool
 	closeToTray    bool
 	storageDir     string
 	storageLib     string

@@ -103,6 +103,8 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			s.diagnosticsSection(c, t)
 			ui.Divider(c)
 			s.convertSection(c, t)
+			ui.Divider(c)
+			s.updateSection(c, t)
 		})
 	})
 }
