@@ -160,6 +160,8 @@ func main() {
 	cloud := services.NewCloud(st, client)
 	// 无入口端点接线的服务层：账号资料 / 云端历史 / 歌手分类 / 歌曲资料。
 	account := services.NewAccount(st, client)
+	// B1：会员 / 资产（批量会员 / 已购 / 等级 / 等级榜 + 等级时长上报）。
+	asset := services.NewAsset(st, client)
 	cloudHistory := services.NewCloudHistory(st, client)
 	artistDirectory := services.NewArtistDirectory(st, client)
 	songInfo := services.NewSongInfo(st, client)
@@ -616,6 +618,50 @@ func main() {
 			}
 			return info, nil
 		},
+		// 会员 / 资产：B1 六个端点经 services.AssetService 合并后渲染到「我的」页。
+		// 五个只读区块各自独立失败；user_grade_progress 是写端点，不自动触发。
+		Asset: func(ctx context.Context) (*appui.AssetInfo, error) {
+			overview, err := asset.Overview(ctx)
+			if err != nil || overview == nil {
+				return nil, err
+			}
+			info := &appui.AssetInfo{Failures: overview.Failures}
+			for _, m := range overview.Memberships {
+				info.Memberships = append(info.Memberships, appui.AssetMembership{
+					Business: m.Business, Product: m.Product, Active: m.Active, Paid: m.Paid,
+				})
+			}
+			for _, song := range overview.PurchasedSongs {
+				info.PurchasedSongs = append(info.PurchasedSongs, appui.AssetSong{
+					Title: song.Title, Artists: song.Artists, CoverURL: song.CoverURL,
+				})
+			}
+			for _, album := range overview.PurchasedAlbums {
+				info.PurchasedAlbums = append(info.PurchasedAlbums, appui.AssetAlbum{
+					Title: album.Title, Artists: album.Artists, CoverURL: album.CoverURL,
+				})
+			}
+			if g := overview.Grade; g != nil {
+				info.Grade = &appui.AssetGrade{
+					Grade: g.Grade, ListeningSpeed: g.ListeningSpeed,
+					ListeningSeconds: g.ListeningSeconds, CurrentPoints: g.CurrentPoints,
+					GradePoints: g.GradePoints, NextGradePoints: g.NextGradePoints, NextGrade: g.NextGrade,
+				}
+			}
+			if r := overview.Rank; r != nil {
+				info.Rank = &appui.AssetRank{
+					RankType: r.RankType, Rank: r.Rank, RankPercent: r.RankPercent, Total: r.Total,
+				}
+				for _, e := range r.Entries {
+					info.Rank.Entries = append(info.Rank.Entries, appui.AssetRankEntry{
+						Rank: e.Rank, Nickname: e.Nickname, Points: e.Points,
+					})
+				}
+			}
+			return info, nil
+		},
+		// 等级时长上报：由播放/同步层按需调用，界面不自动写服务端。
+		ReportGradeProgress: asset.ReportGradeProgress,
 		// 云端播放历史（最近播放页「云端」页签）。
 		CloudHistory: func(ctx context.Context, cursor string) (*appui.CloudHistoryPage, error) {
 			page, err := cloudHistory.Page(ctx, cursor)
