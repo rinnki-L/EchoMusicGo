@@ -37,6 +37,10 @@ const (
 	OpPlaylistTrackAll    Operation = "playlist_track_all"
 	OpGetVerifyInfo       Operation = "get_verify_info"
 	OpUserVerify          Operation = "user_verify"
+	// 登录验证码（CAPTCHA）确认链路：verify_user_info 提交验证码，
+	// sidedt 是它在 QML 侧的 operation（本地指纹 + 提交，lib.rs:255-258/615/741）。
+	OpVerifyUserInfo Operation = "verify_user_info"
+	OpSidedt         Operation = "sidedt"
 
 	// L1-P1：45 个端点（operation 值对齐上游 lib.rs Request 枚举）。
 	OpTopSong                Operation = "top_song"

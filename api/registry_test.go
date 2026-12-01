@@ -59,6 +59,7 @@ import (
 	_ "probe/api/privilege_lite"
 	_ "probe/api/rank_audio"
 	_ "probe/api/search"
+	_ "probe/api/sidedt"
 	_ "probe/api/top_album"
 	_ "probe/api/top_song"
 	_ "probe/api/user_detail"
@@ -69,6 +70,7 @@ import (
 	_ "probe/api/user_preference_update"
 	_ "probe/api/user_verify"
 	_ "probe/api/user_vip_detail"
+	_ "probe/api/verify_user_info"
 
 	// P2 云盘（user_cloud*）
 	_ "probe/api/user_cloud"
@@ -160,6 +162,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpUserDetail, api.OpUserInfo, api.OpUserVipDetail, api.OpLyric,
 		api.OpUserPlaylist, api.OpPlaylistDetail, api.OpPlaylistTrackAllNew,
 		api.OpPlaylistTrackAll, api.OpGetVerifyInfo, api.OpUserVerify,
+		api.OpVerifyUserInfo, api.OpSidedt,
 		api.OpSearchHot, api.OpSearchSuggest, api.OpSearchLyric,
 		api.OpSongRanking, api.OpSongRankingFilter,
 		api.OpCommentMusic, api.OpCommentAlbum, api.OpCommentPlaylist, api.OpCommentFloor,
