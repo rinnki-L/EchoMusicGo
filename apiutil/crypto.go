@@ -15,8 +15,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
-	"fmt"
 	"math/big"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -272,7 +272,7 @@ func H5ParameterEnvelope(plaintext []byte, timestampMS uint64) (pk, encrypted st
 	if err != nil {
 		return "", "", err
 	}
-	public, err := jsonBytes(map[string]any{"clienttime": strconvUint(timestampMS), "key": seed})
+	public, err := jsonBytes(map[string]any{"clienttime": strconv.FormatUint(timestampMS, 10), "key": seed})
 	if err != nil {
 		return "", "", err
 	}
@@ -371,7 +371,7 @@ func PreferenceEnvelope(token string, seconds uint64) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	public, err := jsonBytes(map[string]any{"key": seed, "clienttime": strconvUint(seconds)})
+	public, err := jsonBytes(map[string]any{"key": seed, "clienttime": strconv.FormatUint(seconds, 10)})
 	if err != nil {
 		return "", "", err
 	}
@@ -461,7 +461,7 @@ func DecodeLoginCredentials(ciphertext, seed string) (any, error) {
 	dec.UseNumber()
 	if dec.Decode(&value) != nil {
 		text := string(plain)
-		if !utf8Valid(plain) {
+		if !utf8.Valid(plain) {
 			return nil, apierr.Decode()
 		}
 		value = text
@@ -570,14 +570,6 @@ func (p *PlaylistEnvelope) Decrypt(bytes []byte) ([]byte, error) {
 	hash := md5Hex([]byte(p.Seed))
 	return cbcDecrypt(bytes, []byte(hash[:16]), []byte(hash[16:]), 16)
 }
-
-// ---------------- 小工具 ----------------
-
-func strconvUint(n uint64) string {
-	return fmt.Sprintf("%d", n)
-}
-
-func utf8Valid(b []byte) bool { return utf8.Valid(b) }
 
 // ---------------- 待确认（M1 第一刀未用到，留给后续端点线）----------------
 // - h5_parameter_envelope 的 padding 采样细节（crypto.rs:60-65：while byte==0 重抽）

@@ -2,6 +2,7 @@ package apiutil
 
 import (
 	"encoding/json"
+	"math"
 	"strconv"
 	"strings"
 
@@ -125,7 +126,7 @@ func coerceNumber(v any) float64 {
 		f, _ := strconv.ParseFloat(t.String(), 64)
 		return f
 	case map[string]any:
-		return nanValue()
+		return math.NaN()
 	case string:
 		text := strings.TrimSpace(t)
 		if text == "" {
@@ -140,22 +141,17 @@ func coerceNumber(v any) float64 {
 			if len(text) >= 2 && strings.EqualFold(text[:2], spec.prefix) {
 				u, err := strconv.ParseUint(text[2:], spec.base, 64)
 				if err != nil {
-					return nanValue()
+					return math.NaN()
 				}
 				return float64(u)
 			}
 		}
 		f, err := strconv.ParseFloat(text, 64)
 		if err != nil {
-			return nanValue()
+			return math.NaN()
 		}
 		return f
 	default:
-		return nanValue()
+		return math.NaN()
 	}
-}
-
-func nanValue() float64 {
-	var zero float64
-	return zero / zero
 }
