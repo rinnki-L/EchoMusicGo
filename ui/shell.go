@@ -164,6 +164,12 @@ type ShellDeps struct {
 	// Account 拉「我的」页账号资料（services.AccountService.Overview 适配）。
 	// nil 时账号卡片显示「未接入账号资料服务」，歌单列表照常可用。
 	Account func(ctx context.Context) (*AccountInfo, error)
+	// Asset 拉「我的」页会员/资产（services.AssetService.Overview 适配）。
+	// nil 时资产区块显示「未接入会员资产服务」，歌单列表照常可用。
+	Asset func(ctx context.Context) (*AssetInfo, error)
+	// ReportGradeProgress 上报听歌时长（services.AssetService.ReportGradeProgress 适配）。
+	// 界面目前不主动调用，留给播放/同步层接线；nil 不做任何事。
+	ReportGradeProgress func(ctx context.Context, baselineSeconds, incrementSeconds uint64) error
 
 	// --- 歌单写操作（services.PlaylistWriteService 适配）---
 	// PlaylistTracksDetailed 读取曲目并附带 file_id 与 revision，供自建歌单的
@@ -479,6 +485,12 @@ type Shell struct {
 	accountState searchState
 	accountErr   string
 	accountGen   uint64
+
+	// --- 「我的」会员 / 资产（B1：6 个端点合并）---
+	assetInfo  *AssetInfo
+	assetState searchState
+	assetErr   string
+	assetGen   uint64
 
 	// --- 歌手分类目录（artist_lists）---
 	artistDir      *ArtistDirectoryPage
@@ -1013,6 +1025,7 @@ func (s *Shell) ensureLibrary() {
 		s.loadLibrary()
 	}
 	s.ensureAccount()
+	s.ensureAsset()
 }
 
 // --- 小工具 ---

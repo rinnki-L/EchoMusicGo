@@ -717,9 +717,10 @@ func (s *Shell) libraryPage(c *ui.Context) {
 					s.beginCreatePlaylist()
 				}
 			}
-			if iconButton(c, iconRefresh, "刷新", "刷新歌单与账号资料").Clicked() {
+			if iconButton(c, iconRefresh, "刷新", "刷新歌单、账号资料与会员资产").Clicked() {
 				s.loadLibrary()
 				s.loadAccount()
+				s.loadAsset()
 			}
 		})
 
@@ -736,6 +737,8 @@ func (s *Shell) libraryPage(c *ui.Context) {
 
 		// 账号卡片（资料 / 会员 / 身份标签）。三端点失败只影响这张卡。
 		s.accountSection(c, t)
+		// 会员 / 资产区块（批量会员 / 已购 / 等级 / 等级榜）。独立三态。
+		s.assetSection(c, t)
 
 		if s.libraryCreating {
 			s.createPlaylistControls(c, t)
