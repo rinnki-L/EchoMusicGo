@@ -606,6 +606,11 @@ type Shell struct {
 	loginStop   chan struct{}
 
 	covers *coverCache
+
+	// atmoColor/atmoOn 是本帧的背景氛围色（当前播放封面主色 → Oklab 氛围色），
+	// 在 View 开头算一次，内容区/侧栏共用，保证两边同一色调。
+	atmoColor ui.Color
+	atmoOn    bool
 }
 
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。
@@ -706,6 +711,8 @@ func (s *Shell) View(c *ui.Context) {
 	// 每帧重建时挂上上游深色主题：MyGo 每次构建前会把主题重置为
 	// 系统外观（runtime.go defaultTheme），所以不能只在首次进入时设。
 	c.SetTheme(appTheme())
+	// 背景氛围跟当前播放封面走：每帧只查缓存（主色在封面解码时已算好）。
+	s.atmoColor, s.atmoOn = s.coverAtmosphere()
 	s.syncQueueCurrent()
 	s.syncPlayMode()
 	s.registerShortcuts(c)
@@ -825,8 +832,13 @@ func (s *Shell) navActive(p page) bool {
 
 func (s *Shell) sidebar(c *ui.Context) {
 	t := c.Theme()
-	ui.Column(c).Width(230).FillHeight().Padding(14).Gap(6).
-		Background(colorShell).Radius(CardRadius).Children(func() {
+	sidebar := ui.Column(c).Width(230).FillHeight().Padding(14).Gap(6).Radius(CardRadius)
+	if s.atmoOn {
+		sidebar = sidebar.LinearGradient(atmospherePanelFill(s.atmoColor, colorShell))
+	} else {
+		sidebar = sidebar.Background(colorShell)
+	}
+	sidebar.Children(func() {
 		ui.Text(c, "EchoMusic").FontSize(SectionSize).Bold()
 		ui.Text(c, "酷狗音乐 · 自用").TextColor(t.TextMuted).FontSize(CaptionSize)
 		ui.Divider(c)
@@ -907,9 +919,14 @@ func (s *Shell) sidebar(c *ui.Context) {
 func (s *Shell) contentArea(c *ui.Context) {
 	// 内容区是浮在 shell 底上的主面板：上游 main #29292b + cardRadius 10，
 	// 左右留白 32（Theme.qml:92/99）。
-	ui.Box(c).Fill().Grow(1).Background(colorMain).Radius(CardRadius).
-		Shadow(0, 2, 16, 0, colorPanelShadow).
-		Padding(12, PageInset).Gap(10).Children(func() {
+	panel := ui.Box(c).Fill().Grow(1).Radius(CardRadius).
+		Shadow(0, 2, 16, 0, colorPanelShadow)
+	if s.atmoOn {
+		panel = panel.LinearGradient(atmospherePanelFill(s.atmoColor, colorMain))
+	} else {
+		panel = panel.Background(colorMain)
+	}
+	panel.Padding(12, PageInset).Gap(10).Children(func() {
 		if s.notice != "" {
 			s.noticeBar(c)
 		}
