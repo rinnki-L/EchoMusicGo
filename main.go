@@ -345,7 +345,8 @@ func main() {
 		},
 		Queue:  queue,
 		Player: p,
-		Ranks:  discovery.Ranks,
+		// 榜单合并 rank_top 的推荐顺序（rank_list 只补字段），对齐上游 mergeRanks。
+		Ranks: discovery.MergedRanks,
 		DailyRecommend: func(ctx context.Context) ([]domain.SearchSong, error) {
 			daily, err := discovery.DailyRecommendations(ctx)
 			if err != nil {
@@ -396,6 +397,26 @@ func main() {
 			}
 			return rows, nil
 		},
+		// 发现页补充区块：为你推荐 / 风格推荐 / 编辑精选。
+		HomeRecommendations: discovery.HomeRecommendations,
+		StyleRecommendations: func(ctx context.Context, tagIDs []string) (*appui.StylePage, error) {
+			page, err := discovery.StyleRecommendations(ctx, tagIDs)
+			if err != nil || page == nil {
+				return nil, err
+			}
+			out := &appui.StylePage{Songs: page.Songs}
+			for _, group := range page.Groups {
+				row := appui.StyleTagGroupRow{Name: group.Name}
+				for _, tag := range group.Tags {
+					row.Tags = append(row.Tags, appui.StyleTagRow{
+						ID: tag.ID, Name: tag.Name, Selected: tag.Default,
+					})
+				}
+				out.Groups = append(out.Groups, row)
+			}
+			return out, nil
+		},
+		EditorPlaylists: discovery.EditorPlaylists,
 		// 私人 FM：取批（play）+ 标记不喜欢（garbage）。FmSong 走 DiscoverySong，
 		// ID=MixSongID、Hash、AudioID（反馈时优先用作 songid）。
 		PersonalFMNext: func(ctx context.Context) ([]appui.FMTrack, error) {
