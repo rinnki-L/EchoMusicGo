@@ -30,6 +30,16 @@ type fakeWriteClient struct {
 	clearEndpoints []apiutil.Endpoint
 	clearErr       error
 	clearCalls     int
+	uploadRaw      []byte
+	uploadErr      error
+	uploadPNG      []byte
+	uploadParams   map[string]string
+}
+
+func (f *fakeWriteClient) UploadPlaylistPNG(_ context.Context, png []byte, params map[string]string) ([]byte, error) {
+	f.uploadPNG = append([]byte(nil), png...)
+	f.uploadParams = params
+	return f.uploadRaw, f.uploadErr
 }
 
 func (f *fakeWriteClient) RequestEndpoint(_ context.Context, _ apiutil.Identity, ep apiutil.Endpoint) ([]byte, error) {
@@ -492,5 +502,22 @@ func TestSortLibraryEmptyRejected(t *testing.T) {
 	}
 	if len(c.endpoints) != 0 {
 		t.Fatal("空排序不应读取或写请求")
+	}
+}
+
+func TestUploadCover(t *testing.T) {
+	st := loggedInStore(t)
+	png := make([]byte, 33)
+	copy(png, []byte("\x89PNG\r\n\x1a\n"))
+	copy(png[8:12], []byte{0, 0, 0, 13})
+	copy(png[12:16], []byte("IHDR"))
+	c := &fakeWriteClient{uploadRaw: []byte(`{"IsSuccess":true,"FileName":"f.png"}`)}
+	s := NewPlaylistWrite(st, c)
+	got, err := s.UploadCover(context.Background(), png, "20240101")
+	if err != nil || got == nil || got.Reference != "custom/f.png" {
+		t.Fatalf("got=%+v err=%v", got, err)
+	}
+	if c.uploadParams["type"] != "custom" || c.uploadParams["extendName"] != ".png" {
+		t.Fatalf("params=%v", c.uploadParams)
 	}
 }

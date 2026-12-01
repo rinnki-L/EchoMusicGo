@@ -154,6 +154,10 @@ const (
 	OpUserVideoCollect Operation = "user_video_collect"
 	OpMvCollect        Operation = "mv_collect"
 	OpMvCollectDel     Operation = "mv_collect_del"
+
+	// 补齐：歌单封面上传 / 听歌上报（CSCC）。
+	OpPlaylistPicUpload Operation = "playlist_pic_upload"
+	OpUserListenReport  Operation = "user_listen_report"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。

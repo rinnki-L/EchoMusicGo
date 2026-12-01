@@ -21,11 +21,15 @@ package services
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
+	"os"
+	"time"
 
 	"probe/api/import_playlist"
 	"probe/api/playlist_add"
 	"probe/api/playlist_del"
+	"probe/api/playlist_pic_upload"
 	"probe/api/playlist_sort"
 	"probe/api/playlist_tags"
 	"probe/api/playlist_track_all_new"
@@ -54,6 +58,7 @@ type PlaylistWriteClient interface {
 	RequestEndpoint(ctx context.Context, id apiutil.Identity, ep apiutil.Endpoint) ([]byte, error)
 	RequestCloud(ctx context.Context, id apiutil.Identity, ep apiutil.Endpoint) ([]byte, error)
 	RequestClearDefaults(ctx context.Context, id apiutil.Identity, ep apiutil.Endpoint) ([]byte, error)
+	UploadPlaylistPNG(ctx context.Context, png []byte, params map[string]string) ([]byte, error)
 }
 
 // AddTrack 是「加歌」的入参，逐项对齐 api/playlist_tracks_add.Track。
@@ -456,4 +461,26 @@ func (s *PlaylistWriteService) libraryRevision(ctx context.Context, id apiutil.I
 		return 0, nil
 	}
 	return *res.TotalRevision, nil
+}
+
+// UploadCover 上传歌单封面 PNG，返回文件名与 custom/ 引用（playlist_pic_upload）。
+func (s *PlaylistWriteService) UploadCover(ctx context.Context, png []byte, localDate string) (*playlist_pic_upload.UploadedCover, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	return playlist_pic_upload.Execute(ctx, s.client, playlist_pic_upload.Query{
+		PngBase64: base64.StdEncoding.EncodeToString(png), LocalDate: localDate,
+	})
+}
+
+// UploadCoverFromFile 读取本地 PNG 并按本地日历日（yyyyMMdd）上传封面。
+func (s *PlaylistWriteService) UploadCoverFromFile(ctx context.Context, path string) (*playlist_pic_upload.UploadedCover, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	png, err := os.ReadFile(path)
+	if err != nil {
+		return nil, apierr.New(apierr.KindInput, "读取封面图片失败")
+	}
+	return s.UploadCover(ctx, png, time.Now().Format("20060102"))
 }

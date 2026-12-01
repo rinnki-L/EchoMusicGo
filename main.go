@@ -205,6 +205,10 @@ func main() {
 	// 的账本语义（先 GET 基准、再写 60 秒，不确定结果不重放）上报一次。
 	// 未登录/暂停时只复位采样点，不发请求。
 	reporter := services.NewListeningReporter(st, client)
+	// 听歌事件上报（CSCC start/end）：与上面等级账本相互独立。
+	listenReport := services.NewListenReport(st, client)
+	var reportMixID uint64
+	var reportDurMS uint64
 	go func() {
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
@@ -455,9 +459,26 @@ func main() {
 		Play: func(ctx context.Context, song domain.SearchSong) error {
 			cachePlayedSong(song)
 			reporter.ResetPosition() // 切歌：丢弃上一曲的采样点，避免跳变计入时长
+			// 结束上一首的听歌事件（用切歌瞬间的位置作为播放时长，近似完整播放判定）。
+			if reportMixID != 0 {
+				elapsed := uint64(p.Position() / time.Millisecond)
+				completed := reportDurMS > 0 && elapsed+1000 >= reportDurMS
+				prev := reportMixID
+				go func() { _ = listenReport.End(context.Background(), prev, elapsed, completed) }()
+			}
 			err := playback.Play(ctx, song)
 			if err == nil {
 				updateNowPlaying(song)
+				if mix, perr := strconv.ParseUint(song.ID, 10, 64); perr == nil && mix != 0 {
+					reportMixID = mix
+					reportDurMS = 0
+					if song.DurationMS != nil {
+						reportDurMS = *song.DurationMS
+					}
+					go func() { _ = listenReport.Start(context.Background(), mix) }()
+				} else {
+					reportMixID = 0
+				}
 			}
 			return err
 		},

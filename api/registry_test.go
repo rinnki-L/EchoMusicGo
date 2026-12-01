@@ -122,6 +122,10 @@ import (
 	_ "probe/api/video_privilege"
 	_ "probe/api/video_url"
 
+	// 补齐：歌单封面上传 / 听歌上报（CSCC）
+	_ "probe/api/playlist_pic_upload"
+	_ "probe/api/user_listen_report"
+
 	// L1-P1（逐批登记）
 	_ "probe/api/album_detail"
 	_ "probe/api/artist_detail"
@@ -230,6 +234,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpCommentFloorSend, api.OpCommentMusicDel,
 		api.OpVideoDetail, api.OpVideoPrivilege, api.OpVideoUrl,
 		api.OpUserVideoCollect, api.OpMvCollect, api.OpMvCollectDel,
+		api.OpPlaylistPicUpload, api.OpUserListenReport,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)

@@ -578,3 +578,13 @@ func (p *PlaylistEnvelope) Decrypt(bytes []byte) ([]byte, error) {
 //   在个别分支（如 "Cannot load static protocol public key: {error}"）会拼入错误串；
 //   本移植为遵守「错误不泄露协议细节」纪律，统一用中性文案，不拼底层错误。
 //   若后续测试要求逐字 message，依 crypto.rs:81-85 调整（待确认）。
+
+// Aes256Encrypt 是 Aes256Hex 的原始字节版本（AES-256-CBC + PKCS#7），key 32 字节、iv 16 字节。
+func Aes256Encrypt(plaintext, key, iv []byte) ([]byte, error) {
+	return cbcEncrypt(plaintext, key, iv, 32)
+}
+
+// Aes256Decrypt 对应 Aes256Encrypt 的解密。
+func Aes256Decrypt(ciphertext, key, iv []byte) ([]byte, error) {
+	return cbcDecrypt(ciphertext, key, iv, 32)
+}
