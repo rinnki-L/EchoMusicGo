@@ -182,6 +182,11 @@ type ShellDeps struct {
 	CreatePlaylist func(ctx context.Context, title string, private bool) (uint64, error)
 	// RenamePlaylist 改名；revision 是乐观锁，sortIndex 原样带回。
 	RenamePlaylist func(ctx context.Context, cloudListID uint64, title string, revision uint64, sortIndex int64) error
+	// UploadPlaylistCover 上传歌单封面并更新（选文件→上传→set 一步走完），
+	// 返回新封面 URL（可为空）。path 是用户选中的图片路径。
+	UploadPlaylistCover func(ctx context.Context, cloudListID uint64, revision uint64, sortIndex int64, path string) (string, error)
+	// PickImageFile 打开系统文件选择框挑一张图片，返回路径（用户取消时返回空串）。
+	PickImageFile func() (string, error)
 	// DeletePlaylist 删除歌单。
 	DeletePlaylist func(ctx context.Context, cloudListID uint64) error
 	// RemovePlaylistTracks 移出曲目（fileIDs 来自 PlaylistTracksDetailed）。

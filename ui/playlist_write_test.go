@@ -472,3 +472,61 @@ func TestNewPlaylistTrackRow(t *testing.T) {
 		t.Fatalf("详情行映射不符: %+v", row)
 	}
 }
+
+// 歌单封面：点「更换封面」→ 选文件 → 上传 → 更新 detailRow.CoverURL 并提示。
+func TestPlaylistCoverUpload(t *testing.T) {
+	updates := make(chan func(), 64)
+	var gotPath string
+	var gotID, gotRev uint64
+	s := newTestShell(ShellDeps{
+		Update:        func(fn func()) { updates <- fn },
+		PickImageFile: func() (string, error) { return "/tmp/cover.png", nil },
+		UploadPlaylistCover: func(ctx context.Context, cloudListID, revision uint64, sortIndex int64, path string) (string, error) {
+			gotID, gotRev, gotPath = cloudListID, revision, path
+			return "http://img/new.png", nil
+		},
+	})
+	ownedDetail(s)
+
+	tt := ui.NewTester(ShellView(s), 960, 720)
+	tt.Frame()
+	if err := tt.Click("更换封面"); err != nil {
+		t.Fatalf("点击更换封面失败: %v", err)
+	}
+	pumpUpdates(t, updates, func() bool {
+		return !s.detailBusy && s.detailRow.CoverURL == "http://img/new.png"
+	})
+	if gotID != 7 || gotRev != 9 || gotPath != "/tmp/cover.png" {
+		t.Fatalf("上传参数不符: id=%d rev=%d path=%q", gotID, gotRev, gotPath)
+	}
+	if !strings.Contains(s.notice, "封面已更新") {
+		t.Fatalf("notice=%q", s.notice)
+	}
+}
+
+// 用户取消文件选择：不报错、不提示成功，恢复按钮。
+func TestPlaylistCoverUploadCanceled(t *testing.T) {
+	updates := make(chan func(), 64)
+	called := false
+	s := newTestShell(ShellDeps{
+		Update:        func(fn func()) { updates <- fn },
+		PickImageFile: func() (string, error) { return "", nil },
+		UploadPlaylistCover: func(ctx context.Context, cloudListID, revision uint64, sortIndex int64, path string) (string, error) {
+			called = true
+			return "", nil
+		},
+	})
+	ownedDetail(s)
+	tt := ui.NewTester(ShellView(s), 960, 720)
+	tt.Frame()
+	if err := tt.Click("更换封面"); err != nil {
+		t.Fatalf("点击更换封面失败: %v", err)
+	}
+	pumpUpdates(t, updates, func() bool { return !s.detailBusy })
+	if called {
+		t.Fatal("取消选择不应调用上传")
+	}
+	if strings.Contains(s.notice, "封面") {
+		t.Fatalf("取消不应提示封面结果：%q", s.notice)
+	}
+}

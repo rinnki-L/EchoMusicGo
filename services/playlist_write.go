@@ -154,6 +154,26 @@ func (s *PlaylistWriteService) Rename(ctx context.Context, cloudListID uint64, t
 	})
 }
 
+// SetCover 只更新歌单封面（playlist_update 的 pic 字段）。reference 来自
+// UploadCover / UploadCoverFromFile 返回的 Reference；标题/描述/标签不动。
+func (s *PlaylistWriteService) SetCover(ctx context.Context, cloudListID uint64, revision uint64, sortIndex int64, kind playlist_update.Kind, reference string) (*domain.LibraryPlaylistChange, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	ref := reference
+	return s.updateFn(ctx, s.client, id, playlist_update.Query{
+		CloudListID:    cloudListID,
+		Kind:           kind,
+		TotalRevision:  revision,
+		SortIndex:      sortIndex,
+		CoverReference: &ref,
+	})
+}
+
 // Delete 删除云歌单。对齐 playlist_del.rs：即使新建时 type=0，删除一律 type=1。
 func (s *PlaylistWriteService) Delete(ctx context.Context, cloudListID uint64) (*domain.LibraryPlaylistChange, error) {
 	if err := s.ready(); err != nil {

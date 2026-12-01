@@ -1208,6 +1208,11 @@ func (s *Shell) playlistPage(c *ui.Context) {
 								s.beginRename()
 							}
 						}
+						if s.deps.UploadPlaylistCover != nil && s.deps.PickImageFile != nil {
+							if ui.Button(c, "更换封面").Clicked() {
+								s.beginUploadCover()
+							}
+						}
 						if s.deps.DeletePlaylist != nil {
 							if iconButton(c, iconTrash, "删除歌单", "删除歌单").Clicked() {
 								s.requestDeletePlaylist()
@@ -1378,6 +1383,59 @@ func (s *Shell) applyRename(cloudListID uint64, title string, err error) {
 		s.detailRow.Title = title
 	}
 	s.notice = "已重命名为「" + title + "」"
+	s.loadLibrary()
+	s.refresh()
+}
+
+// beginUploadCover 选文件→上传→更新封面一步走完。文件选择走系统对话框，
+// 必须在后台 goroutine 里调用（Dialog.Open 会 postMain 再回传结果），避免阻塞 UI 主线程。
+func (s *Shell) beginUploadCover() {
+	if !s.canManagePlaylist() || s.detailBusy ||
+		s.deps.UploadPlaylistCover == nil || s.deps.PickImageFile == nil {
+		return
+	}
+	cloudListID := s.detailRow.CloudListID
+	revision := s.detailRevision
+	if revision == 0 {
+		revision = s.detailRow.Revision
+	}
+	sortIndex := s.detailRow.SortIndex
+	pick := s.deps.PickImageFile
+	upload := s.deps.UploadPlaylistCover
+	s.detailBusy = true
+	s.notice = ""
+	s.refresh()
+	go func() {
+		path, err := pick()
+		if err != nil {
+			s.update(func() { s.applyUploadCover("", false, err) })
+			return
+		}
+		if strings.TrimSpace(path) == "" {
+			s.update(func() { s.applyUploadCover("", true, nil) }) // 用户取消
+			return
+		}
+		url, err := upload(context.Background(), cloudListID, revision, sortIndex, path)
+		s.update(func() { s.applyUploadCover(url, false, err) })
+	}()
+}
+
+func (s *Shell) applyUploadCover(newURL string, canceled bool, err error) {
+	s.detailBusy = false
+	if err != nil {
+		log.Printf("ui: 上传歌单封面失败: %v", err)
+		s.notice = "上传封面失败：" + briefReason(err)
+		s.refresh()
+		return
+	}
+	if canceled {
+		s.refresh()
+		return
+	}
+	if newURL != "" {
+		s.detailRow.CoverURL = newURL
+	}
+	s.notice = "封面已更新"
 	s.loadLibrary()
 	s.refresh()
 }

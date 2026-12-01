@@ -97,10 +97,14 @@
 > 2026-12-02 本轮：详情头部对齐上游（150 大封面 / 24 标题 / 「类型 · N 首歌曲」统计 / 播放全部 +
 > 重命名 + 删除），并把 **新建 / 重命名 / 删除确认 / 导入 / 排序** 改为居中卡片模态对话框
 > （`ui/playlist_dialogs.go`，复用原 submit/cancel）。上移/下移/移出保持行内。
+> **歌单封面**本轮接通：详情头「更换封面」→ 系统文件选择框（PNG）→ `PlaylistWriteService.UploadCoverFromFile`
+> → `SetCover`（`playlist_update` 的 pic）→ 更新 `detailRow.CoverURL` 并刷新；文件选择在后台 goroutine 调用
+> `mygo.Dialog.Open`（避免阻塞 UI 主线程）。新增 `UploadPlaylistCover`/`PickImageFile` 依赖与 `SetCover` 方法。
+> 测试：`TestPlaylistCoverUpload`、`TestPlaylistCoverUploadCanceled`、`TestSetCoverMapsQuery`。
 - [ ] P0 我的歌单行：封面/标题/类型/歌曲数排版对齐 `Library/SidebarPlaylistRow.qml`
 - [x] P0 歌单详情头部：返回 + 大封面 + 标题/统计 + 改名/删除 + 播放全部（`Playlists/PlaylistDetailHeader.qml`）
 - [x] P1 新建/改名/导入/删除/排序的对话框式交互（`Library/Playlist*Dialog.qml`）
-- [ ] P1 歌单封面设置：文件选择 + 上传（`services.PlaylistWriteService.UploadCover` 已备；弹窗上传入口未接）
+- [x] P1 歌单封面设置：文件选择 + 上传 + 更新封面（`UploadPlaylistCover`/`PickImageFile`/`SetCover`）
 - [ ] P1 曲目行上移/下移/移出的交互与禁用态（行内已有，视觉待打磨）
 - [ ] P2 多选批量移出、拖拽排序
 

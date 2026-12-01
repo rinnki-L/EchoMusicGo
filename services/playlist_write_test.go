@@ -521,3 +521,26 @@ func TestUploadCover(t *testing.T) {
 		t.Fatalf("params=%v", c.uploadParams)
 	}
 }
+
+func TestSetCoverMapsQuery(t *testing.T) {
+	st := loggedInStore(t)
+	c := &fakeWriteClient{}
+	s := NewPlaylistWrite(st, c)
+	var got playlist_update.Query
+	s.updateFn = func(_ context.Context, _ playlist_update.Client, _ apiutil.Identity, q playlist_update.Query) (*domain.LibraryPlaylistChange, error) {
+		got = q
+		return &domain.LibraryPlaylistChange{}, nil
+	}
+	if _, err := s.SetCover(context.Background(), 77, 12, -3, playlist_update.KindOwned, "custom/abc.png"); err != nil {
+		t.Fatal(err)
+	}
+	if got.CloudListID != 77 || got.TotalRevision != 12 || got.SortIndex != -3 || got.Kind != playlist_update.KindOwned {
+		t.Fatalf("SetCover Query 映射不符: %+v", got)
+	}
+	if got.CoverReference == nil || *got.CoverReference != "custom/abc.png" {
+		t.Fatalf("SetCover 封面引用不符: %v", got.CoverReference)
+	}
+	if got.Title != nil {
+		t.Fatalf("SetCover 不应带 title: %v", got.Title)
+	}
+}

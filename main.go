@@ -687,6 +687,40 @@ func main() {
 			_, err := playlistWrite.Rename(ctx, cloudListID, title, revision, sortIndex, playlist_update.KindOwned)
 			return err
 		},
+		UploadPlaylistCover: func(ctx context.Context, cloudListID uint64, revision uint64, sortIndex int64, path string) (string, error) {
+			// 选文件 → 上传 → 用返回的 custom/ 引用更新封面（只改封面，Kind 固定 owned）。
+			up, err := playlistWrite.UploadCoverFromFile(ctx, path)
+			if err != nil {
+				return "", err
+			}
+			change, err := playlistWrite.SetCover(ctx, cloudListID, revision, sortIndex, playlist_update.KindOwned, up.Reference)
+			if err != nil {
+				return "", err
+			}
+			if change != nil && change.CoverURL != nil {
+				return *change.CoverURL, nil
+			}
+			return "", nil
+		},
+		PickImageFile: func() (string, error) {
+			// 原生文件选择框；只在后台 goroutine 调用（Dialog.Open 会 postMain）。
+			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+				Title:       "选择歌单封面（PNG）",
+				ButtonLabel: "选择",
+				Filters: []mygo.FileFilter{{
+					Name:       "图片",
+					Extensions: []string{"png"},
+					MIMETypes:  []string{"image/png"},
+				}},
+			})
+			if err != nil {
+				return "", err
+			}
+			if len(paths) == 0 {
+				return "", nil // 用户取消
+			}
+			return paths[0], nil
+		},
 		DeletePlaylist: func(ctx context.Context, cloudListID uint64) error {
 			_, err := playlistWrite.Delete(ctx, cloudListID)
 			return err
