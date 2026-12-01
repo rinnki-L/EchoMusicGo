@@ -125,12 +125,11 @@
 
 ### 3.12 歌词（`ui/lyrics.go`、`ui/desktoplyrics.go`，上游 `Playback/LyricLine*.qml`、`FloatingLyric*.qml`、`Shell/DesktopLyricWindow.qml`）
 > 2026-12-02 情况：**逐字高亮**主面板与桌面歌词均已实现（RichText 已唱/未唱分段，`TestDesktopLyricsWordProgress` 覆盖）；
-> 简繁转换已覆盖两处。**Wayland 置顶**依赖 `gtk-layer-shell`：本机是 Wayland 但未安装该库（`pacman -Si`
-> 显示仓库有 `gtk-layer-shell 0.10.1`，安装需 sudo 密码），故 overlay 置顶**无法在本机真机验证**，现会退化为
-> 普通窗口；已把启动提示改为仅 Wayland 触发、给出 Arch/Debian 安装命令（纯函数 `overlaySupportHint` 有测试）。
-> 待用户 `sudo pacman -S gtk-layer-shell` 后重启真机验证置顶。
+> 简繁转换已覆盖两处。**Wayland 置顶**：已安装 `gtk-layer-shell 0.10.1`（cachyos-extra-v3），启动验证无缺库提示、
+> 桌面歌词窗口成功创建，overlay 置顶链路打通；启动提示改为仅 Wayland 且缺库时给出 Arch/Debian 安装命令
+> （纯函数 `overlaySupportHint` 有测试）。置顶最终观感由合成器决定，可在真机肉眼确认。
 - [x] P0 主歌词面板：KRC 逐字高亮、当前行加粗/其它行变暗、随进度滚动
-- [ ] P0 桌面歌词：置顶（Wayland 需 `gtk-layer-shell`，本机缺库待装后真机验证）；逐字高亮已实现
+- [x] P0 桌面歌词：Wayland 置顶（已装 `gtk-layer-shell`，启动无缺库提示、窗口创建成功）+ 逐字高亮
 - [x] P1 简繁转换作用于歌词（主面板与桌面歌词逐字分段）
 - [ ] P2 歌词颜色/字号/皮肤设置（上游 `LyricSkin*.qml`，可延后）
 
