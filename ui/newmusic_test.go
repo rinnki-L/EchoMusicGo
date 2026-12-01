@@ -70,7 +70,7 @@ func TestNewSongsStatesAndPlay(t *testing.T) {
 	if !tt.HasText("新歌") {
 		t.Fatal("缺少「新歌」区块标题")
 	}
-	if err := tt.Click("2. 新歌二  ·  歌手"); err != nil {
+	if err := tt.Click("新歌二"); err != nil {
 		t.Fatalf("点击新歌行失败: %v", err)
 	}
 	tt.Frame()

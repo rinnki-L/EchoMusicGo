@@ -168,22 +168,25 @@ func (s *Shell) ranksSection(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
-		ui.ScrollHorizontal(c).FillWidth().Height(96).Gap(8).Children(func() {
-			for _, rank := range s.ranks {
-				freq := rank.UpdateFrequency
-				if freq == "" {
-					freq = "更新频率未知"
-				}
-				ui.Column(c).Width(200).Height(92).Padding(10).Gap(4).
-					Background(t.Surface).Radius(CardRadius).
-					OnClick(func() {
-						s.openRank(rank)
-					}).Children(func() {
-					ui.Text(c, rank.Title).Bold().MaxLines(1)
-					ui.Text(c, freq).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
-					ui.Text(c, rank.Description).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(2)
-				})
+		// 榜单卡与其它区块同一形态：封面 + 两行标题 + 副文本（更新频率），
+		// 榜单简介放进 tooltip，不挤占卡面（上游把简介放在榜单详情页）。
+		horizontalCards(c, len(s.ranks), 150, func(i int) {
+			rank := s.ranks[i]
+			freq := rank.UpdateFrequency
+			if freq == "" {
+				freq = "更新频率未知"
 			}
+			s.contentCard(c, t, ContentCard{
+				Title:    rank.Title,
+				Subtitle: freq,
+				Hint:     rank.Description,
+				CoverURL: rank.CoverURL,
+				Width:    150,
+				Cover:    CoverCard,
+				OnClick: func() {
+					s.openRank(rank)
+				},
+			})
 		})
 	})
 }
@@ -226,12 +229,10 @@ func (s *Shell) topPlaylistsSection(c *ui.Context, t *ui.Theme) {
 			return
 		}
 		s.topGrid.Selected = &s.topPick
-		grid := ui.GridView(c, &s.topGrid, len(s.topCards), 150, 196, func(i int) {
-			card := s.topCards[i]
-			ui.Column(c).FillWidth().Gap(4).Padding(6).Background(t.Surface).
-				Radius(CardRadius).Children(func() {
-				s.coverElem(c, card.CoverURL, 138, 138, MediaRadius)
-				ui.Text(c, card.Title).Bold().MaxLines(1)
+		grid := ui.GridView(c, &s.topGrid, len(s.topCards), 150,
+			contentCardHeight(150, CoverCard), func(i int) {
+				card := s.topCards[i]
+				idx := i
 				meta := card.Creator
 				if card.SongCount != nil {
 					if meta != "" {
@@ -242,9 +243,15 @@ func (s *Shell) topPlaylistsSection(c *ui.Context, t *ui.Theme) {
 				if meta == "" {
 					meta = "歌单"
 				}
-				ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
-			})
-		}).FillWidth().Height(420)
+				s.contentCard(c, t, ContentCard{
+					Title:    card.Title,
+					Subtitle: meta,
+					CoverURL: card.CoverURL,
+					Width:    150,
+					Cover:    CoverCard,
+					Selected: idx == s.topPick,
+				})
+			}).FillWidth().Height(440)
 		if grid.Changed() && s.topPick >= 0 && s.topPick < len(s.topCards) {
 			s.openTopPlaylist(s.topCards[s.topPick])
 		}
@@ -398,22 +405,14 @@ func (s *Shell) newSongsSection(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
-		// 发现页区块不在 ui.List 里，RowClicked 永远不触发（LESSON §五），
-		// 所以整行用 OnClick 挂点击。
-		playingID := s.currentSongID()
-		for i, row := range s.newSongs {
+		// 新歌改成与其它区块同形的卡片带：封面 + 歌名 + 歌手。
+		// 区块不在 ui.List 里，整卡用 OnClick（LESSON §五）。
+		horizontalCards(c, len(s.newSongs), 150, func(i int) {
 			idx := i
-			ui.Row(c).FillWidth().Background(rowBackground(t, row.Song.ID == playingID)).
-				Radius(ControlRadius).OnClick(func() {
+			s.songCard(c, t, s.newSongs[i], 150, func() {
 				s.playRows(s.newSongs, idx)
-			}).Children(func() {
-				line := fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
-				if row.Duration != "" {
-					line += "  ·  " + row.Duration
-				}
-				ui.Text(c, line).FillWidth().Padding(6, 8)
 			})
-		}
+		})
 	})
 }
 
@@ -442,16 +441,14 @@ func (s *Shell) newAlbumsSection(c *ui.Context, t *ui.Theme) {
 			return
 		}
 		s.newAlbumGrid.Selected = &s.newAlbumPick
-		grid := ui.GridView(c, &s.newAlbumGrid, len(cards), 150, 196, func(i int) {
-			card := cards[i]
-			ui.Column(c).FillWidth().Gap(4).Padding(6).Background(t.Surface).
-				Radius(CardRadius).Children(func() {
-				s.coverElem(c, card.CoverURL, 138, 138, MediaRadius)
+		grid := ui.GridView(c, &s.newAlbumGrid, len(cards), 150,
+			contentCardHeight(150, CoverCard), func(i int) {
+				card := cards[i]
+				idx := i
 				title := card.Title
 				if title == "" {
 					title = "未知专辑"
 				}
-				ui.Text(c, title).Bold().MaxLines(1)
 				meta := card.Creator
 				if card.SongCount != nil {
 					if meta != "" {
@@ -462,9 +459,15 @@ func (s *Shell) newAlbumsSection(c *ui.Context, t *ui.Theme) {
 				if meta == "" {
 					meta = "专辑"
 				}
-				ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
-			})
-		}).FillWidth().Height(420)
+				s.contentCard(c, t, ContentCard{
+					Title:    title,
+					Subtitle: meta,
+					CoverURL: card.CoverURL,
+					Width:    150,
+					Cover:    CoverCard,
+					Selected: idx == s.newAlbumPick,
+				})
+			}).FillWidth().Height(440)
 		if grid.Changed() && s.newAlbumPick >= 0 && s.newAlbumPick < len(cards) {
 			s.openNewAlbum(cards[s.newAlbumPick])
 		}
@@ -740,7 +743,7 @@ func (s *Shell) libraryPage(c *ui.Context) {
 			row := rows[i]
 			idx := i
 			ui.Row(c).FillWidth().Gap(8).Children(func() {
-				s.coverElem(c, row.CoverURL, 40, 40, MediaRadius)
+				s.coverElem(c, row.CoverURL, 40, 40, CoverMedia)
 				kind := "自建"
 				if row.Collected() {
 					kind = "收藏"
@@ -1055,7 +1058,7 @@ func (s *Shell) playlistPage(c *ui.Context) {
 			if ui.Button(c, "返回我的歌单").Clicked() {
 				s.navigate(pageLibrary)
 			}
-			s.coverElem(c, row.CoverURL, 72, 72, MediaRadius)
+			s.coverElem(c, row.CoverURL, 72, 72, CoverMedia)
 			ui.Column(c).Gap(4).Grow(1).Children(func() {
 				title := row.Title
 				if title == "" {

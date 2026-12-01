@@ -369,7 +369,7 @@ func (s *Shell) albumPage(c *ui.Context) {
 			if ui.Button(c, s.backLabel()).Clicked() {
 				s.goBack()
 			}
-			s.coverElem(c, cover, 88, 88, MediaRadius)
+			s.coverElem(c, cover, 88, 88, CoverMedia)
 			ui.Column(c).Gap(4).Grow(1).Children(func() {
 				ui.Text(c, title).FontSize(TitleSize).Bold().MaxLines(1)
 				s.albumArtistRow(c, t)
@@ -678,7 +678,7 @@ func (s *Shell) artistPage(c *ui.Context) {
 			if ui.Button(c, s.backLabel()).Clicked() {
 				s.goBack()
 			}
-			s.coverElem(c, avatar, 88, 88, 44)
+			s.coverElem(c, avatar, 88, 88, CoverCircle)
 			ui.Column(c).Gap(4).Grow(1).Children(func() {
 				ui.Text(c, name).FontSize(TitleSize).Bold().MaxLines(1)
 				if meta := s.artistMeta(); meta != "" {
@@ -797,7 +797,7 @@ func (s *Shell) artistAlbumsSection(c *ui.Context, t *ui.Theme) {
 			album := p.rows[i]
 			body := ui.Row(c).FillWidth().Gap(10).Padding(6, 8)
 			body.Children(func() {
-				s.coverElem(c, album.CoverURL, 44, 44, MediaRadius)
+				s.coverElem(c, album.CoverURL, 44, 44, CoverMedia)
 				ui.Column(c).Gap(2).Grow(1).Children(func() {
 					title := album.Title
 					if title == "" {

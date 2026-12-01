@@ -46,7 +46,7 @@ func TestHomeRecommendationsLoadsAndPlays(t *testing.T) {
 	if !tt.HasText("为你推荐") {
 		t.Fatal("缺少「为你推荐」区块标题")
 	}
-	if err := tt.Click("推荐二  ·  歌手"); err != nil {
+	if err := tt.Click("推荐二"); err != nil {
 		t.Fatalf("点击推荐行失败: %v", err)
 	}
 	tt.Frame()

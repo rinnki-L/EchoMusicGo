@@ -287,7 +287,7 @@ func (s *Shell) fmNowPlaying(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).Fill().Grow(1).Gap(16).Children(func() {
 		ui.Row(c).FillWidth().Children(func() {
 			ui.Spacer(c).Grow(1)
-			s.coverElem(c, track.Song.CoverURL, 240, 240, MediaRadius)
+			s.coverElem(c, track.Song.CoverURL, 240, 240, CoverMedia)
 			ui.Spacer(c).Grow(1)
 		})
 		ui.Column(c).Gap(6).Children(func() {

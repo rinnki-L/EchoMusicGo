@@ -1305,19 +1305,22 @@ func (s *Shell) cyclePlayMode() {
 	s.refresh()
 }
 
-// coverElem 按 URL 显示封面；radius 取 MediaRadius（封面）/ CardRadius（卡片）
-// / w/2（头像圆形）。缓存未命中时起一次异步下载，失败/无 URL 显示占位。
-func (s *Shell) coverElem(c *ui.Context, url string, w, h, radius float32) ui.Element {
+// coverElem 按 URL 显示封面；shape 取封面语义圆角（CoverMedia 6 /
+// CoverCard 10 / CoverCircle w/2），不再由调用点各传数字。
+// 缓存未命中时起一次异步下载，失败/无 URL 显示占位。
+// 占位对齐上游 EchoCover.qml:31-33,57：hover 面色 + 半边长音符 + 0.3 不透明度。
+func (s *Shell) coverElem(c *ui.Context, url string, w, h float32, shape CoverShape) ui.Element {
 	t := c.Theme()
+	radius := shape.radius(min32(w, h))
 	if bm := s.covers.get(url); bm != nil {
 		return ui.Image(c, bm).Width(w).Height(h).Fit(ui.Cover).Radius(radius)
 	}
 	if url != "" {
 		s.covers.request(url)
 	}
-	return ui.Box(c).Width(w).Height(h).Background(colorElevated).Radius(radius).
+	return ui.Box(c).Width(w).Height(h).Background(colorSurfaceHover).Radius(radius).
 		Center().Children(func() {
-		ui.Text(c, "♪").FontSize(min32(w, h) * 0.38).TextColor(t.TextMuted)
+		ui.Text(c, "♪").FontSize(min32(w, h) * 0.5).TextColor(t.Text).Opacity(0.3)
 	})
 }
 

@@ -175,13 +175,16 @@ func (s *Shell) artistDirectoryPage(c *ui.Context) {
 				ui.Row(c).FillWidth().Wrap().Gap(10).Children(func() {
 					for _, artist := range group.Artists {
 						card := artist
-						ui.Column(c).Width(150).Gap(4).Padding(6).
-							Background(t.Surface).Radius(CardRadius).
-							OnClick(func() { s.openArtistCard(card) }).Children(func() {
-							s.coverElem(c, card.CoverURL, 96, 96, MediaRadius)
-							ui.Text(c, card.Name).Bold().MaxLines(1)
-							ui.Text(c, artistCardMeta(card)).TextColor(t.TextMuted).
-								FontSize(CaptionSize).MaxLines(1)
+						s.contentCard(c, t, ContentCard{
+							Title:     card.Name,
+							Subtitle:  artistCardMeta(card),
+							CoverURL:  card.CoverURL,
+							Width:     150,
+							Cover:     CoverCircle,
+							CoverSide: 96,
+							OnClick: func() {
+								s.openArtistCard(card)
+							},
 						})
 					}
 				})

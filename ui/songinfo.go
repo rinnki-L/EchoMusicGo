@@ -164,7 +164,7 @@ func (s *Shell) songInfoHeader(c *ui.Context, t *ui.Theme, info *SongInfo) {
 			}
 			album = strings.TrimSpace(facts.AlbumTitle)
 		}
-		s.coverElem(c, cover, 120, 120, MediaRadius)
+		s.coverElem(c, cover, 120, 120, CoverMedia)
 		ui.Column(c).Gap(4).Grow(1).Children(func() {
 			ui.Text(c, title).FontSize(SectionSize).Bold().MaxLines(2).Wrap()
 			if artists != "" {

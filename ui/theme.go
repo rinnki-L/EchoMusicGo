@@ -26,6 +26,33 @@ const (
 	ControlRadius float32 = 6
 )
 
+// CoverShape 是封面的圆角语义，对齐上游 EchoCover.qml:11
+// （cornerRadius: circular ? width/2 : Theme.mediaRadius）。
+//
+// 调用点按场景选语义，而不是各自传数字：
+//   - CoverMedia：列表缩略图、播放栏、详情页侧图，6px；
+//   - CoverCard：内容卡与大幅封面，10px（阶段三起内容卡统一用它）；
+//   - CoverCircle：艺人头像/歌手卡，宽高一半（正圆）。
+type CoverShape int
+
+const (
+	CoverMedia CoverShape = iota
+	CoverCard
+	CoverCircle
+)
+
+// radius 返回该语义下的圆角；CoverCircle 需要知道边长。
+func (s CoverShape) radius(side float32) float32 {
+	switch s {
+	case CoverCard:
+		return CardRadius
+	case CoverCircle:
+		return side / 2
+	default:
+		return MediaRadius
+	}
+}
+
 // 语义字号：页面标题 24、区块标题 18、正文 14、副文本 12。
 const (
 	TitleSize   float32 = 24

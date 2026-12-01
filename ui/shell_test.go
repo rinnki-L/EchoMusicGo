@@ -368,6 +368,17 @@ func TestCoverCacheLoadsOnceAndScales(t *testing.T) {
 	if got := atomic.LoadInt32(&calls); got != 1 {
 		t.Fatalf("同一 URL 应只下载一次，实际 %d 次", got)
 	}
+	// 主色随缓存条目一起算好：彩色渐变图应能取到主色（具体色相由图片决定）。
+	accent, ok := cc.accent("https://example.invalid/cover.png")
+	if !ok {
+		t.Fatal("彩色封面应能取到主色")
+	}
+	if accent.A != 255 || (accent.R == accent.G && accent.G == accent.B) {
+		t.Fatalf("主色应是不透明的有色值，得到 %+v", accent)
+	}
+	if _, ok := cc.accent("https://example.invalid/missing.png"); ok {
+		t.Fatal("未缓存的 URL 不应有主色")
+	}
 }
 
 func TestDecodeDataURLBitmap(t *testing.T) {

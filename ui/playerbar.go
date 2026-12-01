@@ -27,7 +27,7 @@ func (s *Shell) playerBar(c *ui.Context) {
 		Shadow(0, 2, 12, 0, colorPanelShadow).Children(func() {
 		// ---- 左段：封面 + 曲名/歌手 ----
 		ui.Row(c).Width(sideW).Height(56).Gap(10).Children(func() {
-			s.coverElem(c, s.nowPlaying.CoverURL, 56, 56, MediaRadius)
+			s.coverElem(c, s.nowPlaying.CoverURL, 56, 56, CoverMedia)
 			ui.Column(c).Grow(1).Gap(2).Justify(ui.Center).Children(func() {
 				title := "未在播放"
 				artist := "在搜索或歌单里点一首歌"

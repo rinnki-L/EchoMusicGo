@@ -171,21 +171,14 @@ func (s *Shell) homeSection(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
-		// 区块不在 ui.List 里：RowClicked 永不触发，整行用 OnClick（LESSON §五）。
-		playingID := s.currentSongID()
-		for i, row := range s.homeRows {
+		// 区块不在 ui.List 里：整卡用 OnClick（LESSON §五）。
+		// 每批 4 首，横排卡片和「换一批」追加的批次同一形态。
+		horizontalCards(c, len(s.homeRows), 150, func(i int) {
 			idx := i
-			ui.Row(c).FillWidth().Background(rowBackground(t, row.Song.ID == playingID)).
-				Radius(ControlRadius).OnClick(func() {
+			s.songCard(c, t, s.homeRows[i], 150, func() {
 				s.playRows(s.homeRows, idx)
-			}).Children(func() {
-				line := row.Title + "  ·  " + row.Artists
-				if row.Duration != "" {
-					line += "  ·  " + row.Duration
-				}
-				ui.Text(c, line).FillWidth().Padding(6, 8)
 			})
-		}
+		})
 		if s.homeNote != "" {
 			ui.Text(c, s.homeNote).TextColor(t.TextMuted).FontSize(CaptionSize)
 		}
@@ -384,19 +377,23 @@ func (s *Shell) editorSection(c *ui.Context, t *ui.Theme) {
 			return
 		}
 		s.editorGrid.Selected = &s.editorPick
-		grid := ui.GridView(c, &s.editorGrid, len(s.editorCards), 150, 196, func(i int) {
-			card := s.editorCards[i]
-			ui.Column(c).FillWidth().Gap(4).Padding(6).Background(t.Surface).
-				Radius(CardRadius).Children(func() {
-				s.coverElem(c, card.CoverURL, 138, 138, MediaRadius)
-				ui.Text(c, card.Title).Bold().MaxLines(1)
+		grid := ui.GridView(c, &s.editorGrid, len(s.editorCards), 150,
+			contentCardHeight(150, CoverCard), func(i int) {
+				card := s.editorCards[i]
+				idx := i
 				meta := card.Creator
 				if meta == "" {
 					meta = "歌单"
 				}
-				ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
-			})
-		}).FillWidth().Height(420)
+				s.contentCard(c, t, ContentCard{
+					Title:    card.Title,
+					Subtitle: meta,
+					CoverURL: card.CoverURL,
+					Width:    150,
+					Cover:    CoverCard,
+					Selected: idx == s.editorPick,
+				})
+			}).FillWidth().Height(440)
 		// 与「推荐歌单」共用打开的路径：卡片 ID 走公开歌单两跳链。
 		if grid.Changed() && s.editorPick >= 0 && s.editorPick < len(s.editorCards) {
 			s.openTopPlaylist(s.editorCards[s.editorPick])

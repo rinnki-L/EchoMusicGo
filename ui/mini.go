@@ -89,7 +89,7 @@ func (s *Shell) miniView(c *ui.Context) {
 
 		// 主体行：封面 + 歌手 + 三个控制按钮。
 		ui.Row(c).FillWidth().Height(56).Gap(10).DragWindow().Children(func() {
-			s.coverElem(c, s.nowPlaying.CoverURL, 56, 56, MediaRadius)
+			s.coverElem(c, s.nowPlaying.CoverURL, 56, 56, CoverMedia)
 
 			ui.Column(c).Grow(1).Justify(ui.Center).DragWindow().Children(func() {
 				ui.Text(c, artist).TextColor(artistColor).FontSize(CaptionSize).MaxLines(1)

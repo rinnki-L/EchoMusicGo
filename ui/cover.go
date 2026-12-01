@@ -23,9 +23,17 @@ const (
 	coverCacheSize = 240
 )
 
+type coverEntry struct {
+	bitmap *ui.Bitmap
+	// accent 是解码时算一次的主色（见 covercolor.go），界面用它做背景氛围；
+	// 灰/纯色封面没有可用主色时 hasAccent 为 false，调用方回退主题 accent。
+	accent    ui.Color
+	hasAccent bool
+}
+
 type coverCache struct {
 	mu      sync.Mutex
-	bitmaps map[string]*ui.Bitmap
+	bitmaps map[string]*coverEntry
 	order   []string // 插入顺序，用于简单淘汰
 	loading map[string]struct{}
 
@@ -41,7 +49,7 @@ func newCoverCache(fetch func(ctx context.Context, url string) ([]byte, error), 
 		update = func(fn func()) { fn() }
 	}
 	return &coverCache{
-		bitmaps: make(map[string]*ui.Bitmap),
+		bitmaps: make(map[string]*coverEntry),
 		loading: make(map[string]struct{}),
 		fetch:   fetch,
 		update:  update,
@@ -55,7 +63,24 @@ func (cc *coverCache) get(url string) *ui.Bitmap {
 	}
 	cc.mu.Lock()
 	defer cc.mu.Unlock()
-	return cc.bitmaps[url]
+	if entry := cc.bitmaps[url]; entry != nil {
+		return entry.bitmap
+	}
+	return nil
+}
+
+// accent 返回这张封面解码时算出的主色；没有可用主色时 ok 为 false。
+func (cc *coverCache) accent(url string) (ui.Color, bool) {
+	if cc == nil || url == "" {
+		return ui.Color{}, false
+	}
+	cc.mu.Lock()
+	defer cc.mu.Unlock()
+	entry := cc.bitmaps[url]
+	if entry == nil || !entry.hasAccent {
+		return ui.Color{}, false
+	}
+	return entry.accent, true
 }
 
 // request 在缓存未命中且未在下载时启动一次后台加载。可从 View 调用：
@@ -96,9 +121,12 @@ func (cc *coverCache) load(ctx context.Context, url string) {
 		log.Printf("ui: 封面解码失败: %v", err)
 		return
 	}
+	// 主色只在解码成功后算一次，随缓存条目一起存（灰封面/不支持的格式
+	// 返回 ok=false，不影响封面显示）。
+	accent, hasAccent := dominantColor(data)
 	cc.mu.Lock()
 	delete(cc.loading, url)
-	cc.bitmaps[url] = bm
+	cc.bitmaps[url] = &coverEntry{bitmap: bm, accent: accent, hasAccent: hasAccent}
 	cc.order = append(cc.order, url)
 	for len(cc.order) > coverCacheSize {
 		old := cc.order[0]
