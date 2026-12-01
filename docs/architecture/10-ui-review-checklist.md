@@ -104,9 +104,13 @@
 - [ ] P2 云盘上传入口（依赖 BSS 传输，未接入 → 保持「暂不支持」）
 
 ### 3.10 MV / 视频（`ui/mv.go`，上游 `Details/MvDetailPage.qml`、`MvVideoSurface.qml`）
-- [ ] P0 列表三态 + `ui.Video` 渲染；播放/暂停/进度/收藏
-- [ ] P0 **全屏**：MyGo 公开 API 目前无 `Window.SetFullScreen`，需等公开 API 或窗口层方案（待验）
-- [ ] P1 详情头（标题/作者/播放量/简介）与相关推荐列表
+> 2026-12-02 本轮：播放页加标题/艺人块 + 黑底圆角视频面（Contain）+ 播放/暂停 + 两侧 mm:ss 时间 +
+> 进度滑杆 + 收藏；**全屏已接**——MyGo 公开 `Window.ToggleFullScreen()`（此前误判为仅 internal），
+> main 里用窗口注册表切换。列表三态 + 点播放已在位。
+> 未做：播放量/简介（user_video_collect 的数据未映射）、相关推荐、画质切换、缓冲进度细节。
+- [x] P0 列表三态 + `ui.Video` 渲染；播放/暂停/进度/收藏
+- [x] P0 全屏（MyGo 公开 `Window.ToggleFullScreen()`）
+- [ ] P1 详情头（标题/作者已有；播放量/简介）与相关推荐列表（数据未映射，待补）
 - [ ] P1 视频画质选择（`video_detail` 多 source 已有，UI 未做切换）
 - [ ] P2 缓冲/错误态、进度条拖拽预览
 

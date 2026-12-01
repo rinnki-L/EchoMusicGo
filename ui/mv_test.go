@@ -83,3 +83,27 @@ func TestMVToggleCollect(t *testing.T) {
 		t.Fatalf("收藏未生效: id=%d collected=%v", collectedID, s.mvCollected)
 	}
 }
+
+func TestMVListClickPlays(t *testing.T) {
+	updates := make(chan func(), 16)
+	s := newTestShell(ShellDeps{
+		MVCollected: func(context.Context, uint32, uint32) ([]MVRow, error) {
+			return []MVRow{{ID: 9, Title: "MV9", Hash: "h9"}}, nil
+		},
+		MVOpenURL:    func(context.Context, string) (string, error) { return "http://cdn/v.mp4", nil },
+		MVOpenPlayer: func(string) (*ui.VideoPlayer, error) { return nil, nil },
+		Update:       func(fn func()) { updates <- fn },
+	})
+	s.page = pageMV
+	s.loadMV()
+	pumpUpdates(t, updates, func() bool { return s.mvState == stateLoaded })
+	tt := ui.NewTester(ShellView(s), 960, 720)
+	tt.Frame()
+	if err := tt.Click("播放"); err != nil {
+		t.Fatalf("点击播放失败: %v", err)
+	}
+	pumpUpdates(t, updates, func() bool { return s.mvCurrent != nil })
+	if s.mvCurrent.ID != 9 {
+		t.Fatalf("应打开 MV id=9，实际 %+v", s.mvCurrent)
+	}
+}

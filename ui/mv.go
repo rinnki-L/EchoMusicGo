@@ -8,7 +8,6 @@ package ui
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"time"
 
@@ -212,18 +211,36 @@ func (s *Shell) mvPage(c *ui.Context) {
 }
 
 func (s *Shell) mvPlayerView(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		if s.mvCurrent != nil && s.mvCurrent.Title != "" {
-			ui.Text(c, s.mvCurrent.Title).FontSize(SectionSize).Bold().MaxLines(1)
+	ui.Column(c).FillWidth().Gap(10).Children(func() {
+		// 标题 + 艺人（对照 MvDetailPage.qml 的标题块）。
+		title := "MV"
+		artist := ""
+		if s.mvCurrent != nil {
+			if s.mvCurrent.Title != "" {
+				title = s.mvCurrent.Title
+			}
+			artist = s.mvCurrent.Artist
 		}
-		ui.Video(c, s.mvPlayer).FillWidth().Height(380).Fit(ui.Contain)
+		ui.Column(c).FillWidth().Gap(2).Children(func() {
+			ui.Text(c, title).FontSize(SectionSize).Bold().MaxLines(1)
+			if artist != "" {
+				ui.Text(c, artist).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
+			}
+		})
 
-		pos := s.mvPlayer.Position()
-		dur := s.mvPlayer.Duration()
+		// 视频面：黑底 + 圆角 + Contain（MvVideoSurface.qml 的黑场承载）。
+		ui.Box(c).FillWidth().Height(400).Background(ui.RGBA(0, 0, 0, 1)).
+			Radius(MediaRadius).Children(func() {
+			ui.Video(c, s.mvPlayer).FillWidth().Height(400).Fit(ui.Contain)
+		})
 		if err := s.mvPlayer.Err(); err != nil {
 			ui.Text(c, "播放出错："+briefReason(err)).TextColor(t.TextMuted).FontSize(CaptionSize)
 		}
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+
+		// 传输控制：播放/暂停 + 两侧 mm:ss 时间 + 进度。
+		pos := s.mvPlayer.Position()
+		dur := s.mvPlayer.Duration()
+		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
 			playLabel := "播放"
 			if s.mvPlayer.Playing() {
 				playLabel = "暂停"
@@ -238,18 +255,21 @@ func (s *Shell) mvPlayerView(c *ui.Context, t *ui.Theme) {
 				}
 				s.refresh()
 			}
-			ui.Text(c, fmt.Sprintf("%s / %s", formatDuration(pos), formatDuration(dur))).
-				TextColor(t.TextMuted).FontSize(CaptionSize)
-			// 进度：拖动定位。
-			seconds := float64(dur) / float64(time.Second)
+			ui.Text(c, formatClock(pos)).Width(48).TextColor(t.TextMuted).FontSize(10)
+			seconds := dur.Seconds()
 			if seconds <= 0 {
 				seconds = 0.001
 			}
-			s.mvSeek = float64(pos) / float64(time.Second)
-			sl := ui.Slider(c, &s.mvSeek, 0, seconds).Width(260).Label("播放进度")
+			s.mvSeek = pos.Seconds()
+			sl := ui.Slider(c, &s.mvSeek, 0, seconds).Grow(1).MaxWidth(560).Label("播放进度")
 			if sl.Changed() {
 				s.mvPlayer.Seek(time.Duration(s.mvSeek * float64(time.Second)))
 			}
+			ui.Text(c, formatClock(dur)).Width(48).TextColor(t.TextMuted).FontSize(10)
+		})
+
+		// 收藏 + 全屏。
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			collectLabel := "收藏"
 			if s.mvCollected {
 				collectLabel = "取消收藏"
@@ -259,6 +279,7 @@ func (s *Shell) mvPlayerView(c *ui.Context, t *ui.Theme) {
 			} else if ui.Button(c, collectLabel).Clicked() {
 				s.toggleMVCollect()
 			}
+			ui.Spacer(c).Grow(1)
 			if s.deps.MVFullscreen != nil {
 				if iconButton(c, iconPictureInPicture, "全屏", "全屏播放").Clicked() {
 					s.deps.MVFullscreen()
