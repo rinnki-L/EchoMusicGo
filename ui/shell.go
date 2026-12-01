@@ -240,6 +240,19 @@ type ShellDeps struct {
 	LoadPlayMode func() (string, error)
 	SavePlayMode func(mode string) error
 
+	// --- 设置：账号与安全（services.AccountSecurityService 适配）---
+	// DeviceSessions 拉登录设备列表；nil 时区块显示「未接入登录设备服务」。
+	DeviceSessions func(ctx context.Context) ([]DeviceSession, error)
+	// KickDevice 踢出一台非当前设备；nil 时不显示踢线按钮。
+	KickDevice func(ctx context.Context, device DeviceSession) error
+	// UpdateProfile 提交资料差分补丁；nil 时资料编辑入口不出现。
+	UpdateProfile func(ctx context.Context, patch ProfilePatch) error
+	// UploadAvatar 上传本地图片并返回服务端文件名；传输未接入时返回
+	// apierr.KindUnsupported，界面显示「当前环境不支持」。
+	UploadAvatar func(ctx context.Context, imagePath string) (string, error)
+	// UpdateAvatar 用已上传的文件名更新头像；nil 时该入口不出现。
+	UpdateAvatar func(ctx context.Context, fileName string) (AvatarUpdate, error)
+
 	// FetchCover 可选：测试注入假下载器；nil 用 HTTP 下载并缩放到 256px。
 	FetchCover func(ctx context.Context, url string) ([]byte, error)
 
@@ -501,6 +514,23 @@ type Shell struct {
 	about        string
 	accountKnown bool
 
+	// --- 设置：账号与安全 ---
+	devices           []DeviceSession
+	deviceState       searchState
+	deviceErr         string
+	deviceGen         uint64
+	deviceKickConfirm string
+	deviceKickBusy    bool
+	profileName       string
+	profileSignature  string
+	profileBirthday   string
+	profileBusy       bool
+	profileGen        uint64
+	avatarPath        string
+	avatarFile        string
+	avatarBusy        bool
+	avatarGen         uint64
+
 	// --- 播放栏 ---
 	queue       Queue
 	player      PlayerControl
@@ -660,6 +690,9 @@ func (s *Shell) View(c *ui.Context) {
 	if s.page == pageSongInfo {
 		s.ensureSongInfo()
 	}
+	if s.page == pageSettings {
+		s.ensureAccountSecurity()
+	}
 
 	ui.Column(c).Fill().Children(func() {
 		ui.Row(c).Fill().Grow(1).Children(func() {
@@ -711,6 +744,8 @@ func (s *Shell) switchPage(p page) {
 		s.ensureCloud()
 	case pageArtists:
 		s.ensureArtistDirectory()
+	case pageSettings:
+		s.ensureAccountSecurity()
 	}
 }
 

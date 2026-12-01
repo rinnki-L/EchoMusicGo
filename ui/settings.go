@@ -80,6 +80,10 @@ func (s *Shell) settingsPage(c *ui.Context) {
 				s.volumeSection(c, t)
 				ui.Divider(c)
 				s.infoSection(c, t)
+				if s.hasAccountSecurityDeps() {
+					ui.Divider(c)
+					s.accountSecuritySection(c, t)
+				}
 				if s.deps.LoadCloseToTray != nil || s.deps.SaveCloseToTray != nil {
 					ui.Divider(c)
 					s.traySection(c, t)
