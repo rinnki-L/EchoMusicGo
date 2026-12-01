@@ -50,10 +50,6 @@ func (s *Shell) miniView(c *ui.Context) {
 		pos = s.player.Position()
 		dur = s.player.Duration()
 	}
-	ratio := 0.0
-	if dur > 0 {
-		ratio = clampF(float64(pos)/float64(dur), 0, 1)
-	}
 
 	title := "未在播放"
 	artist := "在主界面选一首歌"
@@ -111,10 +107,37 @@ func (s *Shell) miniView(c *ui.Context) {
 			})
 		})
 
-		// 进度行：细条 + 时间。
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			ui.Progress(c, ratio).Grow(1).Height(4).Label("播放进度")
+		// 进度行：可拖动 seek 的滑杆 + 时间（拖动即定位）。
+		seconds := dur.Seconds()
+		if seconds <= 0 {
+			seconds = 0.001
+		}
+		s.miniSeek = pos.Seconds()
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			if sl := ui.Slider(c, &s.miniSeek, 0, seconds).Grow(1).Label("播放进度"); sl.Changed() {
+				if s.player != nil {
+					s.player.Seek(time.Duration(s.miniSeek * float64(time.Second)))
+				}
+			}
 			ui.Text(c, formatDuration(pos)+" / "+formatDuration(dur)).
+				TextColor(t.TextMuted).FontSize(CaptionSize)
+		})
+
+		// 音量行：拖动立即生效，松手保存（与设置页/播放栏同一链路）。
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, iconVolume).Size(14, 14).TextColor(t.TextMuted)
+			vol := ui.Slider(c, &s.volume, 0, 1).Grow(1).Label("音量")
+			if vol.Changed() {
+				s.volume = clampUnit(s.volume)
+				if s.player != nil {
+					s.player.SetVolume(s.volume)
+				}
+				s.volumeDirty = true
+			}
+			if s.volumeDirty && !vol.Dragging() {
+				s.saveVolume()
+			}
+			ui.Text(c, percentText(s.volume)).Width(40).
 				TextColor(t.TextMuted).FontSize(CaptionSize)
 		})
 	})

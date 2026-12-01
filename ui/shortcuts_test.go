@@ -133,3 +133,40 @@ func TestShortcutsYieldToTextFocus(t *testing.T) {
 		t.Fatal("输入框聚焦时 Space 不应触发播放")
 	}
 }
+
+// 设置页「快捷键」区：列窗口快捷键 + 全局快捷键，冲突以 ⚠ 标注。
+func TestSettingsShortcutSectionShowsConflicts(t *testing.T) {
+	s := newTestShell(ShellDeps{
+		GlobalShortcuts: func() []ShortcutInfo {
+			return []ShortcutInfo{
+				{Accelerator: "Ctrl+Shift+Space", Description: "播放 / 暂停"},
+				{Accelerator: "Ctrl+Shift+K", Description: "上一首", Conflict: "已被其它程序占用"},
+			}
+		},
+	})
+	s.page = pageSettings
+	tt := ui.NewTester(ShellView(s), 960, 1600)
+	tt.Frame()
+	for _, want := range []string{"快捷键", "Ctrl+Shift+Space", "Ctrl+Shift+K", "已被其它程序占用", "Ctrl+M"} {
+		if !tt.HasText(want) {
+			t.Fatalf("快捷键区缺少 %q；已渲染：%v", want, tt.Texts())
+		}
+	}
+}
+
+// 迷你播放器：音量行 + 可拖动进度（有百分比与时间文本）。
+func TestMiniVolumeAndProgressRender(t *testing.T) {
+	fp := &fakePlayer{pos: 30 * time.Second, dur: 120 * time.Second}
+	s := newTestShell(ShellDeps{Queue: newLocalQueue(song("1", "一")), Player: fp})
+	tt := ui.NewTester(MiniView(s), 380, 168)
+	tt.Frame()
+	if !tt.HasText("主界面") {
+		t.Fatal("迷你窗缺少「主界面」按钮")
+	}
+	if !tt.HasText("100%") {
+		t.Fatalf("迷你窗缺少音量百分比；已渲染：%v", tt.Texts())
+	}
+	if !tt.HasText("0:30") || !tt.HasText("2:00") {
+		t.Fatalf("迷你窗缺少进度时间；已渲染：%v", tt.Texts())
+	}
+}

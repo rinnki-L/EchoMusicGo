@@ -168,8 +168,13 @@
 - [x] P2 目录/资料库路径可复制（更新弹窗仍为手动下载页）
 
 ### 3.14 托盘 / 迷你 / 快捷键 / 任务中心（`ui/mini.go`、`ui/shortcuts.go`，上游 `Shell/MiniPlayerWindow.qml`、`TaskCenterDialog.qml`）
-- [ ] P1 迷你窗布局/音量/进度；主界面唤回
-- [ ] P1 全局快捷键注册与冲突提示
+> 2026-12-02 本轮：迷你窗加**音量滑杆**、进度条改为**可拖动 seek**（保留 mm:ss 时间与「主界面/×」）；
+> 全局快捷键：main.go 在 `WhenReady` 用 `mygo.GlobalShortcut.RegisterWith` 注册
+> （播放/暂停、上一首、下一首、显示主界面），失败或 Wayland portal 未绑定只记录不崩溃；
+> 设置页新增「快捷键」区，列窗口快捷键 + 全局快捷键，冲突以 ⚠ 标红提示。
+> 测试：`TestMiniVolumeAndProgressRender`、`TestSettingsShortcutSectionShowsConflicts`。
+- [x] P1 迷你窗布局/音量/进度（可 seek）；主界面唤回
+- [x] P1 全局快捷键注册与冲突提示（设置页快捷键区展示 ⚠）
 - [ ] P2 任务中心（导入/下载进度聚合，当前无）
 
 ## 4. 真机手验矩阵（每轮 UI 改动至少覆盖）

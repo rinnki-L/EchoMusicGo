@@ -289,6 +289,8 @@ type ShellDeps struct {
 	StorageInfo func() (dir string, library string)
 	// CopyText 把文本写入系统剪贴板（设置页「复制路径」用）；可为 nil。
 	CopyText func(text string) error
+	// GlobalShortcuts 返回已注册的全局快捷键及其冲突状态（设置页展示）；可为 nil。
+	GlobalShortcuts func() []ShortcutInfo
 	// About 返回版本/构建信息；可为空。
 	About func() string
 
@@ -734,6 +736,7 @@ type Shell struct {
 	player      PlayerControl
 	volume      float64
 	volumeDirty bool
+	miniSeek    float64
 	seekValue   float64
 	seeking     bool
 	nowPlaying  domain.SearchSong

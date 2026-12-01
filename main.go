@@ -47,6 +47,12 @@ type windowRegistry struct {
 
 var wins windowRegistry
 
+// 全局快捷键注册结果：WhenReady 里注册后写入，设置页读取（冲突提示）。
+var (
+	globalShortcutMu    sync.Mutex
+	globalShortcutInfos []appui.ShortcutInfo
+)
+
 func (w *windowRegistry) add(win *mygo.Window) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -1286,6 +1292,11 @@ func main() {
 			// 剪贴板写入对任意 goroutine 安全；在点击回调里直接调用即可。
 			return mygo.Clipboard.Write(transfer.TextData(text))
 		},
+		GlobalShortcuts: func() []appui.ShortcutInfo {
+			globalShortcutMu.Lock()
+			defer globalShortcutMu.Unlock()
+			return append([]appui.ShortcutInfo(nil), globalShortcutInfos...)
+		},
 		About:               aboutString,
 		ToggleMini:          toggleMini,
 		ToggleDesktopLyrics: toggleDesktopLyrics,
@@ -1351,6 +1362,42 @@ func main() {
 			app.SetWindowMaximized(w.IsMaximized())
 		}
 		newMainWindow()
+
+		// 注册全局快捷键（应用在后台也生效）。冲突/未绑定只记录不崩溃，
+		// 设置页「快捷键」区会显示 ⚠ 原因（Wayland 走 XDG portal，用户可拒绝）。
+		for _, spec := range []struct {
+			acc, desc string
+			fn        func()
+		}{
+			{"CmdOrCtrl+Shift+Space", "播放 / 暂停", togglePlay},
+			{"CmdOrCtrl+Shift+Left", "上一首", prevTrack},
+			{"CmdOrCtrl+Shift+Right", "下一首", nextTrack},
+			{"CmdOrCtrl+Shift+M", "显示主界面", showMain},
+		} {
+			acc := spec.acc
+			info := appui.ShortcutInfo{Accelerator: acc, Description: spec.desc}
+			globalShortcutMu.Lock()
+			idx := len(globalShortcutInfos)
+			globalShortcutInfos = append(globalShortcutInfos, info)
+			globalShortcutMu.Unlock()
+			setConflict := func(msg string) {
+				globalShortcutMu.Lock()
+				globalShortcutInfos[idx].Conflict = msg
+				globalShortcutMu.Unlock()
+			}
+			err := mygo.GlobalShortcut.RegisterWith(acc, mygo.GlobalShortcutOptions{
+				Description: spec.desc,
+				OnKeys: func(keys string) {
+					if keys == "" {
+						setConflict("桌面未绑定（可能被拒绝或冲突）")
+					}
+				},
+			}, spec.fn)
+			if err != nil {
+				setConflict(strings.SplitN(err.Error(), "\n", 2)[0])
+				log.Printf("全局快捷键 %s 注册失败: %v", acc, err)
+			}
+		}
 
 		// 有监听器时 MyGo 不再在「最后一个窗口关闭」时自动退出
 		// （app.go:343-352）：迷你窗/歌词窗是顶层窗，主窗关掉后

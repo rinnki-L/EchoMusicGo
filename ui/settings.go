@@ -105,6 +105,8 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			s.convertSection(c, t)
 			ui.Divider(c)
 			s.updateSection(c, t)
+			ui.Divider(c)
+			s.shortcutSection(c, t)
 		})
 	})
 }
@@ -396,4 +398,35 @@ func (s *Shell) windowSection(c *ui.Context, t *ui.Theme) {
 
 func percentText(v float64) string {
 	return strconv.Itoa(int(clampUnit(v)*100+0.5)) + "%"
+}
+
+// shortcutSection 列出窗口快捷键 + 已注册的全局快捷键（含冲突/未绑定提示）。
+func (s *Shell) shortcutSection(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Text(c, "快捷键").FontSize(SectionSize).Bold()
+		ui.Text(c, "窗口内快捷键（输入框聚焦时不触发）：").
+			TextColor(t.TextMuted).FontSize(CaptionSize)
+		for _, b := range shortcutBindings {
+			ui.Text(c, b.label+"    "+shortcutActionLabel(b.action)).
+				TextColor(t.TextMuted).FontSize(CaptionSize)
+		}
+		if s.deps.GlobalShortcuts == nil {
+			return
+		}
+		global := s.deps.GlobalShortcuts()
+		if len(global) == 0 {
+			return
+		}
+		ui.Text(c, "全局快捷键（应用在后台也生效）：").
+			TextColor(t.TextMuted).FontSize(CaptionSize)
+		for _, g := range global {
+			line := g.Accelerator + "    " + g.Description
+			col := t.TextMuted
+			if g.Conflict != "" {
+				line += "    ⚠ " + g.Conflict
+				col = t.Danger
+			}
+			ui.Text(c, line).TextColor(col).FontSize(CaptionSize).Wrap()
+		}
+	})
 }
