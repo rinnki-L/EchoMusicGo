@@ -110,6 +110,11 @@ func main() {
 	personalFM := services.NewPersonalFM(st, client)
 	playlistWrite := services.NewPlaylistWrite(st, client)
 	cloud := services.NewCloud(st, client)
+	// 无入口端点接线的服务层：账号资料 / 云端历史 / 歌手分类 / 歌曲资料。
+	account := services.NewAccount(st, client)
+	cloudHistory := services.NewCloudHistory(st, client)
+	artistDirectory := services.NewArtistDirectory(st, client)
+	songInfo := services.NewSongInfo(st, client)
 	queue := playback.Queue()
 
 	// 播放历史只存 song_id，最近播放页要显示歌名/歌手/封面，因此在开始播放时
@@ -520,6 +525,111 @@ func main() {
 			return rows, nil
 		},
 		ClearPlayHistory: history.ClearPlayHistory,
+		// ---- 无入口端点接线（账号资料 / 云端历史 / 歌手分类 / 歌曲资料 / 默认搜索词）----
+		// 账号资料：user_detail + user_info + user_vip_detail。
+		Account: func(ctx context.Context) (*appui.AccountInfo, error) {
+			overview, err := account.Overview(ctx)
+			if err != nil || overview == nil {
+				return nil, err
+			}
+			info := &appui.AccountInfo{
+				Nickname:  overview.Nickname,
+				AvatarURL: overview.AvatarURL,
+				Biography: overview.Biography,
+				Badge:     overview.Badge,
+				Failures:  overview.Failures,
+			}
+			info.Facts = make([]appui.AccountFact, 0, len(overview.Facts))
+			for _, fact := range overview.Facts {
+				info.Facts = append(info.Facts, appui.AccountFact{Label: fact.Label, Value: fact.Value})
+			}
+			return info, nil
+		},
+		// 云端播放历史（最近播放页「云端」页签）。
+		CloudHistory: func(ctx context.Context, cursor string) (*appui.CloudHistoryPage, error) {
+			page, err := cloudHistory.Page(ctx, cursor)
+			if err != nil || page == nil {
+				return nil, err
+			}
+			items := make([]appui.CloudHistoryItem, 0, len(page.Items))
+			for _, item := range page.Items {
+				items = append(items, appui.CloudHistoryItem{
+					Song: item.Song, PlayCount: item.PlayCount, PlayedAt: item.PlayedAt,
+				})
+			}
+			return &appui.CloudHistoryPage{Items: items, Cursor: page.Cursor, HasMore: page.HasMore}, nil
+		},
+		// 歌手分类目录（侧栏「歌手分类」页）。
+		ArtistDirectory: func(ctx context.Context, sex, category, musician uint32) (*appui.ArtistDirectoryPage, error) {
+			dir, err := artistDirectory.Directory(ctx, sex, category, musician)
+			if err != nil || dir == nil {
+				return nil, err
+			}
+			page := &appui.ArtistDirectoryPage{
+				Groups:      make([]appui.ArtistGroupRow, 0, len(dir.Groups)),
+				SexFilters:  make([]appui.ArtistFilterRow, 0, len(dir.SexFilters)),
+				TypeFilters: make([]appui.ArtistFilterRow, 0, len(dir.TypeFilters)),
+			}
+			for _, group := range dir.Groups {
+				row := appui.ArtistGroupRow{Label: group.Label}
+				for _, artist := range group.Artists {
+					row.Artists = append(row.Artists, appui.ArtistCardRow{
+						ID: artist.ID, Name: artist.Name, CoverURL: artist.CoverURL,
+						SongCount: artist.SongCount, Fans: artist.Fans, Introduction: artist.Introduction,
+					})
+				}
+				page.Groups = append(page.Groups, row)
+			}
+			for _, filter := range dir.SexFilters {
+				page.SexFilters = append(page.SexFilters, appui.ArtistFilterRow{
+					Label: filter.Label, Sex: filter.Sex, Category: filter.Category, Musician: filter.Musician,
+				})
+			}
+			for _, filter := range dir.TypeFilters {
+				page.TypeFilters = append(page.TypeFilters, appui.ArtistFilterRow{
+					Label: filter.Label, Sex: filter.Sex, Category: filter.Category, Musician: filter.Musician,
+				})
+			}
+			return page, nil
+		},
+		// 歌曲资料（播放栏「资料」）：krm_audio + song_ranking。
+		SongInfo: func(ctx context.Context, albumAudioID uint64) (*appui.SongInfo, error) {
+			info, err := songInfo.Lookup(ctx, albumAudioID)
+			if err != nil || info == nil {
+				return nil, err
+			}
+			out := &appui.SongInfo{Failures: info.Failures}
+			if info.Facts != nil {
+				out.Facts = &appui.SongInfoFacts{
+					Title: info.Facts.Title, AlbumTitle: info.Facts.AlbumTitle,
+					CoverURL: info.Facts.CoverURL, Artists: info.Facts.Artists,
+					PublishedAt: info.Facts.PublishedAt, AlbumPublishedAt: info.Facts.AlbumPublishedAt,
+					Language: info.Facts.Language, Lyricist: info.Facts.Lyricist,
+					Composer: info.Facts.Composer, BPM: info.Facts.BPM,
+					TempoDescription: info.Facts.TempoDescription,
+				}
+			}
+			if info.Ranking != nil {
+				out.Ranking = &appui.SongInfoRanking{
+					PlatformNum: info.Ranking.PlatformNum, PlatformTotal: info.Ranking.PlatformTotal,
+				}
+				for _, entry := range info.Ranking.Entries {
+					out.Ranking.Entries = append(out.Ranking.Entries, appui.SongInfoRankingEntry{
+						PlatformName: entry.PlatformName, Position: entry.Position,
+						Times: entry.Times, LastTime: entry.LastTime,
+					})
+				}
+			}
+			return out, nil
+		},
+		// 搜索页默认词（推荐搜索区 + 输入框占位）。
+		DefaultSearch: func(ctx context.Context) (*appui.DefaultSearchWords, error) {
+			words, err := searchSvc.DefaultWords(ctx)
+			if err != nil || words == nil {
+				return nil, err
+			}
+			return &appui.DefaultSearchWords{Main: words.Main, Words: words.Words}, nil
+		},
 		// 专辑详情：元数据 + 分页曲目（pageSize 传 0 由服务层取上游默认值）。
 		AlbumDetail: func(ctx context.Context, albumID uint64) (*appui.AlbumInfo, error) {
 			detail, err := album.Detail(ctx, albumID)
