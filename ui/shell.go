@@ -1108,8 +1108,20 @@ func (s *Shell) sidebarPlaylists(c *ui.Context, t *ui.Theme) {
 		return
 	}
 	ui.Column(c).FillWidth().Gap(2).Children(func() {
-		ui.Text(c, "我的歌单").TextColor(t.TextMuted).FontSize(CaptionSize).Bold().
-			Padding(4, 8)
+		// 「我的歌单」标题行 + 刷新/导入/新建（对照上游 SidebarPlaylistHeader 的工具栏）。
+		// 标签用「刷新歌单 / 导入外部歌单 / 新建空歌单」，避免与「我的」页的同名按钮冲突。
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(2).Children(func() {
+			ui.Text(c, "我的歌单").TextColor(t.TextMuted).FontSize(CaptionSize).Bold().Grow(1)
+			if iconButton(c, iconRefresh, "刷新歌单", "刷新歌单").Clicked() {
+				s.loadLibrary()
+			}
+			if iconButton(c, iconImport, "导入外部歌单", "导入外部歌单").Clicked() {
+				s.importDialogOpen = true
+			}
+			if iconButton(c, iconPlus, "新建空歌单", "新建空歌单").Clicked() {
+				s.beginCreatePlaylist()
+			}
+		})
 		switch s.libraryState {
 		case stateLoading:
 			ui.Text(c, "加载中…").TextColor(t.TextMuted).FontSize(CaptionSize).Padding(0, 8)

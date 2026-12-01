@@ -77,3 +77,56 @@ func TestSidebarAnonymousShowsLoginNotPlaylists(t *testing.T) {
 		t.Fatal("未登录不应显示「我的歌单」子列表")
 	}
 }
+
+// 「我的歌单」标题行的刷新/导入/新建按钮（对照上游 SidebarPlaylistHeader 工具栏）。
+func TestSidebarPlaylistHeaderActions(t *testing.T) {
+	q := newCallbackQueue()
+	s := newTestShell(ShellDeps{
+		Update: q.update,
+		CreatePlaylist: func(ctx context.Context, title string, private bool) (uint64, error) {
+			return 1, nil
+		},
+		MyPlaylists: func(ctx context.Context) ([]PlaylistRow, error) {
+			return []PlaylistRow{{CloudListID: 7, Title: "我的最爱", Kind: "owned"}}, nil
+		},
+	})
+	s.loggedIn = true
+	s.nickname = "测试用户"
+	s.playlists = []PlaylistRow{{CloudListID: 7, Title: "我的最爱", Kind: "owned"}}
+	s.libraryState = stateLoaded
+
+	tt := ui.NewTester(ShellView(s), 960, 900)
+	tt.Frame()
+
+	// 新建空歌单 → 全局「新建歌单」模态。
+	if err := tt.Click("新建空歌单"); err != nil {
+		t.Fatalf("点击新建空歌单失败: %v", err)
+	}
+	tt.Frame()
+	if !s.libraryCreating || !tt.HasText("新建歌单") {
+		t.Fatalf("应打开新建歌单模态：creating=%v", s.libraryCreating)
+	}
+	s.cancelCreatePlaylist()
+	tt.Frame()
+
+	// 导入外部歌单 → 全局「导入歌单」模态。
+	if err := tt.Click("导入外部歌单"); err != nil {
+		t.Fatalf("点击导入外部歌单失败: %v", err)
+	}
+	tt.Frame()
+	if !s.importDialogOpen || !tt.HasText("导入歌单") {
+		t.Fatalf("应打开导入歌单模态：importOpen=%v", s.importDialogOpen)
+	}
+	s.closePlaylistDialogs()
+	tt.Frame()
+
+	// 刷新歌单 → 触发一次 loadLibrary。
+	before := s.libraryGen
+	if err := tt.Click("刷新歌单"); err != nil {
+		t.Fatalf("点击刷新歌单失败: %v", err)
+	}
+	if s.libraryGen == before {
+		t.Fatal("点击「刷新歌单」应发起一次加载")
+	}
+	q.drain()
+}
