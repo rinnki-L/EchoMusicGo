@@ -17,7 +17,6 @@ import (
 	"probe/api/favorite_count"
 	"probe/api/playlist_track_all_new"
 	"probe/api/user_playlist"
-	"probe/apiutil"
 	"probe/domain"
 	"probe/store"
 )
@@ -163,7 +162,7 @@ func (s *LibraryService) FavoriteCount(ctx context.Context, mixSongIDs ...uint64
 	if s == nil || s.client == nil {
 		return nil, fmt.Errorf("services: 缺少传输客户端")
 	}
-	id, err := s.identity()
+	id, err := identityFromStore(s.st)
 	if err != nil {
 		return nil, err
 	}
@@ -175,19 +174,11 @@ func (s *LibraryService) CommentCount(ctx context.Context, hash string) (*uint64
 	if s == nil || s.client == nil {
 		return nil, fmt.Errorf("services: 缺少传输客户端")
 	}
-	id, err := s.identity()
+	id, err := identityFromStore(s.st)
 	if err != nil {
 		return nil, err
 	}
 	return comment_count.Execute(ctx, s.client, id, comment_count.Query{Hash: hash})
-}
-
-// identity 合成请求身份；计数类端点匿名也可用，故只要求 store。
-func (s *LibraryService) identity() (apiutil.Identity, error) {
-	if s == nil || s.st == nil {
-		return apiutil.Identity{}, fmt.Errorf("services: 缺少存储")
-	}
-	return Identity(s.st)
 }
 
 // dedupeSongs 保留首次出现顺序并丢弃空 ID；与 SQLite 的 (playlist_id, song_id)

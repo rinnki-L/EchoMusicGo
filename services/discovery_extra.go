@@ -46,7 +46,7 @@ func (d *DiscoveryService) HomeRecommendations(ctx context.Context, pageSize uin
 	if pageSize == 0 {
 		pageSize = homeDiscoverDefaultPageSize
 	}
-	id, err := d.identity()
+	id, err := identityFromStore(d.st)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +93,7 @@ func (d *DiscoveryService) StyleRecommendations(ctx context.Context, tagIDs []st
 	if err := d.ready(); err != nil {
 		return nil, err
 	}
-	id, err := d.identity()
+	id, err := identityFromStore(d.st)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +141,7 @@ func (d *DiscoveryService) EditorPlaylists(ctx context.Context) ([]playlistcard.
 		}
 		return nil, fmt.Errorf("services: 编辑精选缓存类型异常")
 	}
-	id, err := d.identity()
+	id, err := identityFromStore(d.st)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +173,7 @@ func (d *DiscoveryService) MergedRanks(ctx context.Context) ([]rankcatalog.Rank,
 		}
 		return nil, fmt.Errorf("services: 榜单缓存类型异常")
 	}
-	id, err := d.identity()
+	id, err := identityFromStore(d.st)
 	if err != nil {
 		return nil, err
 	}

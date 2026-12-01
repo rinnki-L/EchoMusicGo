@@ -15,7 +15,6 @@ import (
 	"probe/api/search_default"
 	"probe/api/search_hot"
 	"probe/api/search_suggest"
-	"probe/apiutil"
 	"probe/domain"
 	"probe/store"
 )
@@ -48,16 +47,12 @@ func (s *SearchService) ready() error {
 	return nil
 }
 
-func (s *SearchService) identity() (apiutil.Identity, error) {
-	return Identity(s.st)
-}
-
 // HotSearches 拉热搜分组（search_hot）。不缓存：热词随时变。
 func (s *SearchService) HotSearches(ctx context.Context) ([]domain.HotSearchGroup, error) {
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	id, err := s.identity()
+	id, err := identityFromStore(s.st)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +72,7 @@ func (s *SearchService) Suggest(ctx context.Context, keyword string) ([]string, 
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	id, err := s.identity()
+	id, err := identityFromStore(s.st)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +117,7 @@ func (s *SearchService) DefaultWords(ctx context.Context) (*DefaultSearchWords, 
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	id, err := s.identity()
+	id, err := identityFromStore(s.st)
 	if err != nil {
 		return nil, err
 	}

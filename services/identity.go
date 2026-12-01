@@ -22,6 +22,7 @@ import (
 	"strconv"
 
 	"probe/api/register_dev"
+	"probe/apierr"
 	"probe/apiutil"
 	"probe/store"
 )
@@ -160,6 +161,29 @@ func Identity(st *store.Store) (apiutil.Identity, error) {
 		return IdentityOf(device, nil), nil
 	}
 	return IdentityOf(device, &creds), nil
+}
+
+// identityFromStore 合成一次请求身份。原先散落在六个 service 上的 identity()
+// 方法都收敛到这里：显式挡住 nil store（其余装配交给 Identity），错误只给
+// 简要原因，不携带凭证、签名 query 或 URL。
+func identityFromStore(st *store.Store) (apiutil.Identity, error) {
+	if st == nil {
+		return apiutil.Identity{}, fmt.Errorf("services: 缺少存储")
+	}
+	return Identity(st)
+}
+
+// authenticatedIdentity 在 identityFromStore 之上要求完整登录身份，只供账号
+// 安全类端点使用；不要把 authentication 错误语义扩散到匿名可用的端点。
+func authenticatedIdentity(st *store.Store) (apiutil.Identity, error) {
+	id, err := identityFromStore(st)
+	if err != nil {
+		return apiutil.Identity{}, err
+	}
+	if id.UserID == 0 || id.Token == "" {
+		return apiutil.Identity{}, apierr.New(apierr.KindAuthentication, "请先登录")
+	}
+	return id, nil
 }
 
 // newTemporaryDevice 对齐 DeviceIdentity.cpp:90-100 的 temporary()：

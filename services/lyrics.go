@@ -17,7 +17,6 @@ import (
 
 	"probe/api/lyric"
 	"probe/api/search_lyric"
-	"probe/apiutil"
 	"probe/domain"
 	"probe/store"
 )
@@ -78,7 +77,7 @@ func (s *LyricsService) Fetch(ctx context.Context, song domain.SearchSong) (*Lyr
 	if s == nil || s.client == nil {
 		return nil, fmt.Errorf("services: 缺少传输客户端")
 	}
-	id, err := Identity(s.st)
+	id, err := identityFromStore(s.st)
 	if err != nil {
 		return nil, err
 	}
@@ -106,13 +105,6 @@ func (s *LyricsService) Fetch(ctx context.Context, song domain.SearchSong) (*Lyr
 		return &Lyrics{}, nil
 	}
 	return DecodeLyrics(doc.Format, doc.Encoding, doc.Content)
-}
-
-func (s *LyricsService) identity() (apiutil.Identity, error) {
-	if s == nil || s.st == nil {
-		return apiutil.Identity{}, fmt.Errorf("services: 缺少存储")
-	}
-	return Identity(s.st)
 }
 
 // 解析资源上限，对齐 LyricParser.cpp:16-18 的预算（4 MiB / 20000 行 / 100000 词）。

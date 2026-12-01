@@ -484,7 +484,7 @@ func (s *PlaybackService) ResolveQuality(ctx context.Context, song domain.Search
 	if s == nil || s.client == nil {
 		return player.Source{}, fmt.Errorf("services: 缺少传输客户端")
 	}
-	id, err := s.identity()
+	id, err := identityFromStore(s.st)
 	if err != nil {
 		return player.Source{}, err
 	}
@@ -535,13 +535,6 @@ func (s *PlaybackService) RecordPlay(songID string) error {
 		return fmt.Errorf("services: 歌曲 ID 无效")
 	}
 	return s.lib.RecordPlay(songID, s.now(), "playback")
-}
-
-func (s *PlaybackService) identity() (apiutil.Identity, error) {
-	if s.st == nil {
-		return apiutil.Identity{}, fmt.Errorf("services: 缺少存储")
-	}
-	return Identity(s.st)
 }
 
 // resolveSource 把歌曲映射成 playback.Query 再映射回 player.Source。

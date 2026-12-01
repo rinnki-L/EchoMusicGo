@@ -56,7 +56,7 @@ func (d *DiscoveryService) TopNewSongs(ctx context.Context) ([]domain.SearchSong
 		}
 		return nil, fmt.Errorf("services: 新歌缓存类型异常")
 	}
-	id, err := d.identity()
+	id, err := identityFromStore(d.st)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +90,7 @@ func (d *DiscoveryService) TopNewAlbums(ctx context.Context) ([]NewAlbumRegion, 
 		}
 		return nil, fmt.Errorf("services: 新碟缓存类型异常")
 	}
-	id, err := d.identity()
+	id, err := identityFromStore(d.st)
 	if err != nil {
 		return nil, err
 	}

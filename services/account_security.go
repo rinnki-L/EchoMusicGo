@@ -77,24 +77,12 @@ func (s *AccountSecurityService) ready() error {
 	return nil
 }
 
-// identity 合成登录快照；未登录返回 authentication 错误（发请求前拦下）。
-func (s *AccountSecurityService) identity() (apiutil.Identity, error) {
-	id, err := Identity(s.st)
-	if err != nil {
-		return apiutil.Identity{}, err
-	}
-	if id.UserID == 0 || id.Token == "" {
-		return apiutil.Identity{}, apierr.New(apierr.KindAuthentication, "请先登录")
-	}
-	return id, nil
-}
-
 // Devices 拉取当前账号的登录设备列表（当前设备优先，其次最近活跃）。
 func (s *AccountSecurityService) Devices(ctx context.Context) ([]domain.LoginDevice, error) {
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	id, err := s.identity()
+	id, err := authenticatedIdentity(s.st)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +96,7 @@ func (s *AccountSecurityService) KickDevice(ctx context.Context, device domain.L
 	if err := s.ready(); err != nil {
 		return err
 	}
-	id, err := s.identity()
+	id, err := authenticatedIdentity(s.st)
 	if err != nil {
 		return err
 	}
@@ -134,7 +122,7 @@ func (s *AccountSecurityService) UpdateProfile(ctx context.Context, patch Profil
 	if err := s.ready(); err != nil {
 		return err
 	}
-	id, err := s.identity()
+	id, err := authenticatedIdentity(s.st)
 	if err != nil {
 		return err
 	}
@@ -162,7 +150,7 @@ func (s *AccountSecurityService) UploadAvatar(ctx context.Context, imagePath str
 	if err := s.ready(); err != nil {
 		return "", err
 	}
-	id, err := s.identity()
+	id, err := authenticatedIdentity(s.st)
 	if err != nil {
 		return "", err
 	}
@@ -189,7 +177,7 @@ func (s *AccountSecurityService) UpdateAvatar(ctx context.Context, fileName stri
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	id, err := s.identity()
+	id, err := authenticatedIdentity(s.st)
 	if err != nil {
 		return nil, err
 	}

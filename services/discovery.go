@@ -22,7 +22,6 @@ import (
 	"probe/api/rankcatalog"
 	"probe/api/top_playlist"
 	"probe/apierr"
-	"probe/apiutil"
 	"probe/domain"
 	"probe/store"
 )
@@ -118,7 +117,7 @@ func (d *DiscoveryService) Ranks(ctx context.Context) ([]rankcatalog.Rank, error
 		}
 		return nil, fmt.Errorf("services: 榜单缓存类型异常")
 	}
-	id, err := d.identity()
+	id, err := identityFromStore(d.st)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +142,7 @@ func (d *DiscoveryService) TopPlaylists(ctx context.Context, categoryID string) 
 		}
 		return nil, fmt.Errorf("services: 推荐歌单缓存类型异常")
 	}
-	id, err := d.identity()
+	id, err := identityFromStore(d.st)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +166,7 @@ func (d *DiscoveryService) DailyRecommendations(ctx context.Context) (*everyday_
 		}
 		return nil, fmt.Errorf("services: 每日推荐缓存类型异常")
 	}
-	id, err := d.identity()
+	id, err := identityFromStore(d.st)
 	if err != nil {
 		return nil, err
 	}
@@ -177,10 +176,6 @@ func (d *DiscoveryService) DailyRecommendations(ctx context.Context) (*everyday_
 	}
 	d.put(key, daily)
 	return cloneDaily(daily), nil
-}
-
-func (d *DiscoveryService) identity() (apiutil.Identity, error) {
-	return Identity(d.st)
 }
 
 // 公开歌单曲目的分页参数。playlist_track_all 的 PageSize 上限是 200
@@ -197,7 +192,7 @@ func (d *DiscoveryService) RankSongs(ctx context.Context, rankID uint64) ([]doma
 	if err := d.ready(); err != nil {
 		return nil, err
 	}
-	id, err := d.identity()
+	id, err := identityFromStore(d.st)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +224,7 @@ func (d *DiscoveryService) PublicPlaylistTracks(ctx context.Context, cardID stri
 	if cardID == "" {
 		return nil, apierr.New(apierr.KindInput, "公开歌单标识无效")
 	}
-	id, err := d.identity()
+	id, err := identityFromStore(d.st)
 	if err != nil {
 		return nil, err
 	}
