@@ -116,6 +116,16 @@ const (
 	OpUserUpdate       Operation = "user_update"
 	OpUserAvatarUpload Operation = "user_avatar_upload"
 	OpUserUpdateAvatar Operation = "user_update_avatar"
+
+	// B1（可分发版）：会员 / 资产 6 端点。
+	// user_grade_progress 的 operation 与 user_grade_info 共用 module/user_grade_info.rs
+	// （上游 lib.rs:351-358 的 ⚠ 历史遗留，见 03-api-catalog.md §6）。
+	OpUserBatchUnionVipinfo Operation = "user_batch_union_vipinfo"
+	OpUserPurchasedSongs    Operation = "user_purchased_songs"
+	OpUserPurchasedAlbums   Operation = "user_purchased_albums"
+	OpUserGradeInfo         Operation = "user_grade_info"
+	OpUserGradeProgress     Operation = "user_grade_progress"
+	OpYouthListenLevelRank  Operation = "youth_listen_level_rank"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。

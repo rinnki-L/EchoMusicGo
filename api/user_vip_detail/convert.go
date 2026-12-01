@@ -35,6 +35,10 @@ func Convert(raw []byte) (*Memberships, error) {
 	return fromValue(json.RawMessage(env.Data))
 }
 
+// FromValue 把一个 vipinfo 对象解码成 Memberships，供 youth_listen_level_rank
+// 等端点复用其内嵌 vipinfo（上游 user_vip_detail::from_value 的同一语义）。
+func FromValue(raw json.RawMessage) (*Memberships, error) { return fromValue(raw) }
+
 func fromValue(raw json.RawMessage) (*Memberships, error) {
 	obj, err := jsonutil.Parse(raw)
 	if err != nil {

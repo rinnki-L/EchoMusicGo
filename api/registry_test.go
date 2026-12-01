@@ -86,6 +86,14 @@ import (
 	_ "probe/api/user_update"
 	_ "probe/api/user_update_avatar"
 
+	// B1（可分发版）：会员 / 资产 6 端点
+	_ "probe/api/user_batch_union_vipinfo"
+	_ "probe/api/user_grade_info"
+	_ "probe/api/user_grade_progress"
+	_ "probe/api/user_purchased_albums"
+	_ "probe/api/user_purchased_songs"
+	_ "probe/api/youth_listen_level_rank"
+
 	// L1-P1（逐批登记）
 	_ "probe/api/album_detail"
 	_ "probe/api/artist_detail"
@@ -134,7 +142,8 @@ func TestRegistryInvariants(t *testing.T) {
 		wantFile := "module/" + e.SnakeName + ".rs"
 		// 上游少数 operation 名与 module 文件名不一致（历史遗留，见 03-api-catalog.md）。
 		upstreamOverrides := map[string]string{
-			"artist_songs": "module/artist_audios_new.rs", // Request::ArtistSongs → module/artist_audios_new.rs
+			"artist_songs":        "module/artist_audios_new.rs", // Request::ArtistSongs → module/artist_audios_new.rs
+			"user_grade_progress": "module/user_grade_info.rs",   // Request::UserGradeProgress → 同一 module（03 清单 ⚠）
 		}
 		if override, ok := upstreamOverrides[e.SnakeName]; ok {
 			wantFile = override
@@ -184,6 +193,8 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpUserCloud, api.OpUserCloudURL, api.OpUserCloudDel, api.OpUserCloudMatch, api.OpUserCloudUpload,
 		api.OpLoginDevice, api.OpLoginDeviceKick, api.OpUserUpdate,
 		api.OpUserAvatarUpload, api.OpUserUpdateAvatar,
+		api.OpUserBatchUnionVipinfo, api.OpUserPurchasedSongs, api.OpUserPurchasedAlbums,
+		api.OpUserGradeInfo, api.OpUserGradeProgress, api.OpYouthListenLevelRank,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)

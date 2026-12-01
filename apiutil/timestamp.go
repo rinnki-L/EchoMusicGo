@@ -19,3 +19,12 @@ func TimestampKey(timeMS uint64) string {
 	sum := md5.Sum([]byte(fmt.Sprintf("%s%d", timestampKeySecret, timeMS)))
 	return hex.EncodeToString(sum[:])
 }
+
+// GradeKey 对齐上游 module/user_grade_info.rs:120-123 的 key：
+// md5("3116" + saltAndroid + "10597" + time)。time 是该端点使用的秒级时间戳；
+// 复用本文件已落库的盐常量（不得展开/替换），不新造协议常量。
+func GradeKey(timeSeconds uint64) string {
+	secret := "3116" + saltAndroid + "10597"
+	sum := md5.Sum([]byte(fmt.Sprintf("%s%d", secret, timeSeconds)))
+	return hex.EncodeToString(sum[:])
+}
