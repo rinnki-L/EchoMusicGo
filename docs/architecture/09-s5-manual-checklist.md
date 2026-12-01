@@ -12,6 +12,16 @@
 > 自动化已覆盖：`go build/vet ./...`、`go test -race ./...`（测试文件/测试函数数见
 > `bash scripts/ci-stats.sh`，不在此抄写）、`go tool mygo vet .`、livecheck 29 条真网链路（2026-12-01 实测 29/29，含云盘）。
 > 本清单只列**必须真人看/点**的部分。应用启动：仓库根 `go run .`。
+>
+> **2026-12-01 后续（S12–S16）**：屏幕已解锁，四阶段 UI 对齐完成真窗验收
+> （KDE Wayland，1100×720@2x），截图 `/tmp/opencode/ui-phase{1,2,3,4}*.png`
+> （阶段一 `ui-phase1-final.png`、阶段二 `ui-phase2.png`/`ui-phase2-maximized.png`、
+> 阶段三 `ui-phase3*.png`、阶段四 `ui-phase4-01..14*.png`）。e2e 构建
+> （`go build -tags e2e` + MyGo automation）已实测双击标题栏最大化/还原与
+> 中英文键盘输入提交搜索；**拖标题栏移动、拖边缘缩放仍只能真人手验**
+> （automation 的合成事件拿不到系统真实指针 grab），Windows/macOS 真机也未验。
+> 窗口装配在 Linux 走 `Frameless`（KDE 双标题栏，用户已裁决接受），
+> 细节见 `AGENTS.md` S13。
 
 ## 1. 设置页
 

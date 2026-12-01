@@ -40,11 +40,11 @@
 Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个 commit 一个目标，body 写清**验证了什么、没验证什么**。阶段结束即提交。AI 协作如实署名，不冒充纯人工。
 
 ### 验证现状（重要）
-`57e44fc` 曾移除全部 `_test.go`；架构阶段起已恢复。**数字口径的唯一来源是 `bash scripts/ci-stats.sh`**（CI 每次跑完写进 `$GITHUB_STEP_SUMMARY`），别在别处再抄一份。截至 2026-12-01 的盘点快照：**227 个 `_test.go`、1173 个测试函数、109 个 Go 包（108 个包有测试、1 个无测试文件：`tools/livecheck`）**，`api/registry_test.go` 机检 registration，各端点另有 `convert_test.go`/`op_test.go`；`go test -race ./...` 本地约 13–23s（视缓存冷热），已是 CI 门禁。（依 2026-12-01 `bash scripts/ci-stats.sh` 实测修正，原写"197 个 `_test.go`、1007 个测试函数、102 个 Go 包（101 个包有测试、1 个无测试文件）"；口径仍以脚本为准，不抄死）
+`57e44fc` 曾移除全部 `_test.go`；架构阶段起已恢复。**数字口径的唯一来源是 `bash scripts/ci-stats.sh`**（CI 每次跑完写进 `$GITHUB_STEP_SUMMARY`），别在别处再抄一份。截至 2026-12-01 的盘点快照：**233 个 `_test.go`、1197 个测试函数、109 个 Go 包（108 个包有测试、1 个无测试文件：`tools/livecheck`）**，`api/registry_test.go` 机检 registration，各端点另有 `convert_test.go`/`op_test.go`；`go test -race ./...` 本地约 13–23s（视缓存冷热），已是 CI 门禁。（依 2026-12-01 `bash scripts/ci-stats.sh` 实测修正，原写"227 个 `_test.go`、1173 个测试函数、109 个 Go 包（108 个包有测试、1 个无测试文件：`tools/livecheck`）"，更早原写"197 个 `_test.go`、1007 个测试函数、102 个 Go 包（101 个包有测试、1 个无测试文件）"；口径仍以脚本为准，不抄死）
 
-按包看，`api/` 161 个测试文件、`services/` 24、`ui/` 22、`store/` 5、`domain/` 6（含 `domain/jsonutil`）、`apiutil/` 5、`player/` 2、`apierr/` 1；测试函数数 `api` 610、`ui` 218、`services` 198、`store` 41、`domain` 36、`apiutil` 28、`player` 24。`domain` 主体测试见 `domain/*_test.go`（discovery/identity/library/playback/search 五个文件已落），`api/search`、`api/playback`、`apierr` 现也均有测试，全仓仅 `tools/livecheck` 无测试文件——**这份清单会随并行开发变化，别写死**。（依 2026-12-01 按包 `find`/`grep` 实测修正，原写"`api/` 129、`services/` 7、`ui/` 5、`store/` 3、`domain/` 1、`apiutil/` 1；测试函数数 `ui` 45、`services` 50、`player` 24、`store` 24、`apiutil` 9，`domain` 只有 `jsonutil` 用例、`api/search`/`api/playback`/`apierr` 无测试文件"）
+按包看，`api/` 161 个测试文件、`services/` 24、`ui/` 28、`store/` 5、`domain/` 6（含 `domain/jsonutil`）、`apiutil/` 5、`player/` 2、`apierr` 1，另有仓库根 `closepolicy_test.go` 1；测试函数数 `api` 610、`services` 198、`ui` 242、`store` 41、`domain` 36、`apiutil` 28、`player` 24、`apierr` 14、根包 4。`domain` 主体测试见 `domain/*_test.go`（discovery/identity/library/playback/search 五个文件已落），`api/search`、`api/playback`、`apierr` 现也均有测试，全仓仅 `tools/livecheck` 无测试文件——**这份清单会随并行开发变化，别写死**。（依 2026-12-01 按包 `find`/`grep` 实测修正，原写"`ui/` 22 个测试文件、218 个测试函数，其余包数字相同"；更早原写"`api/` 129、`services/` 7、`ui/` 5、`store/` 3、`domain/` 1、`apiutil/` 1；测试函数数 `ui` 45、`services` 50、`player` 24、`store` 24、`apiutil` 9，`domain` 只有 `jsonutil` 用例、`api/search`/`api/playback`/`apierr` 无测试文件"）
 
-所以"全绿"不等于全面覆盖：改行为时补针对性测试，或在 commit body 明确"仅 build/vet 通过，未测试"。仓库**已有 CI**：`.github/workflows/build.yml` 的 `verify` job 跑 `go build ./...`、`go vet ./...`、`gofmt -l`（阻塞：全仓已统一格式化，提交前跑 `gofmt -w .`）、`go test -race ./...`、apiutil 协议向量（有测试文件才跑）、`go tool mygo vet .`，并把进度数字写进 step summary；多平台打包+Release 见 `d88931f`/`7dd4bd1`。`docs/architecture/` 为随仓库走的架构规范（`.gitignore` 已放行）。
+所以"全绿"不等于全面覆盖：改行为时补针对性测试，或在 commit body 明确"仅 build/vet 通过，未测试"。仓库**已有 CI**：`.github/workflows/build.yml` 的 `verify` job 跑 `go build ./...`、`go build -tags e2e ./...`（e2e 空导入文件 `main_e2e.go` 在默认 build 不覆盖，单独编译防坏；`plugins/automation` 在 MyGo 模块内，零新增依赖）、`go vet ./...`、`gofmt -l`（阻塞：全仓已统一格式化，提交前跑 `gofmt -w .`）、`go test -race ./...`、apiutil 协议向量（有测试文件才跑）、`go tool mygo vet .`，并把进度数字写进 step summary；多平台打包+Release 见 `d88931f`/`7dd4bd1`。`docs/architecture/` 为随仓库走的架构规范（`.gitignore` 已放行）。
 
 ## 命令
 
@@ -52,6 +52,7 @@ Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个
 
 ```bash
 go build ./...                 # 编译全仓（当前通过）
+go build -tags e2e ./...       # 链入 main_e2e.go 的 automation 空导入（CI 门禁，默认 build 不覆盖）
 go vet ./...                   # Go 静态检查（当前通过）
 go test ./...                  # 全量测试；文件数等数字以 scripts/ci-stats.sh 为准
 go test -race ./...            # CI 门禁用的同一命令（本地约 13–23s）
@@ -67,6 +68,7 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 
 - `go tool mygo` 由 `go.mod` 的 `tool github.com/egoist/mygo/cmd/mygo` 提供，无需单独安装。它的 `vet` 比 `go vet` 多一层 native UI build lifetime 检查——动 `ui/` 或窗口生命周期（`main.go`）时优先跑它。
 - `go tool mygo dev` 起的是真窗口，能手动走"搜一首歌→点结果→取址→播放"闭环；出声需要酷狗登录态，没登录就如实记为"待验"，别冒充通过。
+- `go build -tags e2e` 才链入 `main_e2e.go` 的 MyGo `plugins/automation`（真窗元素树/指针/键盘注入），用法与已知边界见 `tools/e2e/README.md`；默认 build/test/dev 不含该文件。
 - 单测里的 HTTP 类端点走 loopback 代理，不代表线上响应形态；真网结论以 `tools/livecheck` 为准，复跑需登录态/签名。
   **2026-12-01 复跑实测**：`livecheck -full` **29/29** 通过（原 27 条 + 云盘
   `user_cloud` 20 个文件、`user_cloud_url` 主链 1 条/备份 1 条；Ricardo / uid 479969254，搜索 30 首、
@@ -97,10 +99,10 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 
 ## 当前接线状态
 
-- 已落地：M0 `domain`/`apierr`、M1 `apiutil`（request/signature/crypto/verification/SID-EDT 指纹）、M2 `api/search`、M3 `api/playback`、M4 `player`（WAV/mp3/flac/aac/mp4/vorbis）、M5 `ui`（五态搜索播放界面）。`main.go` 已接入 `ui.ShellView`（S3 起；早期 `57c806e` 接的是 `ui.AppView`），后台回调经 `win.Update` 刷新。
+- 已落地：M0 `domain`/`apierr`、M1 `apiutil`（request/signature/crypto/verification/SID-EDT 指纹）、M2 `api/search`、M3 `api/playback`、M4 `player`（WAV/mp3/flac/aac/mp4/vorbis）、M5 `ui`（五态搜索播放界面；S12–S15 起补主题/标题栏/卡片/页面骨架，见下）。`main.go` 已接入 `ui.ShellView`（S3 起；早期 `57c806e` 接的是 `ui.AppView`），后台回调经 `win.Update` 刷新。
 - S0（2026-11-30）真机联调首次跑通：设备注册/凭证持久化/9 条关键链路全绿，工具 `go run ./tools/livecheck -smoke`（`-login` 扫码）。登录态在 `store`，不进 git、不进日志。
 - S1（2026-11-30）播放内核：`player/stream.go` 用 Range 分块 `io.ReadSeeker`（256 KiB/块、16 块 LRU、Seek 不从头下），不支持 Range 才整首兜底；`Preload` 预取下一首、`SetNext` 自然播完自动续播；`Open` 的 ctx 贯穿读取期（见 LESSON §四）。
-- S3（2026-11-30）UI 外壳：`ui/shell.go` 三段式（侧栏/内容/播放栏）+ 发现/搜索/我的/歌单详情/歌词/登录遮罩 + 队列抽屉；`main.go` 已接 `ShellView`（扫码→榜单→歌单→播放链路接线完成）。真窗口手验项见 `docs/architecture/09-s5-manual-checklist.md`（本机有图形环境但屏幕锁定，未能在锁屏上起窗口；解锁后可直接验收）。
+- S3（2026-11-30）UI 外壳：`ui/shell.go` 三段式（侧栏/内容/播放栏）+ 发现/搜索/我的/歌单详情/歌词/登录遮罩 + 队列抽屉；`main.go` 已接 `ShellView`（扫码→榜单→歌单→播放链路接线完成）。真窗口手验项见 `docs/architecture/09-s5-manual-checklist.md`（本机有图形环境但屏幕锁定，未能在锁屏上起窗口；解锁后可直接验收）。2026-12-01 已解锁并完成四阶段 UI 对齐真窗验收（见 S12–S16）。
 - S4（2026-11-30）端点补齐：L1-P1 45/45 全部落地（含 dycover/images/发现卡/弹幕），并落地 P2 写操作 9 个（playlist_add/del/update/tracks_*/user_history/user_preference）；`apiutil` 新增 cloud/clear_defaults 传输变体与 `OriginAlbumCover`，真网 livecheck 27/27。
 - P2 写链路（2026-11-30）真网验收通过：`livecheck -write` 走完建单/加歌/改名/排序/删曲/删单 7 步（临时歌单，跑完即删，账号歌单数不变）。
 - S5（2026-11-30）收尾：设置页（音质/音量/存储信息）、窗口快捷键、迷你播放器、桌面歌词（`services/lyrics` KRC/LRC 解码，真机《晴天》63 行）、托盘与多窗口；手验清单见 `docs/architecture/09-s5-manual-checklist.md`。
@@ -159,7 +161,62 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
   `user_preference*`/`user_cloud_match`/`user_cloud_upload`）。验证：`go build/vet`、
   `gofmt -l`、`go test -race ./...`、`go tool mygo vet .` 全绿；三新区块真实数据渲染与
   「换一批」在真实 `home_discover` 响应下的行为、线上协议形态待验。
-- `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。
+- S12（2026-12-01）阶段一：配色与面板层级（`9b93c56`）。`ui/theme.go` 落上游深色语义
+  （`ThemeStore.cpp:113-123`：shell/sidebar `#171718`、main/player/elevated `#29292b`、
+  card `#343436`；hover/pressed/selected 与 accent `#0071e3` 的派生色按
+  `ThemeColors.qml:16-33`/`AccentPalette.cpp:137-163`），设计 token
+  `CardRadius 10`/`MediaRadius 6`/`PageInset 32`/`Title 24`…；`Shell.View` 每帧
+  `c.SetTheme`（MyGo 每次构建前重置为系统外观，只在首帧设置会失效），三段面板加圆角与
+  阴影，19 个 `ui` 文件只做 token 机械替换。验证：build/vet/gofmt/`go test -race ./...`/
+  `mygo vet` 全绿 + 新增 `theme_test.go`（12 语义色、圆角/字号/留白、选中行）；真窗
+  KDE Wayland 截图 `ui-phase1-final.png`（窗口底、侧栏比内容深、圆角面板带投影、选中淡蓝底）。
+  待验：登录态下当前播放行真窗高亮（截图用临时 HOME 无登录态）、640×480/DPI/无边框窗口。
+- S13（2026-12-01）阶段二：标题栏 / 侧栏 / 播放栏（`207c842` 标题栏与窗口装配 +
+  `959552a` 侧栏 + `ace5f7b` 播放栏）。自绘 46px 标题栏（后退/前进/刷新 + 全局搜索 +
+  最小化/最大化-还原/关闭，整条 Row 是 `DragWindow`，按钮与输入框按命中链优先接管），
+  新增前进栈与刷新按页分发；侧栏固定 230px、8 项改「SVG 图标 + 文字」+ 3px accent
+  指示条（`SidebarNavigation.qml:83-84`）；播放栏 88px 左/中/右三段（56 封面、accent
+  圆形播放键、进度/时间、模式/队列/歌词/资料 + 音量）。
+  **关键偏离（用户已裁决接受）**：Linux 用 `Frameless`——KDE/KWin 偏好服务端装饰，
+  `TitleBarHiddenInset`+`HideWindowButtons` 实测叠出两条标题栏（`ui-phase2-duplicate.png`）；
+  Windows/macOS 仍用 `TitleBarHiddenInset`+`HideWindowButtons`（公开 API，保留阴影、
+  圆角与四边缩放）。全部只用公开字段，不碰 `internal/linux`。验证：build/vet/gofmt/
+  `go test -race ./...`/`mygo vet` 全绿 + `titlebar_test.go`；e2e 实测双击标题栏最大化→
+  还原、ASCII 与中文（IME 提交）输入后 Return 搜索拿到 30 条结果；截图 `ui-phase2.png`/
+  `ui-phase2-maximized.png`。待验：拖标题栏移动、边缘缩放（automation 合成事件拿不到
+  系统真实指针 grab，Wayland/X11 都不动，留真人手验）；Windows/macOS 真机与 X11。
+- S14（2026-12-01）阶段三：卡片 / 封面 / 氛围（`6f8f73f` 卡片与取色 + `e1b2df0` 氛围 +
+  `ba9aca2` 退避修复）。`ui/cards.go` 内容卡统一（封面主导 + 两行 13px 标题 + 12px
+  副文本，hover 卡面上浮 4px；榜单卡从三行纯文字换成带封面缩略），`CoverShape` 三档
+  语义（6/10/正圆，`EchoCover.qml:11`）；`ui/covercolor.go` 逐字移植
+  `PlaybackArtwork.cpp:30-57` 的 18 色相桶加权采样与 `AccentPalette.cpp` 的 Oklab/
+  atmosphere 色；`ui/atmosphere.go` 用五档 `LinearGradient` 近似上游
+  `ThemeBackground.qml:78-133` 的 ShaderEffect（无 dithering，且合成进不透明面板，
+  差异已写进 commit）。顺手修真缺陷：封面 403/网络失败没有退避，`coverElem` 每帧请求，
+  一次浏览放大到 24781 条失败请求 → failed 表 + 5 分钟退避 + 容量上限。验证：build/vet/
+  gofmt/`go test -race ./...`/`mygo vet` 全绿 + `covercolor_test`/`cards_test`/
+  `atmosphere_test`/退避测试；真窗截图 `ui-phase3*.png`。待验：Windows/macOS 真窗；
+  纯灰封面按设计不出氛围。
+- S15（2026-12-01）阶段四：各页排版与图标（`8cb5bbf` 公共件 + `d422fef` 页面改造 +
+  `5a037a1` 帧测试）。`ui/pagechrome.go` 页面骨架：`pageHeading`（标题 24 semibold，
+  `HomePage.qml:139`）/`pageHeader`（副标题 12 secondary、间距 5）/`pageScroll`
+  （标题在 Scroll 外固定）；13 个页面、13 处标题区收敛到同一骨架（发现/搜索/我的歌单/
+  榜单曲目/歌单详情/专辑/歌手/歌手目录/云盘/私人 FM/最近播放/设置/歌曲资料），文字按钮换
+  `ui/glyphs.go` 字形（`iconButton` 28×28 + Tooltip）。**`Label` 保留中文原文**，
+  辅助技术与既有 Tester 点击路径不变，旧帧测试无需改。验证：build/vet/gofmt/
+  `go test -race ./...`/`mygo vet` 全绿 + `pagechrome_test.go`（标题层级、Tooltip、
+  滚动时标题不动、11 页表驱动）；真窗 1100×720@2x 逐页截图 `ui-phase4-01..14*.png`。
+  待验：其他 DPI/窗口尺寸的逐像素观感；侧栏折叠动画与换肤不在本阶段。
+- S16（2026-12-01）e2e 真窗验证工具（`171a2ad` + `3984fe0`）：`main_e2e.go` 带
+  `//go:build e2e`，只空导入 `github.com/egoist/mygo/plugins/automation`（同一模块，
+  零新增 go.mod/go.sum 依赖）；`tools/e2e/README.md` 记打开方式、常用调用与已知边界。
+  默认 build/test/`mygo dev` 不含该文件，二进制里没有 automation；CI 另跑
+  `go build -tags e2e ./...` 防其腐坏。KDE 双标题栏在 MyGo v0.10.0 是真限制，上游
+  PR #2154（issue #2153）已修未发版——记进 `main.go` 窗口装配注释与 `LESSON.md` §五
+  （发版后可重估 Linux 分支，改回 `TitleBarHiddenInset` + GTK 原生按钮）。验证：
+  `go build -tags e2e ./...` 通过，注入实测见 S13；未验证：PR #2154 的修复版
+  （本机仍 v0.10.0）。
+- `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。UI 基础件（S12–S16）：`ui/theme.go`（上游语义 token）、`titlebar.go`（自绘标题栏）、`nav.go`、`playerbar.go`（88px 三段）、`account.go`、`cards.go`、`covercolor.go`、`atmosphere.go`、`pagechrome.go`、`glyphs.go`，以及 `main_e2e.go`（`//go:build e2e`）+ `tools/e2e/README.md`。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：
   - 发现页榜单卡 / 推荐歌单卡接入曲目详情（`pageTracks`）；推荐歌单走
     `playlist_detail → creator_global_id → playlist_track_all` 两跳，
