@@ -244,23 +244,12 @@ func (s *Shell) cloudPage(c *ui.Context) {
 		}
 
 		p := &s.cloudRows
-		switch p.state {
-		case stateLoading:
-			ui.Text(c, "云盘加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-			return
-		case stateError:
-			ui.Text(c, "云盘加载失败："+p.err+"。可点「刷新」重试").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			return
-		case stateEmpty:
-			ui.Text(c, "云盘里还没有歌曲：可在酷狗 App 上传后点「刷新」").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			return
-		case stateUnavailable:
-			ui.Text(c, p.err).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			return
-		case stateIdle:
-			ui.Text(c, "尚未加载：可点「刷新」开始").TextColor(t.TextMuted).FontSize(CaptionSize)
+		if stateView(c, p.state, p.err, "云盘里还没有歌曲：可在酷狗 App 上传后点「刷新」", stateViewText{
+			loading:     "云盘加载中…",
+			errorMsg:    "云盘加载失败：" + p.err + "。可点「刷新」重试",
+			unavailable: p.err,
+			idle:        "尚未加载：可点「刷新」开始",
+		}) {
 			return
 		}
 		s.cloudTrackRows(c, t, &p.list, p.rows)

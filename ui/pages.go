@@ -909,23 +909,12 @@ func (s *Shell) tracksPage(c *ui.Context) {
 		})
 		ui.Divider(c)
 
-		switch s.tracksState {
-		case stateLoading:
-			ui.Text(c, "曲目加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-			return
-		case stateError:
-			ui.Text(c, "曲目加载失败："+s.tracksErr+"。可返回发现页重进，或检查网络").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			return
-		case stateEmpty:
-			ui.Text(c, "这个"+s.tracksKind+"没有曲目：可以返回换一个，或稍后再看").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			return
-		case stateUnavailable:
-			ui.Text(c, "未接入曲目服务").TextColor(t.TextMuted).FontSize(CaptionSize)
-			return
-		}
-		if s.tracksState != stateLoaded {
+		if stateView(c, s.tracksState, s.tracksErr,
+			"这个"+s.tracksKind+"没有曲目：可以返回换一个，或稍后再看", stateViewText{
+				loading:     "曲目加载中…",
+				errorMsg:    "曲目加载失败：" + s.tracksErr + "。可返回发现页重进，或检查网络",
+				unavailable: "未接入曲目服务",
+			}) {
 			return
 		}
 		s.trackRows(c, t, &s.tracksList, s.tracksRows, true)
@@ -1101,26 +1090,15 @@ func (s *Shell) playlistPage(c *ui.Context) {
 		}
 		ui.Divider(c)
 
-		switch s.detailState {
-		case stateLoading:
-			ui.Text(c, "曲目加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-			return
-		case stateError:
-			ui.Text(c, "曲目加载失败："+s.detailErr+"。可返回后重进，或检查网络").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			return
-		case stateEmpty:
-			msg := "这个歌单没有曲目：可以返回换一个歌单。"
-			if row.Collected() {
-				msg = "收藏歌单没有返回曲目：服务端对该类歌单只返回 0 首（已知行为）。请换一个自建歌单。"
-			}
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			return
-		case stateUnavailable:
-			ui.Text(c, "未接入歌单曲目服务").TextColor(t.TextMuted).FontSize(CaptionSize)
-			return
+		empty := "这个歌单没有曲目：可以返回换一个歌单。"
+		if row.Collected() {
+			empty = "收藏歌单没有返回曲目：服务端对该类歌单只返回 0 首（已知行为）。请换一个自建歌单。"
 		}
-		if s.detailState != stateLoaded {
+		if stateView(c, s.detailState, s.detailErr, empty, stateViewText{
+			loading:     "曲目加载中…",
+			errorMsg:    "曲目加载失败：" + s.detailErr + "。可返回后重进，或检查网络",
+			unavailable: "未接入歌单曲目服务",
+		}) {
 			return
 		}
 		if s.canEditTracks() {

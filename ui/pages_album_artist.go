@@ -440,38 +440,23 @@ func (s *Shell) albumMeta() string {
 
 // albumInfoStateLine 只渲染元数据的加载/失败提示；成功时不占位。
 func (s *Shell) albumInfoStateLine(c *ui.Context, t *ui.Theme) {
-	switch s.albumInfoState {
-	case stateLoading:
-		ui.Text(c, "专辑信息加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-	case stateError:
-		ui.Text(c, "专辑信息加载失败："+s.albumInfoErr+"。曲目仍可尝试加载").
-			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-	case stateEmpty:
-		ui.Text(c, "没有找到这张专辑的详情：可能已下架。曲目仍可尝试加载").
-			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-	case stateUnavailable:
-		ui.Text(c, s.albumInfoErr+"；接线后会显示封面与发行信息").
-			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-	}
+	stateView(c, s.albumInfoState, s.albumInfoErr,
+		"没有找到这张专辑的详情：可能已下架。曲目仍可尝试加载", stateViewText{
+			loading:     "专辑信息加载中…",
+			errorMsg:    "专辑信息加载失败：" + s.albumInfoErr + "。曲目仍可尝试加载",
+			unavailable: s.albumInfoErr + "；接线后会显示封面与发行信息",
+		})
 }
 
 func (s *Shell) albumSongsSection(c *ui.Context, t *ui.Theme) {
 	p := &s.albumSongs
 	ui.Column(c).FillWidth().Grow(1).Gap(8).Children(func() {
-		switch p.state {
-		case stateLoading:
-			ui.Text(c, "曲目加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-			return
-		case stateError:
-			ui.Text(c, "曲目加载失败："+p.err+"。可返回后重进，或检查网络").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			return
-		case stateEmpty:
-			ui.Text(c, "这张专辑没有返回曲目：可以返回换一张，或稍后再看").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			return
-		case stateUnavailable:
-			ui.Text(c, p.err).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+		if stateView(c, p.state, p.err,
+			"这张专辑没有返回曲目：可以返回换一张，或稍后再看", stateViewText{
+				loading:     "曲目加载中…",
+				errorMsg:    "曲目加载失败：" + p.err + "。可返回后重进，或检查网络",
+				unavailable: p.err,
+			}) {
 			return
 		}
 		s.trackRows(c, t, &p.list, p.rows, true)
@@ -718,38 +703,23 @@ func (s *Shell) artistMeta() string {
 }
 
 func (s *Shell) artistInfoStateLine(c *ui.Context, t *ui.Theme) {
-	switch s.artistInfoState {
-	case stateLoading:
-		ui.Text(c, "歌手信息加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-	case stateError:
-		ui.Text(c, "歌手信息加载失败："+s.artistInfoErr+"。歌曲与专辑仍可尝试加载").
-			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-	case stateEmpty:
-		ui.Text(c, "没有找到这位歌手的详情：可能已下架。歌曲与专辑仍可尝试加载").
-			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-	case stateUnavailable:
-		ui.Text(c, s.artistInfoErr+"；接线后会显示头像与简介").
-			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-	}
+	stateView(c, s.artistInfoState, s.artistInfoErr,
+		"没有找到这位歌手的详情：可能已下架。歌曲与专辑仍可尝试加载", stateViewText{
+			loading:     "歌手信息加载中…",
+			errorMsg:    "歌手信息加载失败：" + s.artistInfoErr + "。歌曲与专辑仍可尝试加载",
+			unavailable: s.artistInfoErr + "；接线后会显示头像与简介",
+		})
 }
 
 func (s *Shell) artistSongsSection(c *ui.Context, t *ui.Theme) {
 	p := &s.artistSongs
 	ui.Column(c).FillWidth().Grow(1).Gap(8).Children(func() {
-		switch p.state {
-		case stateLoading:
-			ui.Text(c, "歌曲加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-			return
-		case stateError:
-			ui.Text(c, "歌曲加载失败："+p.err+"。可返回后重进，或检查网络").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			return
-		case stateEmpty:
-			ui.Text(c, "这位歌手没有返回歌曲：可以切到「专辑」，或稍后再看").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			return
-		case stateUnavailable:
-			ui.Text(c, p.err).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+		if stateView(c, p.state, p.err,
+			"这位歌手没有返回歌曲：可以切到「专辑」，或稍后再看", stateViewText{
+				loading:     "歌曲加载中…",
+				errorMsg:    "歌曲加载失败：" + p.err + "。可返回后重进，或检查网络",
+				unavailable: p.err,
+			}) {
 			return
 		}
 		s.trackRows(c, t, &p.list, p.rows, true)
@@ -770,24 +740,13 @@ func (s *Shell) artistSongsSection(c *ui.Context, t *ui.Theme) {
 func (s *Shell) artistAlbumsSection(c *ui.Context, t *ui.Theme) {
 	p := &s.artistAlbums
 	ui.Column(c).FillWidth().Grow(1).Gap(8).Children(func() {
-		switch p.state {
-		case stateLoading:
-			ui.Text(c, "专辑加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-			return
-		case stateError:
-			ui.Text(c, "专辑加载失败："+p.err+"。可返回后重进，或检查网络").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			return
-		case stateEmpty:
-			ui.Text(c, "这位歌手没有返回专辑：可以切回「热门歌曲」，或稍后再看").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			return
-		case stateUnavailable:
-			ui.Text(c, p.err).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			return
-		case stateIdle:
-			ui.Text(c, "尚未加载专辑：切到「专辑」会开始加载").
-				TextColor(t.TextMuted).FontSize(CaptionSize)
+		if stateView(c, p.state, p.err,
+			"这位歌手没有返回专辑：可以切回「热门歌曲」，或稍后再看", stateViewText{
+				loading:     "专辑加载中…",
+				errorMsg:    "专辑加载失败：" + p.err + "。可返回后重进，或检查网络",
+				unavailable: p.err,
+				idle:        "尚未加载专辑：切到「专辑」会开始加载",
+			}) {
 			return
 		}
 		ui.List(c, &p.list, len(p.rows), func(i int) {

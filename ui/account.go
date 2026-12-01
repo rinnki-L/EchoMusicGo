@@ -168,19 +168,18 @@ func accountFactsText(facts []AccountFact) string {
 
 // accountStatusLine 显示加载/失败状态；成功时不占空间。
 func (s *Shell) accountStatusLine(c *ui.Context, t *ui.Theme) {
-	switch s.accountState {
-	case stateLoading:
-		ui.Text(c, "账号资料加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-	case stateError:
-		ui.Text(c, "账号资料暂时不可用："+s.accountErr).TextColor(t.TextMuted).FontSize(CaptionSize)
-	case stateUnavailable:
-		ui.Text(c, s.accountErr).TextColor(t.TextMuted).FontSize(CaptionSize)
-	case stateEmpty:
-		ui.Text(c, "账号资料为空：服务端没有返回资料").TextColor(t.TextMuted).FontSize(CaptionSize)
-	case stateLoaded:
-		if len(s.accountInfo.Failures) > 0 {
-			ui.Text(c, "部分资料不可用："+strings.Join(s.accountInfo.Failures, "；")).
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-		}
+	if stateView(c, s.accountState, s.accountErr, "账号资料为空：服务端没有返回资料", stateViewText{
+		loading:     "账号资料加载中…",
+		errorMsg:    "账号资料暂时不可用：" + s.accountErr,
+		unavailable: s.accountErr,
+	}) {
+		return
+	}
+	if s.accountState != stateLoaded {
+		return
+	}
+	if len(s.accountInfo.Failures) > 0 {
+		ui.Text(c, "部分资料不可用："+strings.Join(s.accountInfo.Failures, "；")).
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 	}
 }

@@ -120,9 +120,8 @@ func (s *Shell) cloudHistorySection(c *ui.Context, t *ui.Theme) {
 		return
 	}
 
-	if msg, show := stateMessage(s.cloudHistoryState, s.cloudHistoryErr,
-		"云端还没有听歌记录：登录状态下听几首歌，稍后回来刷新"); show {
-		ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+	if stateView(c, s.cloudHistoryState, s.cloudHistoryErr,
+		"云端还没有听歌记录：登录状态下听几首歌，稍后回来刷新") {
 		return
 	}
 

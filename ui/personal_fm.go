@@ -247,28 +247,19 @@ func (s *Shell) personalFMPage(c *ui.Context) {
 			return
 		}
 
-		switch s.fmState {
-		case stateLoading:
-			ui.Text(c, "私人 FM 加载中…").TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			return
-		case stateError:
-			ui.Text(c, "私人 FM 加载失败："+s.fmErr+"。可点「刷新」重试，或检查网络").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			if iconButton(c, iconRefresh, "刷新", "重新加载私人 FM").Clicked() {
-				s.loadPersonalFM()
-				s.refresh()
+		if stateView(c, s.fmState, s.fmErr,
+			"暂时没有推荐内容：稍后点「刷新」再试，或换个时间段", stateViewText{
+				loading:     "私人 FM 加载中…",
+				errorMsg:    "私人 FM 加载失败：" + s.fmErr + "。可点「刷新」重试，或检查网络",
+				unavailable: "未接入私人 FM 服务",
+			}) {
+			// 错误/空态保留原来的刷新入口，避免收敛后少一个可点控件。
+			if s.fmState == stateError || s.fmState == stateEmpty {
+				if iconButton(c, iconRefresh, "刷新", "重新加载私人 FM").Clicked() {
+					s.loadPersonalFM()
+					s.refresh()
+				}
 			}
-			return
-		case stateEmpty:
-			ui.Text(c, "暂时没有推荐内容：稍后点「刷新」再试，或换个时间段").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			if iconButton(c, iconRefresh, "刷新", "重新加载私人 FM").Clicked() {
-				s.loadPersonalFM()
-				s.refresh()
-			}
-			return
-		case stateUnavailable:
-			ui.Text(c, "未接入私人 FM 服务").TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
 		}
 

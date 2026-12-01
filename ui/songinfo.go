@@ -123,9 +123,8 @@ func (s *Shell) songInfoPage(c *ui.Context) {
 			}
 		})
 
-		if msg, show := stateMessage(s.songInfoState, s.songInfoErr,
-			"服务端没有返回这首歌的资料"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+		if stateView(c, s.songInfoState, s.songInfoErr,
+			"服务端没有返回这首歌的资料") {
 			return
 		}
 		if s.songInfo == nil {

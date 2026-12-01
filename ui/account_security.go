@@ -358,20 +358,17 @@ func (s *Shell) deviceBlock(c *ui.Context, t *ui.Theme) {
 				}
 			}
 		})
-		switch s.deviceState {
-		case stateIdle, stateLoading:
-			ui.Text(c, "设备列表加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-		case stateUnavailable:
-			ui.Text(c, s.deviceErr).TextColor(t.TextMuted).FontSize(CaptionSize)
-		case stateError:
-			ui.Text(c, "设备列表暂时不可用："+s.deviceErr).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-		case stateEmpty:
-			ui.Text(c, "没有登录设备记录；换设备登录后会出现在这里。").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-		case stateLoaded:
-			for _, device := range s.devices {
-				s.deviceRow(c, t, device)
-			}
+		if stateView(c, s.deviceState, s.deviceErr,
+			"没有登录设备记录；换设备登录后会出现在这里。", stateViewText{
+				loading:     "设备列表加载中…",
+				errorMsg:    "设备列表暂时不可用：" + s.deviceErr,
+				unavailable: s.deviceErr,
+				idle:        "设备列表加载中…",
+			}) {
+			return
+		}
+		for _, device := range s.devices {
+			s.deviceRow(c, t, device)
 		}
 	})
 }

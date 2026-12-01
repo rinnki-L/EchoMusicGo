@@ -221,16 +221,11 @@ func (s *Shell) lyricsPanel(c *ui.Context) {
 					}
 				})
 				ui.Divider(c)
-				switch s.lyricsState {
-				case stateLoading:
-					ui.Text(c, "歌词加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-					return
-				case stateError, stateEmpty, stateUnavailable:
-					msg := s.lyricsErr
-					if s.lyricsState == stateUnavailable {
-						msg = "未接入歌词服务：接线后这里会随播放进度高亮当前行。"
-					}
-					ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+				if stateView(c, s.lyricsState, s.lyricsErr, s.lyricsErr, stateViewText{
+					loading:     "歌词加载中…",
+					errorMsg:    s.lyricsErr,
+					unavailable: "未接入歌词服务：接线后这里会随播放进度高亮当前行。",
+				}) {
 					return
 				}
 				if s.lyricsState != stateLoaded || s.lyricDoc == nil {

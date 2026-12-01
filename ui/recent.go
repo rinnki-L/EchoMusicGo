@@ -145,9 +145,8 @@ func (s *Shell) recentPage(c *ui.Context) {
 			return
 		}
 
-		if msg, show := stateMessage(s.recentState, s.recentErr,
-			"还没有播放记录：去搜索或发现页听一首"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+		if stateView(c, s.recentState, s.recentErr,
+			"还没有播放记录：去搜索或发现页听一首") {
 			return
 		}
 

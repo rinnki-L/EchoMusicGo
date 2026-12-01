@@ -166,9 +166,8 @@ func (s *Shell) homeSection(c *ui.Context, t *ui.Theme) {
 				s.appendHomeRecommendations()
 			}
 		})
-		if msg, show := stateMessage(s.homeState, s.homeErr,
-			"暂时没有推荐歌曲：可点「刷新」重试，或稍后再看"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
+		if stateView(c, s.homeState, s.homeErr,
+			"暂时没有推荐歌曲：可点「刷新」重试，或稍后再看") {
 			return
 		}
 		// 区块不在 ui.List 里：整卡用 OnClick（LESSON §五）。
@@ -306,9 +305,8 @@ func (s *Shell) styleSection(c *ui.Context, t *ui.Theme) {
 		if changed {
 			s.loadStyleRecommendations(s.styleTagIDs())
 		}
-		if msg, show := stateMessage(s.styleState, s.styleErr,
-			"这个偏好组合暂时没有推荐：换个标签，或点「刷新」重试"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
+		if stateView(c, s.styleState, s.styleErr,
+			"这个偏好组合暂时没有推荐：换个标签，或点「刷新」重试") {
 			return
 		}
 		playingID := s.currentSongID()
@@ -371,9 +369,8 @@ func (s *Shell) applyEditorPlaylists(gen uint64, cards []playlistcard.PlaylistCa
 func (s *Shell) editorSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		ui.Text(c, "编辑精选").FontSize(SectionSize).Bold()
-		if msg, show := stateMessage(s.editorState, s.editorErr,
-			"编辑精选为空：服务端没有返回歌单。可点「刷新」重试"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
+		if stateView(c, s.editorState, s.editorErr,
+			"编辑精选为空：服务端没有返回歌单。可点「刷新」重试") {
 			return
 		}
 		s.editorGrid.Selected = &s.editorPick
