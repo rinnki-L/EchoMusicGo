@@ -291,3 +291,26 @@ func TestSidebarOpensSettings(t *testing.T) {
 		t.Fatalf("设置页未打开：page=%v", s.page)
 	}
 }
+
+// 设置页「存储目录 / 资料库文件」可复制到剪贴板（P2）。
+func TestSettingsCopyStoragePath(t *testing.T) {
+	var copied []string
+	s := newTestShell(ShellDeps{
+		StorageInfo: func() (string, string) { return "/data/echo", "/data/echo/library.db" },
+		CopyText:    func(text string) error { copied = append(copied, text); return nil },
+	})
+	s.page = pageSettings
+
+	tt := ui.NewTester(ShellView(s), 960, 1200)
+	tt.Frame()
+	if err := tt.Click("复制存储目录"); err != nil {
+		t.Fatalf("点击复制存储目录失败: %v", err)
+	}
+	tt.Frame()
+	if len(copied) != 1 || copied[0] != "/data/echo" {
+		t.Fatalf("复制内容不符: %v", copied)
+	}
+	if !strings.Contains(s.notice, "已复制存储目录") {
+		t.Fatalf("notice=%q", s.notice)
+	}
+}

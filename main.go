@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/transfer"
 	mygoui "github.com/egoist/mygo/ui"
 	mygovideo "github.com/egoist/mygo/ui/video"
 
@@ -1280,6 +1281,10 @@ func main() {
 		OpenExternal: func(url string) error { return mygo.Shell.OpenExternal(url) },
 		StorageInfo: func() (string, string) {
 			return st.Dir(), filepath.Join(st.Dir(), store.LibraryFileName)
+		},
+		CopyText: func(text string) error {
+			// 剪贴板写入对任意 goroutine 安全；在点击回调里直接调用即可。
+			return mygo.Clipboard.Write(transfer.TextData(text))
 		},
 		About:               aboutString,
 		ToggleMini:          toggleMini,

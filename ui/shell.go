@@ -287,6 +287,8 @@ type ShellDeps struct {
 	OpenExternal func(url string) error
 	// StorageInfo 返回只读展示用的存储目录与资料库文件路径；可为 nil。
 	StorageInfo func() (dir string, library string)
+	// CopyText 把文本写入系统剪贴板（设置页「复制路径」用）；可为 nil。
+	CopyText func(text string) error
 	// About 返回版本/构建信息；可为空。
 	About func() string
 

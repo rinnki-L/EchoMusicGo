@@ -190,8 +190,8 @@ func (s *Shell) infoSection(c *ui.Context, t *ui.Theme) {
 			}
 		}
 
-		s.infoRow(c, t, "存储目录", dir)
-		s.infoRow(c, t, "资料库文件", library)
+		s.infoRowCopy(c, t, "存储目录", dir)
+		s.infoRowCopy(c, t, "资料库文件", library)
 		s.infoRow(c, t, "当前账号", account)
 	})
 }
@@ -200,6 +200,24 @@ func (s *Shell) infoRow(c *ui.Context, t *ui.Theme, label, value string) {
 	ui.Row(c).FillWidth().Gap(12).Children(func() {
 		ui.Text(c, label).Width(96).TextColor(t.TextMuted).FontSize(CaptionSize)
 		ui.Text(c, value).FontSize(CaptionSize).Wrap().Grow(1)
+	})
+}
+
+// infoRowCopy 与 infoRow 相同，但在接入 CopyText 且值是真实路径时多一个「复制」按钮。
+func (s *Shell) infoRowCopy(c *ui.Context, t *ui.Theme, label, value string) {
+	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, label).Width(96).TextColor(t.TextMuted).FontSize(CaptionSize)
+		ui.Text(c, value).FontSize(CaptionSize).Wrap().Grow(1)
+		if s.deps.CopyText != nil && value != "" && value != "未接入" {
+			if iconButton(c, iconImport, "复制"+label, "复制"+label).Clicked() {
+				if err := s.deps.CopyText(value); err != nil {
+					s.notice = "复制" + label + "失败：" + briefReason(err)
+				} else {
+					s.notice = "已复制" + label
+				}
+				s.refresh()
+			}
+		}
 	})
 }
 
