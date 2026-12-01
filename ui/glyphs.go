@@ -62,6 +62,25 @@ var (
 		`<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>`)
 )
 
+// 内容页动作：刷新之外的编辑/更多/删除/排序等。形状按 24×24 viewBox，
+// 与标题栏/播放栏同一套描边，只出现在页头与行内，不抢主按钮的 accent 色。
+var (
+	iconTrash = iconSVG(`<path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>` +
+		`<path d="M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14"/><path d="M10 11v6M14 11v6"/>`)
+	iconPencil = iconSVG(`<path d="M12 20h9"/>` +
+		`<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>`)
+	iconPlus        = iconSVG(`<path d="M12 5v14M5 12h14"/>`)
+	iconChevronDown = iconSVG(`<path d="m6 9 6 6 6-6"/>`)
+	iconArrowUp     = iconSVG(`<path d="M12 19V5M5 12l7-7 7 7"/>`)
+	iconArrowDown   = iconSVG(`<path d="M12 5v14M19 12l-7 7-7-7"/>`)
+	iconThumbsDown  = iconSVG(`<path d="M17 14V2"/>` +
+		`<path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>`)
+	// iconMinus 与标题栏的最小化同形，作为「移出」的语义别名。
+	iconMinus            = iconMinimize
+	iconPictureInPicture = iconSVG(`<rect x="2" y="4" width="20" height="16" rx="2"/>` +
+		`<rect x="12" y="12" width="7" height="5" rx="1"/>`)
+)
+
 // 播放模式：顺序 / 列表循环 / 单曲循环 / 随机。
 var (
 	iconModeSequence = iconSVG(`<circle cx="4" cy="6" r="1" fill="currentColor" stroke="none"/>` +
