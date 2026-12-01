@@ -11,7 +11,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"probe/internal/diag"
+	"probe/internal/version"
 )
 
 // 音质取值必须与 store.Preferences.Quality / services.QualityFromPreference 一致。
@@ -91,6 +95,12 @@ func (s *Shell) settingsPage(c *ui.Context) {
 				ui.Divider(c)
 				s.windowSection(c, t)
 			}
+			// 关于与诊断放在最后：既有测试的点击坐标依赖前面区块的位置，
+			// 追加在末尾不会把托盘/窗口开关挤出可视区。
+			ui.Divider(c)
+			s.aboutSection(c, t)
+			ui.Divider(c)
+			s.diagnosticsSection(c, t)
 		})
 	})
 }
@@ -163,12 +173,6 @@ func (s *Shell) infoSection(c *ui.Context, t *ui.Theme) {
 		s.infoRow(c, t, "存储目录", dir)
 		s.infoRow(c, t, "资料库文件", library)
 		s.infoRow(c, t, "当前账号", account)
-
-		about := s.about
-		if strings.TrimSpace(about) == "" {
-			about = "未接入"
-		}
-		s.infoRow(c, t, "版本", about)
 	})
 }
 
@@ -177,6 +181,118 @@ func (s *Shell) infoRow(c *ui.Context, t *ui.Theme, label, value string) {
 		ui.Text(c, label).Width(96).TextColor(t.TextMuted).FontSize(CaptionSize)
 		ui.Text(c, value).FontSize(CaptionSize).Wrap().Grow(1)
 	})
+}
+
+// aboutSection 的版本号来自 internal/version（ci-version.py 同步 mygo.json
+// 与 VERSION），不再用 go build 的 (devel) 冒充正式版本号。
+func (s *Shell) aboutSection(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		ui.Text(c, "关于").FontSize(SectionSize).Bold()
+		s.infoRow(c, t, "版本", version.Display())
+		s.infoRow(c, t, "许可证", "GPL-3.0-only")
+		s.infoRow(c, t, "版权", "Copyright © 2026 rinnki-L")
+		if s.about != "" && s.about != version.Display() {
+			s.infoRow(c, t, "构建信息", briefText(s.about))
+		}
+	})
+}
+
+// diagnosticsSection 对齐上游 CrashRecordsDialog / DiagnosticExportDialog 的
+// 语义：记录只留在本机、不自动上传；导出前脱敏并明确转储/限制。
+func (s *Shell) diagnosticsSection(c *ui.Context, t *ui.Theme) {
+	if !s.crashLoaded {
+		s.refreshCrashRecords()
+	}
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		ui.Text(c, "诊断").FontSize(SectionSize).Bold()
+		ui.Text(c, "日志与崩溃记录只保存在本机，不会自动上传；导出内容经脱敏处理。").
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			if iconButton(c, iconRefresh, "刷新崩溃记录", "重新读取本地崩溃记录").Clicked() {
+				s.refreshCrashRecords()
+			}
+			count := "共 " + strconv.Itoa(len(s.crashRecords)) + " 条崩溃记录"
+			if s.crashErr != "" {
+				count = "读取失败：" + briefText(s.crashErr)
+			}
+			ui.Text(c, count).TextColor(t.TextMuted).FontSize(CaptionSize).Grow(1)
+			label := "导出诊断包"
+			if s.exportBusy {
+				label = "导出中…"
+			}
+			if ui.Button(c, label).Label("导出诊断包").Clicked() && !s.exportBusy {
+				s.exportDiagnostic()
+			}
+		})
+
+		for i, r := range s.crashRecords {
+			if i >= 3 {
+				break
+			}
+			line := r.KindText() + " · " + r.TimeText() + " · " + r.Version
+			if !r.HasDump {
+				line += " · 无崩溃转储，可导出已有材料"
+			}
+			ui.Text(c, line).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+		}
+		if len(s.crashRecords) == 0 && s.crashErr == "" {
+			ui.Text(c, "暂无崩溃记录").TextColor(t.TextMuted).FontSize(CaptionSize)
+		}
+	})
+}
+
+// briefText 只保留首行并截断，避免把堆栈或长路径带进界面。
+func briefText(s string) string {
+	first := strings.SplitN(s, "\n", 2)[0]
+	const max = 80
+	if len(first) > max {
+		return first[:max] + "…"
+	}
+	return first
+}
+
+func (s *Shell) refreshCrashRecords() {
+	s.crashLoaded = true
+	records, err := diag.ListCrashes()
+	if err != nil {
+		s.crashErr = err.Error()
+		s.crashRecords = nil
+		return
+	}
+	s.crashErr = ""
+	s.crashRecords = records
+}
+
+// exportDiagnostic 在系统文件对话框里选路径后导出 ZIP。对话框会阻塞到用户
+// 操作完成，必须放在 goroutine 里，避免卡住 UI 帧；结果经 s.update 回主线程。
+func (s *Shell) exportDiagnostic() {
+	s.exportBusy = true
+	go func() {
+		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
+			Title:       "导出诊断包",
+			DefaultPath: diag.SuggestedFileName(),
+			ButtonLabel: "导出",
+		})
+		if err == nil && path != "" {
+			_, err = diag.Export(path, diag.ExportOptions{
+				Notes:          "从设置页导出",
+				IncludeLogs:    true,
+				IncludeCrashes: true,
+			})
+		}
+		s.update(func() {
+			s.exportBusy = false
+			switch {
+			case err != nil:
+				s.notice = "导出诊断包失败：" + briefReason(err)
+			case path == "":
+				s.notice = "已取消导出诊断包"
+			default:
+				s.notice = "诊断包已导出：" + path
+			}
+		})
+	}()
 }
 
 // traySection 只在接线层提供了偏好读写时出现，避免假入口。

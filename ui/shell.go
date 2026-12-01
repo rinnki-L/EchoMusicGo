@@ -26,6 +26,7 @@ import (
 	"probe/api/playlistcard"
 	"probe/api/rankcatalog"
 	"probe/domain"
+	"probe/internal/diag"
 )
 
 // Queue 已在 queue.go 定义；这里补充播放器与登录的最小接口。
@@ -560,6 +561,12 @@ type Shell struct {
 	about        string
 	accountKnown bool
 
+	// --- 设置：诊断（崩溃记录只读缓存 + 导出状态） ---
+	crashRecords []diag.CrashRecord
+	crashLoaded  bool
+	crashErr     string
+	exportBusy   bool
+
 	// --- 设置：账号与安全 ---
 	devices           []DeviceSession
 	deviceState       searchState
@@ -708,6 +715,8 @@ func ShellView(s *Shell) func(c *ui.Context) { return s.View }
 
 // View 构建三段式界面。每帧只读状态；首次进入发现页时异步加载数据。
 func (s *Shell) View(c *ui.Context) {
+	// 帧内 panic 落成本地崩溃记录（脱敏、0600），随后原样重 panic 不吞掉。
+	defer diag.RecoverFrame()
 	// 每帧重建时挂上上游深色主题：MyGo 每次构建前会把主题重置为
 	// 系统外观（runtime.go defaultTheme），所以不能只在首次进入时设。
 	c.SetTheme(appTheme())
