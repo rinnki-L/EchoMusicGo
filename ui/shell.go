@@ -125,6 +125,16 @@ type ShellDeps struct {
 	// TopNewAlbums 拉新碟，按 chn/eur/jpn/kor 分组返回
 	// （services.DiscoveryService.TopNewAlbums 适配）。
 	TopNewAlbums func(ctx context.Context) ([]NewAlbumRegionRow, error)
+	// HomeRecommendations 拉一批「为你推荐」（services.DiscoveryService.HomeRecommendations 适配）。
+	// pageSize 是一批的条数；每次调用都应拿到新一批。nil 时区块显示「未接入」。
+	HomeRecommendations func(ctx context.Context, pageSize uint32) ([]domain.SearchSong, error)
+	// StyleRecommendations 拉风格推荐与可选标签
+	// （services.DiscoveryService.StyleRecommendations 适配）。
+	// tagIDs 为空表示服务端的默认推荐，首次进入即此情形。
+	StyleRecommendations func(ctx context.Context, tagIDs []string) (*StylePage, error)
+	// EditorPlaylists 拉编辑精选歌单（services.DiscoveryService.EditorPlaylists 适配）。
+	// nil 时区块显示「未接入」。
+	EditorPlaylists func(ctx context.Context) ([]playlistcard.PlaylistCard, error)
 
 	// 私人 FM（services.PersonalFMService 适配）。
 	// PersonalFMNext 取下一批 FM 歌曲（Action=play）；nil 时页面显示「未接入」。
@@ -372,6 +382,31 @@ type Shell struct {
 	newAlbumRegion  int // 地区选择器下标，0 = 全部
 	newAlbumGrid    ui.GridState
 	newAlbumPick    int
+
+	// 为你推荐（home_discover）：一次 4 首，可「换一批」追加。
+	homeRows      []SearchRow
+	homeState     searchState
+	homeErr       string
+	homeGen       uint64
+	homeSeen      map[string]struct{} // 已出现过的 Song ID（append 去重，replace 清空）
+	homeAppending bool
+	homeMoreGen   uint64
+	homeNote      string // 追加结果提示（没有新歌 / 失败原因）
+
+	// 风格推荐（everyday_style_recommend）：标签多选，改动即按当前选择重拉。
+	styleGroups []StyleTagGroupRow
+	styleRows   []SearchRow
+	styleState  searchState
+	styleErr    string
+	styleGen    uint64
+
+	// 编辑精选（top_ip）：推荐歌单同构的卡片网格。
+	editorCards []playlistcard.PlaylistCard
+	editorState searchState
+	editorErr   string
+	editorGen   uint64
+	editorGrid  ui.GridState
+	editorPick  int
 
 	// --- 我的歌单 ---
 	playlists    []PlaylistRow
@@ -890,14 +925,19 @@ func (s *Shell) ensureDiscovery() {
 	s.reloadDiscovery()
 }
 
-// reloadDiscovery 并发刷新榜单/每日推荐/推荐歌单/新歌/新碟，各自带请求代号。
-// 五个区块互相独立：任一失败只影响自己，不影响其它区块的加载与显示。
+// reloadDiscovery 并发刷新榜单/每日推荐/推荐歌单/新歌/新碟/为你推荐/风格推荐/编辑精选，
+// 各自带请求代号。八个区块互相独立：任一失败只影响自己，不影响其它区块的加载与显示。
 func (s *Shell) reloadDiscovery() {
 	s.loadRanks()
 	s.loadDaily()
 	s.loadTopPlaylists()
 	s.loadNewSongs()
 	s.loadNewAlbums()
+	s.loadHomeRecommendations()
+	// 刷新沿用当前标签选择（上游 retry(Style) 同样带回 m_selectedTags）；
+	// 首次进入时列表为空，请求的就是服务端默认推荐。
+	s.loadStyleRecommendations(s.styleTagIDs())
+	s.loadEditorPlaylists()
 }
 
 func (s *Shell) ensureLibrary() {

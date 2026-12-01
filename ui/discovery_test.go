@@ -297,7 +297,8 @@ func TestDiscoverPlaylistCardOpensTracks(t *testing.T) {
 	s.topState = stateLoaded
 	s.topPick = -1
 
-	tt := ui.NewTester(ShellView(s), 960, 640)
+	// 窗口够高，保证卡片在视口内（发现页新增区块后 640 已放不下）。
+	tt := ui.NewTester(ShellView(s), 960, 1200)
 	tt.Frame()
 	if err := tt.Click("深夜推荐集"); err != nil {
 		t.Fatalf("点击推荐歌单卡失败: %v", err)
