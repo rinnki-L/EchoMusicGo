@@ -209,6 +209,12 @@
 **怎么断**：Tester 测试用 `Update: q.update` 把回调投进 channel，由测试线程 `q.wait(t, n)` 取出来执行；断言前后都从测试线程跑。别图省事写 `fn()`。
 （2026-12-01 搜索页测试踩到，`go test -race ./ui/` 实测）
 
+### KDE Wayland 上「隐藏标题栏 + HideWindowButtons」会和 KWin 标题栏重复　复发：✕
+**现象**：`TitleBarStyle: TitleBarHiddenInset` + `HideWindowButtons: true` 在 KDE Wayland 起窗后，KWin 自己的服务端标题栏仍在，自绘标题栏成了第二条。
+**为什么**：KWin 是「偏好服务端装饰」的合成器（`gdk_wayland_display_prefers_ssd` 为真），MyGo 对非 `Frameless` 窗口不会调 `announceCSD`，`HideWindowButtons` 只藏 GTK 的按钮、藏不掉 KWin 的装饰层（`internal/linux/window.go:302/1125-1155`）。
+**怎么断**：Linux 用 `Frameless: true`（MyGo 在 Wayland 上声明 CSD，GTK 负责阴影/边框/缩放边缘），Windows/macOS 继续用隐藏标题栏 + 隐藏按钮（保留系统阴影、圆角、缩放边缘）；两条分支都只用 `mygo.WindowOptions` 公开字段。改窗口 chrome 必须真窗截图，别只看字段文档。
+（2026-12-01 本机 KDE Wayland 实测，证据 `/tmp/opencode/ui-phase2-duplicate.png`；阶段二 `main.go` 的 `mainWindowOptions`）
+
 
 ---
 

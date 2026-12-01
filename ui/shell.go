@@ -1301,7 +1301,7 @@ func (s *Shell) cyclePlayMode() {
 		s.refresh()
 		return
 	}
-	s.notice = "播放模式：" + playModeLabel(next)
+	s.notice = "已切换播放模式：「" + playModeLabel(next) + "」"
 	s.refresh()
 }
 

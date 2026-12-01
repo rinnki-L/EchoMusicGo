@@ -54,11 +54,18 @@ func TestPlayerBarModeButtonCycles(t *testing.T) {
 	tt := ui.NewTester(ShellView(s), 960, 640)
 	tt.Frame()
 
-	if !tt.HasText("模式：顺序") {
-		t.Fatal("播放栏未显示当前模式")
+	// 阶段二起模式按钮是图标按钮：模式名在 Label（辅助技术与测试定位）
+	// 与 Tooltip 里，不再作为可见文字。每轮都按「当前模式的 Label」点击，
+	// 因此 Label 没跟着状态更新时第二次点击就会失败。
+	if err := tt.Click("播放模式：" + playModeLabel(q.Mode())); err != nil {
+		t.Fatalf("点击模式按钮失败: %v", err)
 	}
-	for _, want := range []string{PlayModeLoop, PlayModeSingle, PlayModeShuffle, PlayModeSequence} {
-		if err := tt.Click("模式：" + playModeLabel(q.Mode())); err != nil {
+	tt.Frame()
+	if q.Mode() != PlayModeLoop {
+		t.Fatalf("第一次点击后模式 = %q, want %q", q.Mode(), PlayModeLoop)
+	}
+	for _, want := range []string{PlayModeSingle, PlayModeShuffle, PlayModeSequence} {
+		if err := tt.Click("播放模式：" + playModeLabel(q.Mode())); err != nil {
 			t.Fatalf("点击模式按钮失败: %v", err)
 		}
 		tt.Frame()
@@ -67,9 +74,6 @@ func TestPlayerBarModeButtonCycles(t *testing.T) {
 		}
 		if s.playMode != want {
 			t.Fatalf("界面副本 = %q, want %q", s.playMode, want)
-		}
-		if !tt.HasText("模式：" + playModeLabel(want)) {
-			t.Fatalf("按钮未显示新模式 %q", want)
 		}
 	}
 	if len(saved) != 4 {
@@ -80,21 +84,25 @@ func TestPlayerBarModeButtonCycles(t *testing.T) {
 	}
 }
 
-// 窄窗口用短标签，避免播放栏挤爆。
-func TestPlayerBarModeButtonNarrowLabel(t *testing.T) {
+// 最小窗口（640×480）下播放栏仍是三段图标布局：模式按钮可点、不挤出窗口。
+func TestPlayerBarModeButtonNarrowWindow(t *testing.T) {
 	q := newLocalQueue(song("1", "一"))
 	s := newTestShell(ShellDeps{Queue: q})
 	tt := ui.NewTester(ShellView(s), 640, 480)
 	tt.Frame()
-	if !tt.HasText("顺序") {
-		t.Fatal("窄窗口应显示短模式标签")
-	}
-	if err := tt.Click("顺序"); err != nil {
+	if err := tt.Click("播放模式：" + playModeLabel(q.Mode())); err != nil {
 		t.Fatalf("窄窗口点击模式按钮失败: %v", err)
 	}
 	tt.Frame()
 	if q.Mode() != PlayModeLoop {
 		t.Fatalf("窄窗口点击后模式 = %q", q.Mode())
+	}
+	// 三段布局在最小窗口下不能被挤出可视区。
+	for _, label := range []string{"上一首", "下一首", "队列 (1)", "歌词", "资料",
+		"最小化", "最大化", "关闭窗口", "全局搜索", "刷新当前页"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Errorf("最小窗口下 %q 不可见", label)
+		}
 	}
 }
 
