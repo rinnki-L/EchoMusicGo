@@ -140,6 +140,29 @@ func main() {
 
 	p := player.New()
 
+	// 系统媒体控制（MPRIS/SMTC/MPNowPlaying）：更新系统媒体面板并接收媒体键。
+	mediaCtl := services.NewMediaControl()
+	updateNowPlaying := func(song domain.SearchSong) {
+		if mediaCtl == nil {
+			return
+		}
+		names := make([]string, 0, len(song.Artists))
+		for _, a := range song.Artists {
+			if a.Name != "" {
+				names = append(names, a.Name)
+			}
+		}
+		album := ""
+		if song.AlbumTitle != nil {
+			album = *song.AlbumTitle
+		}
+		var dur time.Duration
+		if song.DurationMS != nil {
+			dur = time.Duration(*song.DurationMS) * time.Millisecond
+		}
+		mediaCtl.SetTrack(song.Title, strings.Join(names, "、"), album, dur)
+	}
+
 	// 设备身份：首次运行换取 DFID。服务端风控可能只确认不分配（上游
 	// register_dev.rs:1-2 已记载），此时按上游语义保持临时身份继续，
 	// 不伪造 DFID，也不阻塞启动。
@@ -218,6 +241,7 @@ func main() {
 		if err != nil {
 			return player.Source{}, false, err
 		}
+		updateNowPlaying(song)
 		return src, true, nil
 	})
 
@@ -350,6 +374,7 @@ func main() {
 		if err := playback.Play(playCtx, song); err != nil {
 			log.Printf("下一首播放失败: %v", err)
 		}
+		updateNowPlaying(song)
 	}
 	prevTrack := func() {
 		song, ok := queue.Prev()
@@ -359,6 +384,26 @@ func main() {
 		if err := playback.Play(playCtx, song); err != nil {
 			log.Printf("上一首播放失败: %v", err)
 		}
+		updateNowPlaying(song)
+	}
+	// 媒体键 / 系统媒体面板：播放、暂停、停止、定位、切歌。
+	if mediaCtl != nil {
+		mediaCtl.OnCommand(func(cmd string, pos time.Duration) {
+			switch cmd {
+			case services.MediaCmdPlay:
+				p.Play()
+			case services.MediaCmdPause:
+				p.Pause()
+			case services.MediaCmdStop:
+				p.Stop()
+			case services.MediaCmdSeek:
+				p.Seek(pos)
+			case services.MediaCmdNext:
+				nextTrack()
+			case services.MediaCmdPrevious:
+				prevTrack()
+			}
+		})
 	}
 
 	// quit 是唯一真正的退出路径（托盘「退出」、Ctrl+Q、关闭即退出）。
@@ -406,7 +451,11 @@ func main() {
 		Play: func(ctx context.Context, song domain.SearchSong) error {
 			cachePlayedSong(song)
 			reporter.ResetPosition() // 切歌：丢弃上一曲的采样点，避免跳变计入时长
-			return playback.Play(ctx, song)
+			err := playback.Play(ctx, song)
+			if err == nil {
+				updateNowPlaying(song)
+			}
+			return err
 		},
 		Preload: func(ctx context.Context, song domain.SearchSong) error {
 			src, err := playback.Resolve(ctx, song)
