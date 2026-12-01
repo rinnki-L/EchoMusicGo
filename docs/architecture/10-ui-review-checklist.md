@@ -1,0 +1,149 @@
+# 10 · UI 打磨可执行清单（对照上游 QML）
+
+> 目的：把「UI 相对薄弱」拆成可逐条勾选、可评审、可测的任务；改 `ui/` 的 PR 按
+> [`.github/pull_request_template.md`](../../.github/pull_request_template.md) 的 UI 段自查。
+>
+> 上游只读副本：`../EchoMusicNext/modules/EchoMusic/`（QML/C++）。本文引用的路径都相对
+> 于该目录。**只读参考，不改上游。**
+
+## 0. 参考基准（先对齐这套，再逐页打磨）
+
+| 维度 | 本仓库 | 上游参考 |
+| --- | --- | --- |
+| 主题色 / 语义 token | `ui/theme.go`（shell/sidebar/main/card、accent、text/surface） | `Theme/ThemeColors.qml`、`Theme/Theme.qml`、`Theme/AccentPalette.cpp` |
+| 卡片 / 封面 | `ui/cards.go`、`ui/cover.go`、`ui/covercolor.go` | `Controls/EchoCover.qml`、`Music/ContentCard.qml`、`Discovery/DiscoveryThemedCover.qml` |
+| 页面骨架 | `ui/pagechrome.go`（pageHeading/pageHeader/pageScroll） | `Controls/EchoPageStickyHeader.qml`、`EchoPageScrollContainer.qml`、`EchoPageScrollBar.qml` |
+| 按钮 / 图标 | `ui/glyphs.go`（iconButton/roundIconButton） | `Controls/EchoButton.qml`、`EchoIconButton.qml`、`EchoPlaybackButton.qml` |
+| 播放栏 / 侧栏 / 标题栏 | `ui/playerbar.go`、`ui/nav.go`、`ui/titlebar.go` | `Shell/PlayerBar.qml`、`Shell/Sidebar*.qml`、`Shell/TitleBar.qml` |
+| 歌词 | `ui/lyrics.go`、`ui/desktoplyrics.go` | `Playback/LyricLine*.qml`、`Playback/FloatingLyric*.qml`、`Shell/DesktopLyricWindow.qml` |
+
+> 说明：本仓库是「原生自绘 + token 近似」，不追求逐像素复刻 QML 动效；目标是**结构/层级/
+> 间距/字号/配色/交互一致、观感接近**，差异在 PR 里写明。
+
+## 1. 全局设计系统（所有页面共同）
+
+- [ ] 深/浅色模式与主题色切换即时生效（`ui/theme.go`，参考 `Theme/Appearance*.cpp`）
+- [ ] 间距/圆角/字号只用 `theme.go` 的 token，不散落魔法数（`CardRadius/MediaRadius/PageInset/TitleSize/...`）
+- [ ] hover / pressed / selected / disabled 四态齐全，颜色取 token 的派生色
+- [ ] 图标统一 `ui/glyphs.go`（24×24 viewBox、描边风格），不混用 emoji/字形
+- [ ] 长文本 `Wrap()+MaxLines`，溢出不撑破布局；列表行高一致
+- [ ] 键盘可达：按钮有可读 label；Tab/Enter/Esc 行为合理
+- [ ] 无凭证/URL/token 进入界面提示或日志
+
+## 2. 通用交互纪律（每个异步区块）
+
+- [ ] 三态齐全：`stateLoading / stateEmpty / stateError / stateUnavailable`（用 `stateView`）
+- [ ] 依赖为 nil → 显示「未接入」，**不 panic、不空转**
+- [ ] 每个请求带 generation，迟到响应被丢弃；后台 goroutine 经 `update` 回主线程
+- [ ] 写操作 `busy` 防重复提交；危险操作（删除等）二次确认
+- [ ] 有对应帧测试（`ui.Tester`：点击/输入/三态/二次确认）
+
+## 3. 逐页 / 逐功能清单
+
+> 优先级：**P0** = 观感/可用性硬伤；**P1** = 与上游差距明显；**P2** = 锦上添花。
+> 「现状」是 2026-12-02 的粗略评估，实施时以实际代码为准。
+
+### 3.1 标题栏 / 窗口（`ui/titlebar.go`，上游 `Shell/TitleBar.qml`、`WindowCaptionControls.qml`）
+- [ ] P1 后退/前进/刷新 + 全局搜索的布局与命中优先级对齐上游
+- [ ] P2 窗口按钮 hover 态、最大化/还原图标切换动效
+- [ ] P0 Linux 双标题栏限制已在注释说明（Wayland/KWin Frameless，待 MyGo 新版）
+
+### 3.2 侧栏（`ui/nav.go`、`ui/shell.go`，上游 `Shell/Sidebar.qml`、`SidebarNavigation.qml`、`SidebarPlaylistRow.qml`）
+- [ ] P1 侧栏项顺序/分组、图标与 3px accent 指示条对齐上游
+- [ ] P1 「我的歌单」在侧栏可展开子列表（当前仅在「我的」页展示，上游侧栏直接列出）
+- [ ] P2 折叠/展开动画、自定义侧栏布局（上游 `SidebarLayout*.qml`，可延后）
+- [ ] P0 条目较多/窗口较小时不把底部登录区挤出（现靠固定行高，建议改可滚动导航区）
+
+### 3.3 播放栏（`ui/playerbar.go`，上游 `Shell/PlayerBar.qml`、`PlayerSongText.qml`、`PlayerVolumeWheelArea`）
+- [ ] P0 左/中/右三段比例、封面尺寸、accent 圆形播放键对齐上游
+- [ ] P1 进度条 hover 才显示、拖拽预览时间；音量按钮/弹出面板
+- [ ] P1 播放模式/队列/歌词/资料按钮的 tooltip 与状态色
+- [ ] P2 滚轮调音量、双击标题栏等细节
+
+### 3.4 发现（`ui/pages.go`、`ui/discovery_extra.go`，上游 `Discovery/`）
+- [ ] P0 HomePage 区块顺序与间距（推荐/榜单/新歌/新碟/为你推荐/风格/编辑精选）对齐 `Discovery/HomePage.qml`、`ExplorePage.qml`
+- [ ] P1 卡片 hover 上浮、封面圆角、两行标题/一行副文本（`Music/ContentCard.qml`）
+- [ ] P1 每日推荐/榜单曲目跳转与返回栈正确
+- [ ] P1 新歌/新碟地区分组 Segmented 与上游 `ExploreService.cpp:352-355` 一致
+- [ ] P2 首页骨架屏（上游 `SearchResultsSkeleton.qml` 风格）
+- [ ] P1 私人 FM 大封面/推荐理由/相似度/上一首/不喜欢/下一首对齐 `Discovery/PersonalFm*.qml`
+
+### 3.5 搜索（`ui/search.go`，上游 `Search/SearchPage.qml`、`SearchBox.qml`、`SearchHeader.qml`）
+- [ ] P0 搜索框样式、聚焦态、清除按钮、回车提交
+- [ ] P1 热搜/联想/历史三块的布局与三态；250ms 防抖联想
+- [ ] P1 结果行内 歌手/专辑 可点跳转；结果分页/加载更多
+- [ ] P2 搜索建议高亮、最近搜索删除
+
+### 3.6 我的歌单 / 歌单详情（`ui/pages.go`，上游 `Library/`、`Playlists/`）
+- [ ] P0 我的歌单行：封面/标题/类型/歌曲数排版对齐 `Library/SidebarPlaylistRow.qml`
+- [ ] P0 歌单详情头部：返回 + 大封面 + 标题/统计 + 改名/删除 + 播放全部（`Playlists/PlaylistDetailHeader.qml`）
+- [ ] P1 新建/改名/导入/删除/排序的对话框式交互（上游 `PlaylistCreateDialog.qml`、`PlaylistEditDialog.qml`、`PlaylistImportDialog.qml`、`PlaylistOrderDialog.qml`）
+- [ ] P1 歌单封面设置：**文件选择 + 上传**（已备 `services.PlaylistWriteService.UploadCover`；UI 未接，见后端 `playlist_pic_upload`）
+- [ ] P1 曲目行上移/下移/移出的交互与禁用态（对齐现有 `editableTrackRows`）
+- [ ] P2 多选批量移出、拖拽排序
+
+### 3.7 歌单分类标签（`ui/playlist_extras.go`，上游 `Discovery/PlaylistCategoriesPage.qml`）
+- [ ] P1 标签分组/子标签 chips 的布局与选中态
+- [ ] P1 选中标签后按分类加载推荐歌单（卡片网格）
+- [ ] P2 标签滚动容器与「全部」重置
+
+### 3.8 专辑 / 歌手（`ui/pages_album_artist.go`，上游 `Albums/`、`Artists/`）
+- [ ] P0 详情头：封面 + 标题/艺人/发行 + 播放全部/收藏
+- [ ] P1 曲目表 / 专辑网格 / 艺人互跳返回栈
+- [ ] P1 歌手目录筛选（性别/曲风）Segmented 与分组渲染（`Artists/ArtistDirectoryPage.qml`）
+
+### 3.9 最近播放 / 云盘（`ui/recent.go`、`ui/cloudhistory.go`、`ui/cloud.go`，上游 `History/`、`Cloud/`）
+- [ ] P1 最近播放：本机/云端页签、行元数据（歌名/歌手/时间）、清空二次确认
+- [ ] P1 云盘：列表/取址/删除三态与空态；云盘播放不进主队列（已有逻辑）
+- [ ] P2 云盘上传入口（依赖 BSS 传输，未接入 → 保持「暂不支持」）
+
+### 3.10 MV / 视频（`ui/mv.go`，上游 `Details/MvDetailPage.qml`、`MvVideoSurface.qml`）
+- [ ] P0 列表三态 + `ui.Video` 渲染；播放/暂停/进度/收藏
+- [ ] P0 **全屏**：MyGo 公开 API 目前无 `Window.SetFullScreen`，需等公开 API 或窗口层方案（待验）
+- [ ] P1 详情头（标题/作者/播放量/简介）与相关推荐列表
+- [ ] P1 视频画质选择（`video_detail` 多 source 已有，UI 未做切换）
+- [ ] P2 缓冲/错误态、进度条拖拽预览
+
+### 3.11 歌曲资料 / 评论（`ui/songinfo.go`、`ui/comments.go`，上游 `Details/SongDetailPage.qml`、`CommentsView.qml`、`CommentRow.qml`、`CommentComposer.qml`、`FloorReplyComposer.qml`）
+- [ ] P0 评论列表：头像/昵称/时间/内容/点赞；空/错/加载态
+- [ ] P0 评论输入框 + 发送；楼层回复引用 + 取消；自己评论可删除（二次确认）
+- [ ] P1 分页/加载更多、回复展开
+- [ ] P2 富文本 @、表情、点赞/反对（需对应端点，未做）
+
+### 3.12 歌词（`ui/lyrics.go`、`ui/desktoplyrics.go`，上游 `Playback/LyricLine*.qml`、`FloatingLyric*.qml`、`Shell/DesktopLyricWindow.qml`）
+- [ ] P0 主歌词面板：KRC 逐字高亮、当前行加粗/其它行变暗、随进度滚动
+- [ ] P0 桌面歌词：置顶（Wayland 需 `gtk-layer-shell`）、逐字高亮、点击穿透
+- [ ] P1 简繁转换作用于歌词（现已覆盖主面板与桌面歌词逐字分段）
+- [ ] P2 歌词颜色/字号/皮肤设置（上游 `LyricSkin*.qml`，可延后）
+
+### 3.13 设置（`ui/settings.go`，上游 `Settings/SettingsDialog.qml`、各 `*SettingsSection.qml`）
+- [ ] P0 分区顺序：音质/音量/存储与账号/账号安全/托盘/窗口/关于/诊断/简繁/更新
+- [ ] P1 音质、音量、简繁档位、关闭到托盘、检查更新的控件与即时保存反馈
+- [ ] P2 目录/资料库路径可复制；更新弹窗（下载进度/安装，当前仅手动下载页）
+
+### 3.14 托盘 / 迷你 / 快捷键 / 任务中心（`ui/mini.go`、`ui/shortcuts.go`，上游 `Shell/MiniPlayerWindow.qml`、`TaskCenterDialog.qml`）
+- [ ] P1 迷你窗布局/音量/进度；主界面唤回
+- [ ] P1 全局快捷键注册与冲突提示
+- [ ] P2 任务中心（导入/下载进度聚合，当前无）
+
+## 4. 真机手验矩阵（每轮 UI 改动至少覆盖）
+
+- [ ] 平台：Linux X11 / Linux Wayland /（如可）Windows / macOS
+- [ ] 窗口：最小 640×480 / 常规 1100×720 / 最大化
+- [ ] DPI：100% 与 200%（缩放后字体/图标/卡片不糊、不溢出）
+- [ ] 三态：断网（错误态）、空账号（未登录/空列表）、依赖未接线（未接入）
+- [ ] 关键链路：扫码登录 → 发现页 → 歌单 → 播第 3 首 → 拖进度 → 歌词 → 切歌
+- [ ] 记录：截图 + 平台/DPI/尺寸/步骤；未验的写「待验」，不冒充通过
+
+## 5. 与 CI / 评审的衔接
+
+- CI `verify`：`go build`(含 e2e)、`go vet`、`gofmt`、`go test -race`（含 `ui` 帧测试与架构机检）、
+  `go tool mygo vet .`（native UI 生命周期）、`staticcheck`（SA* + U1000 死代码）、基准冒烟、二进制体积记录。
+- PR：按 [`.github/pull_request_template.md`](../../.github/pull_request_template.md) 的 UI 段逐条勾选。
+- 原则：**能机检的进 CI（三态/请求纪律用帧测试与 generation 断言），不能机检的留真机手验**。
+
+## 6. 建议推进顺序
+
+1. **P0 硬伤**：播放栏/歌单详情/评论/MV 播放与全屏/桌面歌词置顶。
+2. **P1 结构对齐**：发现页区块、搜索三块、侧栏歌单、专辑/歌手、云盘/最近、设置分区。
+3. **P2 打磨**：动效、骨架屏、皮肤/配色、任务中心、批量操作。

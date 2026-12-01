@@ -212,6 +212,22 @@ bash tools/check-upstream.sh    # 上游协议面是否变化（起步应为 0�
 - **不改** `go.mod`（除非有理由且单独成提交）、`AGENTS.md` 硬约束、`../EchoMusicNext`、API 协议语义。
 - 整体是**按月算的长期路线**，按批交付而非一次全做。
 
+### 6.4 批次完成情况与增量（2026-12-02）
+
+- 已完成：B1 会员资产 6 端点、B2 歌单补齐 3 端点、B3 登录方式 6 端点、B4 评论写 5 端点、
+  C 能力模块（简繁转换、系统媒体控制；音频淡入淡出/听歌识曲为可行性报告）、D MV/视频 6 端点、
+  G 分发打磨（更新检查、README 草稿、协议建议、i18n 评估）。
+- 额外补齐：`playlist_pic_upload`（歌单封面，新增 imgphp `stream.php` 传输）、
+  `user_listen_report`（CSCC 听歌上报，新增 `d.kugou.com` 传输 + 加密/会话）。
+- 当前已注册 operation = 113（口径以 `bash scripts/ci-stats.sh` 为准）。
+- 剩余上游端点去向：**明确不做**（社交关系 12、投屏、插件）；**暂缓/受阻**（一起听 3、
+  音效+耳机目录 5 需 MyGo `audio.NewOutput`、听歌识曲 `audio_match` 需系统音频采集）；
+  **未接入传输**：头像上传 imgphp multipart（`user_avatar_upload` 返回 `KindUnsupported`）。
+- CI `verify` 增量（2026-12-02）：`staticcheck` 增加 **U1000（死代码/瘦身）** 门禁；新增
+  **性能基准冒烟**（`go test -bench` 记录，不设阈值）与 **二进制体积记录**；新增
+  [`.github/pull_request_template.md`](../../.github/pull_request_template.md)（含 UI 审核勾选）。
+- UI 打磨：拆分为 [`10-ui-review-checklist.md`](10-ui-review-checklist.md)（对照上游 QML 的逐页可执行清单）。
+
 ---
 
 ### 执行障碍记录（2026-11-30，含更正）
