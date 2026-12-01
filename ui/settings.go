@@ -101,7 +101,25 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			s.aboutSection(c, t)
 			ui.Divider(c)
 			s.diagnosticsSection(c, t)
+			ui.Divider(c)
+			s.convertSection(c, t)
 		})
+	})
+}
+
+// convertSection 是简繁转换设置：一个档位选择（关闭/简→繁/…），选中即保存。
+func (s *Shell) convertSection(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Text(c, "简繁转换").FontSize(SectionSize).Bold()
+		ui.Text(c, "把歌词按所选档位做简繁转换，选中即生效并保存；关闭时保持原文。").
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+		seg := ui.Segmented(c, &s.convertPick, convertLabels...).
+			Label("简繁转换").FillEqually().Width(460)
+		if seg.Changed() {
+			s.chooseConvertPick(s.convertPick)
+		}
+		ui.Text(c, "当前："+convertLabel(s.convertProfile)).
+			TextColor(t.TextMuted).FontSize(CaptionSize)
 	})
 }
 

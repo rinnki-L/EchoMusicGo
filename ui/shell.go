@@ -256,6 +256,10 @@ type ShellDeps struct {
 	Quality func() (string, error)
 	// SetQuality 写默认音质；下一次取址生效。
 	SetQuality func(string) error
+	// GetConvertProfile / SetConvertProfile 读/写简繁转换 profile（空=关闭）；
+	// 取值见 services.ConvertProfiles（s2t/t2s/s2tw/s2hk/s2t-variants）。
+	GetConvertProfile func() (string, error)
+	SetConvertProfile func(string) error
 	// StorageInfo 返回只读展示用的存储目录与资料库文件路径；可为 nil。
 	StorageInfo func() (dir string, library string)
 	// About 返回版本/构建信息；可为空。
@@ -634,13 +638,15 @@ type Shell struct {
 	lyricsSongID string
 
 	// --- 设置 ---
-	quality      string
-	qualityPick  int
-	closeToTray  bool
-	storageDir   string
-	storageLib   string
-	about        string
-	accountKnown bool
+	quality        string
+	qualityPick    int
+	convertProfile string
+	convertPick    int
+	closeToTray    bool
+	storageDir     string
+	storageLib     string
+	about          string
+	accountKnown   bool
 
 	// --- 设置：诊断（崩溃记录只读缓存 + 导出状态） ---
 	crashRecords []diag.CrashRecord
@@ -774,6 +780,16 @@ func NewShell(deps ShellDeps) *Shell {
 		}
 	}
 	s.qualityPick = qualityIndex(s.quality)
+	// 简繁转换：默认关闭；读取失败也按关闭。
+	s.convertProfile = ""
+	if deps.GetConvertProfile != nil {
+		if p, err := deps.GetConvertProfile(); err == nil {
+			s.convertProfile = normalizeConvertProfile(p)
+		} else {
+			log.Printf("ui: 读取简繁转换偏好失败: %v", err)
+		}
+	}
+	s.convertPick = convertIndex(s.convertProfile)
 	// 关闭到托盘默认开启：读取失败也按开启显示，与实际关闭行为一致
 	// （main.go 读不到偏好时同样按开启处理）。
 	s.closeToTray = true

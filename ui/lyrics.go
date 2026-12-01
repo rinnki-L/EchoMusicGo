@@ -244,18 +244,18 @@ func (s *Shell) lyricsPanel(c *ui.Context) {
 					ui.Column(c).FillWidth().Gap(8).Children(func() {
 						for i, ln := range s.lyricDoc.Lines {
 							if i != current {
-								ui.Text(c, ln.Text).FontSize(BodySize).Wrap().
+								ui.Text(c, s.convertText(ln.Text)).FontSize(BodySize).Wrap().
 									LineHeight(1.6).TextColor(t.TextMuted)
 								continue
 							}
 							if !curHasWords {
-								ui.Text(c, ln.Text).FontSize(BodySize).Wrap().
+								ui.Text(c, s.convertText(ln.Text)).FontSize(BodySize).Wrap().
 									LineHeight(1.6).Bold().TextColor(t.Text)
 								continue
 							}
 							ui.RichText(c,
-								ui.Span{Text: curSung, Weight: 700, Color: t.Text},
-								ui.Span{Text: curUnsung, Color: t.TextMuted},
+								ui.Span{Text: s.convertText(curSung), Weight: 700, Color: t.Text},
+								ui.Span{Text: s.convertText(curUnsung), Color: t.TextMuted},
 							).FontSize(BodySize).Wrap().LineHeight(1.6)
 						}
 						ui.Text(c, "当前行随播放进度高亮").

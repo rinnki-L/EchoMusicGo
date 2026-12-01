@@ -44,6 +44,8 @@ type Preferences struct {
 	LastPage    string  `json:"last_page,omitempty"`
 	PlayMode    string  `json:"play_mode"`
 	CloseToTray bool    `json:"close_to_tray"`
+	// ConvertProfile 是简繁转换 profile（空串=关闭；s2t/t2s/s2tw/s2hk/s2t-variants）。
+	ConvertProfile string `json:"convert_profile,omitempty"`
 }
 
 // DefaultPreferences 返回缺省偏好。
@@ -59,12 +61,13 @@ func DefaultPreferences() Preferences {
 // preferencesWire 用指针区分「文件里没有这个字段」与「显式写成 0/空串/false」：
 // 前者套缺省值，后者尊重用户选择（例如静音 volume=0、关掉关闭到托盘）。
 type preferencesWire struct {
-	Volume      *float64 `json:"volume"`
-	Quality     *string  `json:"quality"`
-	Theme       *string  `json:"theme,omitempty"`
-	LastPage    *string  `json:"last_page,omitempty"`
-	PlayMode    *string  `json:"play_mode,omitempty"`
-	CloseToTray *bool    `json:"close_to_tray,omitempty"`
+	Volume         *float64 `json:"volume"`
+	Quality        *string  `json:"quality"`
+	Theme          *string  `json:"theme,omitempty"`
+	LastPage       *string  `json:"last_page,omitempty"`
+	PlayMode       *string  `json:"play_mode,omitempty"`
+	CloseToTray    *bool    `json:"close_to_tray,omitempty"`
+	ConvertProfile *string  `json:"convert_profile,omitempty"`
 }
 
 // NormalizePlayMode 收敛到四种取值；空串与未知值回落顺序播放。
@@ -117,6 +120,9 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.CloseToTray != nil {
 		prefs.CloseToTray = *wire.CloseToTray
+	}
+	if wire.ConvertProfile != nil {
+		prefs.ConvertProfile = *wire.ConvertProfile
 	}
 	return prefs, nil
 }

@@ -1079,6 +1079,18 @@ func main() {
 			prefs.Quality = quality
 			return store.SavePreferences(st, prefs)
 		},
+		GetConvertProfile: func() (string, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.ConvertProfile, err
+		},
+		SetConvertProfile: func(profile string) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.ConvertProfile = profile
+			return store.SavePreferences(st, prefs)
+		},
 		StorageInfo: func() (string, string) {
 			return st.Dir(), filepath.Join(st.Dir(), store.LibraryFileName)
 		},
