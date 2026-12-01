@@ -17,6 +17,8 @@ import (
 	"github.com/egoist/mygo"
 	mygoui "github.com/egoist/mygo/ui"
 
+	"probe/api/import_playlist"
+	"probe/api/playlist_sort"
 	"probe/api/playlist_update"
 	"probe/api/playlistcard"
 	"probe/apiutil"
@@ -596,6 +598,55 @@ func main() {
 		},
 		SortPlaylistTracks: func(ctx context.Context, cloudListID uint64, revision uint64, fileIDs []uint64) error {
 			_, err := playlistWrite.SortTracks(ctx, cloudListID, revision, fileIDs)
+			return err
+		},
+		// B2：歌单分类标签 / 导入 / 歌单库排序。
+		PlaylistTags: func(ctx context.Context) ([]appui.PlaylistTagGroup, error) {
+			cats, err := playlistWrite.Tags(ctx)
+			if err != nil {
+				return nil, err
+			}
+			groups := make([]appui.PlaylistTagGroup, 0, len(cats))
+			for _, c := range cats {
+				children := make([]appui.PlaylistTag, 0, len(c.Children))
+				for _, ch := range c.Children {
+					children = append(children, appui.PlaylistTag{ID: ch.ID, Name: ch.Name})
+				}
+				groups = append(groups, appui.PlaylistTagGroup{ID: c.ID, Name: c.Name, Children: children})
+			}
+			return groups, nil
+		},
+		PlaylistsByCategory: discovery.TopPlaylists,
+		ImportPlaylist: func(ctx context.Context, url string) (*appui.ImportTaskRow, error) {
+			task, err := playlistWrite.ImportLink(ctx, url)
+			if err != nil {
+				return nil, err
+			}
+			return importTaskRow(task), nil
+		},
+		ImportPlaylistStatus: func(ctx context.Context, taskIDs []uint64) ([]appui.ImportTaskRow, error) {
+			tasks, err := playlistWrite.ImportStatus(ctx, taskIDs)
+			if err != nil {
+				return nil, err
+			}
+			rows := make([]appui.ImportTaskRow, 0, len(tasks))
+			for i := range tasks {
+				rows = append(rows, *importTaskRow(&tasks[i]))
+			}
+			return rows, nil
+		},
+		SortLibrary: func(ctx context.Context, order []appui.LibrarySortOrder) error {
+			targets := make([]services.LibrarySortTarget, 0, len(order))
+			for _, o := range order {
+				kind := playlist_sort.KindOwned
+				if o.Kind == "collected" {
+					kind = playlist_sort.KindCollected
+				}
+				targets = append(targets, services.LibrarySortTarget{
+					CloudListID: o.CloudListID, Kind: kind, Position: o.Position,
+				})
+			}
+			_, err := playlistWrite.SortLibrary(ctx, targets)
 			return err
 		},
 		RecentPlays: func(ctx context.Context, limit int) ([]appui.RecentPlayRow, error) {
@@ -1236,4 +1287,23 @@ func openDevWindows(toggleMini, toggleLyrics func()) {
 			log.Printf("开发模式：已打开桌面歌词")
 		}
 	}
+}
+
+// importTaskRow 把 import_playlist.ImportTask 映射成界面 view model。
+func importTaskRow(t *import_playlist.ImportTask) *appui.ImportTaskRow {
+	if t == nil {
+		return nil
+	}
+	row := &appui.ImportTaskRow{
+		Title: t.Title, Message: t.Message,
+		Status: t.Status, Total: t.Total, Matched: t.Matched,
+		Imported: t.Imported, Missed: t.Missed,
+	}
+	if t.TaskID != nil {
+		row.TaskID = *t.TaskID
+	}
+	if t.CloudListID != nil {
+		row.CloudListID = *t.CloudListID
+	}
+	return row
 }
