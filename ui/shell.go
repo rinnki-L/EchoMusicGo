@@ -236,6 +236,12 @@ type ShellDeps struct {
 	ShowMain            func()
 	Quit                func()
 
+	// 自绘标题栏的窗口按钮（main.go 注入 *mygo.Window 的动作）。
+	// 三者都为 nil 时标题栏按钮仍渲染，但点击无效（无窗口 Tester）。
+	MinimizeWindow       func()
+	ToggleMaximizeWindow func()
+	CloseWindow          func()
+
 	// LoadCloseToTray / SaveCloseToTray 读写「关闭主窗口时最小化到托盘」。
 	// 关闭决策在 main.go（窗口生命周期），这里只负责偏好与展示。
 	LoadCloseToTray func() (bool, error)
@@ -488,8 +494,13 @@ type Shell struct {
 	songInfoErr    string
 	songInfoGen    uint64
 	songInfoSongID uint64
-	// --- 返回栈（详情页互跳）---
-	back []navTarget
+	// --- 返回 / 前进栈（详情页互跳；标题栏按钮驱动）---
+	back    []navTarget
+	forward []navTarget
+
+	// winMaximized 是窗口最大化状态的界面副本：由 main.go 的
+	// OnMaximize/OnUnmaximize 经 SetWindowMaximized 更新，只用于切图标。
+	winMaximized bool
 
 	// --- 私人 FM ---
 	fmTracks []FMTrack
@@ -733,6 +744,8 @@ func (s *Shell) View(c *ui.Context) {
 	}
 
 	ui.Column(c).Fill().Children(func() {
+		// 自绘标题栏：与 WindowOptions.TitleBarHeight 同高，跨平台一致。
+		s.titleBar(c)
 		ui.Row(c).Fill().Grow(1).Padding(6).Gap(6).Children(func() {
 			s.sidebar(c)
 			s.contentArea(c)
@@ -759,6 +772,7 @@ func (s *Shell) View(c *ui.Context) {
 // 侧栏切页视为新的起点，返回栈一并清空。
 func (s *Shell) navigate(p page) {
 	s.back = nil
+	s.forward = nil
 	s.switchPage(p)
 }
 

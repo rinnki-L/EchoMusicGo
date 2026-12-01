@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -71,6 +72,45 @@ var trayAvailable atomic.Bool
 
 // trayPtr 供退出时销毁图标（进程结束时部分桌面环境会留下残影）。
 var trayPtr atomic.Pointer[mygo.Tray]
+
+// mainWindowOptions 为自绘标题栏挑选各平台最合适的窗口选项。
+//
+// 目标是三平台都只有一个标题栏、都能拖动/双击最大化、都能从边缘缩放：
+//
+//   - Windows / macOS：TitleBarStyle=HiddenInset + HideWindowButtons=true。
+//     系统只隐藏按钮，保留阴影、圆角与四边（含顶边）的缩放边缘
+//     （mygo window.go:123-130），Windows 11 的自绘最大化按钮还能拿到
+//     snap layouts（Element.MaximizeButton）。
+//   - Linux：KDE/KWin 这类「偏好服务端装饰」的合成器会为自己的窗口保留
+//     标题栏；HideWindowButtons 只藏 GTK 按钮，系统标题栏仍在，结果就是
+//     系统标题栏 + 自绘标题栏重复（2026-12-01 本机 KDE Wayland 实测，见
+//     /tmp/opencode/ui-phase2-duplicate.png）。所以 Linux 改走 MyGo 的
+//     Frameless：它在 Wayland 上向合成器声明 CSD（public API，不调用
+//     internal/linux），由 GTK 画阴影、边框和缩放边缘；X11 下拖动/双击
+//     最大化同样由 DragWindow 负责。
+//
+// 两条分支都只用 mygo.WindowOptions 的公开字段，ui 层与平台代码零耦合。
+func mainWindowOptions(content mygo.Content) mygo.WindowOptions {
+	opts := mygo.WindowOptions{
+		Title:     "echo-music-go",
+		Width:     1100,
+		Height:    720,
+		MinWidth:  640,
+		MinHeight: 480,
+		StateKey:  "main",
+		Content:   content,
+	}
+	if runtime.GOOS == "linux" {
+		// 不能同时设 TitleBarStyle：Linux 上「隐藏标题栏 + 合成器服务端
+		// 装饰」会保留合成器标题栏，正是要避免的重复。
+		opts.Frameless = true
+		return opts
+	}
+	opts.TitleBarStyle = mygo.TitleBarHiddenInset
+	opts.HideWindowButtons = true
+	opts.TitleBarHeight = 46 // 与 ui.titleBarHeight 一致
+	return opts
+}
 
 func main() {
 	client, err := apiutil.NewClient()
@@ -878,6 +918,26 @@ func main() {
 		ToggleDesktopLyrics: toggleDesktopLyrics,
 		ShowMain:            showMain,
 		Quit:                quit,
+		// 自绘标题栏的窗口按钮。全部在点击时才取 mainWin，
+		// 因为 NewShell 早于建窗，闭包里不能捕获当时的空指针。
+		MinimizeWindow: func() {
+			if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
+				w.Minimize()
+			}
+		},
+		ToggleMaximizeWindow: func() {
+			if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
+				w.ToggleMaximize()
+			}
+		},
+		CloseWindow: func() {
+			if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
+				// 延到本轮构建之后关闭：视图回调里直接销毁原生窗口，
+				// GTK/AppKit 可能还在画这一帧。Close 仍走 OnClose，
+				// 关闭到托盘的语义不变。
+				w.Update(func() { w.Close() })
+			}
+		},
 		LoadCloseToTray: func() (bool, error) {
 			prefs, err := store.LoadPreferences(st)
 			if err != nil {
@@ -900,15 +960,11 @@ func main() {
 		// 主窗的创建收成一个闭包：首次创建与「退出被取消后重建」共用
 		// 同一条路径，避免两套窗口选项漂移。
 		newMainWindow = func() {
-			w := mygo.NewWindow(mygo.WindowOptions{
-				Title:     "echo-music-go",
-				Width:     1100,
-				Height:    720,
-				MinWidth:  640,
-				MinHeight: 480,
-				StateKey:  "main",
-				Content:   mygoui.View(appui.ShellView(app)),
-			})
+			w := mygo.NewWindow(mainWindowOptions(mygoui.View(appui.ShellView(app))))
+			// 自绘的最大化按钮要跟着窗口状态换图标（最大化 ↔ 还原）。
+			w.OnMaximize(func() { app.SetWindowMaximized(true) })
+			w.OnUnmaximize(func() { app.SetWindowMaximized(false) })
+			w.OnMinimize(func() { app.SetWindowMaximized(w.IsMaximized()) })
 			// OnClose 是「关主窗」的唯一入口（关闭按钮、Ctrl+W、wmctrl 等
 			// 都走它）：PreventDefault 即取消销毁，改隐藏到托盘。
 			w.OnClose(func(e *mygo.CloseEvent) {
@@ -918,6 +974,8 @@ func main() {
 			})
 			wins.add(w)
 			mainWin.Store(w)
+			// 状态持久化可能把窗口恢复成最大化；同步一次按钮图标。
+			app.SetWindowMaximized(w.IsMaximized())
 		}
 		newMainWindow()
 

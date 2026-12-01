@@ -144,6 +144,8 @@ func (s *Shell) pushBack() {
 	if len(s.back) > maxBackEntries {
 		s.back = s.back[len(s.back)-maxBackEntries:]
 	}
+	// 新的分支：前进历史作废（与浏览器一致）。
+	s.forward = nil
 }
 
 func (s *Shell) currentTarget() navTarget {
@@ -156,6 +158,8 @@ func (s *Shell) currentTarget() navTarget {
 		return navTarget{p: pagePlaylist, label: s.detailRow.Title}
 	case pageTracks:
 		return navTarget{p: pageTracks, label: s.tracksTitle}
+	case pageSongInfo:
+		return navTarget{p: pageSongInfo, id: s.songInfoSongID}
 	default:
 		return navTarget{p: s.page}
 	}
@@ -209,6 +213,11 @@ func (s *Shell) goBack() {
 	}
 	target := s.back[len(s.back)-1]
 	s.back = s.back[:len(s.back)-1]
+	// 后退前把当前页记进前进栈，标题栏「前进」才能回到这里。
+	s.forward = append(s.forward, s.currentTarget())
+	if len(s.forward) > maxBackEntries {
+		s.forward = s.forward[len(s.forward)-maxBackEntries:]
+	}
 	switch target.p {
 	case pageAlbum:
 		if target.id == 0 {
