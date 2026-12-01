@@ -1355,6 +1355,17 @@ func rowBackground(t *ui.Theme, playing bool) ui.Color {
 	return ui.Transparent
 }
 
+// rowHoverBackground 在播放高亮之外补一层 hover 反馈（列表行的 hover 态）。
+func rowHoverBackground(t *ui.Theme, playing, hovered bool) ui.Color {
+	if playing {
+		return selectedTone(t.Accent)
+	}
+	if hovered {
+		return t.Surface
+	}
+	return ui.Transparent
+}
+
 // syncQueueCurrent 让播放栏跟随队列当前项。自动续播/外部改队列时，
 // 队列回调只触发重绘，标题与高亮在这里对齐。
 func (s *Shell) syncQueueCurrent() {

@@ -177,6 +177,15 @@
 - [x] P1 全局快捷键注册与冲突提示（设置页快捷键区展示 ⚠）
 - [ ] P2 任务中心（导入/下载进度聚合，当前无）
 
+### 3.15 全局打磨（P2 汇总，跨页）
+> 2026-12-02 本轮落地的 P2 打磨子项：
+> - **骨架屏**：新增 `ui/skeleton.go` 的 `skeletonRows`（占位方块+文字条，纯静态不逐帧），
+>   搜索提交后的加载态用它占位（`TestSkeletonRowsRender`）。
+> - **hover 态**：共享曲目行 `trackRows` / `searchRows` / `editableTrackRows` / 云盘行统一走
+>   `rowHoverBackground`，鼠标悬停出现 `Surface` 底色（`TestTrackRowHoverChangesSurface`）。
+> **仍未做**（需更大改动，单独排期）：首页/发现页骨架屏、页面切换/列表动效、歌词皮肤与配色方案、
+> 任务中心（导入/下载进度聚合）、歌单多选批量移出/拖拽排序。
+
 ## 4. 真机手验矩阵（每轮 UI 改动至少覆盖）
 
 - [ ] 平台：Linux X11 / Linux Wayland /（如可）Windows / macOS

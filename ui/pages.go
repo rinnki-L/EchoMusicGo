@@ -667,6 +667,11 @@ func (s *Shell) searchPage(c *ui.Context) {
 		}
 		// 热搜 / 历史 / 联想三选一；三者都不碰曲目列表。
 		s.searchTopBlocks(c, t)
+		if s.searchState == stateLoading {
+			// 加载中给骨架屏占位，避免结果区一片空白。
+			skeletonRows(c, t, 6)
+			return
+		}
 		if s.searchState != stateLoaded {
 			return
 		}
@@ -685,8 +690,9 @@ func (s *Shell) searchRows(c *ui.Context, t *ui.Theme) {
 	ui.List(c, &s.searchList, len(s.results), func(i int) {
 		row := s.results[i]
 		idx := i
-		body := ui.Row(c).FillWidth().Gap(2).Padding(6, 8).
-			Background(rowBackground(t, row.Song.ID == playingID)).Radius(ControlRadius)
+		playing := row.Song.ID == playingID
+		body := ui.Row(c).FillWidth().Gap(2).Padding(6, 8).Radius(ControlRadius)
+		body = body.Background(rowHoverBackground(t, playing, body.Hovered()))
 		body.Children(func() {
 			ui.Text(c, row.Title).MaxLines(1)
 			ui.Text(c, "  ·  ").TextColor(t.TextMuted)
@@ -904,8 +910,10 @@ func (s *Shell) trackRows(c *ui.Context, t *ui.Theme, list *ui.ListState, rows [
 	ui.List(c, list, len(rows), func(i int) {
 		row := rows[i]
 		idx := i
-		ui.Row(c).FillWidth().Background(rowBackground(t, row.Song.ID == playingID)).
-			Radius(ControlRadius).Children(func() {
+		playing := row.Song.ID == playingID
+		body := ui.Row(c).FillWidth().Radius(ControlRadius)
+		body = body.Background(rowHoverBackground(t, playing, body.Hovered()))
+		body.Children(func() {
 			line := fmt.Sprintf("%s  ·  %s", row.Title, row.Artists)
 			if numbered {
 				line = fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
@@ -1268,38 +1276,39 @@ func (s *Shell) editableTrackRows(c *ui.Context, t *ui.Theme, list *ui.ListState
 	ui.List(c, list, len(rows), func(i int) {
 		row := rows[i]
 		idx := i
-		ui.Row(c).FillWidth().Gap(6).Padding(4, 8).
-			Background(rowBackground(t, row.Song.ID == playingID)).Radius(ControlRadius).
-			Children(func() {
-				line := fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
-				if row.Duration != "" {
-					line += "  ·  " + row.Duration
-				}
-				if ui.Text(c, line).Grow(1).MaxLines(1).RowClicked() {
-					s.playRows(rows, idx)
-				}
-				if s.detailBusy {
-					ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-					return
-				}
-				if s.deps.SortPlaylistTracks != nil {
-					if i > 0 {
-						if iconButton(c, iconArrowUp, "上移", "上移一首").Clicked() {
-							s.moveTrack(idx, -1)
-						}
-					}
-					if i < len(rows)-1 {
-						if iconButton(c, iconArrowDown, "下移", "下移一首").Clicked() {
-							s.moveTrack(idx, 1)
-						}
+		playing := row.Song.ID == playingID
+		body := ui.Row(c).FillWidth().Gap(6).Padding(4, 8).Radius(ControlRadius)
+		body = body.Background(rowHoverBackground(t, playing, body.Hovered()))
+		body.Children(func() {
+			line := fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
+			if row.Duration != "" {
+				line += "  ·  " + row.Duration
+			}
+			if ui.Text(c, line).Grow(1).MaxLines(1).RowClicked() {
+				s.playRows(rows, idx)
+			}
+			if s.detailBusy {
+				ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
+				return
+			}
+			if s.deps.SortPlaylistTracks != nil {
+				if i > 0 {
+					if iconButton(c, iconArrowUp, "上移", "上移一首").Clicked() {
+						s.moveTrack(idx, -1)
 					}
 				}
-				if s.deps.RemovePlaylistTracks != nil && files[idx] != 0 {
-					if iconButton(c, iconMinus, "移出", "从歌单移出").Clicked() {
-						s.removeTrack(idx)
+				if i < len(rows)-1 {
+					if iconButton(c, iconArrowDown, "下移", "下移一首").Clicked() {
+						s.moveTrack(idx, 1)
 					}
 				}
-			})
+			}
+			if s.deps.RemovePlaylistTracks != nil && files[idx] != 0 {
+				if iconButton(c, iconMinus, "移出", "从歌单移出").Clicked() {
+					s.removeTrack(idx)
+				}
+			}
+		})
 	}).Grow(1)
 }
 

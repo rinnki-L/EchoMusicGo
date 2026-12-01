@@ -294,26 +294,26 @@ func (s *Shell) cloudTrackRows(c *ui.Context, t *ui.Theme, list *ui.ListState, r
 		track := rows[i]
 		idx := i
 		playing := playingID != "" && track.Song.ID == playingID
-		ui.Row(c).FillWidth().Gap(6).Padding(4, 8).
-			Background(rowBackground(t, playing)).Radius(ControlRadius).
-			Children(func() {
-				line := fmt.Sprintf("%d. %s  ·  %s", i+1, songTitle(track.Song), artistsOf(track.Song))
-				if track.Song.AlbumTitle != nil && *track.Song.AlbumTitle != "" {
-					line += "  ·  " + *track.Song.AlbumTitle
-				}
-				if track.Song.DurationMS != nil {
-					line += "  ·  " + formatDuration(time.Duration(*track.Song.DurationMS)*time.Millisecond)
-				}
-				if track.SizeText != "" {
-					line += "  ·  " + track.SizeText
-				}
-				if ui.Text(c, line).Grow(1).MaxLines(1).RowClicked() {
-					s.playCloudRows(rows, idx)
-				}
-				if s.deps.DeleteCloud != nil && track.FileID != 0 {
-					s.cloudDeleteControls(c, t, track)
-				}
-			})
+		body := ui.Row(c).FillWidth().Gap(6).Padding(4, 8).Radius(ControlRadius)
+		body = body.Background(rowHoverBackground(t, playing, body.Hovered()))
+		body.Children(func() {
+			line := fmt.Sprintf("%d. %s  ·  %s", i+1, songTitle(track.Song), artistsOf(track.Song))
+			if track.Song.AlbumTitle != nil && *track.Song.AlbumTitle != "" {
+				line += "  ·  " + *track.Song.AlbumTitle
+			}
+			if track.Song.DurationMS != nil {
+				line += "  ·  " + formatDuration(time.Duration(*track.Song.DurationMS)*time.Millisecond)
+			}
+			if track.SizeText != "" {
+				line += "  ·  " + track.SizeText
+			}
+			if ui.Text(c, line).Grow(1).MaxLines(1).RowClicked() {
+				s.playCloudRows(rows, idx)
+			}
+			if s.deps.DeleteCloud != nil && track.FileID != 0 {
+				s.cloudDeleteControls(c, t, track)
+			}
+		})
 	}).Grow(1)
 }
 
