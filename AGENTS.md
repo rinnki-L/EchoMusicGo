@@ -44,11 +44,13 @@ Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个
 
 按包看，`api/` 161 个测试文件、`services/` 24、`ui/` 28、`store/` 5、`domain/` 6（含 `domain/jsonutil`）、`apiutil/` 5、`player/` 2、`apierr` 1，另有仓库根 `closepolicy_test.go` 1；测试函数数 `api` 610、`services` 198、`ui` 242、`store` 41、`domain` 36、`apiutil` 28、`player` 24、`apierr` 14、根包 4。`domain` 主体测试见 `domain/*_test.go`（discovery/identity/library/playback/search 五个文件已落），`api/search`、`api/playback`、`apierr` 现也均有测试，全仓仅 `tools/livecheck` 无测试文件——**这份清单会随并行开发变化，别写死**。（依 2026-12-01 按包 `find`/`grep` 实测修正，原写"`ui/` 22 个测试文件、218 个测试函数，其余包数字相同"；更早原写"`api/` 129、`services/` 7、`ui/` 5、`store/` 3、`domain/` 1、`apiutil/` 1；测试函数数 `ui` 45、`services` 50、`player` 24、`store` 24、`apiutil` 9，`domain` 只有 `jsonutil` 用例、`api/search`/`api/playback`/`apierr` 无测试文件"）
 
-所以"全绿"不等于全面覆盖：改行为时补针对性测试，或在 commit body 明确"仅 build/vet 通过，未测试"。仓库**已有 CI**：`.github/workflows/build.yml` 的 `verify` job 跑 `go build ./...`、`go build -tags e2e ./...`（e2e 空导入文件 `main_e2e.go` 在默认 build 不覆盖，单独编译防坏；`plugins/automation` 在 MyGo 模块内，零新增依赖）、`go vet ./...`、`gofmt -l`（阻塞：全仓已统一格式化，提交前跑 `gofmt -w .`）、`go test -race ./...`、apiutil 协议向量（有测试文件才跑）、`go tool mygo vet .`，并把进度数字写进 step summary；多平台打包+Release 见 `d88931f`/`7dd4bd1`。`docs/architecture/` 为随仓库走的架构规范（`.gitignore` 已放行）。
+所以"全绿"不等于全面覆盖：改行为时补针对性测试，或在 commit body 明确"仅 build/vet 通过，未测试"。仓库**已有 CI**：`.github/workflows/build.yml` 的 `verify` job 跑 `go build ./...`、`go build -tags e2e ./...`（e2e 空导入文件 `main_e2e.go` 在默认 build 不覆盖，单独编译防坏；`plugins/automation` 在 MyGo 模块内，零新增依赖）、`go vet ./...`、`gofmt -l`（阻塞：全仓已统一格式化，提交前跑 `gofmt -w .`）、`go test -race ./...`、apiutil 协议向量（有测试文件才跑）、`go tool mygo vet .`，并把进度数字写进 step summary；多平台打包+Release 见 `d88931f`/`7dd4bd1`。**2026-12-01 起 `verify` job 另加四项机器门禁**：`go mod tidy -diff`（go.mod/go.sum 干净，有差异即失败）；`api/architecture_test.go`（go/parser 机检 `api/` 不 import `probe/ui`、`probe/player`，依赖方向不可反转，随 `go test ./...` 跑）；覆盖率门禁（`go test -race -coverprofile`，语句覆盖率阈值 = 当前实测 70.8% − 2pp = 68.8%，只防倒退）；`staticcheck`（最小集 `SA*`，pin `v0.8.2`，`go install` 临时装、不进 go.mod/go.sum）。`docs/architecture/` 为随仓库走的架构规范（`.gitignore` 已放行）。
 
 ## 命令
 
 所有命令在仓库根 `/home/rinnki/项目/EchoMusicGo` 跑，Go 在 `~/.local/go/bin`（PATH 已在 `~/.bashrc` 配置）。
+
+**本地 / CI 分工（2026-12-01 用户裁决）**：机器测试统一交给 GitHub——CI `verify` job 已机器执行全 build（含 e2e tag）、vet、gofmt、`go test -race`、apiutil 协议向量、`go tool mygo vet .`、`go mod tidy -diff`、覆盖率门禁、架构机检、`staticcheck`(SA*)。**本地提交前至少跑 `gofmt -w .`**（唯一阻塞项：未格式化 CI 直接失败），其余机器测试可省、交给 CI；本地只保留需要真机的项（真窗口视觉、拖标题栏、边缘缩放、出声/登录态、DPI、Windows/macOS 真机），见守卫表与 `docs/architecture/09-s5-manual-checklist.md`。下面的命令仍可本地手动跑，用于排查或复现 CI。
 
 ```bash
 go build ./...                 # 编译全仓（当前通过）
@@ -56,6 +58,10 @@ go build -tags e2e ./...       # 链入 main_e2e.go 的 automation 空导入（C
 go vet ./...                   # Go 静态检查（当前通过）
 go test ./...                  # 全量测试；文件数等数字以 scripts/ci-stats.sh 为准
 go test -race ./...            # CI 门禁用的同一命令（本地约 13–23s）
+go mod tidy -diff              # 检查 go.mod/go.sum 是否干净（CI 门禁；-diff 不写盘，有差异非 0 退出）
+go test -race -coverprofile=/tmp/cover.out ./...   # 覆盖率（CI 门禁：go tool cover -func 取 total ≥ 68.8%）
+GOBIN=/tmp/scbin go install honnef.co/go/tools/cmd/staticcheck@v0.8.2   # 装 staticcheck（临时，不进 go.mod）
+/tmp/scbin/staticcheck ./...   # staticcheck（读 staticcheck.conf，最小集 SA*）
 bash scripts/ci-stats.sh       # 打印测试文件/测试函数/包/operation 的实测数字（CI 写进 step summary）
 go tool mygo vet .             # MyGo 专项：Go vet + native UI 生命周期检查（见下）
 go tool mygo doctor            # 检查 MyGo 开发环境是否就绪
@@ -85,16 +91,16 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
 
 ## 改动 → 必须验证（守卫表）
 
-**改了下列任一项，提交/合并前必须跑对应的完整检查**，不能只跑本线包测试就交差（范式来自上游 `CLAUDE.md`；CI `verify` job 已机器执行 build/vet/test/mygo vet，下表是人工复核项）：
+**改了下列任一项，提交/合并前必须做对应的验证**（范式来自上游 `CLAUDE.md`）。按 2026-12-01 新分工：**机器项已全部由 CI `verify` job 执行**（build/vet/gofmt/`go test -race`/协议向量/`mygo vet`/tidy/覆盖率/架构机检/staticcheck），**本地提交前至少跑 `gofmt -w .`（阻塞项），其余机器测试可省**；下表只列**本地必须做**的项：
 
-| 改动范围 | 提交前必须验证 |
+| 改动范围 | 本地必须验证 |
 | --- | --- |
-| 任意 Go 源码 | `go build ./...` + `go vet ./...`，commit body 写明验证了什么/未验证什么 |
-| `apiutil/`（签名/请求/crypto/verification） | 用上游 `tests/protocol.rs` 固定向量精确核对（android/web/tracker 三条）；签名盐随源码落库，不改值 |
-| `domain/jsonutil/` 或 DTO | 对照上游 `wire`/`domain.rs` 键名与 `Option` 语义；补表驱动测试后再说"全绿" |
-| `ui/` 或窗口生命周期（`main.go`） | `go tool mygo vet .`，并 `go tool mygo dev` 起窗口手验加载/空/错三态 |
-| `player/` | 验证 header 带达、主/备回退、取消、切歌 Close；出声标"待验（缺登录态）" |
-| 新增/升级任何依赖 | 写明理由；`go.mod`/`go.sum` 单独成提交；格式同上游逐字移植不夹带 |
+| 任意 Go 源码 | `gofmt -w .`（阻塞）；build/vet/test/覆盖率/架构/staticcheck 等机器测试交 CI（GitHub）执行。commit body 写明验证了什么/未验证什么 |
+| `apiutil/`（签名/请求/crypto/verification） | 机器项（协议向量）已由 CI 执行；若改签名值/算法，仍需按上游 `tests/protocol.rs` 固定向量人工复核（android/web/tracker 三条），签名盐随源码落库，不改值 |
+| `domain/jsonutil/` 或 DTO | 对照上游 `wire`/`domain.rs` 键名与 `Option` 语义；补表驱动测试后再说"全绿"（测试由 CI 跑） |
+| `ui/` 或窗口生命周期（`main.go`） | 机器项 `go tool mygo vet .` 已由 CI 执行；**本地保留真机项**：`go tool mygo dev` 起窗口手验加载/空/错三态 |
+| `player/` | 真机/真实链路项：验证 header 带达、主/备回退、取消、切歌 Close；出声标"待验（缺登录态）" |
+| 新增/升级任何依赖 | 写明理由；`go.mod`/`go.sum` 单独成提交；CI 会跑 `go mod tidy -diff` 兜底 |
 | `go.mod` / 工具链 / `../EchoMusicNext` | **别自行改**——报告用户（见「硬约束」） |
 
 ## 当前接线状态
