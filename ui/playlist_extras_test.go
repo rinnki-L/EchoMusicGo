@@ -143,10 +143,6 @@ func TestImportPlaylistSuccess(t *testing.T) {
 	if !tt.HasText("我的导入") || !tt.HasText("已创建导入任务") {
 		t.Fatal("导入结果卡片/提示未渲染")
 	}
-	// 刷新状态走 ImportPlaylistStatus。
-	if !tt.HasText("刷新状态") {
-		// taskID!=0 且 deps.ImportPlaylistStatus 为 nil 时不显示按钮，属预期。
-	}
 }
 
 func TestImportStatusRefresh(t *testing.T) {

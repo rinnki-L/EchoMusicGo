@@ -12,7 +12,6 @@ type fakeCommentClient struct {
 	endpointRaw []byte
 	commentRaw  []byte
 	commentEp   apiutil.Endpoint
-	endpointOK  bool
 }
 
 func (f *fakeCommentClient) RequestEndpoint(context.Context, apiutil.Identity, apiutil.Endpoint) ([]byte, error) {

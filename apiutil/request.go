@@ -166,12 +166,11 @@ func (r *HttpRequest) URL() string {
 
 // Client 对齐 request.rs:95-101：http client、超时、baseURL、监听会话。
 type Client struct {
-	mu             sync.RWMutex
-	http           *http.Client
-	timeoutMS      uint64
-	baseURL        string
-	proxyPort      uint16
-	listenSessions map[string]any // 转移给 M4/M5 的会话占位（不序列化）
+	mu        sync.RWMutex
+	http      *http.Client
+	timeoutMS uint64
+	baseURL   string
+	proxyPort uint16
 }
 
 // NewClient 对齐 request.rs:283-293：baseURL 默认 https://gateway.kugou.com。
@@ -259,12 +258,7 @@ func (c *Client) base() string {
 	return c.baseURL
 }
 
-// unixMilliseconds / unixSeconds 对齐 request.rs:942-955。
-func unixMilliseconds() (uint64, *apierr.ApiError) {
-	n := uint64(time.Now().UnixMilli())
-	return n, nil
-}
-
+// unixSeconds 对齐 request.rs:950-955。
 func unixSeconds() (uint64, *apierr.ApiError) {
 	n := uint64(time.Now().Unix())
 	return n, nil

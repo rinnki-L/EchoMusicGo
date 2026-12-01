@@ -1204,13 +1204,6 @@ func songTitle(s domain.SearchSong) string {
 	return s.Title
 }
 
-func songDuration(s domain.SearchSong) string {
-	if s.DurationMS == nil {
-		return ""
-	}
-	return formatDuration(time.Duration(*s.DurationMS) * time.Millisecond)
-}
-
 func songsOf(rows []SearchRow) []domain.SearchSong {
 	out := make([]domain.SearchSong, len(rows))
 	for i := range rows {

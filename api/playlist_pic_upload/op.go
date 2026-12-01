@@ -108,24 +108,3 @@ func checksum(date string) (string, error) {
 	sum := md5.Sum([]byte(date + "hewry678WEK23D"))
 	return hex.EncodeToString(sum[:]), nil
 }
-
-// validFileName 对齐 playlist_pic_upload.rs:60-68：≤255、`.png` 前缀且主体为字母数字/_-。
-func validFileName(name string) bool {
-	if len(name) > 255 {
-		return false
-	}
-	if len(name) < 5 || name[len(name)-4:] != ".png" {
-		return false
-	}
-	base := name[:len(name)-4]
-	if base == "" {
-		return false
-	}
-	for i := 0; i < len(base); i++ {
-		b := base[i]
-		if !(b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' || b == '-') {
-			return false
-		}
-	}
-	return true
-}

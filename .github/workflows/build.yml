@@ -24,7 +24,7 @@ jobs:
   # 门禁：所有平台共用的纯 Go 检查。push/PR/tag 都跑，失败即阻断。
   # ---------------------------------------------------------------------------
   verify:
-    name: Verify (build + vet + test + coverage + staticcheck)
+    name: Verify (build + vet + test + coverage + staticcheck + bench)
     runs-on: ubuntu-latest
     # 本地实测：go test -race ./... 约 13–23s（12 核，视缓存冷热）；加 build/vet/mygo vet 仍远低于 10 分钟。
     timeout-minutes: 20
@@ -60,10 +60,10 @@ jobs:
       - name: go vet
         run: go vet ./...
 
-      # staticcheck 正确性门禁（最小集：仅 SA*，见 staticcheck.conf）。
+      # staticcheck 门禁（SA* 正确性 + U1000 死代码/瘦身，见 staticcheck.conf）。
       # 工具用 go install 临时装到 runner 的临时目录，不进 go.mod/go.sum；
       # 版本 pin 到 v0.8.2（= 工具版本 2026.2.2），避免 latest 漂移。
-      - name: staticcheck (SA* 正确性检查)
+      - name: staticcheck (SA* + U1000)
         run: |
           set -euo pipefail
           GOBIN="$RUNNER_TEMP/bin" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
@@ -114,6 +114,28 @@ jobs:
       # 失败时能一眼看出是签名层而不是别的包。
       - name: apiutil protocol vectors
         run: go test -race -run 'Signature|TrackerKey' -v ./apiutil
+
+      # 性能基准冒烟：确保基准可编译并运行，结果写入 step summary 供趋势观察。
+      # 不设回归阈值（无稳定历史基线），但能及时发现基准腐坏 / 明显退化。
+      - name: benchmarks smoke (性能基准，仅记录)
+        run: |
+          set -euo pipefail
+          go test -run '^$' -bench=. -benchmem -benchtime=200ms ./internal/... 2>&1 | tee "$RUNNER_TEMP/bench.txt"
+          {
+            echo
+            echo "### 性能基准（仅记录，用于趋势，不设回归阈值）"
+            echo '```'
+            cat "$RUNNER_TEMP/bench.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # 分发关注点：二进制体积（仅记录，用于观察依赖膨胀）。
+      - name: binary size (记录)
+        run: |
+          set -euo pipefail
+          go build -o "$RUNNER_TEMP/echo-music-go" .
+          size=$(stat -c%s "$RUNNER_TEMP/echo-music-go")
+          echo "Linux amd64 二进制体积: $((size/1024/1024)) MiB ($size bytes)" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # mygo vet 只接受一个 app 目录（内部再跑 go vet ./...），不能传包模式 ./...。
       - name: mygo vet (native UI 生命周期)
