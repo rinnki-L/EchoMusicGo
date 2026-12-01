@@ -157,9 +157,9 @@ func (s *Shell) CurrentLyricLine(position time.Duration) (line string, next stri
 		return "", "", false
 	}
 	lines := s.lyricDoc.Lines
-	line = lines[idx].Text
+	line = s.convertText(lines[idx].Text)
 	if idx+1 < len(lines) {
-		next = lines[idx+1].Text
+		next = s.convertText(lines[idx+1].Text)
 	}
 	return line, next, true
 }
@@ -192,6 +192,8 @@ func (s *Shell) CurrentLyricHighlight(position time.Duration) (sung, unsung stri
 	}
 	line := s.lyricDoc.Lines[idx]
 	sung, unsung = lyricLineSpans(line, position)
+	// 桌面歌词/主面板按已唱/未唱分段显示；分段后转换，保持逐字高亮结构。
+	sung, unsung = s.convertText(sung), s.convertText(unsung)
 	return sung, unsung, len(line.Words) > 0, true
 }
 
@@ -254,8 +256,8 @@ func (s *Shell) lyricsPanel(c *ui.Context) {
 								continue
 							}
 							ui.RichText(c,
-								ui.Span{Text: s.convertText(curSung), Weight: 700, Color: t.Text},
-								ui.Span{Text: s.convertText(curUnsung), Color: t.TextMuted},
+								ui.Span{Text: curSung, Weight: 700, Color: t.Text},
+								ui.Span{Text: curUnsung, Color: t.TextMuted},
 							).FontSize(BodySize).Wrap().LineHeight(1.6)
 						}
 						ui.Text(c, "当前行随播放进度高亮").

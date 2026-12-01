@@ -2,6 +2,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -38,5 +39,23 @@ func TestSettingsShowsConvertSection(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("简繁转换") || !tt.HasText("简→繁") {
 		t.Fatal("设置页应显示简繁转换区块")
+	}
+}
+
+func TestLyricsConversionWordLevel(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.convertProfile = "s2t"
+	s.convertPick = convertIndex("s2t")
+	s.lyricDoc = &LyricDoc{Lines: []LyricLine{{
+		At: 0, Text: "因为你在这里",
+		Words: []LyricWord{{At: 0, Text: "因为"}, {At: 100 * time.Millisecond, Text: "你在这里"}},
+	}}}
+	line, _, ok := s.CurrentLyricLine(50 * time.Millisecond)
+	if !ok || line != "因為你在這裡" {
+		t.Fatalf("CurrentLyricLine=%q ok=%v", line, ok)
+	}
+	sung, unsung, hasWords, ok := s.CurrentLyricHighlight(50 * time.Millisecond)
+	if !ok || !hasWords || sung != "因為" || unsung != "你在這裡" {
+		t.Fatalf("highlight sung=%q unsung=%q hasWords=%v", sung, unsung, hasWords)
 	}
 }
