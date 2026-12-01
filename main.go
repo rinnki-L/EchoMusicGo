@@ -1453,17 +1453,37 @@ func placeWindow(width, height int, anchor windowAnchor) (int, int) {
 }
 
 // warnOverlaySupport 在 Wayland 且缺少 gtk-layer-shell 时提示一次：
-// 没有它，桌面歌词/迷你窗的"置顶"会被合成器忽略（MyGo 只有 overlay 层
-// 能压住其他窗口）。
+// 没有它，桌面歌词/迷你窗的“置顶”会被合成器忽略（MyGo 只有 overlay 层能压住其他窗口）。
 func warnOverlaySupport() {
-	if os.Getenv("WAYLAND_DISPLAY") == "" {
-		return
+	isWayland := os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("XDG_SESSION_TYPE") == "wayland"
+	if msg, ok := overlaySupportHint(isWayland, layerShellPresent()); ok {
+		log.Printf("%s", msg)
 	}
-	if _, err := os.Stat("/usr/lib/libgtk-layer-shell.so.0"); err == nil {
-		return
+}
+
+// layerShellPresent 检查常见发行版路径下是否存在 gtk-layer-shell 动态库
+// （Arch/Cachy 在 /usr/lib，Debian/Ubuntu 在 /usr/lib/<triplet>）。
+func layerShellPresent() bool {
+	for _, p := range []string{
+		"/usr/lib/libgtk-layer-shell.so.0",
+		"/usr/lib/x86_64-linux-gnu/libgtk-layer-shell.so.0",
+		"/usr/lib/aarch64-linux-gnu/libgtk-layer-shell.so.0",
+	} {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
 	}
-	log.Printf("提示：未找到 libgtk-layer-shell.so.0，Wayland 下桌面歌词/迷你窗无法真正置顶；" +
-		"安装 gtk-layer-shell 后重启即可")
+	return false
+}
+
+// overlaySupportHint 是纯函数：仅当「Wayland 且缺库」时返回提示与 true。
+func overlaySupportHint(isWayland, libPresent bool) (string, bool) {
+	if !isWayland || libPresent {
+		return "", false
+	}
+	return "提示：Wayland 下未找到 libgtk-layer-shell.so.0，桌面歌词/迷你窗无法真正置顶" +
+		"（会退化为普通窗口）；安装后重启即可——Arch/Cachy: sudo pacman -S gtk-layer-shell；" +
+		"Debian/Ubuntu: sudo apt install libgtk-layer-shell0", true
 }
 
 // openDevWindows 让开发期用环境变量直接开辅助窗口，免去每次点托盘：
