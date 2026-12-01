@@ -214,6 +214,13 @@
 **为什么**：KWin 是「偏好服务端装饰」的合成器（`gdk_wayland_display_prefers_ssd` 为真），MyGo 对非 `Frameless` 窗口不会调 `announceCSD`，`HideWindowButtons` 只藏 GTK 的按钮、藏不掉 KWin 的装饰层（`internal/linux/window.go:302/1125-1155`）。
 **怎么断**：Linux 用 `Frameless: true`（MyGo 在 Wayland 上声明 CSD，GTK 负责阴影/边框/缩放边缘），Windows/macOS 继续用隐藏标题栏 + 隐藏按钮（保留系统阴影、圆角、缩放边缘）；两条分支都只用 `mygo.WindowOptions` 公开字段。改窗口 chrome 必须真窗截图，别只看字段文档。
 （2026-12-01 本机 KDE Wayland 实测，证据 `/tmp/opencode/ui-phase2-duplicate.png`；阶段二 `main.go` 的 `mainWindowOptions`）
+**上游已修待发版**：MyGo v0.10.0 里这是真限制；PR #2154（https://github.com/egoist/mygo/pull/2154，修 issue #2153）已合入主干、未发版。发版后重估 Linux 的 Frameless 分支：可改回 `TitleBarHiddenInset` + `HideWindowButtons` + GTK 原生按钮（`Theme.SetGTKCSS`），换回系统阴影、圆角与四边缩放边缘。
+
+### automation 注入测不了窗口拖动与边缘缩放　复发：✕
+**现象**：用 `plugins/automation` 的 `pointer down/move/up` 拖标题栏，窗口坐标不变（Wayland 与 X11 都试过）；拖边缘也不改尺寸。但同一坐标 `click --clicks 2` 能正常最大化/还原。
+**为什么**：拖动走 `startDrag` → GTK `begin_move_drag`，缩放走 GTK 的画在页面之外的 CSD 边缘，两者都要系统里「真的有一个按下的指针」和合法 serial；automation 的 `input` 是合成事件，直接送进 MyGo 内容，拿不到 grab。双击最大化和键盘/文本输入是内容内的直接调用，所以不受影响。
+**怎么断**：窗口 chrome 的验收里，双击最大化、键盘/IME、截图用 automation（见 `tools/e2e/README.md`）；拖动与边缘缩放仍需真人手验，别拿 automation 跑不出变化当「功能坏了」。
+（2026-12-01 本机 KDE Wayland + XWayland 实测；截图 `/tmp/opencode/ui-e2e-*.png`）
 
 
 ---

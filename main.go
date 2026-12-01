@@ -81,6 +81,7 @@ var trayPtr atomic.Pointer[mygo.Tray]
 //     系统只隐藏按钮，保留阴影、圆角与四边（含顶边）的缩放边缘
 //     （mygo window.go:123-130），Windows 11 的自绘最大化按钮还能拿到
 //     snap layouts（Element.MaximizeButton）。
+//
 //   - Linux：KDE/KWin 这类「偏好服务端装饰」的合成器会为自己的窗口保留
 //     标题栏；HideWindowButtons 只藏 GTK 按钮，系统标题栏仍在，结果就是
 //     系统标题栏 + 自绘标题栏重复（2026-12-01 本机 KDE Wayland 实测，见
@@ -88,6 +89,13 @@ var trayPtr atomic.Pointer[mygo.Tray]
 //     Frameless：它在 Wayland 上向合成器声明 CSD（public API，不调用
 //     internal/linux），由 GTK 画阴影、边框和缩放边缘；X11 下拖动/双击
 //     最大化同样由 DragWindow 负责。
+//
+//     v0.10.0 里这是真限制，不是用法问题。上游已修未发版：PR #2154
+//     （https://github.com/egoist/mygo/pull/2154，修 issue #2153）让偏好
+//     服务端装饰的合成器也能隐藏系统标题栏。发版后可重估 Linux 这条分支：
+//     改用 TitleBarHiddenInset + HideWindowButtons + GTK 原生窗口按钮
+//     （Theme.SetGTKCSS 调 button.titlebutton），换取系统阴影、圆角与
+//     四边（含顶边）缩放边缘，Frameless 只留作旧版回退。
 //
 // 两条分支都只用 mygo.WindowOptions 的公开字段，ui 层与平台代码零耦合。
 func mainWindowOptions(content mygo.Content) mygo.WindowOptions {
