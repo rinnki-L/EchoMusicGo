@@ -144,17 +144,18 @@ func (s *Shell) discoveryPage(c *ui.Context) {
 				s.reloadDiscovery()
 			}
 		})
-		// 上游区块间距 32（HomePage.qml:75）；Go 卡片更高，取 24 保持同一
-		// 疏密节奏，同时不把后面的区块推得太远。
-		pageScroll(c, 24, func() {
-			s.ranksSection(c, t)
-			s.newSongsSection(c, t)
-			s.newAlbumsSection(c, t)
+		// 区块间距对齐上游 HomePage.qml/ExplorePage.qml 的 spacing:32。
+		// 顺序按上游分组：先「歌曲推荐」（每日/为你/风格），再 Explore 的
+		// 推荐歌单 → 编辑精选 → 新碟，最后补 新歌 / 排行榜。
+		pageScroll(c, 32, func() {
 			s.dailySection(c, t)
 			s.homeSection(c, t)
 			s.styleSection(c, t)
 			s.topPlaylistsSection(c, t)
 			s.editorSection(c, t)
+			s.newAlbumsSection(c, t)
+			s.newSongsSection(c, t)
+			s.ranksSection(c, t)
 		})
 	})
 }
@@ -205,7 +206,7 @@ func (s *Shell) dailySection(c *ui.Context, t *ui.Theme) {
 	if !s.loggedIn {
 		empty = "每日推荐需要登录酷狗账号：点左下角「扫码登录」后即可查看"
 	}
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		ui.Text(c, "每日推荐").FontSize(SectionSize).Bold()
 		if msg, show := stateMessage(s.dailyState, s.dailyErr, empty); show {
 			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
@@ -407,7 +408,7 @@ func (s *Shell) newAlbumRegionLabels() []string {
 }
 
 func (s *Shell) newSongsSection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		ui.Text(c, "新歌").FontSize(SectionSize).Bold()
 		if msg, show := stateMessage(s.newSongState, s.newSongErr,
 			"新歌列表为空：服务端没有返回新歌。可点「刷新」重试"); show {

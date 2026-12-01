@@ -64,10 +64,15 @@
 - [ ] P2 滚轮调音量、双击标题栏等细节
 
 ### 3.4 发现（`ui/pages.go`、`ui/discovery_extra.go`，上游 `Discovery/`）
-- [ ] P0 HomePage 区块顺序与间距（推荐/榜单/新歌/新碟/为你推荐/风格/编辑精选）对齐 `Discovery/HomePage.qml`、`ExplorePage.qml`
-- [ ] P1 卡片 hover 上浮、封面圆角、两行标题/一行副文本（`Music/ContentCard.qml`）
-- [ ] P1 每日推荐/榜单曲目跳转与返回栈正确
-- [ ] P1 新歌/新碟地区分组 Segmented 与上游 `ExploreService.cpp:352-355` 一致
+> 2026-12-02 本轮：区块顺序改为对齐上游——先「歌曲推荐」（每日推荐 / 为你推荐 / 风格推荐），
+> 再 Explore 的「推荐歌单 → 编辑精选 → 新碟 → 新歌」，最后「排行榜」；区块间距 32 与上游
+> `HomePage.qml`/`ExplorePage.qml` 的 `spacing:32` 一致，各区块内 Gap 统一为 8。
+> 卡片 hover 上浮 -4px / `SurfaceHover` / 圆角 / 两行标题 + 一行副文本此前已在 `contentCard` 实现并有 `TestContentCardHoverChangesSurface`。
+> 新增 `TestDiscoverySectionOrder` 用 Y 坐标钉住八区块顺序。
+- [x] P0 HomePage 区块顺序与间距（歌曲推荐 → 推荐歌单/编辑精选/新碟/新歌 → 榜单）对齐 `Discovery/HomePage.qml`、`ExplorePage.qml`
+- [x] P1 卡片 hover 上浮、封面圆角、两行标题/一行副文本（`Music/ContentCard.qml`）
+- [x] P1 每日推荐/榜单曲目跳转与返回栈正确（`TestOpenRankEntersLoadingThenLoaded`、`TestDiscoverDailyRowPlays`、`TestTracksPageBackButton`）
+- [x] P1 新歌/新碟地区分组 Segmented 与上游 `ExploreService.cpp:352-355` 一致（`TestNewAlbumsStatesRegionsAndOpen`）
 - [ ] P2 首页骨架屏（上游 `SearchResultsSkeleton.qml` 风格）
 - [ ] P1 私人 FM 大封面/推荐理由/相似度/上一首/不喜欢/下一首对齐 `Discovery/PersonalFm*.qml`
 

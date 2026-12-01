@@ -251,7 +251,7 @@ func TestDiscoverRankCardOpensTracks(t *testing.T) {
 	s.ranks = []rankcatalog.Rank{rankOf(7, "飙升榜")}
 	s.rankState = stateLoaded
 
-	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt := ui.NewTester(ShellView(s), 960, 1600)
 	tt.Frame()
 	if err := tt.Click("飙升榜"); err != nil {
 		t.Fatalf("点击榜单卡失败: %v", err)
@@ -352,5 +352,37 @@ func TestDiscoverDailyRowPlays(t *testing.T) {
 	tt.Frame()
 	if q.Len() != 2 || q.Index() != 1 || s.nowPlaying.ID != "2" {
 		t.Fatalf("点每日推荐后 queue len=%d idx=%d now=%q", q.Len(), q.Index(), s.nowPlaying.ID)
+	}
+}
+
+// TestDiscoverySectionOrder 钉住发现页区块顺序（Y 坐标严格递增）：
+// 对齐上游 HomePage.qml（歌曲推荐在前）+ ExplorePage.qml（推荐歌单 → 编辑精选 → 新碟）。
+// 八个区块均置空，仅留标题骨架，保证首屏能全部渲染。
+func TestDiscoverySectionOrder(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.discoveryStarted = true
+	s.rankState = stateEmpty
+	s.dailyState = stateEmpty
+	s.topState = stateEmpty
+	s.newSongState = stateEmpty
+	s.newAlbumState = stateEmpty
+	s.homeState = stateEmpty
+	s.styleState = stateEmpty
+	s.editorState = stateEmpty
+
+	tt := ui.NewTester(ShellView(s), 960, 1000)
+	tt.Frame()
+
+	order := []string{"每日推荐", "为你推荐", "风格推荐", "推荐歌单", "编辑精选", "新碟", "新歌", "排行榜"}
+	prev := float32(-1)
+	for _, title := range order {
+		r, ok := tt.Find(title)
+		if !ok {
+			t.Fatalf("区块标题 %q 未渲染", title)
+		}
+		if r.Y <= prev {
+			t.Fatalf("区块 %q 的 Y=%.1f 未在上一区块 (%.1f) 之下，顺序错误", title, r.Y, prev)
+		}
+		prev = r.Y
 	}
 }

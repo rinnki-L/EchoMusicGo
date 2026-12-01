@@ -65,7 +65,8 @@ func TestNewSongsStatesAndPlay(t *testing.T) {
 		t.Fatalf("loaded: state=%v rows=%+v", s.newSongState, s.newSongs)
 	}
 
-	tt := ui.NewTester(ShellView(s), 960, 900)
+	// 「新歌」现在位于发现页靠下，窗口需够高才能点到卡片。
+	tt := ui.NewTester(ShellView(s), 960, 1600)
 	tt.Frame()
 	if !tt.HasText("新歌") {
 		t.Fatal("缺少「新歌」区块标题")
@@ -161,7 +162,8 @@ func TestNewAlbumsStatesRegionsAndOpen(t *testing.T) {
 		t.Fatalf("loaded: state=%v regions=%d", s.newAlbumState, len(s.newAlbumRegions))
 	}
 
-	tt := ui.NewTester(ShellView(s), 960, 900)
+	// 「新碟」现在位于发现页靠下，窗口需够高才能点到卡片。
+	tt := ui.NewTester(ShellView(s), 960, 1600)
 	tt.Frame()
 	if !tt.HasText("新碟") || !tt.HasText("华语新碟") {
 		t.Fatal("新碟区块未渲染标题与卡片")
@@ -270,7 +272,7 @@ func TestNewAlbumsSkipsInvalidID(t *testing.T) {
 	s.newAlbumState = stateLoaded
 	s.newAlbumRegions = newAlbumRegionsOf(NewAlbumCardRow{AlbumID: 0, Title: "无 ID 的碟"})
 
-	tt := ui.NewTester(ShellView(s), 960, 900)
+	tt := ui.NewTester(ShellView(s), 960, 1600)
 	tt.Frame()
 	if err := tt.Click("无 ID 的碟"); err != nil {
 		t.Fatalf("点击新碟卡失败: %v", err)

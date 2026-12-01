@@ -151,7 +151,7 @@ func uniqueSongRows(songs []domain.SearchSong, seen map[string]struct{}) []Searc
 }
 
 func (s *Shell) homeSection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "为你推荐").FontSize(SectionSize).Bold()
 			ui.Spacer(c).Grow(1)
@@ -280,7 +280,7 @@ func (s *Shell) styleTagIDs() []string {
 }
 
 func (s *Shell) styleSection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		ui.Text(c, "风格推荐").FontSize(SectionSize).Bold()
 		// 标签可多选：改动即按当前选择重拉（上游 toggleTag 语义）。
 		// 即使歌曲区为空/出错，筛选行仍保留，便于换组合重试。
