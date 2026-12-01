@@ -21,6 +21,10 @@ const (
 	coverMaxSide   = 256 // 缩略图最大边，够播放栏和卡片用
 	coverMaxBytes  = 8 << 20
 	coverCacheSize = 240
+	// coverRetryAfter：失败封面在这段时间内不再重试。没有它，占位封面会
+	// 每帧 request 一次、失败后立刻重绘再请求，404/403 的封面能把请求放大到
+	// 每秒上百次（阶段三真机验收时实测到过一次）。
+	coverRetryAfter = 5 * time.Minute
 )
 
 type coverEntry struct {
@@ -36,6 +40,7 @@ type coverCache struct {
 	bitmaps map[string]*coverEntry
 	order   []string // 插入顺序，用于简单淘汰
 	loading map[string]struct{}
+	failed  map[string]time.Time // 失败退避，见 coverRetryAfter
 
 	fetch  func(ctx context.Context, url string) ([]byte, error)
 	update func(func())
@@ -51,6 +56,7 @@ func newCoverCache(fetch func(ctx context.Context, url string) ([]byte, error), 
 	return &coverCache{
 		bitmaps: make(map[string]*coverEntry),
 		loading: make(map[string]struct{}),
+		failed:  make(map[string]time.Time),
 		fetch:   fetch,
 		update:  update,
 	}
@@ -98,6 +104,13 @@ func (cc *coverCache) request(url string) {
 		cc.mu.Unlock()
 		return
 	}
+	if at, ok := cc.failed[url]; ok {
+		if time.Since(at) < coverRetryAfter {
+			cc.mu.Unlock()
+			return
+		}
+		delete(cc.failed, url)
+	}
 	cc.loading[url] = struct{}{}
 	cc.mu.Unlock()
 
@@ -111,13 +124,13 @@ func (cc *coverCache) request(url string) {
 func (cc *coverCache) load(ctx context.Context, url string) {
 	data, err := cc.fetch(ctx, url)
 	if err != nil {
-		cc.done(url)
+		cc.fail(url)
 		log.Printf("ui: 封面加载失败: %v", err)
 		return
 	}
 	bm, err := ui.DecodeBitmapScaled(data, coverMaxSide)
 	if err != nil {
-		cc.done(url)
+		cc.fail(url)
 		log.Printf("ui: 封面解码失败: %v", err)
 		return
 	}
@@ -126,6 +139,7 @@ func (cc *coverCache) load(ctx context.Context, url string) {
 	accent, hasAccent := dominantColor(data)
 	cc.mu.Lock()
 	delete(cc.loading, url)
+	delete(cc.failed, url)
 	cc.bitmaps[url] = &coverEntry{bitmap: bm, accent: accent, hasAccent: hasAccent}
 	cc.order = append(cc.order, url)
 	for len(cc.order) > coverCacheSize {
@@ -138,9 +152,15 @@ func (cc *coverCache) load(ctx context.Context, url string) {
 	cc.mu.Unlock()
 }
 
-func (cc *coverCache) done(url string) {
+// fail 记录一次失败并退避 coverRetryAfter；失败表超过缓存容量就整体清空，
+// 保证内存有界（清空后最坏也只是再各试一次）。
+func (cc *coverCache) fail(url string) {
 	cc.mu.Lock()
 	delete(cc.loading, url)
+	if len(cc.failed) >= coverCacheSize {
+		cc.failed = make(map[string]time.Time)
+	}
+	cc.failed[url] = time.Now()
 	cc.mu.Unlock()
 }
 

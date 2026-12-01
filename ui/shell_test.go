@@ -381,6 +381,40 @@ func TestCoverCacheLoadsOnceAndScales(t *testing.T) {
 	}
 }
 
+// TestCoverCacheBacksOffAfterFailure：失败封面在退避期内不再重试，
+// 退避过期后才允许再试（防止占位封面每帧重发请求）。
+func TestCoverCacheBacksOffAfterFailure(t *testing.T) {
+	var calls int32
+	cc := newCoverCache(func(ctx context.Context, url string) ([]byte, error) {
+		atomic.AddInt32(&calls, 1)
+		return nil, errors.New("boom")
+	}, func(fn func()) { fn() })
+
+	url := "https://example.invalid/broken.png"
+	cc.load(context.Background(), url)
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("首次加载应请求一次，实际 %d", got)
+	}
+	cc.request(url)
+	time.Sleep(20 * time.Millisecond)
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("退避期内不应重试，实际 %d 次", got)
+	}
+
+	// 把失败时间推到退避期之前，下一次 request 应重新尝试。
+	cc.mu.Lock()
+	cc.failed[url] = time.Now().Add(-2 * coverRetryAfter)
+	cc.mu.Unlock()
+	cc.request(url)
+	deadline := time.Now().Add(time.Second)
+	for atomic.LoadInt32(&calls) < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := atomic.LoadInt32(&calls); got != 2 {
+		t.Fatalf("退避过期后应重试一次，实际 %d 次", got)
+	}
+}
+
 func TestDecodeDataURLBitmap(t *testing.T) {
 	raw := testPNG(t, 20, 10)
 	url := "data:image/png;base64," + base64.StdEncoding.EncodeToString(raw)
