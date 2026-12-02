@@ -309,20 +309,13 @@ func (s *Shell) styleSection(c *ui.Context, t *ui.Theme) {
 			"这个偏好组合暂时没有推荐：换个标签，或点「刷新」重试") {
 			return
 		}
-		playingID := s.currentSongID()
-		for i, row := range s.styleRows {
+		// Cloudy 风格推荐是封面卡网格，不是纯文字行。
+		horizontalCards(c, len(s.styleRows), 150, func(i int) {
 			idx := i
-			ui.Row(c).FillWidth().Background(rowBackground(t, row.Song.ID == playingID)).
-				Radius(ControlRadius).OnClick(func() {
+			s.songCard(c, t, s.styleRows[i], 150, func() {
 				s.playRows(s.styleRows, idx)
-			}).Children(func() {
-				line := row.Title + "  ·  " + row.Artists
-				if row.Duration != "" {
-					line += "  ·  " + row.Duration
-				}
-				ui.Text(c, line).FillWidth().Padding(6, 8)
 			})
-		}
+		})
 	})
 }
 

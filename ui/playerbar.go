@@ -130,6 +130,9 @@ func (s *Shell) playerBar(c *ui.Context) {
 				if playerIconButton(c, iconLyrics, "歌词", "显示歌词").Clicked() {
 					s.toggleLyrics()
 				}
+				if playerIconButton(c, iconNote, "播放页", "打开 Now Playing").Clicked() {
+					s.toggleNowPlaying()
+				}
 				if playerIconButton(c, iconInfo, "资料", "歌曲资料").Clicked() {
 					if s.hasPlaying {
 						s.openSongInfo(s.nowPlaying)

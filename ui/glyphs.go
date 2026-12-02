@@ -157,6 +157,18 @@ func iconButton(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element {
 	})
 }
 
+// iconButtonColor 是在深色面板/Now Playing 上用的图标按钮（Cloudy 的
+// onDark 白墨）：图标与 hover 底都显式给色，不继承亮色主题的文字色。
+func iconButtonColor(c *ui.Context, icon *ui.SVG, label, tip string, color ui.Color) ui.Element {
+	b := roundButton(c, 16, color, label)
+	if tip != "" {
+		b = b.Tooltip(tip)
+	}
+	return b.Children(func() {
+		ui.Icon(c, icon).Size(16, 16).TextColor(color)
+	})
+}
+
 // iconButtonMuted 是同一套样式的禁用态：图标用次要文字色，点击由调用方
 // 决定是否生效（不设 Disabled，避免提示与辅助技术读不到）。
 func iconButtonMuted(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element {

@@ -52,7 +52,7 @@ func npBackdrop(base ui.Color, i int) ui.LinearGradient {
 
 // npAccent 是当前曲目的主色；没有封面时退回中性灰。
 func (s *Shell) npAccent() ui.Color {
-	base := ui.RGB(120, 120, 130)
+	base := ui.Hex("#2c2c30")
 	if s.hasPlaying && s.covers != nil {
 		if c, ok := s.covers.accent(s.nowPlaying.CoverURL); ok {
 			return c
@@ -121,7 +121,7 @@ func (s *Shell) nowPlayingView(c *ui.Context) {
 		root.Children(func() {
 			// 顶栏：关闭 + 标题 + 九种背景切换。
 			ui.Row(c).FillWidth().Padding(18, 24).Gap(10).AlignItems(ui.Center).Children(func() {
-				if iconButton(c, iconChevronDown, "收起播放页", "收起播放页").Clicked() {
+				if iconButtonColor(c, iconChevronDown, "收起播放页", "收起播放页", white).Clicked() {
 					s.closeNowPlaying()
 				}
 				ui.Column(c).Grow(1).AlignItems(ui.Center).Children(func() {
@@ -176,23 +176,23 @@ func (s *Shell) nowPlayingView(c *ui.Context) {
 			// 底部控件：播放模式 / 上一首 / 播放暂停 / 下一首 / 歌词 / 队列。
 			ui.Row(c).FillWidth().Padding(12, 40, 24, 40).Gap(18).
 				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				if iconButton(c, iconModeLoop, s.currentPlayMode(), "切换播放模式").Clicked() {
+				if iconButtonColor(c, iconModeLoop, s.currentPlayMode(), "切换播放模式", white).Clicked() {
 					s.cyclePlayMode()
 				}
-				if iconButton(c, iconPrev, "上一首", "上一首").Clicked() {
+				if iconButtonColor(c, iconPrev, "上一首", "上一首", white).Clicked() {
 					s.prevSong()
 				}
 				playing := s.player != nil && s.player.Playing()
 				if accentPlayButton(c, playing, 56).Clicked() {
 					s.togglePlay()
 				}
-				if iconButton(c, iconNext, "下一首", "下一首").Clicked() {
+				if iconButtonColor(c, iconNext, "下一首", "下一首", white).Clicked() {
 					s.nextSong()
 				}
-				if iconButton(c, iconLyrics, "歌词面板", "歌词面板").Clicked() {
+				if iconButtonColor(c, iconLyrics, "歌词面板", "歌词面板", white).Clicked() {
 					s.toggleLyrics()
 				}
-				if iconButton(c, iconQueue, "播放队列", "播放队列").Clicked() {
+				if iconButtonColor(c, iconQueue, "播放队列", "播放队列", white).Clicked() {
 					s.queueOpen = !s.queueOpen
 					s.refresh()
 				}

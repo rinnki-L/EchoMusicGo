@@ -229,10 +229,10 @@ func (s *Shell) dailySection(c *ui.Context, t *ui.Theme) {
 	})
 }
 
-// dailyFeatureCard 是 Cloudy 每日推荐卡（ui_daily.go:dailyCard 的简化版）：
-// 封面主色渐层 + 大号日期 + 第一首歌，点整卡播放当日推荐。
-// 不做 Cloudy 的黑胶转盘/翻页叠层：那部分依赖它的 backdrop 与液体动效，
-// 我们的 Kugou 封面链路没有对应的模糊位图。
+// dailyFeatureCard 是 Cloudy 每日推荐卡（ui_daily.go:dailyCard）：当日封面
+// 铺满卡片 + 暗色渐层 + 大号日期，右侧一张唱片，点整卡播放当日推荐。
+// 不做 Cloudy 的翻页叠层/液体动效（依赖 backdrop 位图与 shader），但封面
+// 与唱片是它最显眼的两件，这里按真实 Kugou 封面做出来。
 func (s *Shell) dailyFeatureCard(c *ui.Context, t *ui.Theme) {
 	if len(s.daily) == 0 {
 		return
@@ -241,32 +241,53 @@ func (s *Shell) dailyFeatureCard(c *ui.Context, t *ui.Theme) {
 	row := s.daily[0]
 	white := ui.Hex("#ffffff")
 	base := t.Accent
-	if s.hasPlaying && s.covers != nil {
+	if s.covers != nil {
 		if accent, ok := s.covers.accent(row.Song.CoverURL); ok {
 			base = accent
 		}
 	}
-	card := ui.ButtonBase(c.Key("daily-feature")).FillWidth().Height(168).
-		Radius(PaneRadius).Label("每日推荐").TextColor(white)
+	card := ui.ButtonBase(c.Key("daily-feature")).FillWidth().Height(196).
+		Radius(PaneRadius).Label("每日推荐").TextColor(white).Clip()
 	card.Shadow(0, 12, 30, -12, s.pal.cardShade)
-	card = card.Background(base.Mix(ui.Hex("#000000"), 0.35))
+	card = card.Background(base.Mix(ui.Hex("#000000"), 0.45))
 	if card.Hovered() {
-		card = card.Background(base.Mix(ui.Hex("#000000"), 0.25))
+		card = card.Background(base.Mix(ui.Hex("#000000"), 0.35))
 	}
 	card.Children(func() {
+		// 封面铺满：用真实 Kugou 封面代替 Cloudy 的模糊 backdrop；
+		// 上面再压一层渐层保证白字可读。
+		if s.covers != nil {
+			if bm := s.covers.get(row.Song.CoverURL); bm != nil {
+				ui.Image(c, bm).Absolute().Left(0).Top(0).Right(0).Bottom(0).
+					Fit(ui.Cover).Radius(PaneRadius).Opacity(0.78)
+			} else if row.Song.CoverURL != "" {
+				s.covers.request(row.Song.CoverURL)
+			}
+		}
 		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(PaneRadius).
 			LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-				{Color: ui.RGBA(0, 0, 0, 0), At: 0.30},
-				{Color: ui.RGBA(0, 0, 0, 0.45), At: 1},
+				{Color: ui.RGBA(0, 0, 0, 0.05), At: 0},
+				{Color: ui.RGBA(0, 0, 0, 0.30), At: 0.38},
+				{Color: ui.RGBA(0, 0, 0, 0.72), At: 1},
 			}})
-		ui.Column(c).Absolute().Left(PageInset - 12).Bottom(22).Gap(2).Children(func() {
-			ui.Textf(c, "%d", now.Day()).FontSize(54).FontWeight(300).
+		// 唱片：封面中心伸出的圆片 + 中心孔，Cloudy dailyCard 的视觉锚点。
+		disc := ui.Box(c).Absolute().Right(90).Top(-44).Size(240, 240).
+			Radius(999).Background(ui.Hex("#111114")).
+			Border(1, white.Alpha(0.16))
+		disc.Children(func() {
+			ui.Box(c).Absolute().Left(74).Top(74).Size(92, 92).Radius(999).
+				Background(base.Mix(ui.Hex("#000000"), 0.25))
+			ui.Box(c).Absolute().Left(112).Top(112).Size(16, 16).Radius(999).
+				Background(ui.Hex("#0b0b0d"))
+		})
+		ui.Column(c).Absolute().Left(PageInset - 12).Bottom(24).Gap(2).Children(func() {
+			ui.Textf(c, "%d", now.Day()).FontSize(58).FontWeight(300).
 				LetterSpacing(-1.5).LineHeight(1).TextColor(white)
 			ui.Textf(c, "%d月 · %s", int(now.Month()),
 				[...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}[int(now.Weekday())]).
 				FontSize(12).FontWeight(600).TextColor(white.Alpha(0.85))
 		})
-		ui.Column(c).Absolute().Right(PageInset - 12).Bottom(28).
+		ui.Column(c).Absolute().Right(PageInset - 12).Bottom(30).
 			AlignItems(ui.End).Gap(6).MaxWidth(260).Children(func() {
 			ui.Text(c, row.Title).FontSize(19).FontWeight(700).TextColor(white).MaxLines(2)
 			ui.Text(c, row.Artists).FontSize(12.5).TextColor(white.Alpha(0.8)).MaxLines(1)
