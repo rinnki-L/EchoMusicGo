@@ -238,8 +238,12 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
 - **方向变更（2026-12-01）**：从「自用 + L3-P1 停止线」升级为「可分发、开源共享、尽量对齐上游功能面」，原停止线作废。后续按 A 基建 → B 高价值端点（会员资产/歌单补齐/登录方式/评论写 20 个）→ C 能力模块 → D MV/视频（MyGo `ui/video` 已解锁）→ G 分发打磨推进；**排除**插件（不能复用 QML/JS 生态）、社交关系 12 端点、投屏；**EQ 触发式**等上游 `audio.NewOutput`（PR #2114）。详见 `docs/architecture/06-delivery-plan.md` §6（本章为规划，任务尚未执行）。
 - **UI 方向变更（2026-12-02，用户裁决）**：正式放弃「上游视觉像素级对齐」，只保留
   API/功能面/交互契约对齐。S12–S16 的配色与版式作为历史，不再作为后续 UI 的验收依据。
-  新方向：**Folia 的演出页 + Rhine 的资料页结构 + Cloudy 的工程做法**（不复制 AGPL
-  代码）。S17 先做 Now Playing 试点，外壳不动；效果确认后再决定资料页/主题。
+  新方向：**Folia 的演出页 + Rhine 的资料页结构 + Cloudy 的工程做法**。S17 先做
+  Now Playing 试点，外壳不动；效果确认后再决定资料页/主题。
+  **许可**：Folia/Cloudy 是 AGPL-3.0；GPLv3 §13 明确允许与 AGPLv3 组合，直接复用
+  需保留 AGPL 声明并提供源码，组合工作满足 AGPLv3（桌面客户端、无服务器时 §13 的
+  网络源码义务不触发）。不想混合许可就独立重写；MyGo 本体与 Cloudy 的 MyGo fork
+  都是 MIT，框架层可放心复用。审美/布局本身不受版权保护，抄的是具体代码/素材才触发。
   `AGENTS.md` 与 `LESSON.md` 已记下「只抄 token 不等于抄 UI」的教训。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。UI 基础件（S12–S16）：`ui/theme.go`（上游语义 token）、`titlebar.go`（自绘标题栏）、`nav.go`、`playerbar.go`（88px 三段）、`account.go`、`cards.go`、`covercolor.go`、`atmosphere.go`、`pagechrome.go`、`glyphs.go`，以及 `main_e2e.go`（`//go:build e2e`）+ `tools/e2e/README.md`。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：
