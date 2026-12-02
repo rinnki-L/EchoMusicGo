@@ -240,7 +240,7 @@ func (s *Shell) cloudPage(c *ui.Context) {
 		}
 
 		if line := s.cloudQuotaLine(); line != "" {
-			ui.Text(c, line).TextColor(t.TextMuted).FontSize(CaptionSize)
+			s.cloudQuotaCard(c, t, line)
 		}
 
 		p := &s.cloudRows
@@ -260,9 +260,32 @@ func (s *Shell) cloudPage(c *ui.Context) {
 		if p.hasMore() {
 			if p.more {
 				ui.Text(c, "加载更多…").TextColor(t.TextMuted).FontSize(CaptionSize)
-			} else if iconButton(c, iconChevronDown, "加载更多", "加载更多云盘文件").Clicked() {
+			} else if pillButton(c, iconChevronDown, "加载更多", t.SurfaceHover, t.Text).Clicked() {
 				s.loadMoreCloud()
 			}
+		}
+	})
+}
+
+// cloudQuotaCard 是 Cloudy 的配额卡：一行说明 + 6 高圆角用量条。
+// 没有总量时只显示文字，不画一条会误导的满格进度。
+func (s *Shell) cloudQuotaCard(c *ui.Context, t *ui.Theme, line string) {
+	ui.Column(c).FillWidth().Gap(8).Padding(14, 16).Radius(CardRadius).
+		Background(t.Surface).Children(func() {
+		ui.Text(c, line).TextColor(t.TextMuted).FontSize(CaptionSize)
+		q := s.cloudQuota
+		if q.TotalBytes > 0 {
+			used := float32(q.UsedBytes) / float32(q.TotalBytes)
+			if used < 0 {
+				used = 0
+			}
+			if used > 1 {
+				used = 1
+			}
+			bar := ui.Box(c).FillWidth().Height(6).Radius(999).Background(t.Border)
+			bar.Draw(func(p *ui.Painter, r ui.Rect) {
+				p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * used, H: r.H}, t.Accent, 999)
+			})
 		}
 	})
 }
@@ -324,10 +347,10 @@ func (s *Shell) cloudDeleteControls(c *ui.Context, t *ui.Theme, track CloudTrack
 			ui.Text(c, "删除中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
-		if primaryButton(c, "确认删除").Clicked() {
+		if dangerButton(c, "确认删除").Clicked() {
 			s.confirmDeleteCloudTrack(track.FileID, track.AlbumAudioID)
 		}
-		if iconButton(c, iconClose, "取消", "取消删除").Clicked() {
+		if pillButton(c, nil, "取消", c.Theme().SurfaceHover, c.Theme().Text).Clicked() {
 			s.cancelDeleteCloudTrack()
 		}
 		return
