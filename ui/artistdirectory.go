@@ -168,7 +168,7 @@ func (s *Shell) artistDirectoryPage(c *ui.Context) {
 		ui.List(c, &s.artistDirList, len(dir.Groups), func(i int) {
 			group := dir.Groups[i]
 			ui.Column(c).FillWidth().Gap(6).Children(func() {
-				ui.Text(c, group.Label).FontSize(SectionSize).Bold()
+				cloudySectionTitle(c, group.Label)
 				ui.Row(c).FillWidth().Wrap().Gap(10).Children(func() {
 					for _, artist := range group.Artists {
 						card := artist

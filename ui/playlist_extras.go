@@ -160,7 +160,7 @@ func (s *Shell) playlistTagsPage(c *ui.Context) {
 			for _, group := range s.tagGroups {
 				ui.Column(c).FillWidth().Gap(6).Children(func() {
 					if group.Name != "" {
-						ui.Text(c, group.Name).FontSize(SectionSize).Bold()
+						cloudySectionTitle(c, group.Name)
 					}
 					ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 						for _, tag := range group.Children {
@@ -170,7 +170,7 @@ func (s *Shell) playlistTagsPage(c *ui.Context) {
 							if selected {
 								btn = primaryButton(c, child.Name)
 							} else {
-								btn = ui.Button(c, child.Name)
+								btn = pillButton(c, nil, child.Name, t.SurfaceHover, t.Text)
 							}
 							if btn.Clicked() && !selected {
 								s.selectTag(child.ID)
@@ -339,7 +339,7 @@ func (s *Shell) importTaskCard(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, "状态查询失败："+s.importStatusErr).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		}
 		if task.TaskID != 0 && s.deps.ImportPlaylistStatus != nil {
-			if ui.Button(c, "刷新状态").Clicked() {
+			if pillButton(c, nil, "刷新状态", t.SurfaceHover, t.Text).Clicked() {
 				s.loadImportStatus(task.TaskID)
 			}
 		}
