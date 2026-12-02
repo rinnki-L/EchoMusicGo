@@ -9,6 +9,8 @@ import (
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
+
+	"probe/domain"
 )
 
 func (s *Shell) playerBar(c *ui.Context) {
@@ -228,7 +230,7 @@ func (s *Shell) queueDrawer(c *ui.Context) {
 			Padding(14).Gap(8)
 		s.pane(drawer, PaneRadius, false).Children(func() {
 			ui.Row(c).FillWidth().Children(func() {
-				ui.Text(c, fmt.Sprintf("播放队列 (%d)", len(items))).FontSize(SectionSize).Bold()
+				cloudySectionTitle(c, fmt.Sprintf("播放队列 (%d)", len(items)))
 				ui.Spacer(c).Grow(1)
 				if iconButton(c, iconClose, "关闭", "关闭队列").Clicked() {
 					s.queueOpen = false
@@ -236,21 +238,15 @@ func (s *Shell) queueDrawer(c *ui.Context) {
 			})
 
 			if len(items) == 0 {
-				ui.Text(c, "队列为空：搜索或打开歌单后点一首歌，就会出现在这里。").
-					TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+				cloudyEmpty(c, "队列为空：搜索或打开歌单后点一首歌，就会出现在这里。")
 				return
 			}
 			idx := s.queue.Index()
 			ui.List(c, &s.queueList, len(items), func(i int) {
 				song := items[i]
 				j := i
-				ui.Row(c).FillWidth().Background(rowBackground(t, i == idx)).
-					Radius(ControlRadius).Children(func() {
-					line := fmt.Sprintf("%d. %s  ·  %s", i+1, songTitle(song), artistsOf(song))
-					if ui.Text(c, line).FillWidth().Padding(6, 8).RowClicked() {
-						s.jumpQueue(j)
-					}
-				})
+				row := mapRows([]domain.SearchSong{song})[0]
+				s.songRow(c, t, row, i, true, i == idx, func() { s.jumpQueue(j) })
 			}).Grow(1)
 		})
 	})
