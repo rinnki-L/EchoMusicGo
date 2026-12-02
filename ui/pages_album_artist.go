@@ -371,7 +371,7 @@ func (s *Shell) albumPage(c *ui.Context) {
 			}
 			s.coverElem(c, cover, 88, 88, CoverMedia)
 			ui.Column(c).Gap(pageHeadingGap).Grow(1).Children(func() {
-				pageHeading(c, title, "")
+				cloudyDetailHeading(c, "专辑", title, "")
 				s.albumArtistRow(c, t)
 				if meta := s.albumMeta(); meta != "" {
 					ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
@@ -379,7 +379,7 @@ func (s *Shell) albumPage(c *ui.Context) {
 				s.albumInfoStateLine(c, t)
 			})
 			if s.albumSongs.state == stateLoaded {
-				if roundIconButton(c, iconPlay, "播放全部", "播放全部").Clicked() {
+				if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
 					s.playRows(s.albumSongs.rows, 0)
 				}
 			}
@@ -665,7 +665,7 @@ func (s *Shell) artistPage(c *ui.Context) {
 			}
 			s.coverElem(c, avatar, 88, 88, CoverCircle)
 			ui.Column(c).Gap(pageHeadingGap).Grow(1).Children(func() {
-				pageHeading(c, name, s.artistMeta())
+				cloudyDetailHeading(c, "歌手", name, s.artistMeta())
 				if s.artistInfo != nil && s.artistInfo.Description != "" {
 					ui.Text(c, s.artistInfo.Description).TextColor(t.TextMuted).
 						FontSize(CaptionSize).MaxLines(3).Wrap()

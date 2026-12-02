@@ -90,6 +90,22 @@ func cloudyHeading(c *ui.Context, title, subtitle string) {
 	})
 }
 
+// cloudyDetailHeading 是 Cloudy 详情页标题（ui_album.go:albumHeader）：
+// 12/600 accent 的小类别 + 30/800 -0.6 的大标题 + 一行副文本。
+func cloudyDetailHeading(c *ui.Context, badge, title, subtitle string) {
+	t := c.Theme()
+	ui.Column(c).Gap(4).Children(func() {
+		if badge != "" {
+			ui.Text(c, badge).FontSize(12).FontWeight(600).TextColor(t.Accent)
+		}
+		ui.Text(c, title).FontSize(TitleSize).FontWeight(800).
+			LetterSpacing(-0.6).MaxLines(2).Wrap()
+		if subtitle != "" {
+			ui.Text(c, subtitle).FontSize(BodySize).TextColor(t.TextMuted).MaxLines(1)
+		}
+	})
+}
+
 // cloudyShimmer 是骨架块的绘制参数：base 是静色，sheen 是扫光带颜色，
 // span 是窗口宽（扫光跨整窗同步），still 跟随系统减少运动偏好。
 type cloudyShimmer struct {
