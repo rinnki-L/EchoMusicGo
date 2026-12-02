@@ -286,6 +286,20 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
      69.5%（门禁 68.8%）全绿；截图 `/tmp/opencode/cloudy-frames/`。
      未验证：真窗交互（拖栏手感、字体/玻璃观感、Now Playing 动效）、登录态下的
      真实数据渲染、线上协议形态。
+- S23（2026-12-02）保真二轮（用户拿 Cloudy 宣传图复核后重规划）：
+  - 首轮 S19 只做了字形/控件换皮，未达宣传图的沉浸式视觉。三个子代理逐文件读了
+    Cloudy 源码（`/tmp/opencode/cloudy/internal/app/`），重规划后按优先级落地：
+    默认深色（偏好为空时）、每日推荐卡按 `ui_daily.go` 源码比例（212 高/24 圆角/
+    Oklab 封面取色/240px 日期水印/三首歌/156px 封套+146px 黑胶）、推荐区改多列
+    正方形封面卡墙、Now Playing 改 Cloudy 舞台页（歌词/律动/待播清单页签 + 居中
+    巨幕歌词 min(64,max(36,w*.045))/800/发光 + 八景场景菜单 + 律动效果菜单
+    （流光/云阶/倾诉/火花）+ 火花粒子）。
+  - 纠正首轮误读：宣传图里的「流光/云阶/倾诉/火花」是律动效果，不是背景场景；
+    NP 页签没有评论（评论是右侧抽屉）。
+  - 真窗截图：`/tmp/opencode/s23-home3.png`、`/tmp/opencode/s23-np.png`、
+    `/tmp/opencode/s23-np-rhythm.png`（登录态、真实数据）。
+  - 未做：ShaderEffect 八景（MyGo v0.11.1 自带 `ui/shader`，可搬但需逐项编译
+    验证）；当前用静态渐层 + 星点近似。验收口径以真窗对照宣传图为准。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。UI 基础件（S12–S16）：`ui/theme.go`（上游语义 token）、`titlebar.go`（自绘标题栏）、`nav.go`、`playerbar.go`（S18 起 Cloudy 80px 浮动玻璃胶囊）、`account.go`、`cards.go`、`covercolor.go`、`atmosphere.go`、`pagechrome.go`、`glyphs.go`，以及 `main_e2e.go`（`//go:build e2e`）+ `tools/e2e/README.md`。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：
   - 发现页榜单卡 / 推荐歌单卡接入曲目详情（`pageTracks`）；推荐歌单走
