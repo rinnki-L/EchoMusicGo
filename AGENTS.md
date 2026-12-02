@@ -271,6 +271,21 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
     对话框/toast/滚动边缘。
   - 未验证/未做：暗色主题真窗、玻璃在深色/彩色背景下的观感、搜索页行内链接、
     设置页、Now Playing、Cloudy 的日历首页与九种背景。页面仍逐页接。
+ - S19（2026-12-02）「Cloudy UI/UX 全量移植」计划收口（步骤 0–22 全落）：
+   - 在 S18 基础层之上补齐：页面骨架（`ui/cloudy_page.go` section/扫光骨架/空态/
+     分页底）、Cloudy 设置（外观/播放/歌词/窗口/关于 + 行控件，主题与强调色落盘
+     `store.Preferences.Theme/ThemeAccent`）、可拖宽/折叠侧栏与 Ctrl+K 命令面板
+     （`SidebarWidth` 落盘）、发现页日历式首页与每日推荐头条卡、搜索/歌单/专辑/
+     歌手/评论/账号/MV/云盘/最近等页面的 Cloudy 字形与胶囊按钮、Now Playing
+     全屏层（九种背景/逐字歌词/控件）、动效三档（完整/简洁/关闭）、字体选择、
+     窄窗侧栏与液态玻璃开关、全页亮暗 2x 冒烟测试（`ECHO_FRAMES` 导出截图）。
+   - Cloudy 专属但后端无能力的模块**不搬、不列入可用清单**，见
+     `docs/architecture/11-cloudy-only.md`。
+   - 验证：`gofmt -l` / `go build ./...` / `go build -tags e2e ./...` / `go vet` /
+     `go mod tidy -diff` / `go tool mygo vet .` / `go test -race ./...` / 覆盖率
+     69.5%（门禁 68.8%）全绿；截图 `/tmp/opencode/cloudy-frames/`。
+     未验证：真窗交互（拖栏手感、字体/玻璃观感、Now Playing 动效）、登录态下的
+     真实数据渲染、线上协议形态。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。UI 基础件（S12–S16）：`ui/theme.go`（上游语义 token）、`titlebar.go`（自绘标题栏）、`nav.go`、`playerbar.go`（S18 起 Cloudy 80px 浮动玻璃胶囊）、`account.go`、`cards.go`、`covercolor.go`、`atmosphere.go`、`pagechrome.go`、`glyphs.go`，以及 `main_e2e.go`（`//go:build e2e`）+ `tools/e2e/README.md`。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：
   - 发现页榜单卡 / 推荐歌单卡接入曲目详情（`pageTracks`）；推荐歌单走
