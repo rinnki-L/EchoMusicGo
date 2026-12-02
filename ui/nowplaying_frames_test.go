@@ -24,6 +24,7 @@ func npFrameShell(t *testing.T) *Shell {
 	p.an.L[8], p.an.L[16], p.an.L[30] = 0.7, 0.5, 0.4
 	p.an.R[8], p.an.R[16], p.an.R[30] = 0.6, 0.55, 0.35
 	p.an.RmsL, p.an.RmsR, p.an.Low, p.an.Corr = 0.3, 0.28, 0.5, 0.9
+	s.lyricsSongID = s.nowPlaying.ID
 	s.lyricDoc = &LyricDoc{Lines: []LyricLine{
 		{At: 0, Text: "故事的小黄花"},
 		{At: 5 * 1e9, Text: "从出生那年就飘着"},

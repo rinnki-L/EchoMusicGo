@@ -98,11 +98,12 @@ func gpuDemoShell() *Shell {
 	s.nowPlaying = songs[0]
 	s.hasPlaying = true
 	s.loggedIn = true
-	p := &gpuDemoPlayer{playing: true, pos: 30 * time.Second, dur: 225 * time.Second}
+	p := &gpuDemoPlayer{playing: true, pos: 32 * time.Second, dur: 225 * time.Second}
 	p.an.L[6], p.an.L[12], p.an.L[20], p.an.L[30], p.an.L[44] = 0.85, 0.7, 0.55, 0.4, 0.25
 	p.an.R[6], p.an.R[12], p.an.R[20], p.an.R[30], p.an.R[44] = 0.75, 0.65, 0.6, 0.35, 0.2
 	p.an.RmsL, p.an.RmsR, p.an.Low, p.an.Peak, p.an.Corr = 0.32, 0.29, 0.6, 0.92, 0.88
 	s.player = p
+	s.lyricsSongID = s.nowPlaying.ID
 	s.lyricDoc = &LyricDoc{Lines: []LyricLine{
 		{At: 0, Text: "故事的小黄花"},
 		{At: 5 * 1e9, Text: "从出生那年就飘着"},

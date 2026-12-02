@@ -322,9 +322,30 @@ func (s *Shell) nowPlayingView(c *ui.Context) {
 			Background(ui.Hex("#0b0b0d")).TextColor(white)
 		root.Draw(func(p *ui.Painter, r ui.Rect) {
 			if s.npBackground < len(npSceneLabels) && p.Accelerated() {
-				drawBackdropScene(p, r, s.npBackground, accent, float32(s.npDrift), s.npBass, 1)
-				if s.npPlaying() {
-					p.AnimationFrameRate(30)
+				cw, ch := int(r.W/2)+1, int(r.H/2)+1
+				if s.npBgCanvas == nil || s.npBgScene != s.npBackground || s.npBgAccent != accent {
+					s.npBgCanvas = ui.NewCanvas(cw, ch)
+					s.npBgScene = s.npBackground
+					s.npBgAccent = accent
+					s.npBgAt = time.Time{}
+				} else if bw, bh := s.npBgCanvas.Size(); bw != cw || bh != ch {
+					s.npBgCanvas = ui.NewCanvas(cw, ch)
+					s.npBgAt = time.Time{}
+				}
+				now := p.Now()
+				playing := s.npPlaying()
+				due := s.npBgAt.IsZero() || now.Sub(s.npBgAt) >= 33*time.Millisecond
+				if due && (playing || s.npBgAt.IsZero()) {
+					s.npBgAt = now
+					drift, bass := float32(s.npDrift), s.npBass
+					scene := s.npBackground
+					s.npBgCanvas.Draw(p, func(cp *ui.Painter) {
+						drawBackdropScene(cp, ui.Rect{W: float32(cw), H: float32(ch)}, scene, accent, drift, bass, 1)
+					})
+				}
+				p.ImageRegion(s.npBgCanvas.Bitmap(), ui.Rect{}, r, ui.ImageOptions{})
+				if playing {
+					p.After(33 * time.Millisecond)
 				}
 			} else {
 				// 封面色静态背景，或无 GPU（含测试）：便宜的两段渐层。
@@ -556,6 +577,7 @@ func (s *Shell) npBody(c *ui.Context, pos time.Duration, accent ui.Color, w, h f
 
 // npLyricsPane：左列大封面/标题/计数/更多/进度/控件/音量，右列逐字歌词。
 func (s *Shell) npLyricsPane(c *ui.Context, pos time.Duration, accent ui.Color, w, h float32, white ui.Color) {
+	s.ensureLyrics()
 	song := s.nowPlaying
 	side := min(npSideMax(w), w*0.32)
 	if side < 240 {
@@ -702,14 +724,10 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 	cur := s.lyricIndexAt(pos)
 	if cur != s.npLyricAt {
 		s.npLyricAt = cur
-		if cur > 2 {
-			s.npLyricScroll.Y = float32(cur)*46 - h*0.28
-			if s.npLyricScroll.Y < 0 {
-				s.npLyricScroll.Y = 0
-			}
-		}
 	}
 	scroll := ui.Scroll(c).Grow(1).TrackScroll(&s.npLyricScroll).Padding(h*0.3, 8, h*0.3, 8)
+	var active ui.Element
+	haveActive := false
 	scroll.Children(func() {
 		ui.Column(c).Gap(10).Children(func() {
 			for i := range s.lyricDoc.Lines {
@@ -749,9 +767,37 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 				if b.Clicked() && s.player != nil {
 					s.player.Seek(line.At)
 				}
+				if on {
+					active = b
+					haveActive = true
+				}
 			}
 		})
 	})
+	// 跟随播放：把当前行缓动到视口约三分之一处（云母歌词的自动下滑）。
+	if haveActive {
+		box := scroll.LayoutBounds()
+		lb := active.LayoutBounds()
+		if box.H > 0 && lb.H > 0 {
+			target := lb.Y - box.Y + s.npLyricScroll.Y - box.H*0.32
+			target = max(0, target)
+			if s.npLyricScroll.MaxY > 0 {
+				target = min(target, s.npLyricScroll.MaxY)
+			}
+			if diff := target - s.npLyricScroll.Y; npAbs32(diff) > 0.5 {
+				s.npLyricScroll.Y += diff * 0.28
+				c.After(16 * time.Millisecond)
+			} else {
+				s.npLyricScroll.Y = target
+			}
+		}
+	}
+	// 下一行到来时重建（高亮/滚动）。
+	if s.npPlaying() && cur >= 0 && cur+1 < len(s.lyricDoc.Lines) {
+		if wait := s.lyricDoc.Lines[cur+1].At - pos; wait > 0 {
+			c.After(min(wait+20*time.Millisecond, 250*time.Millisecond))
+		}
+	}
 }
 
 // npQueuePane 是待播清单：整队列列表，当前行高亮、点击切歌。

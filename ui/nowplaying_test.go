@@ -49,7 +49,7 @@ func npTestShell(t *testing.T, deps ShellDeps) (*Shell, *fakeAnalysisPlayer) {
 	s.queue = q
 	s.nowPlaying = song("1", "晴天")
 	s.hasPlaying = true
-	p := &fakeAnalysisPlayer{fakePlayer: fakePlayer{dur: 180 * time.Second, pos: 30 * time.Second, playing: true}, rate: 44100, bits: 16}
+	p := &fakeAnalysisPlayer{fakePlayer: fakePlayer{dur: 180 * time.Second, pos: 32 * time.Second, playing: true}, rate: 44100, bits: 16}
 	s.player = p
 	return s, p
 }

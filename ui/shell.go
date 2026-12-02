@@ -739,6 +739,11 @@ type Shell struct {
 	npSceneLoad bool
 	npPillX     float32
 	npPillW     float32
+	// 背景缓存：半分辨率 canvas，30fps 重绘，逐帧只做一次放大贴图（省 GPU/CPU）。
+	npBgCanvas *ui.Canvas
+	npBgAt     time.Time
+	npBgScene  int
+	npBgAccent ui.Color
 	// 选歌封面墙：滚动/拖拽/过滤查询。
 	npWall wallState
 	// 歌词页右列滚动与当前行。
