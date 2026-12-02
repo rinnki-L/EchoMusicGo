@@ -142,8 +142,11 @@ func TestSettingsPageRender(t *testing.T) {
 			t.Errorf("设置页缺少 %q", want)
 		}
 	}
-	if tt.HasText("主题") {
-		t.Error("设置页不应出现主题入口（本期不做，也不能放假入口）")
+	// Cloudy 设置分类：外观（跟随系统/亮/暗 + 强调色）已真正接线。
+	for _, want := range []string{"外观", "主题", "跟随系统", "强调色"} {
+		if !tt.HasText(want) {
+			t.Errorf("设置页缺少外观分类 %q", want)
+		}
 	}
 
 	if err := tt.Click("较高"); err != nil {
@@ -185,7 +188,7 @@ func TestSettingsWindowEntries(t *testing.T) {
 	s.page = pageSettings
 	// 阶段二加了 46px 标题栏、播放栏 72→88：640 高时窗口类设置已在滚动区
 	// 折叠线以下，测试用更高的窗口点击，不改变「设置页可滚动」的实际行为。
-	tt := ui.NewTester(ShellView(s), 960, 760)
+	tt := ui.NewTester(ShellView(s), 960, 1200)
 	tt.Frame()
 
 	if err := tt.Click("迷你播放器"); err != nil {
@@ -211,7 +214,7 @@ func TestSettingsCloseToTrayToggle(t *testing.T) {
 	}
 	s.page = pageSettings
 	// 同上：窗口类设置需要滚动到，测试取更高的窗口。
-	tt := ui.NewTester(ShellView(s), 960, 760)
+	tt := ui.NewTester(ShellView(s), 960, 1200)
 	tt.Frame()
 	if !tt.HasText("关闭主窗口时最小化到托盘") {
 		t.Fatal("设置页缺少关闭到托盘开关")

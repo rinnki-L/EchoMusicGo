@@ -173,7 +173,8 @@ func TestAccountSecurityKickNeedsConfirmation(t *testing.T) {
 	s.devices = loadedDevices()
 	// 阶段二加 46px 标题栏 + 播放栏增高 16px，设置页内容相应下移：
 	// 取更高的窗口让「账号与安全」的设备行进入视口。
-	tt := ui.NewTester(ShellView(s), 900, 840)
+	// Cloudy 设置分类把账号与安全排在外观/播放/歌词之后，取更高窗口。
+	tt := ui.NewTester(ShellView(s), 900, 1600)
 	tt.Frame()
 
 	// 第一次点击只进入确认态，不发请求。
@@ -208,7 +209,7 @@ func TestAccountSecurityKickCancel(t *testing.T) {
 	})
 	s.deviceState = stateLoaded
 	s.devices = loadedDevices()
-	tt := ui.NewTester(ShellView(s), 900, 840)
+	tt := ui.NewTester(ShellView(s), 900, 1600)
 	tt.Frame()
 	if err := tt.Click("踢下线"); err != nil {
 		t.Fatal(err)

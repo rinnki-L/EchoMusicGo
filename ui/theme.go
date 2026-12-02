@@ -10,7 +10,11 @@ package ui
 // 旧代码里的 colorShell / colorMain 等包级变量逐步替换为这里的 palette；
 // 页面只读 c.Theme()，Shell 自己保留一份 palette 给侧栏/标题栏/播放栏。
 
-import "github.com/egoist/mygo/ui"
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // Cloudy 的圆角只有四档（docs/ui.md「Corners」）：8 小件、14 卡片/行/封面、
 // 20 面板、26 对话框；999 是圆形/胶囊。
@@ -171,14 +175,61 @@ func appTheme() *ui.Theme { return themeFor(paletteFor(true)) }
 // applyTheme 读系统外观（MyGo 每帧构建前会重置 theme），挂上 Cloudy
 // theme，并返回本帧 palette。有封面主色时 accent 跟随封面。
 func (s *Shell) applyTheme(c *ui.Context) palette {
-	p := paletteFor(c.Theme().Dark)
-	if s.hasPlaying && s.covers != nil {
+	dark := c.Theme().Dark
+	// 外观选择覆盖系统外观：1=亮、2=暗，0=跟随系统。
+	if s.themeMode == 1 {
+		dark = false
+	} else if s.themeMode == 2 {
+		dark = true
+	}
+	p := paletteFor(dark)
+	if s.chosenAccent.A != 0 {
+		// 用户选的强调色优先于封面色（Cloudy 的 chosenAccent）。
+		p = p.withAccent(s.chosenAccent)
+	} else if s.hasPlaying && s.covers != nil {
 		if accent, ok := s.covers.accent(s.nowPlaying.CoverURL); ok {
 			p = p.withAccent(accent)
 		}
 	}
 	c.SetTheme(themeFor(p))
 	return p
+}
+
+// normalizeThemeMode / themeModeString 在 UI 下标与偏好字符串之间转换。
+func normalizeThemeMode(v string) int {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "light":
+		return 1
+	case "dark":
+		return 2
+	default:
+		return 0
+	}
+}
+
+func themeModeString(mode int) string {
+	switch mode {
+	case 1:
+		return "light"
+	case 2:
+		return "dark"
+	default:
+		return "system"
+	}
+}
+
+// parseAccent 只接受 #rrggbb，避免坏偏好把主题色变成透明或异常值。
+func parseAccent(hex string) ui.Color {
+	v := strings.TrimSpace(hex)
+	if len(v) != 7 || v[0] != '#' {
+		return ui.Color{}
+	}
+	for _, ch := range v[1:] {
+		if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')) {
+			return ui.Color{}
+		}
+	}
+	return ui.Hex(v)
 }
 
 func colorLuma(c ui.Color) float32 {

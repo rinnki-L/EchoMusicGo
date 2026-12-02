@@ -1250,6 +1250,18 @@ func main() {
 			prefs.PlayMode = mode
 			return store.SavePreferences(st, prefs)
 		},
+		LoadAppearance: func() (string, string, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.Theme, prefs.ThemeAccent, err
+		},
+		SaveAppearance: func(theme, accent string) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.Theme, prefs.ThemeAccent = theme, accent
+			return store.SavePreferences(st, prefs)
+		},
 		Quality: func() (string, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.Quality, err

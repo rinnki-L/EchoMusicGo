@@ -46,6 +46,9 @@ type Preferences struct {
 	CloseToTray bool    `json:"close_to_tray"`
 	// ConvertProfile 是简繁转换 profile（空串=关闭；s2t/t2s/s2tw/s2hk/s2t-variants）。
 	ConvertProfile string `json:"convert_profile,omitempty"`
+	// ThemeAccent 是「外观」里用户选的强调色（#rrggbb；空串=用封面色或默认色）。
+	// 老文件没有该键时留空，无需迁移。
+	ThemeAccent string `json:"theme_accent,omitempty"`
 }
 
 // DefaultPreferences 返回缺省偏好。
@@ -68,6 +71,7 @@ type preferencesWire struct {
 	PlayMode       *string  `json:"play_mode,omitempty"`
 	CloseToTray    *bool    `json:"close_to_tray,omitempty"`
 	ConvertProfile *string  `json:"convert_profile,omitempty"`
+	ThemeAccent    *string  `json:"theme_accent,omitempty"`
 }
 
 // NormalizePlayMode 收敛到四种取值；空串与未知值回落顺序播放。
@@ -123,6 +127,9 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.ConvertProfile != nil {
 		prefs.ConvertProfile = *wire.ConvertProfile
+	}
+	if wire.ThemeAccent != nil {
+		prefs.ThemeAccent = *wire.ThemeAccent
 	}
 	return prefs, nil
 }

@@ -320,6 +320,12 @@ type ShellDeps struct {
 	LoadPlayMode func() (string, error)
 	SavePlayMode func(mode string) error
 
+	// LoadAppearance / SaveAppearance 读写「外观」：theme 取
+	// system / light / dark，accent 取 #rrggbb（空串=跟随封面或默认色）。
+	// nil 时外观选择只在本次运行生效。
+	LoadAppearance func() (theme, accent string, err error)
+	SaveAppearance func(theme, accent string) error
+
 	// --- 设置：账号与安全（services.AccountSecurityService 适配）---
 	// DeviceSessions 拉登录设备列表；nil 时区块显示「未接入登录设备服务」。
 	DeviceSessions func(ctx context.Context) ([]DeviceSession, error)
@@ -703,15 +709,20 @@ type Shell struct {
 	qualityPick    int
 	convertProfile string
 	convertPick    int
-	updateState    searchState
-	updateInfo     *UpdateInfo
-	updateErr      string
-	updateBusy     bool
-	closeToTray    bool
-	storageDir     string
-	storageLib     string
-	about          string
-	accountKnown   bool
+	// 外观：themeMode 0=跟随系统 1=亮 2=暗；chosenAccent 非透明时覆盖封面色。
+	themeMode    int
+	themePick    int
+	accentHex    string
+	chosenAccent ui.Color
+	updateState  searchState
+	updateInfo   *UpdateInfo
+	updateErr    string
+	updateBusy   bool
+	closeToTray  bool
+	storageDir   string
+	storageLib   string
+	about        string
+	accountKnown bool
 
 	// --- 设置：诊断（崩溃记录只读缓存 + 导出状态） ---
 	crashRecords []diag.CrashRecord
@@ -860,6 +871,18 @@ func NewShell(deps ShellDeps) *Shell {
 		}
 	}
 	s.convertPick = convertIndex(s.convertProfile)
+	// 外观：跟随系统为缺省；accent 空串表示跟随封面/默认色。
+	if deps.LoadAppearance != nil {
+		theme, accent, err := deps.LoadAppearance()
+		if err != nil {
+			log.Printf("ui: 读取外观偏好失败: %v", err)
+		} else {
+			s.themeMode = normalizeThemeMode(theme)
+			s.accentHex = accent
+			s.chosenAccent = parseAccent(accent)
+		}
+	}
+	s.themePick = s.themeMode
 	// 关闭到托盘默认开启：读取失败也按开启显示，与实际关闭行为一致
 	// （main.go 读不到偏好时同样按开启处理）。
 	s.closeToTray = true
