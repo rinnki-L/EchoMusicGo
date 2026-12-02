@@ -109,6 +109,9 @@ func (s *Shell) registerShortcuts(c *ui.Context) {
 	if s.menu.open {
 		c.OnWindowShortcut(0, ui.KeyEscape, func() { s.closeCloudyMenu() })
 	}
+	if s.npOpen {
+		c.OnWindowShortcut(0, ui.KeyEscape, func() { s.closeNowPlaying() })
+	}
 	if s.cmdOpen {
 		c.OnWindowShortcut(0, ui.KeyEscape, func() { s.closeCommandPalette() })
 		c.OnWindowShortcut(0, ui.KeyUp, func() {

@@ -35,7 +35,11 @@ func (s *Shell) playerBar(c *ui.Context) {
 		// ---- 左段：封面 48 + 单行「标题 - 歌手」----
 		// Cloudy 的播放栏标题 13.5/600、歌手 12。
 		ui.Row(c).Width(sideW).Height(48).Gap(10).Children(func() {
-			s.coverElem(c, s.nowPlaying.CoverURL, 48, 48, CoverMedia)
+			// 点封面进 Now Playing（Cloudy bar 的封面是入口）。
+			npCover := s.coverElem(c, s.nowPlaying.CoverURL, 48, 48, CoverMedia)
+			if npCover.Clicked() {
+				s.toggleNowPlaying()
+			}
 			ui.Column(c).Grow(1).Gap(2).Justify(ui.Center).Children(func() {
 				title := "未在播放"
 				artist := "在搜索或歌单里点一首歌"

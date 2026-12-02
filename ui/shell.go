@@ -702,6 +702,11 @@ type Shell struct {
 	queueOpen bool
 	queueList ui.ListState
 
+	// Now Playing 全屏层：npBackground 取九种背景之一，npTab 为页签。
+	npOpen       bool
+	npBackground int
+	npTab        int
+
 	lyricsOpen   bool
 	lyricDoc     *LyricDoc
 	lyricsState  searchState
@@ -990,6 +995,8 @@ func (s *Shell) View(c *ui.Context) {
 		})
 	})
 
+	// Now Playing 全屏层压在主界面上，队列/歌词抽屉再压在它上面。
+	s.nowPlayingView(c)
 	if s.queueOpen {
 		s.queueDrawer(c)
 	}
