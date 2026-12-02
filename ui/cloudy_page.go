@@ -197,21 +197,6 @@ func cloudySkeletonRows(c *ui.Context, s cloudyShimmer, n int) {
 	})
 }
 
-// cloudySkeletonCards 是 Cloudy 的卡片网格骨架：方形封面 + 两行标题。
-func cloudySkeletonCards(c *ui.Context, s cloudyShimmer, n int, min float32) {
-	ui.Grid(c).Columns(cloudyColumns(c, min)).GapX(20).GapY(28).Children(func() {
-		for i := 0; i < n; i++ {
-			ui.Column(c.Key(i)).Gap(10).AlignItems(ui.Stretch).Children(func() {
-				s.bone(c, CardRadius).AspectRatio(1)
-				ui.Column(c).Gap(0).Children(func() {
-					s.text(c, contentCardTitleSize, 1.35).WidthPercent(92)
-					s.text(c, contentCardTitleSize, 1.35).WidthPercent(cloudyBoneWidth(i))
-				})
-			})
-		}
-	})
-}
-
 // cloudyEmpty 是列表空态：居中的图示与一行说明（ui_artist.go:empty）。
 func cloudyEmpty(c *ui.Context, msg string) {
 	t := c.Theme()

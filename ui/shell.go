@@ -705,7 +705,6 @@ type Shell struct {
 	// Now Playing 全屏层：npBackground 取九种背景之一，npTab 为页签。
 	npOpen       bool
 	npBackground int
-	npTab        int
 
 	lyricsOpen   bool
 	lyricDoc     *LyricDoc

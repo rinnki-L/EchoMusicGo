@@ -6,11 +6,13 @@ package ui
 //
 // docs/ui.md：一组是一个圆角 20 的卡片，行间 1px hairline，行高 48，
 // 名字 14/500、说明 12.5 muted，控件在行尾；危险动作红色。
+//
+// 注意：ui.Context 是每帧构建的瞬时值，不存进结构体（mygo vet 的 native
+// UI lifetime 检查），所以每个方法都显式接收 c。
 
 import "github.com/egoist/mygo/ui"
 
 type settingsKit struct {
-	c    *ui.Context
 	t    *ui.Theme
 	rows int
 }
@@ -18,44 +20,39 @@ type settingsKit struct {
 // newSettingsKit 开始一页设置。每组自己重置行序号（分隔线只画在组内的
 // 第二行起）。
 func (s *Shell) settingsKit(c *ui.Context) *settingsKit {
-	return &settingsKit{c: c, t: c.Theme()}
+	return &settingsKit{t: c.Theme()}
 }
 
 // group 是带标题的设置卡片。标题 12.5/600 muted，卡片 20 圆角 + hairline。
-func (k *settingsKit) group(title string, rows func()) {
-	ui.Text(k.c, title).FontSize(12.5).FontWeight(600).
+func (k *settingsKit) group(c *ui.Context, title string, rows func()) {
+	ui.Text(c, title).FontSize(12.5).FontWeight(600).
 		TextColor(k.t.TextMuted).Margin(18, 0, 8, 16)
-	card := ui.Column(k.c).FillWidth().Background(k.t.Surface).
+	card := ui.Column(c).FillWidth().Background(k.t.Surface).
 		Radius(PaneRadius).Border(0.5, k.t.Border)
 	card.Children(func() { k.rows = 0; rows() })
 }
 
 // row 是一个设置项：名字 + 说明 + 行尾控件。
-func (k *settingsKit) row(label, desc string, control func()) {
-	k.rowOf(label, desc, false, control)
+func (k *settingsKit) row(c *ui.Context, label, desc string, control func()) {
+	k.rowOf(c, label, desc, false, control)
 }
 
 // stateRow 是一个只读状态：值直接显示在行尾，而非控件。
-func (k *settingsKit) stateRow(label, value string) {
-	k.rowOf(label, "", false, func() {
-		ui.Text(k.c, value).FontSize(14).TextColor(k.t.TextMuted).
+func (k *settingsKit) stateRow(c *ui.Context, label, value string) {
+	k.rowOf(c, label, "", false, func() {
+		ui.Text(c, value).FontSize(14).TextColor(k.t.TextMuted).
 			SingleLine().Tooltip(value)
 	})
 }
 
-// sub 是上一项的子行，左侧多一条竖线表示从属（Cloudy settingsKit.sub）。
-func (k *settingsKit) sub(label, desc string, control func()) {
-	k.rowOf(label, desc, true, control)
-}
-
-func (k *settingsKit) rowOf(label, desc string, subRow bool, control func()) {
+func (k *settingsKit) rowOf(c *ui.Context, label, desc string, subRow bool, control func()) {
 	first := k.rows == 0
 	k.rows++
 	left := float32(20)
 	if subRow {
 		left = 48
 	}
-	row := ui.Row(k.c).FillWidth().MinHeight(48).
+	row := ui.Row(c).FillWidth().MinHeight(48).
 		Padding(4, 20, 4, left).Gap(16).AlignItems(ui.Center)
 	row.Draw(func(p *ui.Painter, b ui.Rect) {
 		if !first {
@@ -66,13 +63,13 @@ func (k *settingsKit) rowOf(label, desc string, subRow bool, control func()) {
 		}
 	})
 	row.Children(func() {
-		ui.Column(k.c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Text(k.c, label).FontSize(14).FontWeight(500).Shrink(1).MinWidth(0)
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
+			ui.Text(c, label).FontSize(14).FontWeight(500).Shrink(1).MinWidth(0)
 			if desc != "" {
-				ui.Text(k.c, desc).FontSize(12.5).TextColor(k.t.TextMuted).LineHeight(1.4)
+				ui.Text(c, desc).FontSize(12.5).TextColor(k.t.TextMuted).LineHeight(1.4)
 			}
 		})
-		ui.Row(k.c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(control)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(control)
 	})
 }
 
@@ -83,13 +80,8 @@ func settingSwitch(c *ui.Context, on *bool) ui.Element {
 }
 
 // settingPick 是几个短选项共用的分段控件（Cloudy 只有这一个分段控件）。
-func (k *settingsKit) pick(name string, selected *int, labels ...string) bool {
-	return cloudySegmentedNamed(k.c, name, selected, labels...)
-}
-
-// settingValue 是行尾的只读值。
-func settingValue(c *ui.Context, value string) {
-	ui.Text(c, value).FontSize(14).TextColor(c.Theme().TextMuted).SingleLine()
+func (k *settingsKit) pick(c *ui.Context, name string, selected *int, labels ...string) bool {
+	return cloudySegmentedNamed(c, name, selected, labels...)
 }
 
 // settingChoose 是「值 + ⌄」：点按打开一个选择（动作由调用方给出）。
@@ -107,21 +99,6 @@ func settingChoose(c *ui.Context, value string, action func()) ui.Element {
 		ui.Text(c, value).FontSize(14).TextColor(c.Theme().TextMuted).SingleLine()
 		ui.Icon(c, iconChevronDown).Size(14, 14).TextColor(c.Theme().TextMuted)
 	})
-	return b
-}
-
-// settingButton 是行尾的动作按钮；danger 用主题的危险色并置于组末。
-func settingButton(c *ui.Context, label string, danger bool) ui.Element {
-	t := c.Theme()
-	bg := t.SurfaceHover
-	fg := t.Text
-	if danger {
-		bg = t.Danger.Alpha(0.14)
-		fg = t.Danger
-	}
-	b := ui.ButtonBase(c).Height(32).PaddingX(14).Radius(ControlRadius).
-		Background(bg).TextColor(fg).Label(label)
-	b.Children(func() { ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(fg) })
 	return b
 }
 

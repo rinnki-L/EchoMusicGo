@@ -80,11 +80,11 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			k := s.settingsKit(c)
 			// 外观 → 播放 → 歌词 → 窗口 → 关于，按 Cloudy 设置分类排列。
 			s.appearanceSection(c, k)
-			k.group("播放", func() {
+			k.group(c, "播放", func() {
 				s.qualitySection(c, k)
 				s.volumeSection(c, k)
 			})
-			k.group("歌词", func() {
+			k.group(c, "歌词", func() {
 				s.convertSection(c, k)
 			})
 			s.infoSection(c, k)
@@ -92,16 +92,16 @@ func (s *Shell) settingsPage(c *ui.Context) {
 				s.accountSecuritySection(c, c.Theme())
 			}
 			if s.deps.LoadCloseToTray != nil || s.deps.SaveCloseToTray != nil {
-				k.group("窗口行为", func() {
+				k.group(c, "窗口行为", func() {
 					s.traySection(c, k)
 					s.windowSection(c, k)
 				})
 			} else if s.deps.ToggleMini != nil || s.deps.ToggleDesktopLyrics != nil {
-				k.group("窗口", func() { s.windowSection(c, k) })
+				k.group(c, "窗口", func() { s.windowSection(c, k) })
 			}
 			// 关于与诊断放在最后：既有测试的点击坐标依赖前面区块的位置，
 			// 追加在末尾不会把托盘/窗口开关挤出可视区。
-			k.group("关于", func() { s.aboutSection(c, k) })
+			k.group(c, "关于", func() { s.aboutSection(c, k) })
 			s.diagnosticsSection(c, c.Theme())
 			s.updateSection(c, c.Theme())
 			s.shortcutSection(c, c.Theme())
@@ -112,13 +112,13 @@ func (s *Shell) settingsPage(c *ui.Context) {
 // appearanceSection 是 Cloudy「外观」：跟随系统 / 亮 / 暗 + 强调色。
 // 切换立即生效并落盘（deps.LoadAppearance/SaveAppearance 存在时）。
 func (s *Shell) appearanceSection(c *ui.Context, k *settingsKit) {
-	k.group("外观", func() {
-		k.row("主题", "跟随系统时随桌面亮暗变化", func() {
-			if k.pick("主题", &s.themePick, "跟随系统", "亮色", "暗色") {
+	k.group(c, "外观", func() {
+		k.row(c, "主题", "跟随系统时随桌面亮暗变化", func() {
+			if k.pick(c, "主题", &s.themePick, "跟随系统", "亮色", "暗色") {
 				s.chooseTheme(s.themePick)
 			}
 		})
-		k.row("强调色", "默认取当前封面的主色", func() {
+		k.row(c, "强调色", "默认取当前封面的主色", func() {
 			for _, sw := range appearanceAccents {
 				selected := ui.Color{}
 				if sw.hex == s.accentHex || (s.accentHex == "" && sw.defaultOn) {
@@ -130,18 +130,18 @@ func (s *Shell) appearanceSection(c *ui.Context, k *settingsKit) {
 				}
 			}
 		})
-		k.row("液态玻璃", "关闭后面板与播放栏改用实色，减少透明合成开销。", func() {
+		k.row(c, "液态玻璃", "关闭后面板与播放栏改用实色，减少透明合成开销。", func() {
 			if settingSwitch(c, &s.glassOff).Changed() {
 				s.refresh()
 			}
 		})
-		k.row("动效", "完整保留全部动效；简洁只留颜色淡入；关闭则不动画。", func() {
-			if k.pick("动效", &s.motionLevel, "完整", "简洁", "关闭") {
+		k.row(c, "动效", "完整保留全部动效；简洁只留颜色淡入；关闭则不动画。", func() {
+			if k.pick(c, "动效", &s.motionLevel, "完整", "简洁", "关闭") {
 				s.refresh()
 			}
 		})
-		k.row("字体", "选择应用字体；默认跟随系统。", func() {
-			settingChoose(k.c, fontLabel(s.fontFamily), func() { s.openFontPicker() })
+		k.row(c, "字体", "选择应用字体；默认跟随系统。", func() {
+			settingChoose(c, fontLabel(s.fontFamily), func() { s.openFontPicker() })
 		})
 	})
 }
@@ -191,30 +191,30 @@ func (s *Shell) saveAppearance() {
 }
 
 // convertSection 是简繁转换设置：一个档位选择（关闭/简→繁/…），选中即保存。
-func (s *Shell) convertSection(_ *ui.Context, k *settingsKit) {
-	k.row("简繁转换", "把歌词按所选档位转换，选中即保存；关闭时保持原文。", func() {
-		if k.pick("简繁转换", &s.convertPick, convertLabels...) {
+func (s *Shell) convertSection(c *ui.Context, k *settingsKit) {
+	k.row(c, "简繁转换", "把歌词按所选档位转换，选中即保存；关闭时保持原文。", func() {
+		if k.pick(c, "简繁转换", &s.convertPick, convertLabels...) {
 			s.chooseConvertPick(s.convertPick)
 		}
 	})
-	k.stateRow("当前状态", "当前："+convertLabel(s.convertProfile))
+	k.stateRow(c, "当前状态", "当前："+convertLabel(s.convertProfile))
 }
 
-func (s *Shell) qualitySection(_ *ui.Context, k *settingsKit) {
-	k.row("默认音质", "选中即保存，下一次取址生效；正在播放的曲目不会重新加载。", func() {
+func (s *Shell) qualitySection(c *ui.Context, k *settingsKit) {
+	k.row(c, "默认音质", "选中即保存，下一次取址生效；正在播放的曲目不会重新加载。", func() {
 		// qualityPick 由 Segmented 在点击时写回，chooseQuality 再对齐；
 		// 不要每帧用 s.quality 覆盖，否则会抹掉刚点下的选择。
-		if k.pick("默认音质", &s.qualityPick, qualityLabels...) {
+		if k.pick(c, "默认音质", &s.qualityPick, qualityLabels...) {
 			if s.qualityPick >= 0 && s.qualityPick < len(qualityValues) {
 				s.chooseQuality(qualityValues[s.qualityPick])
 			}
 		}
 	})
-	k.stateRow("当前状态", "当前："+qualityLabel(s.quality))
+	k.stateRow(c, "当前状态", "当前："+qualityLabel(s.quality))
 }
 
 func (s *Shell) volumeSection(c *ui.Context, k *settingsKit) {
-	k.row("音量", "拖动立即生效，松手后保存。", func() {
+	k.row(c, "音量", "拖动立即生效，松手后保存。", func() {
 		vol := ui.Slider(c, &s.volume, 0, 1).Width(180).Label("音量")
 		if vol.Changed() {
 			s.volume = clampUnit(s.volume)
@@ -250,10 +250,10 @@ func (s *Shell) infoSection(c *ui.Context, k *settingsKit) {
 			}
 		}
 	}
-	k.group("存储与账号", func() {
-		s.infoRowCopy(k.c, k.t, "存储目录", dir)
-		s.infoRowCopy(k.c, k.t, "资料库文件", library)
-		s.infoRow(k.c, k.t, "当前账号", account)
+	k.group(c, "存储与账号", func() {
+		s.infoRowCopy(c, k.t, "存储目录", dir)
+		s.infoRowCopy(c, k.t, "资料库文件", library)
+		s.infoRow(c, k.t, "当前账号", account)
 	})
 }
 
@@ -284,12 +284,12 @@ func (s *Shell) infoRowCopy(c *ui.Context, t *ui.Theme, label, value string) {
 
 // aboutSection 的版本号来自 internal/version（ci-version.py 同步 mygo.json
 // 与 VERSION），不再用 go build 的 (devel) 冒充正式版本号。
-func (s *Shell) aboutSection(_ *ui.Context, k *settingsKit) {
-	k.stateRow("版本", version.Display())
-	k.stateRow("许可证", "AGPL-3.0（协议层 GPL-3.0 衍生）")
-	k.stateRow("版权", "Copyright © 2026 rinnki-L")
+func (s *Shell) aboutSection(c *ui.Context, k *settingsKit) {
+	k.stateRow(c, "版本", version.Display())
+	k.stateRow(c, "许可证", "AGPL-3.0（协议层 GPL-3.0 衍生）")
+	k.stateRow(c, "版权", "Copyright © 2026 rinnki-L")
 	if s.about != "" && s.about != version.Display() {
-		k.stateRow("构建信息", briefText(s.about))
+		k.stateRow(c, "构建信息", briefText(s.about))
 	}
 }
 
@@ -395,7 +395,7 @@ func (s *Shell) exportDiagnostic() {
 //
 // 关闭决策在 main.go：这里只改偏好，下一次关闭主窗才按新值走。
 func (s *Shell) traySection(c *ui.Context, k *settingsKit) {
-	k.row("最小化到托盘",
+	k.row(c, "最小化到托盘",
 		"开启后只隐藏窗口，音乐继续播放；真正退出走托盘菜单的「退出」。",
 		func() {
 			// 标签与开关同属一行可点区域，点文字也能切换。
@@ -428,7 +428,7 @@ func (s *Shell) setCloseToTray(on bool) {
 
 // windowSection 只在接线层提供了窗口动作时出现，避免假入口。
 func (s *Shell) windowSection(c *ui.Context, k *settingsKit) {
-	k.row("独立窗口", "迷你播放器与桌面歌词是独立窗口，可在这里开合。", func() {
+	k.row(c, "独立窗口", "迷你播放器与桌面歌词是独立窗口，可在这里开合。", func() {
 		if s.deps.ToggleMini != nil {
 			if iconButton(c, iconPictureInPicture, "迷你播放器", "打开迷你播放器").Clicked() {
 				s.deps.ToggleMini()
