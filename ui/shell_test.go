@@ -48,7 +48,11 @@ func newTestShell(deps ShellDeps) *Shell {
 	if deps.Login.CurrentUser == nil {
 		deps.Login.CurrentUser = func() (string, bool) { return "", false }
 	}
-	return NewShell(deps)
+	s := NewShell(deps)
+	// 既有测试默认断言的是旧的「发现」页；生产默认页改为 pageHome 后，
+	// 测试助手固定到 pageDiscover，保持原有行为（新首页用例显式设置 pageHome）。
+	s.page = pageDiscover
+	return s
 }
 
 func song(id, title string) domain.SearchSong {
@@ -471,16 +475,23 @@ func TestShellRenderSmoke(t *testing.T) {
 		t.Fatal("nil 依赖应显示「未接入」，而不是空白或 panic")
 	}
 
-	if err := tt.Click("我的"); err != nil {
-		t.Fatalf("点击「我的」失败: %v", err)
+	// 旧侧栏入口已移出侧栏；经 Ctrl+K 命令面板仍可到达（不删功能）。
+	s.openCommandPalette()
+	s.cmdQuery = "我的歌单"
+	tt.Frame()
+	if err := tt.Click("我的歌单"); err != nil {
+		t.Fatalf("命令面板「我的歌单」失败: %v", err)
 	}
 	tt.Frame()
 	if !tt.HasText("我的歌单") {
 		t.Fatal("我的页未渲染")
 	}
 
+	s.openCommandPalette()
+	s.cmdQuery = "搜索"
+	tt.Frame()
 	if err := tt.Click("搜索"); err != nil {
-		t.Fatalf("点击「搜索」失败: %v", err)
+		t.Fatalf("命令面板「搜索」失败: %v", err)
 	}
 	tt.Frame()
 	if !tt.HasText("搜索歌曲") || !tt.HasText("搜索关键词") {

@@ -1,0 +1,165 @@
+//go:build gpuscreen_home
+
+package ui
+
+// 真窗 GPU 截图：新版「为你推荐」首页 / 侧栏 / 搜索结果 / 账户菜单 /
+// 每日推荐 / 排行榜 / 我的主页，在真实 KDE Wayland 窗口、2x DPI 下渲染成
+// 2200×1440 PNG。仅 -tags gpuscreen_home 手工运行，不进 CI。
+//
+// 用法：
+//   ECHO_HOME_FRAMES=/tmp/opencode/home-gpu \
+//     go test -tags gpuscreen_home ./ui -run TestHomeGPUFrames -count=1
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	mygo "github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+
+	"probe/api/playlistcard"
+	"probe/api/rankcatalog"
+	"probe/domain"
+)
+
+func TestHomeGPUFrames(t *testing.T) {}
+
+func homeDemoSongs() []domain.SearchSong {
+	names := []string{"晴天", "七里香", "夜曲", "稻香", "告白气球", "半岛铁盒",
+		"简单爱", "以父之名", "菊花台", "青花瓷", "东风破", "发如雪"}
+	out := make([]domain.SearchSong, 0, len(names))
+	for i, n := range names {
+		out = append(out, domain.SearchSong{SongSummary: domain.SongSummary{
+			ID: fmt.Sprintf("%d", 1000+i), Hash: "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+			Title: n, AlbumID: "222",
+			Artists:    []domain.ArtistRef{{Name: "周杰伦"}},
+			DurationMS: func() *uint64 { v := uint64(225000); return &v }(),
+		}})
+	}
+	return out
+}
+
+func homeDemoShell() *Shell {
+	s := NewShell(ShellDeps{
+		Update: func(fn func()) { fn() },
+		// 非 nil 让侧栏「我的歌单 / 收藏的歌单」两组真正渲染（截图用假数据）。
+		MyPlaylists: func(ctx context.Context) ([]PlaylistRow, error) { return nil, nil },
+	})
+	songs := homeDemoSongs()
+	s.loggedIn = true
+	s.nickname = "里昂"
+	s.accountState = stateLoaded
+	s.accountInfo = &AccountInfo{
+		Nickname:  "里昂",
+		Biography: "喜欢在深夜听周杰伦。",
+		Badge:     "VIP",
+		Facts: []AccountFact{
+			{Label: "听歌", Value: "12345 首"},
+			{Label: "等级", Value: "LV.8"},
+		},
+	}
+	s.daily = mapRows(songs[:6])
+	s.dailyState = stateLoaded
+	s.homeRows = mapRows(songs[:8])
+	s.homeState = stateLoaded
+	s.newSongs = mapRows(songs)
+	s.newSongState = stateLoaded
+	s.styleRows = mapRows(songs[:8])
+	s.styleState = stateLoaded
+	rankTitles := []string{"飙升榜", "新歌榜", "热歌榜", "原创榜", "说唱榜", "国风榜"}
+	for i, title := range rankTitles {
+		id := uint64(100 + i)
+		s.ranks = append(s.ranks, rankcatalog.Rank{ID: &id, Title: title, UpdateFrequency: "每日更新"})
+	}
+	s.rankState = stateLoaded
+	for i := 0; i < 8; i++ {
+		s.topCards = append(s.topCards, playlistcard.PlaylistCard{ID: fmt.Sprintf("top-%d", i), Title: fmt.Sprintf("热歌推荐 %d", i), Creator: "小编"})
+	}
+	s.topState = stateLoaded
+	for i := 0; i < 6; i++ {
+		s.editorCards = append(s.editorCards, playlistcard.PlaylistCard{ID: fmt.Sprintf("ed-%d", i), Title: fmt.Sprintf("编辑精选 %d", i), Creator: "编辑"})
+	}
+	s.editorState = stateLoaded
+	s.newAlbumRegions = []NewAlbumRegionRow{{Key: "chn"}, {Key: "eur"}, {Key: "jpn"}, {Key: "kor"}}
+	s.newAlbumState = stateLoaded
+	s.playlists = []PlaylistRow{
+		{CloudListID: 1, Title: "我喜欢的音乐", Kind: "owned", SongCount: 128},
+		{CloudListID: 2, Title: "深夜循环", Kind: "owned", SongCount: 42},
+		{CloudListID: 3, Title: "周杰伦合集", Kind: "collected", SongCount: 87},
+		{CloudListID: 4, Title: "华语经典", Kind: "collected", SongCount: 61},
+	}
+	s.libraryState = stateLoaded
+	s.searchKeyword = "周杰伦"
+	s.query = "周杰伦"
+	s.results = mapRows(songs)
+	s.searchState = stateLoaded
+	s.searchCommitted = true
+	s.discoveryStarted = true
+	return s
+}
+
+func TestMain(m *testing.M) {
+	dir := os.Getenv("ECHO_HOME_FRAMES")
+	if dir == "" {
+		os.Exit(m.Run())
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		fmt.Println("mkdir:", err)
+		os.Exit(1)
+	}
+	mygo.App.WhenReady(func() {
+		s := homeDemoShell()
+		w := mygo.NewWindow(mygo.WindowOptions{
+			Title:          "EchoMusic home",
+			Width:          1100,
+			Height:         720,
+			UseContentSize: true,
+			Frameless:      true,
+			Content:        ui.View(ShellView(s)),
+		})
+		w.SetContentSize(1100, 720)
+		go func() {
+			time.Sleep(1400 * time.Millisecond)
+			shot := func(name string, apply func()) {
+				path := filepath.Join(dir, "home-"+name+".png")
+				if _, err := os.Stat(path); err == nil {
+					return
+				}
+				w.Update(func() { apply() })
+				time.Sleep(700 * time.Millisecond)
+				png, err := w.CapturePage()
+				if err != nil {
+					fmt.Println("capture", name, err)
+					return
+				}
+				if err := os.WriteFile(path, png, 0644); err != nil {
+					fmt.Println("write", name, err)
+					return
+				}
+				fmt.Println("wrote", path, len(png))
+			}
+			shot("01-home", func() { s.page = pageHome; s.menu.open = false })
+			shot("02-search-results", func() { s.page = pageSearch; s.menu.open = false })
+			shot("03-account-menu", func() {
+				s.page = pageHome
+				s.menu = cloudyMenuState{open: true, x: 24, y: 470, items: []cloudyMenuItem{
+					{Label: "我的主页", Icon: iconUser},
+					{Label: "设置", Icon: iconSettings},
+					{Label: "退出登录", Icon: iconClose, Danger: true},
+				}}
+			})
+			shot("04-daily", func() { s.menu.open = false; s.page = pageDaily })
+			shot("05-charts", func() { s.page = pageCharts })
+			shot("06-profile", func() { s.page = pageProfile })
+			mygo.App.Quit()
+		}()
+	})
+	if err := mygo.App.Run(); err != nil {
+		fmt.Println("run:", err)
+	}
+	os.Exit(0)
+}

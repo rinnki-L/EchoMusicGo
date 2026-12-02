@@ -1,0 +1,232 @@
+package ui
+
+// 新版侧栏（对照 Cloudy 1.4.2，AGPL-3.0，side_custom.go:sideList /
+// ui_account.go:myPlaylists / accountRow）。
+//
+// 结构：
+//   - 上半固定入口：为你推荐 / 每日推荐 / 私人 FM / 排行榜；搜索提交后动态
+//     出现「搜索结果」，点它回到上次搜索结果（不重新搜索）。
+//   - 下半两组可折叠：我的歌单（自建）/ 收藏的歌单。
+//   - 最底部：头像 + 昵称，点开菜单 我的主页 / 设置 / 退出登录。
+//
+// 移出侧栏的旧入口（发现/歌手分类/歌单分类/导入歌单/MV/最近播放/云盘/设置）
+// 仍可从账户菜单（设置）与 Ctrl+K 命令面板到达，功能不删（见 command_palette.go）。
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// sidebarTopItems 画侧栏上半的固定入口与动态「搜索结果」项。
+func (s *Shell) sidebarTopItems(c *ui.Context, t *ui.Theme) {
+	items := []struct {
+		p     page
+		label string
+	}{
+		{pageHome, "为你推荐"},
+		{pageDaily, "每日推荐"},
+		{pagePersonalFM, "私人 FM"},
+		{pageCharts, "排行榜"},
+	}
+	for _, item := range items {
+		entry := item
+		s.sidebarNavRow(c, t, navIcon(entry.p), entry.label, s.page == entry.p, func() {
+			s.navigate(entry.p)
+		})
+	}
+	// 搜索提交后动态出现「搜索结果」，点它回到上次搜索结果。
+	if strings.TrimSpace(s.searchKeyword) != "" {
+		s.sidebarNavRow(c, t, iconSearch, "搜索结果", s.page == pageSearch, func() {
+			s.openLastSearch()
+		})
+	}
+}
+
+// sidebarNavRow 画一条侧栏导航行（图标 + 文字，选中 accent）。
+func (s *Shell) sidebarNavRow(c *ui.Context, t *ui.Theme, icon *ui.SVG, label string, active bool, do func()) {
+	btn := ui.ButtonBase(c).FillWidth().Height(36).Gap(10).Padding(0, 10).
+		Radius(RadiusSmall).Label(label)
+	if active {
+		btn = btn.Background(s.pal.hover)
+	} else if btn.Hovered() {
+		btn = btn.Background(s.pal.hover)
+	}
+	iconColor := t.TextMuted
+	textColor := t.Text
+	if active {
+		iconColor = t.Accent
+		textColor = t.Accent
+	}
+	btn = btn.Children(func() {
+		ui.Icon(c, icon).Size(17, 17).TextColor(iconColor)
+		ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(textColor)
+		ui.Spacer(c).Grow(1)
+	})
+	if btn.Clicked() {
+		do()
+	}
+}
+
+// openLastSearch 回到上一次搜索结果：把输入框对齐到上次关键词再切到搜索页；
+// 结果还在就直接显示，否则用同一关键词重搜一次（不引入新的排序算法）。
+func (s *Shell) openLastSearch() {
+	kw := strings.TrimSpace(s.searchKeyword)
+	if kw == "" {
+		return
+	}
+	s.query = kw
+	s.suggestInput = kw
+	s.navigate(pageSearch)
+	if s.searchState != stateLoaded || len(s.results) == 0 {
+		s.doSearch()
+	}
+}
+
+// splitPlaylists 把 MyPlaylists 拆成自建（owned）与收藏（collected）两组。
+func (s *Shell) splitPlaylists() (owned, collected []PlaylistRow) {
+	for i := range s.playlists {
+		if s.playlists[i].Collected() {
+			collected = append(collected, s.playlists[i])
+		} else {
+			owned = append(owned, s.playlists[i])
+		}
+	}
+	return owned, collected
+}
+
+// sidebarPlaylistGroups 画「我的歌单」「收藏的歌单」两组（登录后）。
+func (s *Shell) sidebarPlaylistGroups(c *ui.Context, t *ui.Theme) {
+	if !s.loggedIn || s.deps.MyPlaylists == nil {
+		return
+	}
+	owned, collected := s.splitPlaylists()
+	s.sidebarGroup(c, t, "我的歌单", owned, &s.mineCollapsed, true)
+	s.sidebarGroup(c, t, "收藏的歌单", collected, &s.savedCollapsed, false)
+}
+
+// sidebarGroup 画一组可折叠歌单：标题行（点击折叠/展开）+ 自建组的
+// 刷新/导入/新建工具栏 + 歌单行。加载/失败/空各给一句提示。
+func (s *Shell) sidebarGroup(c *ui.Context, t *ui.Theme, title string, rows []PlaylistRow, collapsed *bool, mine bool) {
+	ui.Column(c).FillWidth().Gap(2).MarginTop(8).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(2).Children(func() {
+			toggle := ui.ButtonBase(c).Grow(1).Height(28).Padding(0, 8).Gap(6).
+				Radius(RadiusSmall).AlignItems(ui.Center).Label(title)
+			if toggle.Hovered() {
+				toggle = toggle.Background(t.Surface)
+			}
+			toggle = toggle.Children(func() {
+				ui.Text(c, title).TextColor(t.TextMuted).FontSize(CaptionSize).Bold()
+				ui.Spacer(c).Grow(1)
+				turn := float32(0)
+				if *collapsed {
+					turn = -90
+				}
+				ui.Icon(c, iconChevronDown).Size(12, 12).TextColor(t.TextMuted).
+					Rotate(toggle.AnimateTo("turn", turn, motionAnim(motionHover)))
+			})
+			if toggle.Clicked() {
+				*collapsed = !*collapsed
+				return
+			}
+			if mine {
+				if iconButton(c, iconRefresh, "刷新歌单", "刷新歌单").Clicked() {
+					s.loadLibrary()
+				}
+				if iconButton(c, iconImport, "导入外部歌单", "导入外部歌单").Clicked() {
+					s.importDialogOpen = true
+				}
+				if iconButton(c, iconPlus, "新建空歌单", "新建空歌单").Clicked() {
+					s.beginCreatePlaylist()
+				}
+			}
+		})
+		if *collapsed {
+			return
+		}
+		switch s.libraryState {
+		case stateLoading:
+			ui.Text(c, "加载中…").TextColor(t.TextMuted).FontSize(CaptionSize).Padding(0, 8)
+			return
+		case stateError:
+			ui.Text(c, "歌单加载失败").TextColor(t.TextMuted).FontSize(CaptionSize).Padding(0, 8)
+			return
+		case stateUnavailable:
+			return
+		}
+		if len(rows) == 0 {
+			msg := "暂无歌单"
+			if !mine {
+				msg = "暂无收藏"
+			}
+			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize).Padding(0, 8)
+			return
+		}
+		for i := range rows {
+			row := rows[i]
+			s.sidebarPlaylistRow(c, t, row)
+		}
+	})
+}
+
+// sidebarPlaylistRow 画一条侧栏歌单行；当前打开的详情页对应行高亮。
+func (s *Shell) sidebarPlaylistRow(c *ui.Context, t *ui.Theme, row PlaylistRow) {
+	active := s.page == pagePlaylist && s.detailRow.CloudListID == row.CloudListID
+	btn := ui.ButtonBase(c).FillWidth().Height(24).Padding(0, 8).
+		Radius(ControlRadius).Label(row.Title)
+	if active {
+		btn = btn.Background(selectedTone(t.Accent))
+	} else if btn.Hovered() {
+		btn = btn.Background(t.Surface)
+	}
+	textColor := t.Text
+	if active {
+		textColor = t.AccentText
+	}
+	btn = btn.Children(func() {
+		ui.Icon(c, iconLibrary).Size(13, 13).TextColor(t.TextMuted)
+		ui.Text(c, row.Title).FontSize(CaptionSize).TextColor(textColor).MaxLines(1)
+		ui.Spacer(c).Grow(1)
+	})
+	if btn.Clicked() {
+		s.openPlaylist(row)
+	}
+}
+
+// sidebarAccount 画侧栏最底部的账号区：登录后是头像+昵称（点开菜单 我的主页/
+// 设置/退出登录），未登录时是扫码登录。
+func (s *Shell) sidebarAccount(c *ui.Context, t *ui.Theme) {
+	if !s.loggedIn {
+		if primaryButton(c, "扫码登录").Clicked() {
+			s.openLogin()
+		}
+		ui.Text(c, "未登录：可浏览发现页，歌单与每日推荐需登录").
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+		return
+	}
+	name := s.nickname
+	if name == "" {
+		name = "已登录"
+	}
+	btn := ui.ButtonBase(c).FillWidth().Height(40).Padding(0, 8).Gap(10).
+		Radius(RadiusSmall).AlignItems(ui.Center).Justify(ui.Start).Label("账号菜单")
+	if btn.Hovered() {
+		btn = btn.Background(s.pal.hover)
+	}
+	btn = btn.Children(func() {
+		ui.Avatar(c, name, nil)
+		ui.Column(c).Gap(2).Grow(1).Children(func() {
+			ui.Text(c, name).FontSize(BodySize).MaxLines(1)
+			ui.Text(c, "已登录").TextColor(t.TextMuted).FontSize(CaptionSize)
+		})
+		ui.Icon(c, iconChevronDown).Size(14, 14).TextColor(t.TextMuted)
+	})
+	if btn.Clicked() {
+		b := btn.Bounds()
+		s.openCloudyMenu(b.X, b.Y+b.H+4, []cloudyMenuItem{
+			{Label: "我的主页", Icon: iconUser, Do: func() { s.navigate(pageProfile) }},
+			{Label: "设置", Icon: iconSettings, Do: func() { s.navigate(pageSettings) }},
+			{Label: "退出登录", Icon: iconClose, Danger: true, Do: func() { s.logout() }},
+		})
+	}
+}

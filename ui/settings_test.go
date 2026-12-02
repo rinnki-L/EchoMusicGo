@@ -283,11 +283,14 @@ func TestSettingsCloseToTrayNotWired(t *testing.T) {
 
 func TestSidebarOpensSettings(t *testing.T) {
 	s := newTestShell(ShellDeps{})
-	// 侧栏导航区可滚动；窗口拉高到 900 让 11 个导航项都在可视区内，点「设置」。
+	// 设置入口已移出侧栏，经 Ctrl+K 命令面板仍可到达；窗口拉高到 900。
 	tt := ui.NewTester(ShellView(s), 960, 900)
 	tt.Frame()
+	s.openCommandPalette()
+	s.cmdQuery = "设置"
+	tt.Frame()
 	if err := tt.Click("设置"); err != nil {
-		t.Fatalf("点击侧栏「设置」失败: %v", err)
+		t.Fatalf("命令面板「设置」失败: %v", err)
 	}
 	tt.Frame()
 	if s.page != pageSettings || !tt.HasText("默认音质") {

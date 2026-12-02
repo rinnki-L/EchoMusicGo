@@ -288,7 +288,7 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
      真实数据渲染、线上协议形态。
 - S23（2026-12-02）保真二轮（用户拿 Cloudy 宣传图复核后重规划）：
   - 首轮 S19 只做了字形/控件换皮，未达宣传图的沉浸式视觉。三个子代理逐文件读了
-    Cloudy 源码（`/tmp/opencode/cloudy/internal/app/`），重规划后按优先级落地：
+    Cloudy 源码（`/home/rinnki/项目/cloudy/internal/app/`），重规划后按优先级落地：
     默认深色（偏好为空时）、每日推荐卡按 `ui_daily.go` 源码比例（212 高/24 圆角/
     Oklab 封面取色/240px 日期水印/三首歌/156px 封套+146px 黑胶）、推荐区改多列
     正方形封面卡墙、Now Playing 改 Cloudy 舞台页（歌词/律动/待播清单页签 + 居中
@@ -340,6 +340,29 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
     `FavoriteState("泪流决堤")=true`、`favoriteCount=10204`、`commentCount=110`、
     `Comments(music, 743518222)` total=110 且返回真实评论。证明 likedRow 选默认收藏歌单、
     收藏数/评论数/评论读端点与真实响应形态一致。
+- S25（2026-12-02）「为你推荐」首页 + 左侧栏按 Cloudy 结构复刻（AGPL-3.0；本次为**结构+视觉对齐，非像素级**）：
+  - **默认页**改为 `pageHome`「为你推荐」（`NewShell` 的 `page: pageHome`；测试助手
+    `newTestShell` 仍 pin `pageDiscover` 以保持既有测试语义）。
+  - **左侧栏** `ui/sidebar_nav.go`：上半固定入口 为你推荐 / 每日推荐 / 私人 FM / 排行榜，
+    搜索提交后动态出现「搜索结果」（`openLastSearch` 回到上次结果，不重搜）；下半
+    「我的歌单」「收藏的歌单」两组可折叠（自建组带 刷新/导入/新建 工具栏）；底部头像+昵称
+    菜单含 我的主页 / 设置 / 退出登录。旧侧栏入口（发现/歌手分类/歌单分类/导入歌单/MV/
+    最近播放/云盘/设置）移出，设置进账户菜单、其余全部进 `Ctrl+K` 命令面板，功能不删。
+  - **首页** `ui/home.go`：问候语+日期、每日推荐大卡、今日为你推荐（`home_discover` 歌曲卡墙）、
+    官方榜单、推荐歌单，另加 新歌/新碟/风格推荐/编辑精选。**无端点的首页区块（私人雷达/听歌周报）
+    省略、不造假数据**，见 `docs/architecture/12-home-sidebar.md` 与 `11-cloudy-only.md`。
+  - **新页** `pageDaily`（每日推荐）/`pageCharts`（排行榜）/`pageProfile`（我的主页，账号 facts +
+    创建/收藏歌单，仅用现有 Account/Playlist 端点）。全部复用现有端点，本次未新增协议。
+  - **验证**：`gofmt -l` 干净；`go build ./...`、`go build -tags e2e ./...`、`go vet ./...`、
+    `go mod tidy -diff`、`go tool mygo vet .`、`staticcheck`(SA*+U1000) 全绿；`go test -race ./...`
+    全绿；覆盖率 **69.0%**（门禁 68.8%）。真窗截图：`ui/zz_home_gpuscreen_test.go`
+    （`-tags gpuscreen_home`，不进 CI）在 KDE Wayland 1100×720 DIP（2x → **2200×1440**）产出
+    `/tmp/opencode/home-gpu/home-{01-home,02-search-results,03-account-menu,04-daily,05-charts,06-profile}.png`
+    （首页截图可见侧栏两组歌单、底部账号）。
+  - **未验证/待验**：登录态真实数据渲染；与 Cloudy `docs/media` 的逐像素对照（本次只到结构+视觉，
+    非像素级）。「为你推荐」页进一步做到**像素级 + 完整动效**复刻列为后续独立 Goal。
+  - **既有测试的少量适配**：`shell_test`/`settings_test` 的旧侧栏点击改走命令面板；`discovery_test`
+    的区块顺序改为按页面正文标签次序断言（侧栏复用了「为你推荐/每日推荐/排行榜」同名标签）。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。UI 基础件（S12–S16）：`ui/theme.go`（上游语义 token）、`titlebar.go`（自绘标题栏）、`nav.go`、`playerbar.go`（S18 起 Cloudy 80px 浮动玻璃胶囊）、`account.go`、`cards.go`、`covercolor.go`、`atmosphere.go`、`pagechrome.go`、`glyphs.go`，以及 `main_e2e.go`（`//go:build e2e`）+ `tools/e2e/README.md`。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：
   - 发现页榜单卡 / 推荐歌单卡接入曲目详情（`pageTracks`）；推荐歌单走
@@ -382,7 +405,7 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
 
 ## 本地文档在哪
 
-提示词、共享契约、各线任务文档已移出仓库（`03dbbb8`），备份在 `/home/rinnki/项目/EchoMusicGo-devdocs-backup/`（`PROMPT.md` + `docs/00-SHARED-CONTRACT.md` + `M0~M5-*.md`）。`.gitignore` 挡住 `/docs/*` 但**放行 `/docs/architecture/`**；`AGENTS.md`、`LESSON.md`、`docs/architecture/01~09` 均随仓库走。
+提示词、共享契约、各线任务文档已移出仓库（`03dbbb8`），备份在 `/home/rinnki/项目/EchoMusicGo-devdocs-backup/`（`PROMPT.md` + `docs/00-SHARED-CONTRACT.md` + `M0~M5-*.md`）。`.gitignore` 挡住 `/docs/*` 但**放行 `/docs/architecture/`**；`AGENTS.md`、`LESSON.md`、`docs/architecture/01~12` 均随仓库走（含新增的 10 UI 评审 / 11 Cloudy-only / 12 首页与侧栏）。
 
 ## 新机器 / 构建
 
@@ -394,7 +417,7 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
 
 | 情形 | 读 |
 | --- | --- |
-| **架构、端点怎么写、怎么跟进上游、当前进度** | **`docs/architecture/01~09`（随仓库走，最高优先级）**：01 架构 / 02 端点模板 / 03 端点清单 / 04 上游同步 / 05 规范 / 06 交付与进度 / 07~08 L1 契约卡片 / 09 手验清单（S5 收尾 + S6 界面补完） |
+| **架构、端点怎么写、怎么跟进上游、当前进度** | **`docs/architecture/01~12`（随仓库走，最高优先级）**：01 架构 / 02 端点模板 / 03 端点清单 / 04 上游同步 / 05 规范 / 06 交付与进度 / 07~08 L1 契约卡片 / 09 手验清单（S5 收尾 + S6 界面补完）/ 10 UI 评审 / 11 Cloudy-only / 12 首页与侧栏 |
 | 要不要立规、两难取舍、判断值不值得加门禁 | dev skill（《决策规则》§六：观察 → 记录 → 三次晋升 → 机器固化） |
 | 本次踩到或怀疑踩到的具体坑（解码 panic、签名、播放器、UI 状态） | `LESSON.md` 对应分节 |
 | 类型 / 常量 / 错误码 / 依赖方向契约 | `/home/rinnki/项目/EchoMusicGo-devdocs-backup/docs/00-SHARED-CONTRACT.md`（源码优先） |

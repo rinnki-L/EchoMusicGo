@@ -33,6 +33,10 @@ var cloudySmokePages = []struct {
 	{"playlist-tags", pagePlaylistTags},
 	{"import", pageImportPlaylist},
 	{"mv", pageMV},
+	{"home", pageHome},
+	{"daily", pageDaily},
+	{"charts", pageCharts},
+	{"profile", pageProfile},
 }
 
 func TestCloudyPagesSmoke(t *testing.T) {

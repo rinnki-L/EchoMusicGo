@@ -374,15 +374,28 @@ func TestDiscoverySectionOrder(t *testing.T) {
 	tt.Frame()
 
 	order := []string{"每日推荐", "为你推荐", "风格推荐", "推荐歌单", "编辑精选", "新碟", "新歌", "排行榜"}
-	prev := float32(-1)
+	// 新版侧栏也复用了「为你推荐 / 每日推荐 / 排行榜」等词，直接 tt.Find 会命中
+	// 侧栏项而非页面区块。这里按 Texts 中每个标题的**最后**一次出现（侧栏标签
+	// 都在前、页面区块在后）比较先后，验证的是发现页正文的区块顺序。
+	texts := tt.Texts()
+	last := func(title string) int {
+		idx := -1
+		for i, tx := range texts {
+			if tx == title {
+				idx = i
+			}
+		}
+		return idx
+	}
+	prev := -1
 	for _, title := range order {
-		r, ok := tt.Find(title)
-		if !ok {
+		idx := last(title)
+		if idx < 0 {
 			t.Fatalf("区块标题 %q 未渲染", title)
 		}
-		if r.Y <= prev {
-			t.Fatalf("区块 %q 的 Y=%.1f 未在上一区块 (%.1f) 之下，顺序错误", title, r.Y, prev)
+		if idx <= prev {
+			t.Fatalf("区块 %q 的渲染次序（%d）未在上一区块（%d）之后，顺序错误", title, idx, prev)
 		}
-		prev = r.Y
+		prev = idx
 	}
 }

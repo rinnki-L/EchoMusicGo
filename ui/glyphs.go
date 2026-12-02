@@ -103,9 +103,31 @@ var (
 		`<path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/>`)
 )
 
+// 新版侧栏/首页/个人页图标（为你推荐 / 每日推荐 / 排行榜 / 用户）。
+var (
+	iconHome = iconSVG(`<path d="M3 10.5 12 3l9 7.5"/>` +
+		`<path d="M5 9.5V21h5v-6h4v6h5V9.5"/>`)
+	iconCharts = iconSVG(`<path d="M3 21h18"/>` +
+		`<rect x="5" y="12" width="3.5" height="8" rx="1"/>` +
+		`<rect x="10.2" y="7" width="3.5" height="13" rx="1"/>` +
+		`<rect x="15.5" y="10" width="3.5" height="10" rx="1"/>`)
+	iconCalendar = iconSVG(`<rect x="3" y="4.5" width="18" height="16" rx="2"/>` +
+		`<path d="M3 9.5h18M8 3v3M16 3v3"/>`)
+	iconUser = iconSVG(`<circle cx="12" cy="8" r="4"/>` +
+		`<path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>`)
+)
+
 // navIcon 返回侧栏导航项的图标。
 func navIcon(p page) *ui.SVG {
 	switch p {
+	case pageHome:
+		return iconHome
+	case pageDaily:
+		return iconCalendar
+	case pageCharts:
+		return iconCharts
+	case pageProfile:
+		return iconUser
 	case pageDiscover:
 		return iconDiscover
 	case pageSearch:

@@ -399,6 +399,16 @@ const (
 	pageImportPlaylist
 	// pageMV 是「MV」页（收藏 MV 列表 + ui/video 播放）。
 	pageMV
+	// pageHome 是新的 Cloudy 首页「为你推荐」：问候语+日期、每日推荐大卡、
+	// 今日为你推荐、官方榜单、推荐歌单，以及本项目有端点的首页区块。
+	// 应用默认落在这一页（对照 Cloudy ui_pages.go:homePage）。
+	pageHome
+	// pageDaily 是独立的「每日推荐」页（大卡 + 完整歌曲列表）。
+	pageDaily
+	// pageCharts 是独立的「排行榜」页（官方榜单 + 全部榜单）。
+	pageCharts
+	// pageProfile 是「我的主页」个人页（账号资料 facts + 创建/收藏歌单）。
+	pageProfile
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -790,6 +800,10 @@ type Shell struct {
 	sidebarWidth     float32
 	sidebarCollapsed bool
 	sideDragging     bool
+	// 新版侧栏下半「我的歌单」「收藏的歌单」两组的折叠态（对照 Cloudy
+	// side_custom.go 的 mineCollapsed / savedCollapsed）。
+	mineCollapsed  bool
+	savedCollapsed bool
 
 	// Ctrl+K 命令面板。
 	cmdOpen      bool
@@ -884,7 +898,7 @@ func NewShell(deps ShellDeps) *Shell {
 	s := &Shell{
 		deps:          deps,
 		update:        deps.Update,
-		page:          pageDiscover,
+		page:          pageHome,
 		player:        deps.Player,
 		volume:        1,
 		login:         loginClosed,
@@ -1017,8 +1031,11 @@ func (s *Shell) View(c *ui.Context) {
 	if s.lyricsOpen {
 		s.ensureLyrics()
 	}
-	if s.page == pageDiscover {
+	if s.page == pageHome || s.page == pageDiscover || s.page == pageDaily || s.page == pageCharts {
 		s.ensureDiscovery()
+	}
+	if s.page == pageProfile {
+		s.ensureLibrary()
 	}
 	if s.page == pageLibrary {
 		s.ensureLibrary()
@@ -1099,6 +1116,10 @@ func (s *Shell) switchPage(p page) {
 	s.page = p
 	s.notice = ""
 	switch p {
+	case pageHome, pageDaily, pageCharts:
+		s.ensureDiscovery()
+	case pageProfile:
+		s.ensureLibrary()
 	case pageDiscover:
 		s.ensureDiscovery()
 	case pageLibrary:
@@ -1198,7 +1219,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 			}
 		})
 		// Cloudy 的全局搜索在侧栏顶部；提交后切到搜索页，沿用原来的
-		// 搜索/历史/联想逻辑。
+		// 搜索/历史/联想逻辑。提交后侧栏会出现动态「搜索结果」项。
 		field := ui.SearchField(c.Key("sidebarSearch"), &s.query).
 			Label("全局搜索").Placeholder("搜索歌曲").FillWidth()
 		if field.Submitted() {
@@ -1207,55 +1228,15 @@ func (s *Shell) sidebar(c *ui.Context) {
 		}
 		ui.Divider(c)
 
-		// 导航区可滚动：加入「我的歌单」子列表后行数会变多，让滚动区吸收增长，
-		// 底部登录/账号区固定不被挤出（上游 SidebarNavigation 同样是可滚动列表）。
+		// 导航区可滚动：上半是五个固定入口（为你推荐/每日推荐/私人 FM/
+		// 排行榜 + 动态搜索结果），下半是「我的歌单」「收藏的歌单」两组，
+		// 底部账号区固定不被挤出（对照 Cloudy side_custom.go:sideList）。
 		ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {
 			ui.Scroll(c).Absolute().Left(0).Top(0).FillWidth().FillHeight().
 				TrackScroll(&s.navScroll).Children(func() {
-				ui.Column(c).FillWidth().Gap(6).Children(func() {
-					nav := []struct {
-						p     page
-						label string
-					}{
-						{pageDiscover, "发现"},
-						{pageSearch, "搜索"},
-						{pageArtists, "歌手分类"},
-						{pagePersonalFM, "私人 FM"},
-						{pageLibrary, "我的"},
-						{pagePlaylistTags, "歌单分类"},
-						{pageImportPlaylist, "导入歌单"},
-						{pageMV, "MV"},
-						{pageRecent, "最近播放"},
-						{pageCloud, "云盘"},
-						{pageSettings, "设置"},
-					}
-					for _, item := range nav {
-						entry := item
-						active := s.navActive(entry.p)
-						btn := ui.ButtonBase(c).FillWidth().Height(36).Gap(10).Padding(0, 10).
-							Radius(RadiusSmall).Label(entry.label)
-						if active {
-							btn = btn.Background(s.pal.hover)
-						} else if btn.Hovered() {
-							btn = btn.Background(s.pal.hover)
-						}
-						iconColor := t.TextMuted
-						textColor := t.Text
-						if active {
-							iconColor = t.Accent
-							textColor = t.Accent
-						}
-						btn = btn.Children(func() {
-							ui.Icon(c, navIcon(entry.p)).Size(17, 17).TextColor(iconColor)
-							ui.Text(c, entry.label).FontSize(13.5).FontWeight(500).TextColor(textColor)
-							ui.Spacer(c).Grow(1)
-						})
-						if btn.Clicked() {
-							s.navigate(entry.p)
-						}
-					}
-					// 「我的歌单」子列表（登录后显示，点击直接进歌单详情）。
-					s.sidebarPlaylists(c, t)
+				ui.Column(c).FillWidth().Gap(4).Children(func() {
+					s.sidebarTopItems(c, t)
+					s.sidebarPlaylistGroups(c, t)
 				})
 			})
 			// 有溢出时才出现上下边缘渐隐（Cloudy ui_main.go:518）。
@@ -1272,33 +1253,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 		})
 
 		ui.Divider(c)
-		if s.loggedIn {
-			name := s.nickname
-			if name == "" {
-				name = "已登录"
-			}
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Avatar(c, name, nil)
-				ui.Column(c).Gap(2).Grow(1).Children(func() {
-					ui.Text(c, name).FontSize(BodySize).MaxLines(1)
-					ui.Text(c, "已登录").TextColor(t.TextMuted).FontSize(CaptionSize)
-				})
-				menuBtn := iconButton(c, iconChevronDown, "账号菜单", "账号菜单")
-				if menuBtn.Clicked() {
-					b := menuBtn.Bounds()
-					s.openCloudyMenu(b.X, b.Y+b.H+4, []cloudyMenuItem{
-						{Label: "账号资料", Icon: iconInfo, Do: func() { s.navigate(pageSettings) }},
-						{Label: "退出登录", Icon: iconClose, Danger: true, Do: func() { s.logout() }},
-					})
-				}
-			})
-		} else {
-			if primaryButton(c, "扫码登录").Clicked() {
-				s.openLogin()
-			}
-			ui.Text(c, "未登录：可浏览发现页，歌单与每日推荐需登录").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-		}
+		s.sidebarAccount(c, t)
 
 		// Cloudy sidebarResizer：右缘 6px 可拖宽，双击复位。
 		if !s.sidebarCollapsed {
@@ -1336,68 +1291,6 @@ func (s *Shell) saveSidebarWidth() {
 	}
 }
 
-// sidebarPlaylists 在侧栏导航下方列出「我的歌单」子列表（对照上游
-// SidebarPlaylistHeader + SidebarPlaylistRow）。仅在登录后显示；点击进歌单详情，
-// 当前打开的歌单高亮。加载/失败/空各给一句提示，不占满侧栏。
-func (s *Shell) sidebarPlaylists(c *ui.Context, t *ui.Theme) {
-	if !s.loggedIn || s.deps.MyPlaylists == nil {
-		return
-	}
-	ui.Column(c).FillWidth().Gap(2).Children(func() {
-		// 「我的歌单」标题行 + 刷新/导入/新建（对照上游 SidebarPlaylistHeader 的工具栏）。
-		// 标签用「刷新歌单 / 导入外部歌单 / 新建空歌单」，避免与「我的」页的同名按钮冲突。
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(2).Children(func() {
-			ui.Text(c, "我的歌单").TextColor(t.TextMuted).FontSize(CaptionSize).Bold().Grow(1)
-			if iconButton(c, iconRefresh, "刷新歌单", "刷新歌单").Clicked() {
-				s.loadLibrary()
-			}
-			if iconButton(c, iconImport, "导入外部歌单", "导入外部歌单").Clicked() {
-				s.importDialogOpen = true
-			}
-			if iconButton(c, iconPlus, "新建空歌单", "新建空歌单").Clicked() {
-				s.beginCreatePlaylist()
-			}
-		})
-		switch s.libraryState {
-		case stateLoading:
-			ui.Text(c, "加载中…").TextColor(t.TextMuted).FontSize(CaptionSize).Padding(0, 8)
-			return
-		case stateError:
-			ui.Text(c, "歌单加载失败").TextColor(t.TextMuted).FontSize(CaptionSize).Padding(0, 8)
-			return
-		case stateUnavailable:
-			return
-		}
-		if len(s.playlists) == 0 {
-			ui.Text(c, "暂无歌单").TextColor(t.TextMuted).FontSize(CaptionSize).Padding(0, 8)
-			return
-		}
-		for i := range s.playlists {
-			row := s.playlists[i]
-			active := s.page == pagePlaylist && s.detailRow.CloudListID == row.CloudListID
-			btn := ui.ButtonBase(c).FillWidth().Height(24).Padding(0, 8).
-				Radius(ControlRadius).Label(row.Title)
-			if active {
-				btn = btn.Background(selectedTone(t.Accent))
-			} else if btn.Hovered() {
-				btn = btn.Background(t.Surface)
-			}
-			textColor := t.Text
-			if active {
-				textColor = t.AccentText
-			}
-			btn = btn.Children(func() {
-				ui.Icon(c, iconLibrary).Size(13, 13).TextColor(t.TextMuted)
-				ui.Text(c, row.Title).FontSize(CaptionSize).TextColor(textColor).MaxLines(1)
-				ui.Spacer(c).Grow(1)
-			})
-			if btn.Clicked() {
-				s.openPlaylist(row)
-			}
-		}
-	})
-}
-
 func (s *Shell) contentArea(c *ui.Context) {
 	// 内容区是浮在 shell 底上的主面板：上游 main #29292b + cardRadius 10，
 	// 左右留白 32（Theme.qml:92/99）。
@@ -1406,6 +1299,14 @@ func (s *Shell) contentArea(c *ui.Context) {
 	panel := ui.Box(c).Fill().Grow(1).Background(s.pal.bg)
 	panel.Padding(20, PageInset, 84+12, PageInset).Gap(10).Children(func() {
 		switch s.page {
+		case pageHome:
+			s.homePage(c)
+		case pageDaily:
+			s.dailyPage(c)
+		case pageCharts:
+			s.chartsPage(c)
+		case pageProfile:
+			s.profilePage(c)
 		case pageDiscover:
 			s.discoveryPage(c)
 		case pageSearch:

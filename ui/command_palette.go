@@ -19,12 +19,17 @@ type commandItem struct {
 // commands 是面板的全部命令；顺序即无输入时的展示顺序。
 func (s *Shell) commands() []commandItem {
 	return []commandItem{
+		{label: "为你推荐", hint: "首页：每日推荐与榜单", icon: iconHome, run: func() { s.navigate(pageHome) }},
+		{label: "每日推荐", hint: "根据口味每日更新", icon: iconCalendar, run: func() { s.navigate(pageDaily) }},
+		{label: "排行榜", hint: "官方榜单与全部榜单", icon: iconCharts, run: func() { s.navigate(pageCharts) }},
+		{label: "我的主页", hint: "账号资料与我的歌单", icon: iconUser, run: func() { s.navigate(pageProfile) }},
 		{label: "发现", hint: "浏览榜单与推荐", icon: iconDiscover, run: func() { s.navigate(pageDiscover) }},
 		{label: "搜索", hint: "搜索歌曲、歌手与专辑", icon: iconSearch, run: func() { s.navigate(pageSearch) }},
 		{label: "歌手分类", hint: "按性别与曲风浏览", icon: iconArtists, run: func() { s.navigate(pageArtists) }},
 		{label: "私人 FM", hint: "连续推荐", icon: iconFM, run: func() { s.navigate(pagePersonalFM) }},
 		{label: "我的歌单", hint: "自建与收藏", icon: iconLibrary, run: func() { s.navigate(pageLibrary) }},
 		{label: "歌单分类", hint: "按标签浏览", icon: iconTag, run: func() { s.navigate(pagePlaylistTags) }},
+		{label: "导入歌单", hint: "从分享链接导入", icon: iconImport, run: func() { s.navigate(pageImportPlaylist) }},
 		{label: "最近播放", hint: "本机与云端历史", icon: iconRecent, run: func() { s.navigate(pageRecent) }},
 		{label: "云盘", hint: "音乐云盘", icon: iconCloud, run: func() { s.navigate(pageCloud) }},
 		{label: "MV", hint: "收藏的视频", icon: iconPlay, run: func() { s.navigate(pageMV) }},
