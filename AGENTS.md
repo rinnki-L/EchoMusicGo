@@ -323,7 +323,7 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
     评论读写用现有 comment_* 端点。未新增 470c938 之外的协议。
   - **验证**：`gofmt -l` 干净；`go build ./...`、`go build -tags e2e ./...`、
     `go vet ./...`、`go mod tidy -diff`、`go tool mygo vet .`、`/tmp/scbin/staticcheck ./...`
-    （SA*+U1000）全绿；`go test -race ./...` 全绿；覆盖率 69.2%（门禁 68.8%，新增
+    （SA*+U1000）全绿；`go test -race ./...` 全绿；覆盖率 69.1%（门禁 68.8%，新增
     `player/analysis_test.go` 合成 PCM、`ui/nowplaying_test.go` 五页签/律动菜单/评论抽屉/
     封面墙/红心/背景切换/分析暂停、`ui/backdrop_test.go` 八景编译、`services/favorite_test.go`
     likedRow+加/移）。**真窗 GPU 截图**：`ui/zz_gpuscreen_test.go`（`-tags gpuscreen`，
