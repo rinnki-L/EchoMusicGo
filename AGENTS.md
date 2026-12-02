@@ -331,9 +331,15 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
     产出 `/tmp/opencode/np-gpu/np-{01..09,bg-0..8}.png`：五页签、评论抽屉、律动三风格+火花、
     九种背景（八景 shader 真 GPU 像素 + 封面色静态）、分析播放/暂停。Tester 软件帧在
     `/tmp/opencode/npframes/`（八景退回渐层）。
-  - **未验证（需登录态/真机）**：登录态下红心写默认收藏歌单与评论读写的**真网**手验
-    （`tools/livecheck`/真账号；演示数据已覆盖 UI 路径）；与 Cloudy `docs/media/*.webp` /
-    `backdrops.jpg` 的逐像素观感对照（八景已真 GPU 渲染，着色器为逐景移植，非像素级复刻）。
+  - **未验证（需登录态/真机）**：登录态下红心**写**默认收藏歌单（加/移）与评论**发/回复/删**的
+    真网手验——这些会改动真实账号数据，需用户在场确认；读侧已在真实账号上验证（见下）。
+    与 Cloudy `docs/media/*.webp` / `backdrops.jpg` 的逐像素观感对照（八景已真 GPU 渲染，
+    着色器为逐景移植，非像素级复刻）。
+  - **登录态读侧真网实测（只读，未改账号）**：用本机 `~/.config/echo-music-go` 凭证对真实账号
+    （uid 已登录）跑只读探针：`Playlists` 4 个、likedRow→列表 id 2、收藏歌单 213 首、
+    `FavoriteState("泪流决堤")=true`、`favoriteCount=10204`、`commentCount=110`、
+    `Comments(music, 743518222)` total=110 且返回真实评论。证明 likedRow 选默认收藏歌单、
+    收藏数/评论数/评论读端点与真实响应形态一致。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。UI 基础件（S12–S16）：`ui/theme.go`（上游语义 token）、`titlebar.go`（自绘标题栏）、`nav.go`、`playerbar.go`（S18 起 Cloudy 80px 浮动玻璃胶囊）、`account.go`、`cards.go`、`covercolor.go`、`atmosphere.go`、`pagechrome.go`、`glyphs.go`，以及 `main_e2e.go`（`//go:build e2e`）+ `tools/e2e/README.md`。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：
   - 发现页榜单卡 / 推荐歌单卡接入曲目详情（`pageTracks`）；推荐歌单走
