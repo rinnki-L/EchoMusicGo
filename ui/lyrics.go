@@ -212,58 +212,57 @@ func (s *Shell) lyricsPanel(c *ui.Context) {
 			Background(ui.RGBA(0, 0, 0, 0.2)).
 			OnClick(func() { s.lyricsOpen = false })
 
-		ui.Column(c).Absolute().Right(0).Top(0).Width(380).Height(h).
-			Padding(14).Gap(8).Background(t.Background).
-			Shadow(-6, 0, 20, 0, ui.RGBA(0, 0, 0, 0.35)).
-			Children(func() {
-				ui.Row(c).FillWidth().Gap(8).Children(func() {
-					ui.Text(c, title).FontSize(SectionSize).Bold().MaxLines(1).Grow(1)
-					if iconButton(c, iconClose, "关闭", "关闭歌词").Clicked() {
-						s.lyricsOpen = false
-					}
-				})
-				ui.Divider(c)
-				if stateView(c, s.lyricsState, s.lyricsErr, s.lyricsErr, stateViewText{
-					loading:     "歌词加载中…",
-					errorMsg:    s.lyricsErr,
-					unavailable: "未接入歌词服务：接线后这里会随播放进度高亮当前行。",
-				}) {
-					return
+		drawer := ui.Column(c).Absolute().Right(0).Top(0).Width(380).Height(h).
+			Padding(14).Gap(8)
+		s.pane(drawer, PaneRadius, false).Children(func() {
+			ui.Row(c).FillWidth().Gap(8).Children(func() {
+				ui.Text(c, title).FontSize(SectionSize).Bold().MaxLines(1).Grow(1)
+				if iconButton(c, iconClose, "关闭", "关闭歌词").Clicked() {
+					s.lyricsOpen = false
 				}
-				if s.lyricsState != stateLoaded || s.lyricDoc == nil {
-					ui.Text(c, "还没有歌词：先播放一首歌。").TextColor(t.TextMuted).FontSize(CaptionSize)
-					return
-				}
-				pos := time.Duration(0)
-				if s.player != nil {
-					pos = s.player.Position()
-				}
-				current := s.lyricIndexAt(pos)
-				// 当前行用与桌面歌词/测试共用的高亮查询：有逐字片段只高亮
-				// 已唱的字，纯 LRC 没有片段则整行高亮（与旧行为一致）。
-				curSung, curUnsung, curHasWords, _ := s.CurrentLyricHighlight(pos)
-				ui.Scroll(c).Fill().Grow(1).Children(func() {
-					ui.Column(c).FillWidth().Gap(8).Children(func() {
-						for i, ln := range s.lyricDoc.Lines {
-							if i != current {
-								ui.Text(c, s.convertText(ln.Text)).FontSize(BodySize).Wrap().
-									LineHeight(1.6).TextColor(t.TextMuted)
-								continue
-							}
-							if !curHasWords {
-								ui.Text(c, s.convertText(ln.Text)).FontSize(BodySize).Wrap().
-									LineHeight(1.6).Bold().TextColor(t.Text)
-								continue
-							}
-							ui.RichText(c,
-								ui.Span{Text: curSung, Weight: 700, Color: t.Text},
-								ui.Span{Text: curUnsung, Color: t.TextMuted},
-							).FontSize(BodySize).Wrap().LineHeight(1.6)
+			})
+			ui.Divider(c)
+			if stateView(c, s.lyricsState, s.lyricsErr, s.lyricsErr, stateViewText{
+				loading:     "歌词加载中…",
+				errorMsg:    s.lyricsErr,
+				unavailable: "未接入歌词服务：接线后这里会随播放进度高亮当前行。",
+			}) {
+				return
+			}
+			if s.lyricsState != stateLoaded || s.lyricDoc == nil {
+				ui.Text(c, "还没有歌词：先播放一首歌。").TextColor(t.TextMuted).FontSize(CaptionSize)
+				return
+			}
+			pos := time.Duration(0)
+			if s.player != nil {
+				pos = s.player.Position()
+			}
+			current := s.lyricIndexAt(pos)
+			// 当前行用与桌面歌词/测试共用的高亮查询：有逐字片段只高亮
+			// 已唱的字，纯 LRC 没有片段则整行高亮（与旧行为一致）。
+			curSung, curUnsung, curHasWords, _ := s.CurrentLyricHighlight(pos)
+			ui.Scroll(c).Fill().Grow(1).Children(func() {
+				ui.Column(c).FillWidth().Gap(8).Children(func() {
+					for i, ln := range s.lyricDoc.Lines {
+						if i != current {
+							ui.Text(c, s.convertText(ln.Text)).FontSize(BodySize).Wrap().
+								LineHeight(1.6).TextColor(t.TextMuted)
+							continue
 						}
-						ui.Text(c, "当前行随播放进度高亮").
-							TextColor(t.TextMuted).FontSize(CaptionSize)
-					})
+						if !curHasWords {
+							ui.Text(c, s.convertText(ln.Text)).FontSize(BodySize).Wrap().
+								LineHeight(1.6).Bold().TextColor(t.Text)
+							continue
+						}
+						ui.RichText(c,
+							ui.Span{Text: curSung, Weight: 700, Color: t.Text},
+							ui.Span{Text: curUnsung, Color: t.TextMuted},
+						).FontSize(BodySize).Wrap().LineHeight(1.6)
+					}
+					ui.Text(c, "当前行随播放进度高亮").
+						TextColor(t.TextMuted).FontSize(CaptionSize)
 				})
 			})
+		})
 	})
 }

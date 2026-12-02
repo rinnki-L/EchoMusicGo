@@ -168,7 +168,7 @@ func (s *Shell) playlistTagsPage(c *ui.Context) {
 							selected := child.ID != "" && child.ID == s.tagSelected
 							var btn ui.Element
 							if selected {
-								btn = ui.PrimaryButton(c, child.Name)
+								btn = primaryButton(c, child.Name)
 							} else {
 								btn = ui.Button(c, child.Name)
 							}
@@ -228,7 +228,7 @@ func (s *Shell) importPlaylistPage(c *ui.Context) {
 		if !s.loggedIn {
 			ui.Row(c).Gap(8).Children(func() {
 				ui.Text(c, "未登录：导入歌单需要酷狗账号。").TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-				if ui.PrimaryButton(c, "扫码登录").Clicked() {
+				if primaryButton(c, "扫码登录").Clicked() {
 					s.openLogin()
 				}
 			})
@@ -238,7 +238,7 @@ func (s *Shell) importPlaylistPage(c *ui.Context) {
 		ui.Row(c).Gap(8).Children(func() {
 			in := ui.TextInput(c, &s.importURL).
 				Placeholder("https://music.kugou.com/...").Label("歌单分享链接").Width(420)
-			submit := ui.PrimaryButton(c, "导入").Clicked() || in.Submitted()
+			submit := primaryButton(c, "导入").Clicked() || in.Submitted()
 			if s.importBusy {
 				ui.Text(c, "提交中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 				return

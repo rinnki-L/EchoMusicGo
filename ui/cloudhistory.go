@@ -113,7 +113,7 @@ func (s *Shell) cloudHistorySection(c *ui.Context, t *ui.Theme) {
 		ui.Row(c).Gap(8).Children(func() {
 			ui.Text(c, "云端播放历史需要酷狗账号：扫码登录后可在任何机器看到账号的听歌记录。").
 				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			if ui.PrimaryButton(c, "扫码登录").Clicked() {
+			if primaryButton(c, "扫码登录").Clicked() {
 				s.openLogin()
 			}
 		})

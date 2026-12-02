@@ -328,7 +328,7 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 								ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 								return
 							}
-							if ui.PrimaryButton(c, "确认删除").Clicked() {
+							if primaryButton(c, "确认删除").Clicked() {
 								s.confirmDelete()
 							}
 							if ui.Button(c, "取消").Clicked() {
@@ -376,7 +376,7 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 				ui.Text(c, label).TextColor(t.TextMuted).FontSize(CaptionSize)
 				ui.Row(c).Gap(8).Children(func() {
 					in := ui.TextInput(c, &s.commentReplyInput).Placeholder("写下你的回复…").Label("回复内容").Width(420)
-					submit := ui.PrimaryButton(c, "发送回复").Clicked() || in.Submitted()
+					submit := primaryButton(c, "发送回复").Clicked() || in.Submitted()
 					if s.commentBusy {
 						ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 						return
@@ -397,7 +397,7 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 		}
 		ui.Row(c).Gap(8).Children(func() {
 			in := ui.TextInput(c, &s.commentInput).Placeholder("写评论…").Label("评论内容").Width(420)
-			submit := ui.PrimaryButton(c, "发送").Clicked() || in.Submitted()
+			submit := primaryButton(c, "发送").Clicked() || in.Submitted()
 			if s.commentBusy {
 				ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 				return

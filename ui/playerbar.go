@@ -61,11 +61,8 @@ func (s *Shell) playerBar(c *ui.Context) {
 				if playerTransportButton(c, iconPrev, "上一首", "上一首").Clicked() {
 					s.prevSong()
 				}
-				playIcon, playLabel, playTip := iconPlay, "播放", "播放"
-				if s.player != nil && s.player.Playing() {
-					playIcon, playLabel, playTip = iconPause, "暂停", "暂停"
-				}
-				if playerRoundButton(c, playIcon, playLabel, playTip).Clicked() {
+				playing := s.player != nil && s.player.Playing()
+				if accentPlayButton(c, playing, 40).Clicked() {
 					s.togglePlay()
 				}
 				if playerTransportButton(c, iconNext, "下一首", "下一首").Clicked() {
@@ -173,19 +170,6 @@ func playerTransportButton(c *ui.Context, icon *ui.SVG, label, tip string) ui.El
 	})
 }
 
-// playerRoundButton 是播放栏主播放键：40 圆形 accent 底 + 白色图标（上游 center strip 高 40）。
-func playerRoundButton(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Width(40).Height(40).Radius(20).Padding(0).
-		Background(t.Accent).Label(label)
-	if tip != "" {
-		b = b.Tooltip(tip)
-	}
-	return b.Children(func() {
-		ui.Icon(c, icon).Size(18, 18).TextColor(t.AccentText)
-	})
-}
-
 // playerIconButton 是播放栏右侧动作：36×36、图标 20、hover 淡底（上游 right strip 36）。
 func playerIconButton(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element {
 	t := c.Theme()
@@ -240,35 +224,34 @@ func (s *Shell) queueDrawer(c *ui.Context) {
 			Background(ui.RGBA(0, 0, 0, 0.25)).
 			OnClick(func() { s.queueOpen = false })
 
-		ui.Column(c).Absolute().Right(0).Top(0).Width(320).Height(h).
-			Padding(14).Gap(8).Background(s.pal.card).Radius(CardRadius).
-			Shadow(-6, 0, 20, 0, s.pal.cardShade).
-			Children(func() {
-				ui.Row(c).FillWidth().Children(func() {
-					ui.Text(c, fmt.Sprintf("播放队列 (%d)", len(items))).FontSize(SectionSize).Bold()
-					ui.Spacer(c).Grow(1)
-					if iconButton(c, iconClose, "关闭", "关闭队列").Clicked() {
-						s.queueOpen = false
+		drawer := ui.Column(c).Absolute().Right(0).Top(0).Width(320).Height(h).
+			Padding(14).Gap(8)
+		s.pane(drawer, PaneRadius, false).Children(func() {
+			ui.Row(c).FillWidth().Children(func() {
+				ui.Text(c, fmt.Sprintf("播放队列 (%d)", len(items))).FontSize(SectionSize).Bold()
+				ui.Spacer(c).Grow(1)
+				if iconButton(c, iconClose, "关闭", "关闭队列").Clicked() {
+					s.queueOpen = false
+				}
+			})
+
+			if len(items) == 0 {
+				ui.Text(c, "队列为空：搜索或打开歌单后点一首歌，就会出现在这里。").
+					TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+				return
+			}
+			idx := s.queue.Index()
+			ui.List(c, &s.queueList, len(items), func(i int) {
+				song := items[i]
+				j := i
+				ui.Row(c).FillWidth().Background(rowBackground(t, i == idx)).
+					Radius(ControlRadius).Children(func() {
+					line := fmt.Sprintf("%d. %s  ·  %s", i+1, songTitle(song), artistsOf(song))
+					if ui.Text(c, line).FillWidth().Padding(6, 8).RowClicked() {
+						s.jumpQueue(j)
 					}
 				})
-
-				if len(items) == 0 {
-					ui.Text(c, "队列为空：搜索或打开歌单后点一首歌，就会出现在这里。").
-						TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-					return
-				}
-				idx := s.queue.Index()
-				ui.List(c, &s.queueList, len(items), func(i int) {
-					song := items[i]
-					j := i
-					ui.Row(c).FillWidth().Background(rowBackground(t, i == idx)).
-						Radius(ControlRadius).Children(func() {
-						line := fmt.Sprintf("%d. %s  ·  %s", i+1, songTitle(song), artistsOf(song))
-						if ui.Text(c, line).FillWidth().Padding(6, 8).RowClicked() {
-							s.jumpQueue(j)
-						}
-					})
-				}).Grow(1)
-			})
+			}).Grow(1)
+		})
 	})
 }

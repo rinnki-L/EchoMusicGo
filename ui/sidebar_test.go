@@ -55,7 +55,7 @@ func TestSidebarScrollKeepsAccountVisible(t *testing.T) {
 	// 矮窗口：导航 + 40 个歌单远超可视线，账号区必须仍固定可见。
 	tt := ui.NewTester(ShellView(s), 960, 640)
 	tt.Frame()
-	if !tt.HasText("测试用户") || !tt.HasText("退出") {
+	if !tt.HasText("测试用户") || !tt.HasText("账号菜单") {
 		t.Fatalf("登录/账号区被挤出可视区；已渲染：%v", tt.Texts())
 	}
 }

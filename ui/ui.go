@@ -104,7 +104,7 @@ func (a *App) View(c *ui.Context) {
 	ui.Column(c).Fill().Gap(10).Padding(16).Children(func() {
 		ui.Row(c).Gap(8).Children(func() {
 			input := ui.TextInput(c, &a.Query).Placeholder("输入歌名").Label("搜索关键词").Width(260)
-			if input.Submitted() || ui.PrimaryButton(c, "搜索").Clicked() {
+			if input.Submitted() || primaryButton(c, "搜索").Clicked() {
 				a.doSearch()
 			}
 		})
@@ -222,7 +222,7 @@ func (a *App) playRow(i int) {
 
 func (a *App) controls(c *ui.Context) {
 	ui.Row(c).Gap(8).Children(func() {
-		if ui.PrimaryButton(c, "播放/暂停").Clicked() {
+		if primaryButton(c, "播放/暂停").Clicked() {
 			if a.player != nil {
 				if a.player.Playing() {
 					a.player.Pause()

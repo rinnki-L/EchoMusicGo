@@ -16,6 +16,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// dialogActive 表示有模态对话框正在显示（登录遮罩或歌单对话框之一）。
+func (s *Shell) dialogActive() bool {
+	return s.loginOpen || s.libraryCreating || s.detailRenaming ||
+		s.detailDeleteConfirm || s.importDialogOpen || s.librarySortMode
+}
+
 func (s *Shell) playlistDialogs(c *ui.Context) {
 	t := c.Theme()
 	switch {
@@ -49,18 +55,17 @@ func (s *Shell) playlistDialog(c *ui.Context, t *ui.Theme, title string, body fu
 			Background(ui.RGBA(0, 0, 0, 0.45)).
 			OnClick(func() { s.closePlaylistDialogs() })
 
-		ui.Column(c).Absolute().Left(x).Top(y).Width(cardW).
-			Padding(20).Gap(12).Background(c.Theme().Surface).Radius(CardRadius).
-			Shadow(0, 8, 28, 0, ui.RGBA(0, 0, 0, 0.35)).
-			Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-					ui.Text(c, title).FontSize(SectionSize).Bold().Grow(1)
-					if iconButton(c, iconClose, "关闭", "关闭对话框").Clicked() {
-						s.closePlaylistDialogs()
-					}
-				})
-				body()
+		dialog := ui.Column(c).Absolute().Left(x).Top(y).Width(cardW).
+			Padding(20).Gap(12)
+		s.dialogPane(dialog, DialogRadius, false).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+				ui.Text(c, title).FontSize(SectionSize).Bold().Grow(1)
+				if iconButton(c, iconClose, "关闭", "关闭对话框").Clicked() {
+					s.closePlaylistDialogs()
+				}
 			})
+			body()
+		})
 	})
 }
 
@@ -73,7 +78,7 @@ func (s *Shell) createDialogBody(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, "正在创建歌单…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
-		if ui.PrimaryButton(c, "创建").Clicked() || in.Submitted() {
+		if primaryButton(c, "创建").Clicked() || in.Submitted() {
 			s.submitCreatePlaylist()
 		}
 		if ui.Button(c, "取消").Clicked() {
@@ -91,7 +96,7 @@ func (s *Shell) renameDialogBody(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, "提交中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
-		if ui.PrimaryButton(c, "确定重命名").Clicked() || in.Submitted() {
+		if primaryButton(c, "确定重命名").Clicked() || in.Submitted() {
 			s.submitRename()
 		}
 		if ui.Button(c, "取消").Clicked() {
@@ -108,7 +113,7 @@ func (s *Shell) deleteDialogBody(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, "删除中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
-		if ui.PrimaryButton(c, "确认删除").Clicked() {
+		if primaryButton(c, "确认删除").Clicked() {
 			s.confirmDeletePlaylist()
 		}
 		if ui.Button(c, "取消").Clicked() {
@@ -130,7 +135,7 @@ func (s *Shell) importDialogBody(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, "提交中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
-		if ui.PrimaryButton(c, "导入").Clicked() || in.Submitted() {
+		if primaryButton(c, "导入").Clicked() || in.Submitted() {
 			s.submitImport()
 		}
 		if ui.Button(c, "取消").Clicked() {
@@ -183,7 +188,7 @@ func (s *Shell) sortDialogBody(c *ui.Context, t *ui.Theme) {
 		})
 	})
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.PrimaryButton(c, "完成").Clicked() {
+		if primaryButton(c, "完成").Clicked() {
 			s.librarySortMode = false
 			s.refresh()
 		}

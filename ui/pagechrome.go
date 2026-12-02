@@ -52,7 +52,11 @@ func pageHeader(c *ui.Context, title, subtitle string, actions ...func()) ui.Ele
 // pageScroll 是内容页统一的滚动容器：占满剩余高度，内部是一列；
 // gap 是正文区块之间的间距，由各页按上游区块密度选择。
 func pageScroll(c *ui.Context, gap float32, body func()) ui.Element {
-	return ui.Scroll(c).Fill().Grow(1).Children(func() {
-		ui.Column(c).FillWidth().Gap(gap).Children(body)
+	return ui.Box(c).Fill().Grow(1).Clip().Children(func() {
+		ui.Scroll(c).Absolute().Left(0).Top(0).Fill().Children(func() {
+			ui.Column(c).FillWidth().Gap(gap).Children(body)
+		})
+		// Cloudy 的底部滚动边缘：内容滚到浮动播放栏上方时渐隐。
+		scrollEdge(c, c.Theme().Background, true)
 	})
 }

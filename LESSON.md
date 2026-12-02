@@ -228,6 +228,11 @@
 **怎么断**：要么整套复用（连组件、间距、动效一起搬），要么别声称对齐；只换色板等于换外套，骨架没变。真窗截图比 token 对照更能判断像不像。
 （依 2026-12-02 用户判断；后续决定直接复用 Cloudy 的 UI/UX）
 
+### 自定义 `ui.Effect` 包住整个滚动内容，-race 下慢十几倍　复发：✕
+**现象**：把 Cloudy 的 `scrollEdgeFade`（`PaintEffect` + `ImageRegion` 分 24 条带）套到页面/侧栏 Scroll 后，`go test ./ui/` 从 ~5.6s 涨到 37.8s；`-race` 下单个渲染测试 1.3s→19.5s，整包 81s→600s 超时。`Effect` 里只画一次 `ImageRegion` 也还要 14.4s，慢在离屏内容位图本身，不是循环。
+**为什么**：`ui.Effect` 要求渲染器把子树先画进离屏 `Bitmap` 再回调，每次重绘都要拷一份滚动内容；测试每帧都重建，`-race` 给像素拷贝加检查后放大成主要开销。Cloudy 的页面并没有用这个 Effect 做滚动边缘：它用 `glass.ScrollEdge` 材质（线性渐变叠层）盖在内容上。
+**怎么断**：滚动边缘用 `glass.ScrollEdge{Background: bg, Bottom: ...}` 叠一个 `PassThrough()` 的 Box，不拦指针、不碰内容位图；只有确实需要改内容 alpha 时才用 Effect。改完 `go test -race ./ui/` 回到 ~81s（整包 `./...` ~87s），非 race 5.6s。
+（2026-12-02 本机实测：`TestShellButtonsOpenDrawerLyricsAndLogin` 1.3s / 19.5s / 3.1s 三档；整包非 race 37.8s→6.2s）
 
 ---
 

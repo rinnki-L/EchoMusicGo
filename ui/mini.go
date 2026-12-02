@@ -95,7 +95,7 @@ func (s *Shell) miniView(c *ui.Context) {
 				if ui.Button(c, "⏮").Clicked() {
 					s.prevSong()
 				}
-				if ui.PrimaryButton(c, playLabel).Clicked() {
+				if primaryButton(c, playLabel).Clicked() {
 					s.togglePlay()
 				}
 				if ui.Button(c, "⏭").Clicked() {

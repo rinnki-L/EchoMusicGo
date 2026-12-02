@@ -102,6 +102,9 @@ func (s *Shell) registerShortcuts(c *ui.Context) {
 			s.performShortcut(action)
 		})
 	}
+	if s.menu.open {
+		c.OnWindowShortcut(0, ui.KeyEscape, func() { s.closeCloudyMenu() })
+	}
 }
 
 func (s *Shell) performShortcut(action shortcutAction) {

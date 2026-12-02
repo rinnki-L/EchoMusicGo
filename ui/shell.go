@@ -381,6 +381,11 @@ type Shell struct {
 
 	page   page
 	notice string
+	// noticeToasted 已作为 toast 显示过的 notice 文本；用来避免每帧重复 AddToast。
+	noticeToasted string
+	menu          cloudyMenuState
+	// navScroll 跟踪侧栏导航滚动，用来只在有溢出时显示上下边缘渐隐。
+	navScroll ui.ScrollState
 
 	// --- 搜索 ---
 	query         string
@@ -946,11 +951,17 @@ func (s *Shell) View(c *ui.Context) {
 	if s.lyricsOpen {
 		s.lyricsPanel(c)
 	}
+	// 菜单压在页面/抽屉上，但在登录与歌单对话框之下；对话框打开时收起菜单。
+	if s.menu.open && s.dialogActive() {
+		s.menu.open = false
+	}
+	s.cloudyMenu(c)
 	if s.loginOpen {
 		s.loginOverlay(c)
 	}
 	// 歌单模态对话框（新建/重命名/删除/导入/排序）：无激活时为空操作。
 	s.playlistDialogs(c)
+	s.cloudyToasts(c)
 }
 
 // navigate 切页；发现/我的首次进入时异步加载，已加载的页面保留状态。
@@ -1037,52 +1048,66 @@ func (s *Shell) sidebar(c *ui.Context) {
 
 		// 导航区可滚动：加入「我的歌单」子列表后行数会变多，让滚动区吸收增长，
 		// 底部登录/账号区固定不被挤出（上游 SidebarNavigation 同样是可滚动列表）。
-		ui.Scroll(c).FillWidth().Grow(1).Children(func() {
-			ui.Column(c).FillWidth().Gap(6).Children(func() {
-				nav := []struct {
-					p     page
-					label string
-				}{
-					{pageDiscover, "发现"},
-					{pageSearch, "搜索"},
-					{pageArtists, "歌手分类"},
-					{pagePersonalFM, "私人 FM"},
-					{pageLibrary, "我的"},
-					{pagePlaylistTags, "歌单分类"},
-					{pageImportPlaylist, "导入歌单"},
-					{pageMV, "MV"},
-					{pageRecent, "最近播放"},
-					{pageCloud, "云盘"},
-					{pageSettings, "设置"},
-				}
-				for _, item := range nav {
-					entry := item
-					active := s.navActive(entry.p)
-					btn := ui.ButtonBase(c).FillWidth().Height(36).Gap(10).Padding(0, 10).
-						Radius(RadiusSmall).Label(entry.label)
-					if active {
-						btn = btn.Background(s.pal.hover)
-					} else if btn.Hovered() {
-						btn = btn.Background(s.pal.hover)
+		ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {
+			ui.Scroll(c).Absolute().Left(0).Top(0).FillWidth().FillHeight().
+				TrackScroll(&s.navScroll).Children(func() {
+				ui.Column(c).FillWidth().Gap(6).Children(func() {
+					nav := []struct {
+						p     page
+						label string
+					}{
+						{pageDiscover, "发现"},
+						{pageSearch, "搜索"},
+						{pageArtists, "歌手分类"},
+						{pagePersonalFM, "私人 FM"},
+						{pageLibrary, "我的"},
+						{pagePlaylistTags, "歌单分类"},
+						{pageImportPlaylist, "导入歌单"},
+						{pageMV, "MV"},
+						{pageRecent, "最近播放"},
+						{pageCloud, "云盘"},
+						{pageSettings, "设置"},
 					}
-					iconColor := t.TextMuted
-					textColor := t.Text
-					if active {
-						iconColor = t.Accent
-						textColor = t.Accent
+					for _, item := range nav {
+						entry := item
+						active := s.navActive(entry.p)
+						btn := ui.ButtonBase(c).FillWidth().Height(36).Gap(10).Padding(0, 10).
+							Radius(RadiusSmall).Label(entry.label)
+						if active {
+							btn = btn.Background(s.pal.hover)
+						} else if btn.Hovered() {
+							btn = btn.Background(s.pal.hover)
+						}
+						iconColor := t.TextMuted
+						textColor := t.Text
+						if active {
+							iconColor = t.Accent
+							textColor = t.Accent
+						}
+						btn = btn.Children(func() {
+							ui.Icon(c, navIcon(entry.p)).Size(17, 17).TextColor(iconColor)
+							ui.Text(c, entry.label).FontSize(13.5).FontWeight(500).TextColor(textColor)
+							ui.Spacer(c).Grow(1)
+						})
+						if btn.Clicked() {
+							s.navigate(entry.p)
+						}
 					}
-					btn = btn.Children(func() {
-						ui.Icon(c, navIcon(entry.p)).Size(17, 17).TextColor(iconColor)
-						ui.Text(c, entry.label).FontSize(13.5).FontWeight(500).TextColor(textColor)
-						ui.Spacer(c).Grow(1)
-					})
-					if btn.Clicked() {
-						s.navigate(entry.p)
-					}
-				}
-				// 「我的歌单」子列表（登录后显示，点击直接进歌单详情）。
-				s.sidebarPlaylists(c, t)
+					// 「我的歌单」子列表（登录后显示，点击直接进歌单详情）。
+					s.sidebarPlaylists(c, t)
+				})
 			})
+			// 有溢出时才出现上下边缘渐隐（Cloudy ui_main.go:518）。
+			if s.navScroll.MaxY > 0 {
+				top := scrollFadeAmount(s.navScroll.Y, 0, 16)
+				bottom := scrollFadeAmount(s.navScroll.MaxY-s.navScroll.Y, 0, 16)
+				if top > 0 {
+					scrollEdge(c, s.pal.sidebar, false).Opacity(top)
+				}
+				if bottom > 0 {
+					scrollEdge(c, s.pal.sidebar, true).Opacity(bottom)
+				}
+			}
 		})
 
 		ui.Divider(c)
@@ -1097,12 +1122,17 @@ func (s *Shell) sidebar(c *ui.Context) {
 					ui.Text(c, name).FontSize(BodySize).MaxLines(1)
 					ui.Text(c, "已登录").TextColor(t.TextMuted).FontSize(CaptionSize)
 				})
-				if ui.Button(c, "退出").Clicked() {
-					s.logout()
+				menuBtn := iconButton(c, iconChevronDown, "账号菜单", "账号菜单")
+				if menuBtn.Clicked() {
+					b := menuBtn.Bounds()
+					s.openCloudyMenu(b.X, b.Y+b.H+4, []cloudyMenuItem{
+						{Label: "账号资料", Icon: iconInfo, Do: func() { s.navigate(pageSettings) }},
+						{Label: "退出登录", Icon: iconClose, Danger: true, Do: func() { s.logout() }},
+					})
 				}
 			})
 		} else {
-			if ui.PrimaryButton(c, "扫码登录").Clicked() {
+			if primaryButton(c, "扫码登录").Clicked() {
 				s.openLogin()
 			}
 			ui.Text(c, "未登录：可浏览发现页，歌单与每日推荐需登录").
@@ -1180,9 +1210,6 @@ func (s *Shell) contentArea(c *ui.Context) {
 	// 84+12 的底部留白，滚动内容可以从它下面经过。
 	panel := ui.Box(c).Fill().Grow(1).Background(s.pal.bg)
 	panel.Padding(20, PageInset, 84+12, PageInset).Gap(10).Children(func() {
-		if s.notice != "" {
-			s.noticeBar(c)
-		}
 		switch s.page {
 		case pageDiscover:
 			s.discoveryPage(c)
@@ -1216,17 +1243,6 @@ func (s *Shell) contentArea(c *ui.Context) {
 			s.importPlaylistPage(c)
 		case pageMV:
 			s.mvPage(c)
-		}
-	})
-}
-
-func (s *Shell) noticeBar(c *ui.Context) {
-	t := c.Theme()
-	ui.Row(c).FillWidth().Padding(8, 10).Gap(8).Background(t.Surface).
-		Radius(ControlRadius).Children(func() {
-		ui.Text(c, s.notice).TextColor(t.TextMuted).FontSize(CaptionSize).Grow(1).Wrap()
-		if iconButton(c, iconClose, "关闭提示", "关闭提示").Clicked() {
-			s.notice = ""
 		}
 	})
 }

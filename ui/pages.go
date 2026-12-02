@@ -642,7 +642,7 @@ func (s *Shell) searchPage(c *ui.Context) {
 			}
 			input := ui.TextInput(c, &s.query).Placeholder(placeholder).
 				Label("搜索关键词").Width(320)
-			if input.Submitted() || ui.PrimaryButton(c, "搜索歌曲").Clicked() {
+			if input.Submitted() || primaryButton(c, "搜索歌曲").Clicked() {
 				s.doSearch()
 			}
 			// 清除按钮：仅有输入时出现（对齐上游 SearchBox.qml 的「清除搜索」）。
@@ -858,7 +858,7 @@ func (s *Shell) libraryPage(c *ui.Context) {
 			ui.Row(c).Gap(8).Children(func() {
 				ui.Text(c, "未登录：歌单需要酷狗账号。扫码登录后这里会列出你的自建与收藏歌单。").
 					TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-				if ui.PrimaryButton(c, "扫码登录").Clicked() {
+				if primaryButton(c, "扫码登录").Clicked() {
 					s.openLogin()
 				}
 			})

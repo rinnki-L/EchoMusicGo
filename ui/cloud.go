@@ -232,7 +232,7 @@ func (s *Shell) cloudPage(c *ui.Context) {
 			ui.Row(c).Gap(8).Children(func() {
 				ui.Text(c, "未登录：云盘需要酷狗账号。扫码登录后这里会列出你云盘里的歌曲。").
 					TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-				if ui.PrimaryButton(c, "扫码登录").Clicked() {
+				if primaryButton(c, "扫码登录").Clicked() {
 					s.openLogin()
 				}
 			})
@@ -324,7 +324,7 @@ func (s *Shell) cloudDeleteControls(c *ui.Context, t *ui.Theme, track CloudTrack
 			ui.Text(c, "删除中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
-		if ui.PrimaryButton(c, "确认删除").Clicked() {
+		if primaryButton(c, "确认删除").Clicked() {
 			s.confirmDeleteCloudTrack(track.FileID, track.AlbumAudioID)
 		}
 		if iconButton(c, iconClose, "取消", "取消删除").Clicked() {

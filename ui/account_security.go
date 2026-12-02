@@ -419,7 +419,7 @@ func (s *Shell) kickControls(c *ui.Context, t *ui.Theme, device DeviceSession) {
 			ui.Text(c, "踢出中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
-		if ui.PrimaryButton(c, "确认踢出").Clicked() {
+		if primaryButton(c, "确认踢出").Clicked() {
 			s.kickDevice(device.ID)
 		}
 		if iconButton(c, iconClose, "取消", "取消踢出").Clicked() {
@@ -450,7 +450,7 @@ func (s *Shell) profileBlock(c *ui.Context, t *ui.Theme) {
 				ui.Text(c, "保存中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 				return
 			}
-			if ui.PrimaryButton(c, "保存资料").Clicked() {
+			if primaryButton(c, "保存资料").Clicked() {
 				s.saveProfile()
 			}
 		})
@@ -471,7 +471,7 @@ func (s *Shell) avatarBlock(c *ui.Context, t *ui.Theme) {
 					ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 					return
 				}
-				if ui.PrimaryButton(c, "上传并更新头像").Clicked() {
+				if primaryButton(c, "上传并更新头像").Clicked() {
 					s.uploadAvatar()
 				}
 			})
@@ -485,7 +485,7 @@ func (s *Shell) avatarBlock(c *ui.Context, t *ui.Theme) {
 					ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 					return
 				}
-				if ui.PrimaryButton(c, "使用已上传文件更新头像").Clicked() {
+				if primaryButton(c, "使用已上传文件更新头像").Clicked() {
 					s.updateAvatarFromFile()
 				}
 			})

@@ -38,3 +38,36 @@ func TestCloudySegmentedSelection(t *testing.T) {
 		t.Fatalf("点击后 sel=%d clicks=%d，want 1/>0", sel, clicks)
 	}
 }
+
+// TestScrollEdgeFadesBottom：滚动区底部的 ScrollEdge 应把内容渐隐到背景，
+// 同时仍让底层按钮可点（PassThrough，不拦指针）。
+func TestScrollEdgeFadesBottom(t *testing.T) {
+	red := ui.RGB(220, 30, 30)
+	clicked := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(appTheme())
+		pageScroll(c, 0, func() {
+			ui.Column(c).FillWidth().Children(func() {
+				for range 6 {
+					ui.Box(c).FillWidth().Height(40).Background(red)
+				}
+				// 按钮落在底部渐隐区内（视口 300，底部边缘 34）。
+				if ui.Button(c, "底部按钮").Height(40).Clicked() {
+					clicked = true
+				}
+			})
+		})
+	}, 400, 300)
+	tt.Frame()
+	mid := pixelAt(tt.Image(), 200, 100)
+	nearBottom := pixelAt(tt.Image(), 200, 292)
+	if mid == nearBottom {
+		t.Fatalf("底部边缘没有渐隐：%v == %v", mid, nearBottom)
+	}
+	if err := tt.Click("底部按钮"); err != nil {
+		t.Fatalf("点击底部按钮失败: %v", err)
+	}
+	if !clicked {
+		t.Fatal("底部边缘拦住了按钮点击")
+	}
+}

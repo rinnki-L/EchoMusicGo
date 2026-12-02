@@ -281,48 +281,47 @@ func (s *Shell) loginOverlay(c *ui.Context) {
 			Background(ui.RGBA(0, 0, 0, 0.45)).
 			OnClick(func() { s.closeLogin() })
 
-		ui.Column(c).Absolute().Left(x).Top(y).Width(cardW).
-			Padding(20).Gap(12).Background(c.Theme().Surface).Radius(CardRadius).
-			Shadow(0, 8, 28, 0, ui.RGBA(0, 0, 0, 0.35)).
-			Children(func() {
-				ui.Text(c, "登录").FontSize(SectionSize).Bold()
-				if cloudySegmented(c, &s.loginMethodIndex, "酷狗二维码", "QQ", "微信") {
-					s.switchLoginMethod(s.loginMethodIndex)
-				}
-				ui.Text(c, loginMethodHint(s.loginMethod)).
-					TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+		dialog := ui.Column(c).Absolute().Left(x).Top(y).Width(cardW).
+			Padding(20).Gap(12)
+		s.dialogPane(dialog, DialogRadius, false).Children(func() {
+			ui.Text(c, "登录").FontSize(SectionSize).Bold()
+			if cloudySegmented(c, &s.loginMethodIndex, "酷狗二维码", "QQ", "微信") {
+				s.switchLoginMethod(s.loginMethodIndex)
+			}
+			ui.Text(c, loginMethodHint(s.loginMethod)).
+				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 
-				if s.login == loginAuthorized {
-					ui.Row(c).Gap(12).Children(func() {
-						ui.Avatar(c, s.nickname, nil)
-						ui.Column(c).Gap(2).Children(func() {
-							ui.Text(c, s.nickname).Bold()
-							ui.Text(c, "账号已登录").TextColor(t.TextMuted).FontSize(CaptionSize)
-						})
+			if s.login == loginAuthorized {
+				ui.Row(c).Gap(12).Children(func() {
+					ui.Avatar(c, s.nickname, nil)
+					ui.Column(c).Gap(2).Children(func() {
+						ui.Text(c, s.nickname).Bold()
+						ui.Text(c, "账号已登录").TextColor(t.TextMuted).FontSize(CaptionSize)
 					})
-				} else if s.loginQR != nil {
-					ui.Image(c, s.loginQR).Width(220).Height(220).Fit(ui.Contain)
-				} else {
-					ui.Box(c).Width(220).Height(220).Background(t.Surface).
-						Radius(CardRadius).Center().Children(func() {
-						ui.Text(c, "二维码准备中…").TextColor(t.TextMuted)
-					})
-				}
-
-				if s.loginStatus != "" {
-					ui.Text(c, s.loginStatus).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-				}
-
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					if s.login != loginAuthorized {
-						if iconButton(c, iconRefresh, "刷新二维码", "刷新登录二维码").Clicked() {
-							s.beginMethodLogin()
-						}
-					}
-					if iconButton(c, iconClose, "关闭", "关闭登录").Clicked() {
-						s.closeLogin()
-					}
 				})
+			} else if s.loginQR != nil {
+				ui.Image(c, s.loginQR).Width(220).Height(220).Fit(ui.Contain)
+			} else {
+				ui.Box(c).Width(220).Height(220).Background(t.Surface).
+					Radius(CardRadius).Center().Children(func() {
+					ui.Text(c, "二维码准备中…").TextColor(t.TextMuted)
+				})
+			}
+
+			if s.loginStatus != "" {
+				ui.Text(c, s.loginStatus).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+			}
+
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				if s.login != loginAuthorized {
+					if iconButton(c, iconRefresh, "刷新二维码", "刷新登录二维码").Clicked() {
+						s.beginMethodLogin()
+					}
+				}
+				if iconButton(c, iconClose, "关闭", "关闭登录").Clicked() {
+					s.closeLogin()
+				}
 			})
+		})
 	})
 }

@@ -77,7 +77,7 @@ func (s *Shell) updateSection(c *ui.Context, t *ui.Theme) {
 				ui.Row(c).Gap(8).Children(func() {
 					ui.Text(c, "发现新版本").FontSize(CaptionSize)
 					if s.deps.OpenExternal != nil && info.PageURL != "" {
-						if ui.PrimaryButton(c, "打开下载页").Clicked() {
+						if primaryButton(c, "打开下载页").Clicked() {
 							if err := s.deps.OpenExternal(info.PageURL); err != nil {
 								s.notice = "打开下载页失败：" + briefReason(err)
 								s.refresh()

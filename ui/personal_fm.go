@@ -240,7 +240,7 @@ func (s *Shell) personalFMPage(c *ui.Context) {
 			ui.Column(c).Gap(8).Children(func() {
 				ui.Text(c, "私人 FM 需要登录酷狗账号：扫码登录后，电台会按你的口味推荐。").
 					TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-				if ui.PrimaryButton(c, "扫码登录").Clicked() {
+				if primaryButton(c, "扫码登录").Clicked() {
 					s.openLogin()
 				}
 			})

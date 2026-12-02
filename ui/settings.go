@@ -117,9 +117,7 @@ func (s *Shell) convertSection(c *ui.Context, t *ui.Theme) {
 		ui.Text(c, "简繁转换").FontSize(SectionSize).Bold()
 		ui.Text(c, "把歌词按所选档位做简繁转换，选中即生效并保存；关闭时保持原文。").
 			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-		seg := ui.Segmented(c, &s.convertPick, convertLabels...).
-			Label("简繁转换").FillEqually().Width(460)
-		if seg.Changed() {
+		if cloudySegmentedNamed(c, "简繁转换", &s.convertPick, convertLabels...) {
 			s.chooseConvertPick(s.convertPick)
 		}
 		ui.Text(c, "当前："+convertLabel(s.convertProfile)).
@@ -134,9 +132,7 @@ func (s *Shell) qualitySection(c *ui.Context, t *ui.Theme) {
 			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		// qualityPick 由 Segmented 在点击时写回，chooseQuality 再对齐；
 		// 不要每帧用 s.quality 覆盖，否则会抹掉刚点下的选择。
-		seg := ui.Segmented(c, &s.qualityPick, qualityLabels...).
-			Label("默认音质").FillEqually().Width(280)
-		if seg.Changed() {
+		if cloudySegmentedNamed(c, "默认音质", &s.qualityPick, qualityLabels...) {
 			if s.qualityPick >= 0 && s.qualityPick < len(qualityValues) {
 				s.chooseQuality(qualityValues[s.qualityPick])
 			}

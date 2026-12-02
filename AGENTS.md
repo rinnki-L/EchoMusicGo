@@ -254,8 +254,21 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
     hover 150ms、按下 0.88）；新增 `cloudySegmented`（30 高轨道、3 内缩、选中
     600）；`contentCard` 去掉卡片底，改成封面主导 + hover 上浮 5px/1.015 + 阴影，
     艺人卡为正圆头像 + 名字。歌手分类/新碟/最近/登录/歌手 Tab 已换分段控件。
+  - 通用表面/浮层（第三刀）：新增 `ui/cloudy_surface.go`（`pane`/`dialogPane`
+    用 `glass.Glass` tint + 0.5 hairline，`scrollEdge` 用 `glass.ScrollEdge`
+    软渐变；登录/歌单对话框、队列/歌词抽屉改用玻璃面板）；`ui/cloudy_menu.go`
+    是 Cloudy 的短菜单（pane 表面、点外关闭、Esc 关闭），侧栏账号区改为
+    avatar + 菜单（账号资料/退出登录）；`ui.notice` 改为底部 Cloudy toast
+    （`ToastViewportBase` + pane），移除内联 `noticeBar`；播放栏主按钮换成
+    `accentPlayButton`（播放/暂停图标交叉淡入 + 弹簧），搜索/登录/歌单等旧
+    `ui.PrimaryButton`、`ui.Segmented` 全部换成 `primaryButton`/`cloudySegmented`。
+    **滚动边缘不用自定义 `ui.Effect`**：Effect 会为滚动内容做离屏位图拷贝，
+    `-race` 下单个 UI 测试 1.3s→19.5s、整包 5.6s→37.8s；改用 `glass.ScrollEdge`
+    叠层（PassThrough）后回到 3.1s/6.2s（详见 `LESSON.md`）。
   - 验证：build/vet/gofmt/`go test -race ./...`/`mygo vet`；真窗 2200×1440 亮色
-    截图（`/tmp/opencode/cloudy4.png`）确认侧栏/播放栏/歌曲行。
+    截图（`/tmp/opencode/cloudy4.png`、`cloudy_edge.png`、`cloudy_menu2.png`、
+    `cloudy_dialog3.png`、`cloudy_toast2.png`）确认侧栏/播放栏/歌曲行、菜单/
+    对话框/toast/滚动边缘。
   - 未验证/未做：暗色主题真窗、玻璃在深色/彩色背景下的观感、搜索页行内链接、
     设置页、Now Playing、Cloudy 的日历首页与九种背景。页面仍逐页接。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。UI 基础件（S12–S16）：`ui/theme.go`（上游语义 token）、`titlebar.go`（自绘标题栏）、`nav.go`、`playerbar.go`（S18 起 Cloudy 80px 浮动玻璃胶囊）、`account.go`、`cards.go`、`covercolor.go`、`atmosphere.go`、`pagechrome.go`、`glyphs.go`，以及 `main_e2e.go`（`//go:build e2e`）+ `tools/e2e/README.md`。

@@ -102,3 +102,99 @@ func segColors(dark bool) (track, capsule, press ui.Color) {
 	}
 	return ui.RGBA(0, 0, 0, 0.055), ui.Hex("#ffffff"), ui.RGBA(0, 0, 0, 0.06)
 }
+
+// pillBase is Cloudy's capsule button: 36 high, 18 across, 999 round,
+// hover 150ms and a 0.96 press.
+func pillBase(c *ui.Context, bg, fg ui.Color) ui.Element {
+	b := ui.ButtonBase(c).Height(36).PaddingX(18).Gap(8).Radius(999).
+		AlignItems(ui.Center).TextColor(fg)
+	fill := bg
+	if b.Hovered() {
+		fill = bg.Mix(ui.RGBA(255, 255, 255, 1), 0.12)
+	}
+	b = b.Background(b.AnimateColor("bg", fill, ui.Animation{Duration: motionHover}))
+	pose := ui.Pose{}
+	if b.Pressed() {
+		pose.Scale = 0.96
+	}
+	return b.AnimatePose(pose, ui.Snappy)
+}
+
+// pillButton is a capsule with an icon and words.
+func pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.Element {
+	b := pillBase(c, bg, fg)
+	b.Children(func() {
+		if icon != nil {
+			ui.Icon(c, icon).Size(14, 14)
+		}
+		ui.Text(c, label).FontSize(14).FontWeight(600).SingleLine()
+	})
+	return b
+}
+
+// pillIcon is a round, wordless pillButton; its label is its tooltip.
+func pillIcon(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.Element {
+	b := pillBase(c, bg, fg).PaddingX(0).Width(36).Justify(ui.Center).Shrink(0).
+		Label(label).Tooltip(label)
+	b.Children(func() { ui.Icon(c, icon).Size(14, 14) })
+	return b
+}
+
+// primaryButton is Cloudy's accent capsule, replacing primaryButton.
+func primaryButton(c *ui.Context, label string) ui.Element {
+	t := c.Theme()
+	return pillButton(c, nil, label, t.Accent, t.AccentText)
+}
+
+// playPause draws the icon of b, a button that plays and pauses: the icon
+// going shrinks and fades as the one coming grows in, with a little spring.
+func playPause(c *ui.Context, b ui.Element, playing bool, size float32) {
+	to := float32(0)
+	if playing {
+		to = 1
+	}
+	v := b.AnimateTo("playing", to, ui.Animation{Spring: ui.SpringOptions{
+		Duration: 340 * time.Millisecond, Bounce: 0.3,
+	}})
+	ui.Box(c).Size(size, size).Children(func() {
+		for _, icon := range []struct {
+			svg   *ui.SVG
+			shown float32
+		}{{iconPlay, 1 - v}, {iconPause, v}} {
+			if icon.shown <= 0.01 {
+				continue
+			}
+			s := 0.4 + 0.6*icon.shown
+			ui.Icon(c, icon.svg).Absolute().Top(0).Left(0).Size(size, size).
+				Scale(s, s).Opacity(min(icon.shown, 1))
+		}
+	})
+}
+
+// playButton is a round button whose play/pause icon trades places.
+func playButton(c *ui.Context, playing bool, size float32, color ui.Color) ui.Element {
+	b := roundButton(c, size, color, "播放/暂停")
+	b.Children(func() { playPause(c, b, playing, size) })
+	return b
+}
+
+// accentPlayButton is playButton on the accent circle, as the player bar's.
+func accentPlayButton(c *ui.Context, playing bool, buttonSize float32) ui.Element {
+	t := c.Theme()
+	label := "播放"
+	if playing {
+		label = "暂停"
+	}
+	b := ui.ButtonBase(c).Width(buttonSize).Height(buttonSize).Center().Radius(999).
+		Padding(0).Background(t.Accent).Label(label)
+	if b.Hovered() {
+		b = b.Background(t.AccentHover)
+	}
+	pose := ui.Pose{}
+	if b.Pressed() {
+		pose.Scale = 0.90
+	}
+	b = b.AnimatePose(pose, ui.Snappy)
+	b.Children(func() { playPause(c, b, playing, buttonSize*0.45) })
+	return b
+}
