@@ -188,25 +188,24 @@ func (s *Shell) mvPage(c *ui.Context) {
 		if s.mvBusy {
 			ui.Text(c, "正在准备播放…").TextColor(t.TextMuted).FontSize(CaptionSize)
 		}
-		for _, row := range s.mvRows {
-			mv := row
-			ui.Row(c).FillWidth().Gap(10).Padding(4, 8).Children(func() {
-				s.coverElem(c, mv.CoverURL, 64, 64, CoverCard)
-				ui.Column(c).Grow(1).Gap(2).Children(func() {
-					title := mv.Title
-					if title == "" {
-						title = "MV"
-					}
-					ui.Text(c, title).FontSize(BodySize).Bold().MaxLines(1)
-					if mv.Artist != "" {
-						ui.Text(c, mv.Artist).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
-					}
-				})
-				if iconButton(c, iconPlay, "播放", "播放该 MV").Clicked() {
-					s.openMV(mv)
+		// Cloudy 的收藏网格：封面主导卡 + hover 抬起，点卡播放。
+		ui.Grid(c).Columns(cloudyColumns(c, 180)).GapX(20).GapY(24).Children(func() {
+			for _, row := range s.mvRows {
+				mv := row
+				title := mv.Title
+				if title == "" {
+					title = "MV"
 				}
-			})
-		}
+				s.contentCard(c, t, ContentCard{
+					Title:    title,
+					Subtitle: mv.Artist,
+					CoverURL: mv.CoverURL,
+					Width:    180,
+					Cover:    CoverCard,
+					OnClick:  func() { s.openMV(mv) },
+				})
+			}
+		})
 	})
 }
 
@@ -222,7 +221,7 @@ func (s *Shell) mvPlayerView(c *ui.Context, t *ui.Theme) {
 			artist = s.mvCurrent.Artist
 		}
 		ui.Column(c).FillWidth().Gap(2).Children(func() {
-			ui.Text(c, title).FontSize(SectionSize).Bold().MaxLines(1)
+			ui.Text(c, title).FontSize(cloudySectionLargeSize).FontWeight(700).LetterSpacing(-0.4).MaxLines(1)
 			if artist != "" {
 				ui.Text(c, artist).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
 			}
@@ -245,7 +244,7 @@ func (s *Shell) mvPlayerView(c *ui.Context, t *ui.Theme) {
 			if s.mvPlayer.Playing() {
 				playLabel = "暂停"
 			}
-			if ui.Button(c, playLabel).Clicked() {
+			if pillButton(c, nil, playLabel, t.SurfaceHover, t.Text).Clicked() {
 				if s.mvPlayer.Playing() {
 					s.mvPlayer.Pause()
 					s.mvPlaying = false
@@ -276,7 +275,7 @@ func (s *Shell) mvPlayerView(c *ui.Context, t *ui.Theme) {
 			}
 			if s.mvBusy {
 				ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-			} else if ui.Button(c, collectLabel).Clicked() {
+			} else if pillButton(c, nil, collectLabel, t.SurfaceHover, t.Text).Clicked() {
 				s.toggleMVCollect()
 			}
 			ui.Spacer(c).Grow(1)

@@ -99,8 +99,9 @@ func TestMVListClickPlays(t *testing.T) {
 	pumpUpdates(t, updates, func() bool { return s.mvState == stateLoaded })
 	tt := ui.NewTester(ShellView(s), 960, 720)
 	tt.Frame()
-	if err := tt.Click("播放"); err != nil {
-		t.Fatalf("点击播放失败: %v", err)
+	// Cloudy 封面卡整卡可点，无障碍名为 MV 标题。
+	if err := tt.Click("MV9"); err != nil {
+		t.Fatalf("点击 MV 卡片失败: %v", err)
 	}
 	pumpUpdates(t, updates, func() bool { return s.mvCurrent != nil })
 	if s.mvCurrent.ID != 9 {
