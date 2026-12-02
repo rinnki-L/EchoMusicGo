@@ -125,7 +125,7 @@ func (s *Shell) assetSection(c *ui.Context, t *ui.Theme) {
 	}
 	ui.Column(c).FillWidth().Gap(6).Padding(12).Background(t.Surface).
 		Radius(CardRadius).Children(func() {
-		ui.Text(c, "会员与资产").FontSize(SectionSize).Bold()
+		cloudySectionTitle(c, "会员与资产")
 		if stateView(c, s.assetState, s.assetErr, "暂无可显示的会员资产", stateViewText{
 			loading:     "会员资产加载中…",
 			errorMsg:    "会员资产暂时不可用：" + s.assetErr,

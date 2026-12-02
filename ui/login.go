@@ -284,7 +284,7 @@ func (s *Shell) loginOverlay(c *ui.Context) {
 		dialog := ui.Column(c).Absolute().Left(x).Top(y).Width(cardW).
 			Padding(20).Gap(12)
 		s.dialogPane(dialog, DialogRadius, false).Children(func() {
-			ui.Text(c, "登录").FontSize(SectionSize).Bold()
+			ui.Text(c, "登录").FontSize(cloudySectionLargeSize).FontWeight(700).LetterSpacing(-0.4)
 			if cloudySegmented(c, &s.loginMethodIndex, "酷狗二维码", "QQ", "微信") {
 				s.switchLoginMethod(s.loginMethodIndex)
 			}

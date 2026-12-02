@@ -95,7 +95,7 @@ func (s *Shell) accountSection(c *ui.Context, t *ui.Theme) {
 		ui.Avatar(c, name, avatar)
 		ui.Column(c).Gap(4).Grow(1).Children(func() {
 			ui.Row(c).Gap(8).Children(func() {
-				ui.Text(c, name).FontSize(SectionSize).Bold().MaxLines(1)
+				ui.Text(c, name).FontSize(cloudySectionLargeSize).FontWeight(700).LetterSpacing(-0.4).MaxLines(1)
 				if badge := s.accountBadge(); badge != "" {
 					ui.Text(c, badge).FontSize(CaptionSize).TextColor(t.Accent)
 				}

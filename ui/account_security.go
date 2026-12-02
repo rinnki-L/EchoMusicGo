@@ -328,7 +328,7 @@ func (s *Shell) accountSecuritySection(c *ui.Context, t *ui.Theme) {
 		return
 	}
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "账号与安全").FontSize(SectionSize).Bold()
+		cloudySectionTitle(c, "账号与安全")
 		if !s.loggedIn {
 			ui.Text(c, "登录后可管理登录设备、修改资料与头像。").
 				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
@@ -419,7 +419,7 @@ func (s *Shell) kickControls(c *ui.Context, t *ui.Theme, device DeviceSession) {
 			ui.Text(c, "踢出中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
-		if primaryButton(c, "确认踢出").Clicked() {
+		if dangerButton(c, "确认踢出").Clicked() {
 			s.kickDevice(device.ID)
 		}
 		if iconButton(c, iconClose, "取消", "取消踢出").Clicked() {
