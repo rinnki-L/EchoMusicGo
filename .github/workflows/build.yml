@@ -146,17 +146,50 @@ jobs:
         run: bash scripts/ci-stats.sh >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------------------
-  # 打包：每个平台独立 runner，分 amd64 / arm64 架构。
+  # 平台矩阵：CI 里所有打包平台只在这里定义一处（下面三个 build-* 用 fromJSON
+  # 读取）。要调整支持的平台/架构，只改这个 job 的 echo 三行即可。
+  #
+  # 当前打包的平台（mygo build -platform 目标）：
+  #   linux/amd64  linux/arm64            → tar.gz + deb/rpm/PKGBUILD
+  #   windows/amd64 windows/arm64          → exe + NSIS setup.exe
+  #   darwin/amd64 darwin/arm64            → .app + .dmg（各需对应 macOS runner）
+  #
+  # MyGo v0.11.1 还支持移动端与浏览器（本仓库暂未打包，需要相应工具链）：
+  #   android          需 Android SDK + NDK + JDK（Gradle 出 .apk/.aab）；
+  #                    android/arm64、android/arm、android/amd64 可只出单个 ABI
+  #   ios、ios/arm64   需 macOS + Xcode（GOOS=ios 要 cgo 链接、真机需签名/描述文件）
+  #   ios/simulator    同上，模拟器包（无需真机签名）
+  #   web（js/wasm）   纯 Go 即可，产出 out/web 静态站点（无需额外 SDK）
+  # 要启用上面任一项，加进对应数组并补相应 setup 步骤即可（见 docs/architecture）。
+  # ---------------------------------------------------------------------------
+  platforms:
+    name: Resolve platform matrix
+    runs-on: ubuntu-latest
+    outputs:
+      linux: ${{ steps.m.outputs.linux }}
+      windows: ${{ steps.m.outputs.windows }}
+      macos: ${{ steps.m.outputs.macos }}
+    steps:
+      - name: Define supported platforms (EDIT HERE)
+        id: m
+        run: |
+          # ↓↓↓ 调整支持平台只改这三行（JSON 数组）。↓↓↓
+          echo 'linux=["amd64","arm64"]' >> "$GITHUB_OUTPUT"
+          echo 'windows=["amd64","arm64"]' >> "$GITHUB_OUTPUT"
+          echo 'macos=[{"arch":"amd64","runner":"macos-15-intel"},{"arch":"arm64","runner":"macos-15"}]' >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------
+  # 打包：每个平台独立 runner，架构由上面的 platforms job 给出。
   # 非 tag 的 push 也打包并上传 artifacts；tag 额外上传 GitHub Release。
   # ---------------------------------------------------------------------------
   build-linux:
     name: Package Linux (${{ matrix.arch }})
-    needs: verify
+    needs: [verify, platforms]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64, arm64]
+        arch: ${{ fromJSON(needs.platforms.outputs.linux) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -185,12 +218,12 @@ jobs:
 
   build-windows:
     name: Package Windows (${{ matrix.arch }})
-    needs: verify
+    needs: [verify, platforms]
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64, arm64]
+        arch: ${{ fromJSON(needs.platforms.outputs.windows) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -223,7 +256,7 @@ jobs:
 
   build-macos:
     name: Package macOS (${{ matrix.arch }})
-    needs: verify
+    needs: [verify, platforms]
     # Intel 用 macos-15-intel (amd64)，Apple Silicon 用 macos-15 (arm64)。
     # 标签有效性（2026-11-30 核对 actions/runner-images）：
     #   - macos-15-intel 是 GitHub 为 x86_64 新加的标签，官方公告可用到 2027-08；
@@ -234,11 +267,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: amd64
-            runner: macos-15-intel
-          - arch: arm64
-            runner: macos-15
+        include: ${{ fromJSON(needs.platforms.outputs.macos) }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -273,13 +302,115 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
+  # 移动端（MyGo v0.11.1 起支持）。
+  #
+  # 标记 continue-on-error：移动端工具链（Android SDK/NDK、Xcode）比桌面重，
+  # 先作为「附加产物」跑，不阻断桌面版的发布。产物能成就进 Release，失败则
+  # 该 job 变红但不影响桌面发布（release 的 if 只要求桌面三项成功）。
+  #
+  # Android：ubuntu + JDK17 + Android SDK + NDK（Gradle 9.1 / AGP 8.13 / compileSdk 36）。
+  # iOS：只能在 macOS + Xcode 上构建；无证书时只出「模拟器 .app」（真机/商店要签名）。
+  # ---------------------------------------------------------------------------
+  build-android:
+    name: Package Android (arm64, advisory)
+    needs: [verify, platforms]
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # 释放 runner 磁盘（Android SDK+NDK+Gradle 体积大），再装工具链。
+      - uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          dotnet: true
+          haskell: true
+          large-packages: true
+          swap-storage: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK/NDK for MyGo
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install \
+            "platforms;android-36" "build-tools;36.0.0" \
+            "ndk;28.0.13004108" "cmake;3.22.1" >/dev/null
+
+      - name: Set version from ref
+        run: python scripts/ci-version.py
+
+      - name: Build (MyGo) — APK + AAB (arm64)
+        run: go tool mygo build -platform android/arm64
+
+      - name: List artifacts
+        run: find build/android -maxdepth 1 -type f -printf '%f\n' | sort
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64
+          path: build/android/*
+          if-no-files-found: error
+          retention-days: 7
+
+  build-ios:
+    name: Package iOS (simulator, advisory)
+    needs: [verify, platforms]
+    continue-on-error: true
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set version from ref
+        run: python scripts/ci-version.py
+
+      # 无证书只构建模拟器包（ad hoc 签名）；真机 / App Store 需 Developer ID+描述文件。
+      - name: Build (MyGo) — iOS simulator .app
+        run: go tool mygo build -platform ios/simulator
+
+      - name: Zip .app for release
+        run: |
+          set -euo pipefail
+          ver=$(python -c "import json;print(json.load(open('mygo.json'))['version'])")
+          mkdir -p build/ios-simulator-zip
+          ditto -c -k --sequesterRsrc --keepParent \
+            "build/ios-simulator/EchoMusicGo.app" \
+            "build/ios-simulator-zip/echo-music-go-${ver}-ios-simulator.zip"
+          ls -la build/ios-simulator-zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator
+          path: build/ios-simulator-zip/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
   # 发布：tag 触发，汇总所有平台产物建 Release。
-  # 门禁与全部 build.* 成功后才跑；macOS 为 ad hoc 签名、未做真机验证，如实在正文标注。
+  # 桌面三项成功即发布；移动端为 advisory（continue-on-error），成功就一并上传。
+  # macOS 为 ad hoc 签名、iOS 为模拟器包、Android 为 debug 签名，均未真机验证，如实标注。
   # ---------------------------------------------------------------------------
   release:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-linux, build-windows, build-macos]
+    # always() 保证即使 advisory 的移动端失败，只要桌面三项成功仍发布。
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.build-linux.result == 'success' && needs.build-windows.result == 'success' && needs.build-macos.result == 'success' }}
+    needs: [build-linux, build-windows, build-macos, build-android, build-ios]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -310,6 +441,10 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          # 只上传文件：macOS 的 .app 是目录，gh release create 不接受目录。
+          # 只上传文件：macOS/iOS 的 .app 是目录，gh release create 不接受目录
+          # （iOS 已在 build-ios 里打成 zip）。
           mapfile -t files < <(find release-assets -type f | sort)
-          gh release create "$TAG" "${files[@]}" --title "$TAG" --generate-notes
+          # 0.x 视为测试版：加 --prerelease（1.0 起不再加）。
+          pre=""
+          case "$TAG" in v0.*) pre="--prerelease";; esac
+          gh release create "$TAG" "${files[@]}" --title "$TAG" $pre --generate-notes
