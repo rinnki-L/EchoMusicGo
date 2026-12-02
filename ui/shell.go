@@ -726,6 +726,8 @@ type Shell struct {
 	chosenAccent ui.Color
 	// glassOff 关闭液态玻璃（Cloudy 的 settings.opaque），面板改用实色。
 	glassOff bool
+	// motionLevel 动效档位：0=完整 1=简洁 2=关闭（Cloudy docs/ui.md）。
+	motionLevel int
 
 	// 侧栏：0 宽表示默认 232；collapsed 时退成 64 的图标条。
 	sidebarWidth     float32

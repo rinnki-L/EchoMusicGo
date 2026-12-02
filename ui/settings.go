@@ -135,6 +135,11 @@ func (s *Shell) appearanceSection(c *ui.Context, k *settingsKit) {
 				s.refresh()
 			}
 		})
+		k.row("动效", "完整保留全部动效；简洁只留颜色淡入；关闭则不动画。", func() {
+			if k.pick("动效", &s.motionLevel, "完整", "简洁", "关闭") {
+				s.refresh()
+			}
+		})
 	})
 }
 

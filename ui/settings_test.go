@@ -188,7 +188,7 @@ func TestSettingsWindowEntries(t *testing.T) {
 	s.page = pageSettings
 	// 阶段二加了 46px 标题栏、播放栏 72→88：640 高时窗口类设置已在滚动区
 	// 折叠线以下，测试用更高的窗口点击，不改变「设置页可滚动」的实际行为。
-	tt := ui.NewTester(ShellView(s), 960, 1200)
+	tt := ui.NewTester(ShellView(s), 960, 1600)
 	tt.Frame()
 
 	if err := tt.Click("迷你播放器"); err != nil {
@@ -214,7 +214,7 @@ func TestSettingsCloseToTrayToggle(t *testing.T) {
 	}
 	s.page = pageSettings
 	// 同上：窗口类设置需要滚动到，测试取更高的窗口。
-	tt := ui.NewTester(ShellView(s), 960, 1200)
+	tt := ui.NewTester(ShellView(s), 960, 1600)
 	tt.Frame()
 	if !tt.HasText("关闭主窗口时最小化到托盘") {
 		t.Fatal("设置页缺少关闭到托盘开关")
@@ -304,7 +304,7 @@ func TestSettingsCopyStoragePath(t *testing.T) {
 	})
 	s.page = pageSettings
 
-	tt := ui.NewTester(ShellView(s), 960, 1200)
+	tt := ui.NewTester(ShellView(s), 960, 1600)
 	tt.Frame()
 	if err := tt.Click("复制存储目录"); err != nil {
 		t.Fatalf("点击复制存储目录失败: %v", err)

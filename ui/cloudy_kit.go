@@ -13,6 +13,28 @@ import (
 // motionHover 是 Cloudy 的 hover 颜色时长。
 const motionHover = 150 * time.Millisecond
 
+// motionLevel：0=full（全部动效）、1=lite（只保留颜色淡入）、2=off（无动效）。
+// 每帧由 Shell.applyTheme 同步；系统「减少动态效果」等同于 off。
+// Cloudy docs/ui.md 的三档纪律在此收口到一处，避免每个控件各判一次。
+var (
+	motionLevel   int
+	motionEnabled = true
+)
+
+const (
+	motionFull = iota
+	motionLite
+	motionOff
+)
+
+// motionAnim 在 off/lite 下把动画压成瞬变；颜色由 MyGo 自己的 ReduceMotion 处理。
+func motionAnim(d time.Duration) ui.Animation {
+	if !motionEnabled {
+		return ui.Animation{}
+	}
+	return ui.Animation{Duration: d}
+}
+
 // roundButton 是无底色图标按钮的底：size 的图标配 size+16 的命中区，
 // 圆形 hover、按下 0.88 回弹。
 func roundButton(c *ui.Context, size float32, color ui.Color, label string) ui.Element {
@@ -22,7 +44,10 @@ func roundButton(c *ui.Context, size float32, color ui.Color, label string) ui.E
 	if b.Hovered() {
 		bg = ui.RGBA(128, 128, 128, 0.14)
 	}
-	b = b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: motionHover}))
+	b = b.Background(b.AnimateColor("bg", bg, motionAnim(motionHover)))
+	if !motionEnabled {
+		return b
+	}
 	pose := ui.Pose{}
 	if b.Pressed() {
 		pose.Scale = 0.88
@@ -80,7 +105,7 @@ func cloudySegmentedNamed(c *ui.Context, name string, selected *int, labels ...s
 			if seg.Pressed() && !on {
 				bg = press
 			}
-			seg = seg.Background(seg.AnimateColor("bg", bg, ui.Animation{Duration: motionHover}))
+			seg = seg.Background(seg.AnimateColor("bg", bg, motionAnim(motionHover)))
 			color, weight := t.Text.Alpha(0.62), 400
 			if on {
 				color, weight = t.Text, 600
@@ -112,7 +137,10 @@ func pillBase(c *ui.Context, bg, fg ui.Color) ui.Element {
 	if b.Hovered() {
 		fill = bg.Mix(ui.RGBA(255, 255, 255, 1), 0.12)
 	}
-	b = b.Background(b.AnimateColor("bg", fill, ui.Animation{Duration: motionHover}))
+	b = b.Background(b.AnimateColor("bg", fill, motionAnim(motionHover)))
+	if !motionEnabled {
+		return b
+	}
 	pose := ui.Pose{}
 	if b.Pressed() {
 		pose.Scale = 0.96
@@ -159,9 +187,12 @@ func playPause(c *ui.Context, b ui.Element, playing bool, size float32) {
 	if playing {
 		to = 1
 	}
-	v := b.AnimateTo("playing", to, ui.Animation{Spring: ui.SpringOptions{
-		Duration: 340 * time.Millisecond, Bounce: 0.3,
-	}})
+	v := b.Jump("playing", to)
+	if motionEnabled {
+		v = b.AnimateTo("playing", to, ui.Animation{Spring: ui.SpringOptions{
+			Duration: 340 * time.Millisecond, Bounce: 0.3,
+		}})
+	}
 	ui.Box(c).Size(size, size).Children(func() {
 		for _, icon := range []struct {
 			svg   *ui.SVG
@@ -200,7 +231,9 @@ func accentPlayButton(c *ui.Context, playing bool, buttonSize float32) ui.Elemen
 	if b.Pressed() {
 		pose.Scale = 0.90
 	}
-	b = b.AnimatePose(pose, ui.Snappy)
+	if motionEnabled {
+		b = b.AnimatePose(pose, ui.Snappy)
+	}
 	b.Children(func() { playPause(c, b, playing, buttonSize*0.45) })
 	return b
 }

@@ -175,6 +175,9 @@ func appTheme() *ui.Theme { return themeFor(paletteFor(true)) }
 // applyTheme 读系统外观（MyGo 每帧构建前会重置 theme），挂上 Cloudy
 // theme，并返回本帧 palette。有封面主色时 accent 跟随封面。
 func (s *Shell) applyTheme(c *ui.Context) palette {
+	// 动效档位每帧同步：系统「减少动态效果」等同于关闭。
+	motionLevel = s.motionLevel
+	motionEnabled = motionLevel == motionFull && !c.Preferences().ReduceMotion
 	dark := c.Theme().Dark
 	// 外观选择覆盖系统外观：1=亮、2=暗，0=跟随系统。
 	if s.themeMode == 1 {
