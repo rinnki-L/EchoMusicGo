@@ -174,7 +174,8 @@ func (s *Shell) songInfoHeader(c *ui.Context, t *ui.Theme, info *SongInfo) {
 		}
 		s.coverElem(c, cover, 120, 120, CoverMedia)
 		ui.Column(c).Gap(4).Grow(1).Children(func() {
-			ui.Text(c, title).FontSize(SectionSize).Bold().MaxLines(2).Wrap()
+			ui.Text(c, title).FontSize(cloudySectionLargeSize).FontWeight(700).
+				LetterSpacing(-0.4).MaxLines(2).Wrap()
 			if artists != "" {
 				ui.Text(c, artists).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
 			}
@@ -210,7 +211,7 @@ func (s *Shell) songInfoFactsSection(c *ui.Context, t *ui.Theme, facts *SongInfo
 		return
 	}
 	ui.Column(c).FillWidth().Gap(4).Children(func() {
-		ui.Text(c, "歌曲资料").FontSize(SectionSize).Bold()
+		cloudySectionTitle(c, "歌曲资料")
 		for _, row := range rows {
 			ui.Row(c).FillWidth().Gap(8).Children(func() {
 				ui.Text(c, row.label).Width(64).TextColor(t.TextMuted).FontSize(CaptionSize)
@@ -230,7 +231,7 @@ func (s *Shell) songInfoRankingSection(c *ui.Context, t *ui.Theme, ranking *Song
 		if ranking.PlatformNum != nil && ranking.PlatformTotal != nil {
 			summary = fmt.Sprintf("上榜记录：%d / %d 个平台", *ranking.PlatformNum, *ranking.PlatformTotal)
 		}
-		ui.Text(c, summary).FontSize(SectionSize).Bold()
+		cloudySectionTitle(c, summary)
 		if len(ranking.Entries) == 0 {
 			ui.Text(c, "这首歌还没有上榜记录").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return

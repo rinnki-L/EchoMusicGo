@@ -146,6 +146,12 @@ func primaryButton(c *ui.Context, label string) ui.Element {
 	return pillButton(c, nil, label, t.Accent, t.AccentText)
 }
 
+// dangerButton 是 Cloudy 的红色胶囊：删除等破坏性动作的确认（docs/ui.md）。
+func dangerButton(c *ui.Context, label string) ui.Element {
+	t := c.Theme()
+	return pillButton(c, nil, label, t.Danger.Alpha(0.14), t.Danger)
+}
+
 // playPause draws the icon of b, a button that plays and pauses: the icon
 // going shrinks and fades as the one coming grows in, with a little spring.
 func playPause(c *ui.Context, b ui.Element, playing bool, size float32) {

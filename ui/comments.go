@@ -271,7 +271,8 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 			if s.commentTotal > 0 {
 				title = "评论 · " + strconv.FormatUint(s.commentTotal, 10)
 			}
-			ui.Text(c, title).FontSize(SectionSize).Bold().Grow(1)
+			cloudySectionTitle(c, title)
+			ui.Spacer(c).Grow(1)
 			if iconButton(c, iconRefresh, "刷新评论", "刷新评论").Clicked() && s.songInfoSongID != 0 {
 				s.loadComments(s.songInfoSongID)
 			}
@@ -328,10 +329,10 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 								ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 								return
 							}
-							if primaryButton(c, "确认删除").Clicked() {
+							if dangerButton(c, "确认删除").Clicked() {
 								s.confirmDelete()
 							}
-							if ui.Button(c, "取消").Clicked() {
+							if pillButton(c, nil, "取消", t.SurfaceHover, t.Text).Clicked() {
 								s.cancelDelete()
 							}
 							return
@@ -341,12 +342,12 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 							return
 						}
 						if s.deps.ReplyComment != nil && s.commentsResourceID != "" {
-							if ui.Button(c, "回复").Clicked() {
+							if pillButton(c, nil, "回复", t.SurfaceHover, t.Text).Clicked() {
 								s.beginReply(comment)
 							}
 						}
 						if comment.Mine && s.deps.DeleteComment != nil && s.commentsResourceID != "" {
-							if ui.Button(c, "删除").Clicked() {
+							if pillButton(c, nil, "删除", t.SurfaceHover, t.Text).Clicked() {
 								s.requestDelete(comment.ID)
 							}
 						}
@@ -360,7 +361,7 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 			ui.Row(c).FillWidth().Justify(ui.Center).Padding(4, 4).Children(func() {
 				if s.commentLoadingMore {
 					ui.Text(c, "加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-				} else if ui.Button(c, "加载更多评论").Clicked() {
+				} else if pillButton(c, nil, "加载更多评论", t.SurfaceHover, t.Text).Clicked() {
 					s.loadMoreComments()
 				}
 			})
