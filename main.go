@@ -1262,6 +1262,18 @@ func main() {
 			prefs.Theme, prefs.ThemeAccent = theme, accent
 			return store.SavePreferences(st, prefs)
 		},
+		LoadSidebarWidth: func() (int, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.SidebarWidth, err
+		},
+		SaveSidebarWidth: func(width int) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.SidebarWidth = width
+			return store.SavePreferences(st, prefs)
+		},
 		Quality: func() (string, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.Quality, err

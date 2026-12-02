@@ -326,6 +326,11 @@ type ShellDeps struct {
 	LoadAppearance func() (theme, accent string, err error)
 	SaveAppearance func(theme, accent string) error
 
+	// LoadSidebarWidth / SaveSidebarWidth 读写拖宽后的侧栏像素宽；nil 时
+	// 拖动只在本次运行生效。
+	LoadSidebarWidth func() (int, error)
+	SaveSidebarWidth func(int) error
+
 	// --- 设置：账号与安全（services.AccountSecurityService 适配）---
 	// DeviceSessions 拉登录设备列表；nil 时区块显示「未接入登录设备服务」。
 	DeviceSessions func(ctx context.Context) ([]DeviceSession, error)
@@ -714,6 +719,16 @@ type Shell struct {
 	themePick    int
 	accentHex    string
 	chosenAccent ui.Color
+
+	// 侧栏：0 宽表示默认 232；collapsed 时退成 64 的图标条。
+	sidebarWidth     float32
+	sidebarCollapsed bool
+	sideDragging     bool
+
+	// Ctrl+K 命令面板。
+	cmdOpen      bool
+	cmdQuery     string
+	cmdSelected  int
 	updateState  searchState
 	updateInfo   *UpdateInfo
 	updateErr    string
@@ -883,6 +898,13 @@ func NewShell(deps ShellDeps) *Shell {
 		}
 	}
 	s.themePick = s.themeMode
+	if deps.LoadSidebarWidth != nil {
+		if w, err := deps.LoadSidebarWidth(); err == nil {
+			s.sidebarWidth = clampSidebarWidth(float32(w))
+		} else {
+			log.Printf("ui: 读取侧栏宽度偏好失败: %v", err)
+		}
+	}
 	// 关闭到托盘默认开启：读取失败也按开启显示，与实际关闭行为一致
 	// （main.go 读不到偏好时同样按开启处理）。
 	s.closeToTray = true
@@ -984,6 +1006,7 @@ func (s *Shell) View(c *ui.Context) {
 	}
 	// 歌单模态对话框（新建/重命名/删除/导入/排序）：无激活时为空操作。
 	s.playlistDialogs(c)
+	s.commandPalette(c)
 	s.cloudyToasts(c)
 }
 
@@ -1047,6 +1070,25 @@ func (s *Shell) navActive(p page) bool {
 	return false
 }
 
+// sidebarWidthNow 是本帧侧栏宽度：折叠时 64，否则拖动值或默认 232。
+func (s *Shell) sidebarWidthNow() float32 {
+	if s.sidebarCollapsed {
+		return 64
+	}
+	if s.sidebarWidth <= 0 {
+		return 232
+	}
+	return s.sidebarWidth
+}
+
+// clampSidebarWidth 把拖动宽度收敛到 [200, 380]（Cloudy sidebar_size.go）。
+func clampSidebarWidth(w float32) float32 {
+	if w <= 0 {
+		return 0
+	}
+	return min(380, max(200, w))
+}
+
 func (s *Shell) sidebar(c *ui.Context) {
 	t := c.Theme()
 	// 侧栏要在任意页都列出「我的歌单」，故登录后在首次渲染时预加载一次
@@ -1054,11 +1096,25 @@ func (s *Shell) sidebar(c *ui.Context) {
 	if s.loggedIn && s.deps.MyPlaylists != nil && s.libraryState == stateIdle {
 		s.loadLibrary()
 	}
-	sidebar := ui.Column(c).Width(232).FillHeight().Padding(14).Gap(6).
+	width := s.sidebarWidthNow()
+	sidebar := ui.Column(c).Width(width).FillHeight().Padding(14).Gap(6).
 		Background(s.pal.sidebar).DragWindow()
 	sidebar.Children(func() {
-		ui.Text(c, "EchoMusic").FontSize(SectionSize).Bold()
-		ui.Text(c, "酷狗音乐 · 自用").TextColor(t.TextMuted).FontSize(CaptionSize)
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Gap(0).Grow(1).Children(func() {
+				if !s.sidebarCollapsed {
+					ui.Text(c, "EchoMusic").FontSize(SectionSize).Bold()
+					ui.Text(c, "酷狗音乐 · 自用").TextColor(t.TextMuted).FontSize(CaptionSize)
+				}
+			})
+			label, ico := "折叠侧栏", iconBack
+			if s.sidebarCollapsed {
+				label, ico = "展开侧栏", iconForward
+			}
+			if iconButton(c, ico, label, label).Clicked() {
+				s.sidebarCollapsed = !s.sidebarCollapsed
+			}
+		})
 		// Cloudy 的全局搜索在侧栏顶部；提交后切到搜索页，沿用原来的
 		// 搜索/历史/联想逻辑。
 		field := ui.SearchField(c.Key("sidebarSearch"), &s.query).
@@ -1161,7 +1217,41 @@ func (s *Shell) sidebar(c *ui.Context) {
 			ui.Text(c, "未登录：可浏览发现页，歌单与每日推荐需登录").
 				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		}
+
+		// Cloudy sidebarResizer：右缘 6px 可拖宽，双击复位。
+		if !s.sidebarCollapsed {
+			edge := ui.Box(c.Key("sidebar-edge")).Absolute().Right(0).Top(0).Bottom(0).Width(6).
+				Cursor(ui.CursorResizeEW).Label("调整侧边栏宽度")
+			if edge.DoubleClicked() {
+				s.sidebarWidth = 0
+				s.saveSidebarWidth()
+				return
+			}
+			if dx, _, ok := edge.Dragged(); ok && dx != 0 {
+				s.sidebarWidth = clampSidebarWidth(s.sidebarWidthNow() + dx)
+				s.sideDragging = true
+			} else if s.sideDragging {
+				s.sideDragging = false
+				s.saveSidebarWidth()
+			}
+			if edge.Hovered() {
+				edge.Draw(func(p *ui.Painter, r ui.Rect) {
+					p.Fill(ui.Rect{X: r.X + r.W/2 - 1, Y: r.Y, W: 2, H: r.H}, c.Theme().Accent.Alpha(0.5), 1)
+				})
+			}
+		}
 	})
+}
+
+// saveSidebarWidth 落盘拖宽结果；nil deps 时只在本次运行生效。
+func (s *Shell) saveSidebarWidth() {
+	save := s.deps.SaveSidebarWidth
+	if save == nil {
+		return
+	}
+	if err := save(int(s.sidebarWidth)); err != nil {
+		log.Printf("ui: 保存侧栏宽度失败: %v", err)
+	}
 }
 
 // sidebarPlaylists 在侧栏导航下方列出「我的歌单」子列表（对照上游

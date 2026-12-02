@@ -25,6 +25,7 @@ const (
 	shortcutOpenSettings
 	shortcutQuit
 	shortcutCyclePlayMode
+	shortcutCommandPalette
 )
 
 const shortcutSeekStep = 5 * time.Second
@@ -45,6 +46,7 @@ var shortcutBindings = []struct {
 	{ui.Ctrl, ui.KeyL, shortcutToggleLyrics, "Ctrl+L"},
 	{ui.Ctrl, ui.KeyM, shortcutCyclePlayMode, "Ctrl+M"},
 	{ui.Ctrl, ui.KeyComma, shortcutOpenSettings, "Ctrl+,"},
+	{ui.Ctrl, ui.KeyK, shortcutCommandPalette, "Ctrl+K"},
 	{ui.Ctrl, ui.KeyQ, shortcutQuit, "Ctrl+Q"},
 }
 
@@ -74,6 +76,8 @@ func shortcutActionLabel(a shortcutAction) string {
 		return "打开设置"
 	case shortcutCyclePlayMode:
 		return "切换播放模式"
+	case shortcutCommandPalette:
+		return "命令面板"
 	case shortcutQuit:
 		return "退出应用"
 	}
@@ -105,6 +109,19 @@ func (s *Shell) registerShortcuts(c *ui.Context) {
 	if s.menu.open {
 		c.OnWindowShortcut(0, ui.KeyEscape, func() { s.closeCloudyMenu() })
 	}
+	if s.cmdOpen {
+		c.OnWindowShortcut(0, ui.KeyEscape, func() { s.closeCommandPalette() })
+		c.OnWindowShortcut(0, ui.KeyUp, func() {
+			if s.cmdSelected > 0 {
+				s.cmdSelected--
+			}
+		})
+		c.OnWindowShortcut(0, ui.KeyDown, func() {
+			if s.cmdSelected < len(s.filteredCommands())-1 {
+				s.cmdSelected++
+			}
+		})
+	}
 }
 
 func (s *Shell) performShortcut(action shortcutAction) {
@@ -125,6 +142,12 @@ func (s *Shell) performShortcut(action shortcutAction) {
 		s.navigate(pageSettings)
 	case shortcutCyclePlayMode:
 		s.cyclePlayMode()
+	case shortcutCommandPalette:
+		if s.cmdOpen {
+			s.closeCommandPalette()
+		} else {
+			s.openCommandPalette()
+		}
 	case shortcutQuit:
 		if s.deps.Quit != nil {
 			s.deps.Quit()

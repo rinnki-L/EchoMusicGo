@@ -1,0 +1,149 @@
+package ui
+
+// Ctrl+K 命令面板：一个居中的 Cloudy 玻璃面板，输入即筛掉无关命令，
+// 回车执行选中的一条。命令全部来自现有导航/播放动作，不引入新后端能力。
+// 取自 Cloudy 的「一处入口找所有动作」思路（ui_shortcuts.go / ui_pane.go）。
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+type commandItem struct {
+	label, hint string
+	icon        *ui.SVG
+	run         func()
+}
+
+// commands 是面板的全部命令；顺序即无输入时的展示顺序。
+func (s *Shell) commands() []commandItem {
+	return []commandItem{
+		{label: "发现", hint: "浏览榜单与推荐", icon: iconDiscover, run: func() { s.navigate(pageDiscover) }},
+		{label: "搜索", hint: "搜索歌曲、歌手与专辑", icon: iconSearch, run: func() { s.navigate(pageSearch) }},
+		{label: "歌手分类", hint: "按性别与曲风浏览", icon: iconArtists, run: func() { s.navigate(pageArtists) }},
+		{label: "私人 FM", hint: "连续推荐", icon: iconFM, run: func() { s.navigate(pagePersonalFM) }},
+		{label: "我的歌单", hint: "自建与收藏", icon: iconLibrary, run: func() { s.navigate(pageLibrary) }},
+		{label: "歌单分类", hint: "按标签浏览", icon: iconTag, run: func() { s.navigate(pagePlaylistTags) }},
+		{label: "最近播放", hint: "本机与云端历史", icon: iconRecent, run: func() { s.navigate(pageRecent) }},
+		{label: "云盘", hint: "音乐云盘", icon: iconCloud, run: func() { s.navigate(pageCloud) }},
+		{label: "MV", hint: "收藏的视频", icon: iconPlay, run: func() { s.navigate(pageMV) }},
+		{label: "设置", hint: "外观、播放与账号", icon: iconSettings, run: func() { s.navigate(pageSettings) }},
+		{label: "播放 / 暂停", hint: "控制当前播放", icon: iconPlay, run: s.togglePlay},
+		{label: "下一首", hint: "队列切歌", icon: iconNext, run: s.nextSong},
+		{label: "上一首", hint: "队列切歌", icon: iconPrev, run: s.prevSong},
+		{label: "歌词面板", hint: "打开或收起歌词", icon: iconLyrics, run: s.toggleLyrics},
+		{label: "切换播放模式", hint: "顺序 / 循环 / 单曲 / 随机", icon: iconModeLoop, run: s.cyclePlayMode},
+	}
+}
+
+// filteredCommands 按输入过滤；空输入返回全部。
+func (s *Shell) filteredCommands() []commandItem {
+	q := strings.ToLower(strings.TrimSpace(s.cmdQuery))
+	if q == "" {
+		return s.commands()
+	}
+	var out []commandItem
+	for _, it := range s.commands() {
+		if strings.Contains(strings.ToLower(it.label), q) || strings.Contains(strings.ToLower(it.hint), q) {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+func (s *Shell) openCommandPalette() {
+	s.cmdOpen = true
+	s.cmdQuery = ""
+	s.cmdSelected = 0
+	s.refresh()
+}
+
+func (s *Shell) closeCommandPalette() {
+	if s.cmdOpen {
+		s.cmdOpen = false
+		s.refresh()
+	}
+}
+
+// runCommand 执行当前选中的命令并关闭面板。
+func (s *Shell) runCommand(items []commandItem) {
+	if s.cmdSelected < 0 || s.cmdSelected >= len(items) {
+		return
+	}
+	it := items[s.cmdSelected]
+	s.cmdOpen = false
+	s.refresh()
+	if it.run != nil {
+		it.run()
+	}
+}
+
+func (s *Shell) commandPalette(c *ui.Context) {
+	if !s.cmdOpen {
+		return
+	}
+	w, h := c.Size()
+	items := s.filteredCommands()
+	if s.cmdSelected >= len(items) {
+		s.cmdSelected = len(items) - 1
+	}
+	if s.cmdSelected < 0 {
+		s.cmdSelected = 0
+	}
+	ink := s.inkOn(false)
+	ui.Overlay(c, func() {
+		ui.Box(c).Absolute().Left(0).Top(0).Width(w).Height(h).
+			Background(ui.RGBA(0, 0, 0, 0.32)).OnClick(func() { s.closeCommandPalette() })
+		width := min(float32(540), w-48)
+		height := min(float32(460), h-96)
+		panel := ui.Column(c).Absolute().Left((w - width) / 2).Top((h - height) / 2).
+			Width(width).Height(height).Padding(14).Gap(10)
+		s.pane(panel, DialogRadius, false).Children(func() {
+			field := ui.SearchField(c.Key("cmd-query"), &s.cmdQuery).
+				Label("搜索命令").Placeholder("输入命令名…").FillWidth()
+			if field.Changed() {
+				s.cmdSelected = 0
+			}
+			if field.Submitted() {
+				s.runCommand(items)
+			}
+			ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {
+				ui.Scroll(c).Absolute().Left(0).Top(0).FillWidth().FillHeight().Children(func() {
+					ui.Column(c).FillWidth().Gap(2).Children(func() {
+						for i, it := range items {
+							selected := i == s.cmdSelected
+							row := ui.ButtonBase(c).FillWidth().Height(46).
+								Padding(0, 12).Gap(12).Radius(CardRadius).
+								AlignItems(ui.Center).Label(it.label)
+							if selected {
+								row = row.Background(s.pal.hover)
+							} else if row.Hovered() {
+								row = row.Background(s.pal.hover.Alpha(0.6))
+							}
+							row = row.TextColor(ink.text)
+							row.Children(func() {
+								if it.icon != nil {
+									ui.Icon(c, it.icon).Size(18, 18).TextColor(c.Theme().Accent)
+								}
+								ui.Column(c).Grow(1).Gap(2).Children(func() {
+									ui.Text(c, it.label).FontSize(13.5).FontWeight(500)
+									ui.Text(c, it.hint).FontSize(11.5).TextColor(ink.muted)
+								})
+							})
+							if row.Clicked() {
+								s.cmdSelected = i
+								s.runCommand(items)
+							}
+						}
+						if len(items) == 0 {
+							cloudyEmpty(c, "没有匹配的命令")
+						}
+					})
+				})
+			})
+			ui.Text(c, "↑↓ 选择 · Enter 执行 · Esc 关闭").
+				FontSize(11.5).TextColor(ink.faint).AlignSelf(ui.Center)
+		})
+	})
+}

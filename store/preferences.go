@@ -49,6 +49,8 @@ type Preferences struct {
 	// ThemeAccent 是「外观」里用户选的强调色（#rrggbb；空串=用封面色或默认色）。
 	// 老文件没有该键时留空，无需迁移。
 	ThemeAccent string `json:"theme_accent,omitempty"`
+	// SidebarWidth 是拖宽后的侧栏像素宽；0 表示默认宽度。
+	SidebarWidth int `json:"sidebar_width,omitempty"`
 }
 
 // DefaultPreferences 返回缺省偏好。
@@ -72,6 +74,7 @@ type preferencesWire struct {
 	CloseToTray    *bool    `json:"close_to_tray,omitempty"`
 	ConvertProfile *string  `json:"convert_profile,omitempty"`
 	ThemeAccent    *string  `json:"theme_accent,omitempty"`
+	SidebarWidth   *int     `json:"sidebar_width,omitempty"`
 }
 
 // NormalizePlayMode 收敛到四种取值；空串与未知值回落顺序播放。
@@ -130,6 +133,9 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.ThemeAccent != nil {
 		prefs.ThemeAccent = *wire.ThemeAccent
+	}
+	if wire.SidebarWidth != nil {
+		prefs.SidebarWidth = *wire.SidebarWidth
 	}
 	return prefs, nil
 }
