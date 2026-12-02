@@ -438,7 +438,13 @@ jobs:
           echo "Downloaded artifacts:"
           find release-assets -type f | sort
           # 每个平台/架构至少要有文件产物；缺一个就失败，不发布半成品。
-          for d in linux-amd64 linux-arm64 windows-amd64 windows-arm64 darwin-amd64 darwin-arm64; do
+          # 注意 artifact 名与目录名一致：桌面用 linux-/windows-/macos-（macOS
+          # 的 artifact 名为 macos-<arch>，不是 darwin-<arch>）。移动端为 advisory，
+          # 成功才校验，缺失不阻断发布。
+          required="linux-amd64 linux-arm64 windows-amd64 windows-arm64 macos-amd64 macos-arm64"
+          if [ -d "release-assets/android-arm64" ]; then required="$required android-arm64"; fi
+          if [ -d "release-assets/ios-simulator" ]; then required="$required ios-simulator"; fi
+          for d in $required; do
             if [ ! -d "release-assets/$d" ] || [ -z "$(find "release-assets/$d" -type f -print -quit)" ]; then
               echo "::error::missing artifacts for $d"
               exit 1
