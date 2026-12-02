@@ -325,10 +325,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      # 释放 runner 磁盘（Android SDK+NDK+Gradle 体积大），再装工具链。
+      # 释放 runner 磁盘（Android SDK+NDK+Gradle 体积大）。注意 android: false：
+      # 保留 runner 预装的 Android SDK，绝不能删——否则 setup-android 会因
+      # /usr/local/lib 无写权限而 mkdir 失败（EACCES）。
       - uses: jlumbroso/free-disk-space@main
         with:
           tool-cache: false
+          android: false
           dotnet: true
           haskell: true
           large-packages: true
