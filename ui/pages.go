@@ -433,7 +433,7 @@ func (s *Shell) newAlbumsSection(c *ui.Context, t *ui.Theme) {
 		if s.newAlbumRegion >= len(labels) {
 			s.newAlbumRegion = 0
 		}
-		if ui.Segmented(c, &s.newAlbumRegion, labels...).Changed() {
+		if cloudySegmented(c, &s.newAlbumRegion, labels...) {
 			s.newAlbumPick = -1
 			s.newAlbumGrid = ui.GridState{}
 		}

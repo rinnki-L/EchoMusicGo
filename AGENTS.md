@@ -250,6 +250,10 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
     浮在主区底部的 80 高玻璃胶囊（`plugins/glass`）；内容留出底部 96。
   - 歌曲行：`songRow` 统一 54 高、封面 40、圆角 14，标题 600 + 次要信息；每日
     推荐/曲目列表已接入；完整文本仍作为可见文字与 Label，旧测试点击路径不变。
+  - 通用控件/卡片（第二刀）：`iconButton` 换成 Cloudy roundButton（32 命中圆、
+    hover 150ms、按下 0.88）；新增 `cloudySegmented`（30 高轨道、3 内缩、选中
+    600）；`contentCard` 去掉卡片底，改成封面主导 + hover 上浮 5px/1.015 + 阴影，
+    艺人卡为正圆头像 + 名字。歌手分类/新碟/最近/登录/歌手 Tab 已换分段控件。
   - 验证：build/vet/gofmt/`go test -race ./...`/`mygo vet`；真窗 2200×1440 亮色
     截图（`/tmp/opencode/cloudy4.png`）确认侧栏/播放栏/歌曲行。
   - 未验证/未做：暗色主题真窗、玻璃在深色/彩色背景下的观感、搜索页行内链接、

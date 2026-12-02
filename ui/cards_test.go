@@ -11,14 +11,16 @@ package ui
 import (
 	"image"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"probe/api/rankcatalog"
 )
 
-// TestContentCardHoverChangesSurface：鼠标进入卡片后卡面从 Surface 变成 SurfaceHover。
-func TestContentCardHoverChangesSurface(t *testing.T) {
+// TestContentCardHoverLiftsCover：Cloudy 的卡片没有底色，hover 是封面上浮
+// 5px + 放大 + 阴影；取封面底边（y=170）验证抬起后该点露出页面底。
+func TestContentCardHoverLiftsCover(t *testing.T) {
 	s := newTestShell(ShellDeps{})
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(appTheme())
@@ -34,20 +36,14 @@ func TestContentCardHoverChangesSurface(t *testing.T) {
 	if !tt.HasText("卡片标题") {
 		t.Fatal("卡片标题未渲染")
 	}
-	// 卡片左上角 (20,20)，圆角 14；取左边缘 (24,40)：避开圆角，
-	// 也避开从 (26,26) 开始的封面。
-	before := pixelAt(tt.Image(), 24, 40)
+	// 卡片在 (20,20)，封面 150；底边 y=170。hover 后封面抬到 165。
+	before := pixelAt(tt.Image(), 24, 168)
 	tt.Move(95, 95)
+	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
-	after := pixelAt(tt.Image(), 24, 40)
+	after := pixelAt(tt.Image(), 24, 168)
 	if before == after {
-		t.Fatalf("hover 后卡面颜色未变化：%v", before)
-	}
-	if want := colorHex(appTheme().Surface); before != want {
-		t.Fatalf("静止卡面 = %v, want Surface %v", before, want)
-	}
-	if want := colorHex(appTheme().SurfaceHover); after != want {
-		t.Fatalf("hover 卡面 = %v, want SurfaceHover %v", after, want)
+		t.Fatalf("hover 后封面未抬起：%v", before)
 	}
 }
 

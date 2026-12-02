@@ -674,8 +674,7 @@ func (s *Shell) artistPage(c *ui.Context) {
 			})
 		})
 		ui.Divider(c)
-		seg := ui.Segmented(c, &s.artistTab, "热门歌曲", "专辑").Label("歌手内容")
-		if seg.Changed() && s.artistTab == 1 {
+		if cloudySegmentedNamed(c, "歌手内容", &s.artistTab, "热门歌曲", "专辑") && s.artistTab == 1 {
 			s.ensureArtistAlbums()
 		}
 		if s.artistTab == 1 {

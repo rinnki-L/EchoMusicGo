@@ -143,13 +143,9 @@ func playModeIcon(mode string) *ui.SVG {
 // iconButton 是图标按钮的统一样式：28×28 的方形、悬停淡底、
 // 可聚焦（ButtonBase），label 供辅助技术与测试定位，tip 是悬停提示。
 func iconButton(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Width(28).Height(28).Padding(0).Radius(ControlRadius).Label(label)
+	b := roundButton(c, 16, c.Theme().Text, label)
 	if tip != "" {
 		b = b.Tooltip(tip)
-	}
-	if b.Hovered() {
-		b = b.Background(t.Surface)
 	}
 	return b.Children(func() {
 		ui.Icon(c, icon).Size(16, 16)
@@ -159,13 +155,12 @@ func iconButton(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element {
 // iconButtonMuted 是同一套样式的禁用态：图标用次要文字色，点击由调用方
 // 决定是否生效（不设 Disabled，避免提示与辅助技术读不到）。
 func iconButtonMuted(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Width(28).Height(28).Padding(0).Radius(ControlRadius).Label(label)
+	b := roundButton(c, 16, c.Theme().TextMuted, label)
 	if tip != "" {
 		b = b.Tooltip(tip)
 	}
 	return b.Children(func() {
-		ui.Icon(c, icon).Size(16, 16).TextColor(t.TextMuted)
+		ui.Icon(c, icon).Size(16, 16).TextColor(c.Theme().TextMuted)
 	})
 }
 
@@ -177,6 +172,14 @@ func roundIconButton(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element 
 	if tip != "" {
 		b = b.Tooltip(tip)
 	}
+	if b.Hovered() {
+		b = b.Background(t.AccentHover)
+	}
+	pose := ui.Pose{}
+	if b.Pressed() {
+		pose.Scale = 0.90
+	}
+	b = b.AnimatePose(pose, ui.Snappy)
 	return b.Children(func() {
 		ui.Icon(c, icon).Size(16, 16).TextColor(t.AccentText)
 	})

@@ -286,7 +286,7 @@ func (s *Shell) loginOverlay(c *ui.Context) {
 			Shadow(0, 8, 28, 0, ui.RGBA(0, 0, 0, 0.35)).
 			Children(func() {
 				ui.Text(c, "登录").FontSize(SectionSize).Bold()
-				if ui.Segmented(c, &s.loginMethodIndex, "酷狗二维码", "QQ", "微信").Changed() {
+				if cloudySegmented(c, &s.loginMethodIndex, "酷狗二维码", "QQ", "微信") {
 					s.switchLoginMethod(s.loginMethodIndex)
 				}
 				ui.Text(c, loginMethodHint(s.loginMethod)).

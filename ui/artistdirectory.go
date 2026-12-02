@@ -195,7 +195,7 @@ func (s *Shell) artistFilterControls(c *ui.Context, t *ui.Theme, dir *ArtistDire
 	changed := false
 	if len(dir.SexFilters) > 1 {
 		labels := artistFilterLabels(dir.SexFilters)
-		if ui.Segmented(c, &s.artistDirSex, labels...).Changed() {
+		if cloudySegmented(c, &s.artistDirSex, labels...) {
 			changed = true
 		}
 	}
@@ -203,7 +203,7 @@ func (s *Shell) artistFilterControls(c *ui.Context, t *ui.Theme, dir *ArtistDire
 		labels := artistFilterLabels(dir.TypeFilters)
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
 			ui.Text(c, "曲风").TextColor(t.TextMuted).FontSize(CaptionSize)
-			if ui.Segmented(c, &s.artistDirType, labels...).Changed() {
+			if cloudySegmented(c, &s.artistDirType, labels...) {
 				changed = true
 			}
 		})

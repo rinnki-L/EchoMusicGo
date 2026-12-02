@@ -135,7 +135,7 @@ func (s *Shell) recentPage(c *ui.Context) {
 			s.clearHistoryConfirm(c, t)
 		}
 
-		if ui.Segmented(c, &s.recentTab, "本机", "云端").Changed() {
+		if cloudySegmented(c, &s.recentTab, "本机", "云端") {
 			if s.recentTab == 1 {
 				s.ensureCloudHistory()
 			}

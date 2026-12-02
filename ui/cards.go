@@ -1,24 +1,16 @@
 package ui
 
-// 内容卡：封面主导 + 两行标题 + 一行副文本，发现页各区块共用。
-//
-// 形态对齐上游 Music/ContentCard.qml:26-29,49-66,127-163：
-//   - 封面占满卡宽（视频卡 1.78 比例这里不做，本应用没有视频卡）；
-//   - hover 时封面相对卡面上浮 4px，卡面换成 hover 面色；
-//   - 标题 13px 两行、副文本 12px 一行（艺人卡 1 行标题 + 圆形封面）；
-//   - 卡片圆角 Theme.cardRadius。
-//
-// 与上游的差异：上游卡片本身没有底色（只有封面浮起），这里保留阶段一的
-// 卡片脸（Surface），hover 用 Theme.SurfaceHover 近似上游的 Lift 反馈。
-// MyGo 没有布局位移，上浮用 Element.Translate 画在卡面上，不参与命中和排版。
+// 内容卡：Cloudy 的封面主导卡（AGPL-3.0，ui_pages.go coverCardOf /
+// ui_search.go artistCard）。卡片本身没有底色：封面/头像 + 名字 + 一行副文本，
+// hover 时封面抬起 5px 并放大 1.015，阴影加深；艺人卡是正圆头像 + 名字。
 
 import (
 	"github.com/egoist/mygo/ui"
 )
 
 const (
-	contentCardPad       float32 = 6
-	contentCardGap       float32 = 6
+	contentCardPad       float32 = 0
+	contentCardGap       float32 = 10
 	contentCardTitleH    float32 = 36 // 13px × 两行（lineHeight 18）
 	contentCardSubH      float32 = 18
 	contentCardTitleSize float32 = 13
@@ -40,12 +32,12 @@ type ContentCard struct {
 	OnClick   func()
 }
 
-// coverSide 返回封面边长。
+// coverSide 返回封面边长。Cloudy 的封面占满卡宽；艺人卡可另给边长。
 func (card ContentCard) coverSide() float32 {
 	if card.CoverSide > 0 {
 		return card.CoverSide
 	}
-	return card.Width - contentCardPad*2
+	return card.Width
 }
 
 // height 返回卡片应有的高度；调用方用它给 Grid/Scroll 定高，
@@ -55,7 +47,7 @@ func (card ContentCard) height() float32 {
 	if card.Cover == CoverCircle {
 		titleH = contentCardSubH
 	}
-	return contentCardPad*2 + card.coverSide() + contentCardGap + titleH + 4 + contentCardSubH
+	return card.coverSide() + contentCardGap + titleH + 2 + contentCardSubH
 }
 
 // contentCardHeight 是 height 的包内便捷入口（测试与网格定高用）。
@@ -75,16 +67,8 @@ func (s *Shell) contentCard(c *ui.Context, t *ui.Theme, card ContentCard) ui.Ele
 	}
 
 	col := ui.Column(c).Width(card.Width).Height(card.height()).
-		Padding(contentCardPad).Gap(contentCardGap)
+		Padding(0).Gap(0)
 	hovered := col.Hovered()
-	bg := t.Surface
-	if hovered {
-		bg = t.SurfaceHover
-	}
-	col = col.Background(bg).Radius(CardRadius)
-	if card.Selected || card.Playing {
-		col = col.Border(1, t.Accent)
-	}
 	if circle {
 		col = col.AlignItems(ui.Center)
 	}
@@ -103,20 +87,27 @@ func (s *Shell) contentCard(c *ui.Context, t *ui.Theme, card ContentCard) ui.Ele
 
 	col.Children(func() {
 		cover := s.coverElem(c, card.CoverURL, side, side, card.Cover)
-		if hovered {
-			// 上游 ContentCard.qml:54-55 的 -4px 上浮：只移动绘制，不改布局。
-			cover.Translate(0, -4)
+		if card.Selected || card.Playing {
+			cover = cover.Border(2, t.Accent)
 		}
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			titleText := ui.Text(c, title).FontSize(contentCardTitleSize).Bold().
-				Height(titleH).MaxLines(titleLines).Wrap()
-			subtitleText := ui.Text(c, subtitle).TextColor(t.TextMuted).FontSize(CaptionSize).
-				Height(contentCardSubH).MaxLines(1)
-			if circle {
-				titleText.TextAlign(ui.Center)
-				subtitleText.TextAlign(ui.Center)
-			}
-		})
+		pose := ui.Pose{}
+		if hovered {
+			pose = ui.Pose{Y: -5, Scale: 1.015}
+			cover.Shadow(0, 12, 28, -6, s.pal.cardShade)
+		} else {
+			cover.Shadow(0, 2, 8, -2, s.pal.cardShade)
+		}
+		cover.AnimatePose(pose, ui.Snappy)
+
+		titleText := ui.Text(c, title).FontSize(contentCardTitleSize).FontWeight(500).
+			Width(card.Width).Height(titleH).MaxLines(titleLines).Wrap().LineHeight(1.35).
+			MarginTop(contentCardGap)
+		subtitleText := ui.Text(c, subtitle).TextColor(t.TextMuted).FontSize(CaptionSize).
+			Width(card.Width).Height(contentCardSubH).MaxLines(1).MarginTop(2)
+		if circle {
+			titleText.TextAlign(ui.Center)
+			subtitleText.TextAlign(ui.Center)
+		}
 	})
 	return col
 }
