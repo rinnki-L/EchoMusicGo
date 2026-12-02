@@ -29,8 +29,12 @@ func (s *Shell) playerBar(c *ui.Context) {
 	// 80 高的玻璃条，左右各 14。内容底部留白与这里对应（contentArea）。
 	bar := ui.Row(c).Absolute().Left(14).Right(14).Bottom(12).Height(80).
 		Padding(8, 16).Gap(10).Radius(40).
-		Material(glass.Glass{}).
 		Shadow(0, 6, 24, -6, ui.RGBA(0, 0, 0, 0.30))
+	if s.glassOff {
+		bar.Background(s.pal.card)
+	} else {
+		bar.Material(glass.Glass{})
+	}
 	bar.Children(func() {
 		// ---- 左段：封面 48 + 单行「标题 - 歌手」----
 		// Cloudy 的播放栏标题 13.5/600、歌手 12。

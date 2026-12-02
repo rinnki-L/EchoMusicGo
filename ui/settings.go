@@ -130,6 +130,11 @@ func (s *Shell) appearanceSection(c *ui.Context, k *settingsKit) {
 				}
 			}
 		})
+		k.row("液态玻璃", "关闭后面板与播放栏改用实色，减少透明合成开销。", func() {
+			if settingSwitch(c, &s.glassOff).Changed() {
+				s.refresh()
+			}
+		})
 	})
 }
 

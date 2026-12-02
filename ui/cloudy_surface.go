@@ -38,6 +38,9 @@ func (s *Shell) dialogPane(e ui.Element, radius float32, onDark bool) ui.Element
 }
 
 func (s *Shell) paneSurface(e ui.Element, radius float32, onDark bool) ui.Element {
+	if s.glassOff {
+		return s.plainPane(e, onDark).Radius(radius)
+	}
 	dark := onDark || s.pal.dark
 	e = e.Radius(radius)
 	var tint ui.Color

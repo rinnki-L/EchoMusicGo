@@ -724,6 +724,8 @@ type Shell struct {
 	themePick    int
 	accentHex    string
 	chosenAccent ui.Color
+	// glassOff 关闭液态玻璃（Cloudy 的 settings.opaque），面板改用实色。
+	glassOff bool
 
 	// 侧栏：0 宽表示默认 232；collapsed 时退成 64 的图标条。
 	sidebarWidth     float32
@@ -1104,6 +1106,14 @@ func (s *Shell) sidebar(c *ui.Context) {
 		s.loadLibrary()
 	}
 	width := s.sidebarWidthNow()
+	// 窄窗时给内容区留至少 600（Cloudy sidebar_size.go 的 pageMin）。
+	if !s.sidebarCollapsed {
+		winW, _ := c.Size()
+		if winW > 0 {
+			most := max(float32(200), min(float32(380), winW-600))
+			width = min(width, most)
+		}
+	}
 	sidebar := ui.Column(c).Width(width).FillHeight().Padding(14).Gap(6).
 		Background(s.pal.sidebar).DragWindow()
 	sidebar.Children(func() {
