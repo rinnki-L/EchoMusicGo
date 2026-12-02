@@ -11,6 +11,7 @@ import (
 	"log"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -147,7 +148,9 @@ func (s *Shell) discoveryPage(c *ui.Context) {
 		// 区块间距对齐上游 HomePage.qml/ExplorePage.qml 的 spacing:32。
 		// 顺序按上游分组：先「歌曲推荐」（每日/为你/风格），再 Explore 的
 		// 推荐歌单 → 编辑精选 → 新碟，最后补 新歌 / 排行榜。
-		pageScroll(c, 32, func() {
+		pageScroll(c, 24, func() {
+			// Cloudy 首页的日历式问候（时段 + 昵称 + 日期），再进入各区块。
+			s.discoveryGreeting(c)
 			s.dailySection(c, t)
 			s.homeSection(c, t)
 			s.styleSection(c, t)
@@ -173,7 +176,7 @@ func (s *Shell) discoverySubtitle() string {
 
 func (s *Shell) ranksSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "排行榜").FontSize(SectionSize).Bold()
+		cloudySectionTitle(c, "排行榜")
 		if msg, show := stateMessage(s.rankState, s.rankErr, "榜单列表为空：服务端没有返回榜单。可点「刷新」重试"); show {
 			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
@@ -207,11 +210,13 @@ func (s *Shell) dailySection(c *ui.Context, t *ui.Theme) {
 		empty = "每日推荐需要登录酷狗账号：点左下角「扫码登录」后即可查看"
 	}
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "每日推荐").FontSize(SectionSize).Bold()
+		cloudySectionTitle(c, "每日推荐")
 		if msg, show := stateMessage(s.dailyState, s.dailyErr, empty); show {
 			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
+		// Cloudy 首页的日历式头条卡：当日封面氛围 + 大号日期 + 一首歌。
+		s.dailyFeatureCard(c, t)
 		playingID := s.currentSongID()
 		for i, row := range s.daily {
 			idx := i
@@ -223,9 +228,58 @@ func (s *Shell) dailySection(c *ui.Context, t *ui.Theme) {
 	})
 }
 
+// dailyFeatureCard 是 Cloudy 每日推荐卡（ui_daily.go:dailyCard 的简化版）：
+// 封面主色渐层 + 大号日期 + 第一首歌，点整卡播放当日推荐。
+// 不做 Cloudy 的黑胶转盘/翻页叠层：那部分依赖它的 backdrop 与液体动效，
+// 我们的 Kugou 封面链路没有对应的模糊位图。
+func (s *Shell) dailyFeatureCard(c *ui.Context, t *ui.Theme) {
+	if len(s.daily) == 0 {
+		return
+	}
+	now := time.Now()
+	row := s.daily[0]
+	white := ui.Hex("#ffffff")
+	base := t.Accent
+	if s.hasPlaying && s.covers != nil {
+		if accent, ok := s.covers.accent(row.Song.CoverURL); ok {
+			base = accent
+		}
+	}
+	card := ui.ButtonBase(c.Key("daily-feature")).FillWidth().Height(168).
+		Radius(PaneRadius).Label("每日推荐").TextColor(white)
+	card.Shadow(0, 12, 30, -12, s.pal.cardShade)
+	card = card.Background(base.Mix(ui.Hex("#000000"), 0.35))
+	if card.Hovered() {
+		card = card.Background(base.Mix(ui.Hex("#000000"), 0.25))
+	}
+	card.Children(func() {
+		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(PaneRadius).
+			LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+				{Color: ui.RGBA(0, 0, 0, 0), At: 0.30},
+				{Color: ui.RGBA(0, 0, 0, 0.45), At: 1},
+			}})
+		ui.Column(c).Absolute().Left(PageInset - 12).Bottom(22).Gap(2).Children(func() {
+			ui.Textf(c, "%d", now.Day()).FontSize(54).FontWeight(300).
+				LetterSpacing(-1.5).LineHeight(1).TextColor(white)
+			ui.Textf(c, "%d月 · %s", int(now.Month()),
+				[...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}[int(now.Weekday())]).
+				FontSize(12).FontWeight(600).TextColor(white.Alpha(0.85))
+		})
+		ui.Column(c).Absolute().Right(PageInset - 12).Bottom(28).
+			AlignItems(ui.End).Gap(6).MaxWidth(260).Children(func() {
+			ui.Text(c, row.Title).FontSize(19).FontWeight(700).TextColor(white).MaxLines(2)
+			ui.Text(c, row.Artists).FontSize(12.5).TextColor(white.Alpha(0.8)).MaxLines(1)
+			ui.Text(c, "点此播放今日推荐").FontSize(11.5).TextColor(white.Alpha(0.7))
+		})
+	})
+	if card.Clicked() {
+		s.playRows(s.daily, 0)
+	}
+}
+
 func (s *Shell) topPlaylistsSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "推荐歌单").FontSize(SectionSize).Bold()
+		cloudySectionTitle(c, "推荐歌单")
 		if msg, show := stateMessage(s.topState, s.topErr, "推荐歌单为空：服务端没有返回歌单。可点「刷新」重试"); show {
 			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
@@ -401,7 +455,7 @@ func (s *Shell) newAlbumRegionLabels() []string {
 
 func (s *Shell) newSongsSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "新歌").FontSize(SectionSize).Bold()
+		cloudySectionTitle(c, "新歌")
 		if msg, show := stateMessage(s.newSongState, s.newSongErr,
 			"新歌列表为空：服务端没有返回新歌。可点「刷新」重试"); show {
 			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
@@ -420,7 +474,7 @@ func (s *Shell) newSongsSection(c *ui.Context, t *ui.Theme) {
 
 func (s *Shell) newAlbumsSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "新碟").FontSize(SectionSize).Bold()
+		cloudySectionTitle(c, "新碟")
 		if msg, show := stateMessage(s.newAlbumState, s.newAlbumErr,
 			"新碟列表为空：服务端没有返回新碟。可点「刷新」重试"); show {
 			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)

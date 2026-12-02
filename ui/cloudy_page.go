@@ -8,6 +8,8 @@ package ui
 // 骨架屏用一层扫光带在成排占位块上同步扫过（减少运动偏好时退化为静态块）。
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -28,6 +30,43 @@ func cloudySection(c *ui.Context, title string) ui.Element {
 func cloudySectionLarge(c *ui.Context, title string) ui.Element {
 	return ui.Text(c, title).FontSize(cloudySectionLargeSize).FontWeight(700).
 		LetterSpacing(-0.4).Margin(38, 0, 16, 0)
+}
+
+// cloudySectionTitle 是不带大上边距的区块标题，给已经用 Gap 管理间距的
+// 页面（发现页）用；字形与 Cloudy section 一致（19/700，-0.3）。
+func cloudySectionTitle(c *ui.Context, title string) ui.Element {
+	return ui.Text(c, title).FontSize(SectionSize).FontWeight(700).
+		LetterSpacing(-0.3).Margin(0, 0, 8, 0)
+}
+
+// greeting 返回 Cloudy 的时段问候（ui_kit.go:greeting）。
+func greeting(now time.Time) string {
+	switch h := now.Hour(); {
+	case h < 5:
+		return "夜深了"
+	case h < 11:
+		return "早上好"
+	case h < 13:
+		return "中午好"
+	case h < 18:
+		return "下午好"
+	default:
+		return "晚上好"
+	}
+}
+
+// discoveryGreeting 是 Cloudy 首页的日历式标题：时段问候 + 昵称，下面一行
+// 是日期与星期（ui_pages.go:homePage 的 heading）。
+func (s *Shell) discoveryGreeting(c *ui.Context) {
+	now := time.Now()
+	title := greeting(now)
+	if s.loggedIn {
+		if name := strings.TrimSpace(s.nickname); name != "" {
+			title += "，" + name
+		}
+	}
+	week := [...]string{"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"}[int(now.Weekday())]
+	cloudyHeading(c, title, fmt.Sprintf("%d月%d日 %s", int(now.Month()), now.Day(), week))
 }
 
 // cloudyColumns 返回宽至少 min 的卡片在当前窗口能排几列（Cloudy app.columns）。

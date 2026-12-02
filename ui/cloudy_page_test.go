@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -71,6 +73,33 @@ func TestCloudyEmptyAndCentered(t *testing.T) {
 	}
 	if !clicked {
 		t.Fatal("点重试未触发 retry")
+	}
+}
+
+func TestGreetingAndCalendarHeading(t *testing.T) {
+	cases := []struct {
+		hour int
+		want string
+	}{
+		{3, "夜深了"}, {8, "早上好"}, {12, "中午好"}, {16, "下午好"}, {21, "晚上好"},
+	}
+	for _, c := range cases {
+		if got := greeting(time.Date(2026, 12, 2, c.hour, 0, 0, 0, time.Local)); got != c.want {
+			t.Errorf("greeting(%d时) = %q, want %q", c.hour, got, c.want)
+		}
+	}
+
+	s := newTestShell(ShellDeps{})
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(appTheme())
+		s.discoveryGreeting(c)
+	}, 600, 200)
+	tt.Frame()
+	// 未登录时标题是时段问候、副标题是日期；这里只钉日期确实出现。
+	now := time.Now()
+	date := fmt.Sprintf("%d月%d日", int(now.Month()), now.Day())
+	if !tt.HasText(date) {
+		t.Fatalf("日历标题缺少日期 %q：%q", date, tt.Texts())
 	}
 }
 
