@@ -705,6 +705,8 @@ type Shell struct {
 	// Now Playing 全屏层：npBackground 取九种背景之一，npTab 为页签。
 	npOpen       bool
 	npBackground int
+	npTab        int
+	npRhythm     int // 律动效果：0=无 1=流光 2=云阶 3=倾诉 4=火花
 
 	lyricsOpen   bool
 	lyricDoc     *LyricDoc
@@ -904,6 +906,11 @@ func NewShell(deps ShellDeps) *Shell {
 			log.Printf("ui: 读取外观偏好失败: %v", err)
 		} else {
 			s.themeMode = normalizeThemeMode(theme)
+			// Cloudy 宣传照是深色沉浸首页；首次运行（偏好为空）按深色，
+			// 用户显式选过 light/system 则尊重其选择。
+			if strings.TrimSpace(theme) == "" {
+				s.themeMode = 2
+			}
 			s.accentHex = accent
 			s.chosenAccent = parseAccent(accent)
 		}

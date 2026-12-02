@@ -170,11 +170,10 @@ func (s *Shell) homeSection(c *ui.Context, t *ui.Theme) {
 			"暂时没有推荐歌曲：可点「刷新」重试，或稍后再看") {
 			return
 		}
-		// 区块不在 ui.List 里：整卡用 OnClick（LESSON §五）。
-		// 每批 4 首，横排卡片和「换一批」追加的批次同一形态。
-		horizontalCards(c, len(s.homeRows), 150, func(i int) {
+		// Cloudy「今日为你推荐」卡墙：多列正方形封面卡，最多两行。
+		cloudyCardGrid(c, len(s.homeRows), 16, func(i int, width float32) {
 			idx := i
-			s.songCard(c, t, s.homeRows[i], 150, func() {
+			s.songCard(c, t, s.homeRows[i], width, func() {
 				s.playRows(s.homeRows, idx)
 			})
 		})
@@ -309,10 +308,10 @@ func (s *Shell) styleSection(c *ui.Context, t *ui.Theme) {
 			"这个偏好组合暂时没有推荐：换个标签，或点「刷新」重试") {
 			return
 		}
-		// Cloudy 风格推荐是封面卡网格，不是纯文字行。
-		horizontalCards(c, len(s.styleRows), 150, func(i int) {
+		// Cloudy 风格推荐同样是封面卡网格。
+		cloudyCardGrid(c, len(s.styleRows), 16, func(i int, width float32) {
 			idx := i
-			s.songCard(c, t, s.styleRows[i], 150, func() {
+			s.songCard(c, t, s.styleRows[i], width, func() {
 				s.playRows(s.styleRows, idx)
 			})
 		})

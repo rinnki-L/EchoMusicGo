@@ -7,8 +7,8 @@ import (
 )
 
 func TestNowPlayingBackdropsNineScenes(t *testing.T) {
-	if len(npBackdropNames) != 9 {
-		t.Fatalf("背景数 = %d, want 9", len(npBackdropNames))
+	if len(npBackdropNames) != 8 {
+		t.Fatalf("背景数 = %d, want 8", len(npBackdropNames))
 	}
 	base := ui.Hex("#885577")
 	for i := range npBackdropNames {
@@ -27,13 +27,19 @@ func TestNowPlayingOpenCloseAndCycle(t *testing.T) {
 	}
 	tt := ui.NewTester(ShellView(s), 1000, 700)
 	tt.Frame()
-	if !tt.HasText("正在播放") || !tt.HasText("氛围") {
+	if !tt.HasText("正在播放") || !tt.HasText("烟雾") {
 		t.Fatalf("Now Playing 未渲染：%q", tt.Texts())
 	}
+	// Cloudy 的背景是在菜单里选的：点当前场景胶囊 → 菜单里点下一景。
 	for i := 0; i < len(npBackdropNames); i++ {
 		name := npBackdropNames[s.npBackground]
+		next := npBackdropNames[(i+1)%len(npBackdropNames)]
 		if err := tt.Click(name); err != nil {
-			t.Fatalf("切换背景 %q 失败：%v", name, err)
+			t.Fatalf("打开 %q 场景菜单失败：%v", name, err)
+		}
+		tt.Frame()
+		if err := tt.Click(next); err != nil {
+			t.Fatalf("选择 %q 失败：%v", next, err)
 		}
 		tt.Frame()
 	}

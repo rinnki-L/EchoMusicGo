@@ -127,6 +127,23 @@ func (s *Shell) songCard(c *ui.Context, t *ui.Theme, row SearchRow, width float3
 	})
 }
 
+// cloudyCardGrid 是 Cloudy 的推荐卡墙：列数 columns(c,168)、GapX20/GapY28，
+// 卡片平分可用宽度（ui_pages.go:16-20 / ui_style_daily.go:99-109）。
+func cloudyCardGrid(c *ui.Context, count, max int, build func(i int, width float32)) {
+	if count <= 0 {
+		return
+	}
+	w, _ := c.Size()
+	cols := cloudyColumns(c, 168)
+	width := (w - 2*PageInset - cloudySectionTrack*float32(cols-1)) / float32(cols)
+	shown := min(count, max)
+	ui.Grid(c).Columns(cols).GapX(cloudySectionTrack).GapY(28).Children(func() {
+		for i := 0; i < shown; i++ {
+			build(i, width)
+		}
+	})
+}
+
 // horizontalCards 画一条横向卡片带：卡片定宽、可横滚，高度按卡片算。
 func horizontalCards(c *ui.Context, count int, width float32, build func(i int)) {
 	// +14 给悬浮滚动条留一条不压卡片文字的通道（卡片本身高度另算）。
