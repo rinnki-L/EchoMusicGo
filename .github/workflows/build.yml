@@ -340,14 +340,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      # 直接用 runner 预装的 Android SDK（ANDROID_HOME=/usr/local/lib/android/sdk），
+      # 不经 android-actions/setup-android（它会和预装 sdkmanager 版本打架）。
       - name: Install Android SDK/NDK for MyGo
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager --install \
-            "platforms;android-36" "build-tools;36.0.0" \
-            "ndk;28.0.13004108" "cmake;3.22.1" >/dev/null
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKM" ]; then
+            SDKM="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)"
+          fi
+          echo "sdkmanager: $SDKM"
+          yes | "$SDKM" --sdk_root="$SDK" --licenses >/dev/null 2>&1 || true
+          "$SDKM" --sdk_root="$SDK" --install \
+            "platform-tools" "platforms;android-36" "build-tools;36.0.0" \
+            "ndk;28.0.13004108" "cmake;3.22.1"
 
       - name: Set version from ref
         run: python scripts/ci-version.py
