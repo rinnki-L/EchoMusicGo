@@ -18,6 +18,15 @@
 
 ## 硬约束
 
+### 许可
+项目自 2026-12-02 起以 **AGPL-3.0** 发布（`LICENSE`），第三方声明见 `NOTICE`。
+- Cloudy 的 UI/UX 与代码（AGPL-3.0）可直接复用，保留其声明与源码义务。
+- 迁移自 EchoMusicNext（GPL-3.0）的协议代码保留 GPL-3.0 权利；GPLv3 §13 允许
+  与 AGPLv3 组合。要「纯单许可证」需重写这些部分或取得上游授权，不能只改顶层
+  LICENSE 抹掉 GPLv3 权利。
+- MyGo 本体与 Cloudy 的 MyGo fork 均为 MIT，框架层可放心复用。
+- 审美/布局本身不受版权保护；触发许可的是具体代码、图片、字体等素材。
+
 ### 依赖方向不可反转
 `ui → player → api → (domain / apierr / apiutil)`。`api` 不 import `ui`/`player`；`domain` 不 import 任何上层。
 
@@ -222,28 +231,15 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
   （发版后可重估 Linux 分支，改回 `TitleBarHiddenInset` + GTK 原生按钮）。验证：
   `go build -tags e2e ./...` 通过，注入实测见 S13；未验证：PR #2154 的修复版
   （当时 v0.10.0；2026-12-02 已升 v0.11.1，#2154 是否包含未核实）。
-- S17（2026-12-02）UI 方向试点：全屏播放页（`ui/stage.go`）+ MyGo v0.11.1。
-  - 入口：播放栏左侧曲目信息；Esc 或舞台顶栏「收起播放页」返回。外壳一行不动。
-  - 视觉：封面主色氛围背景（模糊封面 + 渐变 + 两团缓慢漂移光晕）、CJK 衬线大字、
-    KRC 逐词点亮（封面色 → 实白）、上/当前/下三行、细线进度 + 浮动播放胶囊。
-  - 顶栏自绘（拖动 + 最小化/最大化/关闭）；播放时逐词 30fps、空闲 10fps、暂停 5fps
-    调度，暂停约 5% CPU，播放中约 25–35%（2200×1440、封面模糊背景）；后续可预模糊
-    封面或继续降帧。
-  - 过滤 KRC 开头制作信息行（「曲名 - 歌手」「词/曲/编曲…」），只显示正文；其它
-    歌词视图仍用原始文档，不受影响。
-  - 验证：build/vet/gofmt/`go test -race ./...`/`mygo vet`；Tester 新增 stage 测试
-    （逐词点亮、制作行过滤、收起、播放栏打开）；真窗 2200×1440 截图确认布局/字体/进度。
-  - 未验证：Windows/macOS 字体回退（SimSun/Songti SC）、其它 DPI、长时间功耗；
-    逐字动画、生成背景 shader、主题预设留给后续阶段。
 - **方向变更（2026-12-01）**：从「自用 + L3-P1 停止线」升级为「可分发、开源共享、尽量对齐上游功能面」，原停止线作废。后续按 A 基建 → B 高价值端点（会员资产/歌单补齐/登录方式/评论写 20 个）→ C 能力模块 → D MV/视频（MyGo `ui/video` 已解锁）→ G 分发打磨推进；**排除**插件（不能复用 QML/JS 生态）、社交关系 12 端点、投屏；**EQ 触发式**等上游 `audio.NewOutput`（PR #2114）。详见 `docs/architecture/06-delivery-plan.md` §6（本章为规划，任务尚未执行）。
 - **UI 方向变更（2026-12-02，用户裁决）**：正式放弃「上游视觉像素级对齐」，只保留
   API/功能面/交互契约对齐。S12–S16 的配色与版式作为历史，不再作为后续 UI 的验收依据。
-  新方向：**Folia 的演出页 + Rhine 的资料页结构 + Cloudy 的工程做法**。S17 先做
-  Now Playing 试点，外壳不动；效果确认后再决定资料页/主题。
-  **许可**：Folia/Cloudy 是 AGPL-3.0；GPLv3 §13 明确允许与 AGPLv3 组合，直接复用
-  需保留 AGPL 声明并提供源码，组合工作满足 AGPLv3（桌面客户端、无服务器时 §13 的
-  网络源码义务不触发）。不想混合许可就独立重写；MyGo 本体与 Cloudy 的 MyGo fork
-  都是 MIT，框架层可放心复用。审美/布局本身不受版权保护，抄的是具体代码/素材才触发。
+  新方向：**直接复用 Cloudy 的 UI/UX**，把 Cloudy 的设计系统、页面布局与交互接到我们的
+  `services` / `domain` / `player`；不再做 Folia 风格的全屏播放页试点。
+  **许可**：项目切到 AGPLv3；Cloudy 代码保留 AGPLv3 声明；EchoMusicNext 移植部分是
+  GPLv3 衍生，保留 GPLv3 notice（GPLv3 §13 允许与 AGPLv3 组合；纯单许可证需重写或
+  取得上游许可）。MyGo 本体与 Cloudy 的 MyGo fork 都是 MIT。审美/布局本身不受版权
+  保护，抄具体代码/素材才触发。
   `AGENTS.md` 与 `LESSON.md` 已记下「只抄 token 不等于抄 UI」的教训。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。UI 基础件（S12–S16）：`ui/theme.go`（上游语义 token）、`titlebar.go`（自绘标题栏）、`nav.go`、`playerbar.go`（88px 三段）、`account.go`、`cards.go`、`covercolor.go`、`atmosphere.go`、`pagechrome.go`、`glyphs.go`，以及 `main_e2e.go`（`//go:build e2e`）+ `tools/e2e/README.md`。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：

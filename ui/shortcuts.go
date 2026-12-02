@@ -102,10 +102,6 @@ func (s *Shell) registerShortcuts(c *ui.Context) {
 			s.performShortcut(action)
 		})
 	}
-	// 舞台打开时 Esc 收起；空格/方向键/播放控制仍沿用上面的窗口快捷键。
-	if s.stageOpen {
-		c.OnWindowShortcut(0, ui.KeyEscape, func() { s.closeStage() })
-	}
 }
 
 func (s *Shell) performShortcut(action shortcutAction) {
@@ -121,10 +117,6 @@ func (s *Shell) performShortcut(action shortcutAction) {
 	case shortcutNext:
 		s.nextSong()
 	case shortcutToggleLyrics:
-		if s.stageOpen {
-			// 舞台打开时没有外壳可抽屉；留给 Esc 收起舞台。
-			return
-		}
 		s.toggleLyrics()
 	case shortcutOpenSettings:
 		s.navigate(pageSettings)

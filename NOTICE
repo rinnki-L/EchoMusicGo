@@ -1,0 +1,26 @@
+EchoMusicGo
+Copyright (C) 2026 EchoMusicGo contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, version 3. See LICENSE.
+
+Third-party notices
+-------------------
+
+- Protocol, endpoint behavior and portions of the Go implementation are ported
+  from EchoMusicNext (https://github.com/hoowhoami/EchoMusicNext),
+  Copyright (c) 2026 hoowhoami, licensed under GPL-3.0. Those portions remain
+  available under GPL-3.0; GPLv3 section 13 permits combining them with this
+  AGPL-3.0 work. A single-license distribution would require rewriting those
+  portions or permission from their copyright holder.
+
+- MyGo (https://github.com/egoist/mygo), Copyright (c) egoist and contributors,
+  licensed under MIT.
+
+- UI/UX and code reused from Cloudy (https://github.com/nya-owo/cloudy),
+  Copyright nya-owo and contributors, licensed under AGPL-3.0. See the file
+  headers and the upstream repository for the full notices.
+
+- Other Go dependencies are listed in go.mod and go.sum; their licenses remain
+  with their respective copyright holders.

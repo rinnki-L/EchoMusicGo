@@ -693,10 +693,6 @@ type Shell struct {
 	lyricsGen    uint64
 	lyricsSongID string
 
-	// --- 全屏播放页（S17 试点）---
-	stageOpen     bool
-	stageOpenedAt time.Time
-
 	// --- 设置 ---
 	quality        string
 	qualityPick    int
@@ -893,13 +889,6 @@ func (s *Shell) View(c *ui.Context) {
 	s.syncQueueCurrent()
 	s.syncPlayMode()
 	s.registerShortcuts(c)
-	// 舞台是整窗视图：盖住侧栏/内容/播放栏，只保留自己的顶栏；
-	// 歌词按需加载，其余页面不在后台重建。
-	if s.stageOpen {
-		s.ensureLyrics()
-		s.stageView(c)
-		return
-	}
 	if s.lyricsOpen {
 		s.ensureLyrics()
 	}

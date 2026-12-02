@@ -26,12 +26,8 @@ func (s *Shell) playerBar(c *ui.Context) {
 		Background(colorPlayer).Radius(CardRadius).
 		Shadow(0, 2, 12, 0, colorPanelShadow).Children(func() {
 		// ---- 左段：封面 56 + 单行「标题 - 歌手」----
-		// 整段可点：打开全屏播放页（S17 试点）。标题本身不吞点击，
-		// 命中链把整块交给 Row，然后才轮到外壳的其它区域。
 		// 上游 PlayerSongText.qml 是单行：标题 14 bold、" - " 分隔、歌手 13 secondary。
-		ui.Row(c).Width(sideW).Height(56).Gap(12).
-			Label("打开播放页").Tooltip("打开播放页").
-			OnClick(func() { s.openStage() }).Children(func() {
+		ui.Row(c).Width(sideW).Height(56).Gap(12).Children(func() {
 			s.coverElem(c, s.nowPlaying.CoverURL, 56, 56, CoverMedia)
 			ui.Column(c).Grow(1).Gap(2).Justify(ui.Center).Children(func() {
 				title := "未在播放"
