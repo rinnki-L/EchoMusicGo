@@ -14,9 +14,7 @@ Cloudy（AGPL-3.0）有、但我们的 Kugou 后端没有对应能力的模块�
 | EQ / 音效 | `audio.NewOutput` 的 EQ 与频谱 | 播放器无 EQ，隐藏 |
 | 听歌识曲 | 音频指纹 / 第三方识别 | 无识别能力，隐藏 |
 | 私信 | NetEase 私信 / 表情 / 贴纸 | 无端点，隐藏 |
-| 音乐分析 | 音频特征分析 | 无分析能力，隐藏 |
 | 周报 | NetEase 听歌报告 | 无端点，隐藏 |
-| 动态特效背景（ShaderEffect 九场景） | 离屏位图 + 自定义 shader | 用 `LinearGradient` 九种静态渐层近似（见 `ui/nowplaying.go`），不宣称像素级一致 |
 | 字体导入（`file:` 前缀） | 用户自带字体文件 | 只列系统字体，不打包/导入字体文件 |
 
 ## 纪律
@@ -25,5 +23,21 @@ Cloudy（AGPL-3.0）有、但我们的 Kugou 后端没有对应能力的模块�
   「可用端点/功能」清单里。
 - 若将来后端补上对应端点，按「先协议层、再服务层、最后 UI」的顺序接；不要为了
   UI 好看先摆空壳。
-- 已接的 Cloudy 功能（外观/播放/歌词/窗口设置、命令面板、Now Playing 九背景、
-  全页 Cloudy 字形与控件）不在此清单。
+- 已接的 Cloudy 功能（外观/播放/歌词/窗口设置、命令面板、Now Playing 五页签与
+  评论抽屉、八景 shader 背景 + 封面色静态背景、音乐分析、全页 Cloudy 字形与控件）
+  不在此清单。
+
+## 音乐分析（S24 起不再隐藏）
+
+S24 把「音乐分析」从隐藏清单移出：`player/analysis.go` 在解码器出口旁路 PCM
+（`audio.NewDecoder` + 包装 Decoder + `audio.NewPlayer`，不改 MyGo、不加 cgo、
+不重复请求网络），测频谱/双声道/响度(LUFS)/峰值/相关度/调性/BPM；`ui/np_analysis.go`
+是分析页（暂停定格、只在分析页 `SetAnalyzing(true)`）。合成 PCM 的频段/BPM/响度/定格
+由 `player/analysis_test.go` 与 `ui/nowplaying_test.go` 钉住。
+
+## 动态特效背景（S24 起不再是渐层近似）
+
+`ui/backdrop.go` 用 MyGo v0.11.1 的 `ui/shader` 逐景移植了八景
+（烟雾/丝绸/光斑/极光/星空/深海/波纹/月夜）+ 封面色静态背景，`backdrop_test.go`
+逐一编译。GPU 不可用时退回封面色两段渐层（测试与无 GPU 环境）。
+真窗 GPU 观感与登录态下的红心/评论仍属人工验收项。

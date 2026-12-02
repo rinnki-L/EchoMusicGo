@@ -300,6 +300,36 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
     `/tmp/opencode/s23-np-rhythm.png`（登录态、真实数据）。
   - 未做：ShaderEffect 八景（MyGo v0.11.1 自带 `ui/shader`，可搬但需逐项编译
     验证）；当前用静态渐层 + 星点近似。验收口径以真窗对照宣传图为准。
+- S24（2026-12-02）Now Playing 按 Cloudy 1.4.2 源码复刻（AGPL-3.0）+ 两项底层能力：
+  - **UI**：`ui/nowplaying.go`（五页签 歌词/律动/分析/待播清单/选歌 + 右侧评论抽屉 +
+    顶部收起/背景/评论、滑动胶囊）、`ui/np_stage.go`（律动页巨幕歌词，流光/云阶/倾诉
+    三风格 + 火花开关 + 底部细条）、`ui/np_analysis.go`（封面/唱片 + 正在播放卡 +
+    双声道频谱 + 瀑布 + LUFS + 峰值/削波 + BPM + 调性 + 音源信息 + 当前歌词，暂停定格，
+    只在分析页 `player.SetAnalyzing(true)`）、`ui/np_wall.go`（队列封面墙，滚动/点击/
+    搜索过滤）、`ui/nowplaying.go` 内评论抽屉（读/发/回复/删 + 二次确认，与歌词/分析
+    并存）。指针离开或静止 2.5s 后控件收拢（`npCalm`），整页从播放栏淡入展开。
+  - **player PCM 旁路**：`player/analysis.go` 在解码器出口旁路 PCM——用
+    `audio.NewDecoder(st)` 拿真实解码器、套一层 `tapDecoder`（Read 出口同步喂分析器）
+    再 `audio.NewPlayer`。不改 MyGo、不加 cgo、不重复请求网络。测 AnBands=64 频段、
+    双声道 RMS/峰值/相关度、低频、LUFS（ITU-R BS.1770）、调性（Krumhansl）、BPM。
+  - **八景 shader**：`ui/backdrop.go` 用 MyGo v0.11.1 `ui/shader` 逐景移植
+    烟雾/丝绸/光斑/极光/星空/深海/波纹/月夜 + 封面色静态背景；`backdrop_test.go`
+    逐一编译（含星点/水网叠层）。GPU 不可用退回封面色渐层。场景/风格/火花落盘
+    `store.Preferences.NpScene/NpStageStyle/NpSparks`。
+  - **数据**：红心按上游 `likedRow` 语义（`UserPlaylistModel.cpp:134-152` 四轮：
+    我喜欢的音乐 / 含「喜欢」/ is_def==1 / 默认收藏）选默认收藏歌单，用现有
+    `playlist_tracks_add/del` 加/移（`services/favorite.go`）；「不喜欢」只在私人 FM
+    曲目走现有 `PersonalFMGarbage`；收藏数/评论数用现有 `favorite_count`/`comment_count`，
+    评论读写用现有 comment_* 端点。未新增 470c938 之外的协议。
+  - **验证**：`gofmt -l` 干净；`go build ./...`、`go build -tags e2e ./...`、
+    `go vet ./...`、`go mod tidy -diff`、`go tool mygo vet .`、`/tmp/scbin/staticcheck ./...`
+    （SA*+U1000）全绿；`go test -race ./...` 全绿；覆盖率 69.2%（门禁 68.8%，新增
+    `player/analysis_test.go` 合成 PCM、`ui/nowplaying_test.go` 五页签/律动菜单/评论抽屉/
+    封面墙/红心/背景切换/分析暂停、`ui/backdrop_test.go` 八景编译、`services/favorite_test.go`
+    likedRow+加/移）。帧导出（Tester 2x 2200×1440）见 `/tmp/opencode/npframes/np-*.png`。
+  - **未验证（需用户/真机）**：真窗 GPU 下八景观感（对照 `docs/media/backdrops.jpg`）、
+    登录态下红心写默认收藏歌单与评论读写（`tools/livecheck`/真账号）、真窗逐页签
+    2200×1440@2x GPU 截图（Tester 软件渲染会退回封面色渐层，八景像素不在其中）。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。UI 基础件（S12–S16）：`ui/theme.go`（上游语义 token）、`titlebar.go`（自绘标题栏）、`nav.go`、`playerbar.go`（S18 起 Cloudy 80px 浮动玻璃胶囊）、`account.go`、`cards.go`、`covercolor.go`、`atmosphere.go`、`pagechrome.go`、`glyphs.go`，以及 `main_e2e.go`（`//go:build e2e`）+ `tools/e2e/README.md`。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：
   - 发现页榜单卡 / 推荐歌单卡接入曲目详情（`pageTracks`）；推荐歌单走

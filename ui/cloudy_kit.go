@@ -160,14 +160,6 @@ func pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.E
 	return b
 }
 
-// pillIcon is a round, wordless pillButton; its label is its tooltip.
-func pillIcon(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.Element {
-	b := pillBase(c, bg, fg).PaddingX(0).Width(36).Justify(ui.Center).Shrink(0).
-		Label(label).Tooltip(label)
-	b.Children(func() { ui.Icon(c, icon).Size(14, 14) })
-	return b
-}
-
 // primaryButton is Cloudy's accent capsule, replacing primaryButton.
 func primaryButton(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
@@ -208,14 +200,7 @@ func playPause(c *ui.Context, b ui.Element, playing bool, size float32) {
 	})
 }
 
-// playButton is a round button whose play/pause icon trades places.
-func playButton(c *ui.Context, playing bool, size float32, color ui.Color) ui.Element {
-	b := roundButton(c, size, color, "播放/暂停")
-	b.Children(func() { playPause(c, b, playing, size) })
-	return b
-}
-
-// accentPlayButton is playButton on the accent circle, as the player bar's.
+// accentPlayButton is a round accent play/pause button, as the player bar's.
 func accentPlayButton(c *ui.Context, playing bool, buttonSize float32) ui.Element {
 	t := c.Theme()
 	label := "播放"

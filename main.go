@@ -205,6 +205,7 @@ func main() {
 	artist := services.NewArtist(st, client)
 	personalFM := services.NewPersonalFM(st, client)
 	playlistWrite := services.NewPlaylistWrite(st, client)
+	favorite := services.NewFavoriteService(library, playlistWrite)
 	loginMethods := services.NewLoginMethods(st, client)
 	commentWrite := services.NewCommentWrite(st, client)
 	videoSvc := services.NewVideo(st, client)
@@ -983,6 +984,32 @@ func main() {
 			_, err := commentWrite.Delete(ctx, commentResource(resource), id, commentID, threadID)
 			return err
 		},
+		// ---- 收藏（红心）/ 计数：默认收藏歌单 + 收藏数/评论数 ----
+		ToggleFavorite: func(ctx context.Context, s domain.SearchSong) (bool, error) {
+			return favorite.Toggle(ctx, s)
+		},
+		FavoriteState: func(ctx context.Context, s domain.SearchSong) (bool, bool, error) {
+			return favorite.FavoriteState(ctx, s)
+		},
+		FavoriteCount: func(ctx context.Context, mixSongID uint64) (uint64, error) {
+			counts, err := library.FavoriteCount(ctx, mixSongID)
+			if err != nil {
+				return 0, err
+			}
+			for _, c := range counts {
+				if c.Count != nil {
+					return *c.Count, nil
+				}
+			}
+			return 0, nil
+		},
+		CommentCount: func(ctx context.Context, hash string) (uint64, error) {
+			v, err := library.CommentCount(ctx, hash)
+			if err != nil || v == nil {
+				return 0, err
+			}
+			return *v, nil
+		},
 		// ---- D：MV/视频 ----
 		MVCollected: func(ctx context.Context, page, pageSize uint32) ([]appui.MVRow, error) {
 			pg, err := videoSvc.Collected(ctx, page, pageSize)
@@ -1260,6 +1287,18 @@ func main() {
 				prefs = store.DefaultPreferences()
 			}
 			prefs.Theme, prefs.ThemeAccent = theme, accent
+			return store.SavePreferences(st, prefs)
+		},
+		LoadNpScene: func() (int, int, bool, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.NpScene, prefs.NpStageStyle, prefs.NpSparks, err
+		},
+		SaveNpScene: func(scene, stageStyle int, sparks bool) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.NpScene, prefs.NpStageStyle, prefs.NpSparks = scene, stageStyle, sparks
 			return store.SavePreferences(st, prefs)
 		},
 		LoadSidebarWidth: func() (int, error) {

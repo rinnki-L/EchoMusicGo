@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"sort"
 	"strings"
@@ -73,6 +74,9 @@ type Player struct {
 	endInner      *mygoaudio.Player // 已挂过内部 OnEnd 的 inner
 	advanceCancel context.CancelFunc
 
+	// tap 是当前 inner 的解码出口旁路（见 analysis.go），分析器挂在它上面。
+	tap *tapDecoder
+
 	// preload 是最近一次 Preload 的探测结果，Open 命中同 source 时消费掉。
 	preload *preload
 
@@ -100,9 +104,9 @@ func (p *Player) Open(ctx context.Context, src Source) error {
 
 	var lastErr error
 	if pl := p.takePreload(src); pl != nil {
-		inner, err := openSourceStream(pl.open(ctx, src.Headers))
+		inner, tap, err := openSourceStream(pl.open(ctx, src.Headers))
 		if err == nil {
-			p.adoptInner(inner, src)
+			p.adoptInner(inner, tap, src)
 			return nil
 		}
 		lastErr = err
@@ -120,12 +124,12 @@ func (p *Player) Open(ctx context.Context, src Source) error {
 			}
 			continue
 		}
-		inner, err := openSourceStream(st)
+		inner, tap, err := openSourceStream(st)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		p.adoptInner(inner, src)
+		p.adoptInner(inner, tap, src)
 		return nil
 	}
 	if lastErr == nil {
@@ -146,18 +150,141 @@ func openURL(ctx context.Context, rawURL string, headers map[string]string) (*st
 
 // openSourceStream 把流交给 MyGo 解析文件头。解码失败时关掉流再回退，
 // 避免把半开的分块请求留给下一个候选 URL。
-func openSourceStream(st *stream) (*mygoaudio.Player, error) {
-	inner, err := mygoaudio.OpenStream(st)
+//
+// 这里是「解码器出口旁路」的接线点：用 NewDecoder 拿真实解码器，套一层
+// tapDecoder（每次 Read 出去的数据同步喂分析器），再交给 NewPlayer。
+// 播放路径仍是 MyGo 原生，不改 MyGo、不加 cgo、不重复请求网络。
+func openSourceStream(st *stream) (*mygoaudio.Player, *tapDecoder, error) {
+	d, _, err := mygoaudio.NewDecoder(st)
 	if err != nil {
 		st.Close()
-		return nil, fmt.Errorf("player: 解码音源失败: %w", err)
+		return nil, nil, fmt.Errorf("player: 解码音源失败: %w", err)
 	}
-	return inner, nil
+	tap := newTapDecoder(d, st)
+	return mygoaudio.NewPlayer(tap), tap, nil
+}
+
+// tapDecoder 在解码器出口旁路 PCM：Read 返回的帧照常交给 MyGo 播放，同时
+// 同步喂给分析器（仅在 SetAnalyzing(true) 时）。它实现 io.Closer，关闭时
+// 关掉底层 stream，避免泄漏。
+type tapDecoder struct {
+	mygoaudio.Decoder
+	closer io.Closer
+	rate   int
+
+	mu       sync.Mutex
+	analyzer *analyzer
+	accL     []float32
+	accR     []float32
+	accAt    int64 // 当前分块首帧的绝对帧号，-1 表示无
+	at       int64 // 下一帧的绝对帧号
+}
+
+// anWindow 是 fftSize 帧的 Hann 窗。
+var anWindow = func() (w [fftSize]float32) {
+	for i := range w {
+		w[i] = float32(0.5 - 0.5*math.Cos(2*math.Pi*float64(i)/float64(fftSize-1)))
+	}
+	return w
+}()
+
+func newTapDecoder(d mygoaudio.Decoder, closer io.Closer) *tapDecoder {
+	return &tapDecoder{Decoder: d, closer: closer, rate: d.SampleRate(), accAt: -1}
+}
+
+func (t *tapDecoder) currentAnalyzer() *analyzer {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.analyzer
+}
+
+func (t *tapDecoder) Read(buf []float32) (int, error) {
+	n, err := t.Decoder.Read(buf)
+	if n > 0 && analyzing.Load() {
+		t.feed(buf[:n])
+	}
+	return n, err
+}
+
+func (t *tapDecoder) SetPosition(frame int64) error {
+	t.mu.Lock()
+	t.accL, t.accR = t.accL[:0], t.accR[:0]
+	t.accAt = -1
+	t.at = frame
+	t.mu.Unlock()
+	return t.Decoder.SetPosition(frame)
+}
+
+func (t *tapDecoder) Close() error {
+	if t.closer != nil {
+		return t.closer.Close()
+	}
+	if c, ok := t.Decoder.(io.Closer); ok {
+		return c.Close()
+	}
+	return nil
+}
+
+// feed 把一段交错 PCM（t.Decoder.Channels() 声道）按 fftSize 分块喂给分析器。
+func (t *tapDecoder) feed(stereo []float32) {
+	ch := min(t.Decoder.Channels(), 2)
+	if ch < 1 {
+		return
+	}
+	frames := len(stereo) / ch
+	if frames == 0 {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.analyzer == nil {
+		t.analyzer = newAnalyzer(t.rate)
+	}
+	align := func() bool {
+		skip := int((fftSize - t.at%fftSize) % fftSize)
+		if skip >= frames {
+			t.at += int64(frames)
+			return false
+		}
+		stereo = stereo[skip*ch:]
+		frames -= skip
+		t.at += int64(skip)
+		t.accAt = t.at
+		return true
+	}
+	if t.accAt < 0 {
+		if !align() {
+			return
+		}
+	} else if t.at != t.accAt+int64(len(t.accL)) {
+		// 不连续（seek）：重新对齐。
+		t.accL, t.accR = t.accL[:0], t.accR[:0]
+		t.accAt = -1
+		if !align() {
+			return
+		}
+	}
+	for i := 0; i < frames; i++ {
+		base := i * ch
+		l := stereo[base]
+		r := l
+		if ch >= 2 {
+			r = stereo[base+1]
+		}
+		t.accL = append(t.accL, l)
+		t.accR = append(t.accR, r)
+		if len(t.accL) == fftSize {
+			t.analyzer.analyze(t.accAt/int64(fftSize), t.accL, t.accR, &anWindow)
+			t.accAt += int64(fftSize)
+			t.accL, t.accR = t.accL[:0], t.accR[:0]
+		}
+	}
+	t.at += int64(frames)
 }
 
 // adoptInner 换上新播放器：先换指针再关旧的（避免持锁做重活），
 // 并视 next 是否已注入决定挂不挂内部 OnEnd。
-func (p *Player) adoptInner(inner *mygoaudio.Player, src Source) {
+func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, src Source) {
 	p.mu.Lock()
 	old := p.inner
 	p.gen++
@@ -165,6 +292,7 @@ func (p *Player) adoptInner(inner *mygoaudio.Player, src Source) {
 	p.inner = inner
 	p.innerGen = gen
 	p.source = src
+	p.tap = tap
 	p.endInner = nil
 	attach := p.next != nil
 	if attach {
@@ -492,6 +620,7 @@ func (p *Player) Close() {
 	p.mu.Lock()
 	inner := p.inner
 	p.inner = nil
+	p.tap = nil
 	p.gen++ // 让在途/过期的续播判定失效
 	if p.advanceCancel != nil {
 		p.advanceCancel()

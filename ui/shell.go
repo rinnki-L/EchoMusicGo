@@ -245,6 +245,17 @@ type ShellDeps struct {
 	// DeleteComment 删除评论。
 	DeleteComment func(ctx context.Context, resource, id, commentID, threadID string) error
 
+	// --- 收藏（红心）/ 计数（S24）：默认收藏歌单 + 收藏数/评论数 ---
+	// ToggleFavorite 切换默认收藏歌单成员（services.FavoriteService.Toggle）；
+	// nil 时红心不可用。返回切换后的收藏态。
+	ToggleFavorite func(ctx context.Context, song domain.SearchSong) (bool, error)
+	// FavoriteState 读初始收藏态；known=false 表示歌单未就绪（仍按未收藏显示）。
+	FavoriteState func(ctx context.Context, song domain.SearchSong) (liked, known bool, err error)
+	// FavoriteCount 查收藏数（按 mixsongid）；nil 时不显示。
+	FavoriteCount func(ctx context.Context, mixSongID uint64) (uint64, error)
+	// CommentCount 查评论数（按 hash）；nil 时不显示。
+	CommentCount func(ctx context.Context, hash string) (uint64, error)
+
 	// --- MV/视频（D 批，services.VideoService 适配）---
 	// MVCollected 列出收藏的 MV（user_video_collect）。
 	MVCollected func(ctx context.Context, page, pageSize uint32) ([]MVRow, error)
@@ -325,6 +336,11 @@ type ShellDeps struct {
 	// nil 时外观选择只在本次运行生效。
 	LoadAppearance func() (theme, accent string, err error)
 	SaveAppearance func(theme, accent string) error
+
+	// LoadNpScene / SaveNpScene 读写 Now Playing 背景场景下标（含律动风格/火花）；
+	// nil 时不持久化。
+	LoadNpScene func() (scene, stageStyle int, sparks bool, err error)
+	SaveNpScene func(scene, stageStyle int, sparks bool) error
 
 	// LoadSidebarWidth / SaveSidebarWidth 读写拖宽后的侧栏像素宽；nil 时
 	// 拖动只在本次运行生效。
@@ -702,11 +718,42 @@ type Shell struct {
 	queueOpen bool
 	queueList ui.ListState
 
-	// Now Playing 全屏层：npBackground 取九种背景之一，npTab 为页签。
+	// Now Playing 全屏层：npBackground 取八景之一，npTab 为五个页签之一，
+	// npStageStyle 是律动页风格（0流光 1云阶 2倾诉），npSparks 是火花开关，
+	// npComments 是右侧评论抽屉。
 	npOpen       bool
 	npBackground int
 	npTab        int
-	npRhythm     int // 律动效果：0=无 1=流光 2=云阶 3=倾诉 4=火花
+	npStageStyle int
+	npSparks     bool
+	npComments   bool
+	// npPointerAt 记录指针是否在窗口内、最后一次移动的时间，用于控件收拢；
+	// npCalm 在指针离开或静止后置 true。
+	npLastMove time.Time
+	npCalm     bool
+	// npDrift 记录背景漂移的秒数（播放时递增，暂停停住）。
+	npDrift     float64
+	npBass      float32
+	npLastFrame time.Time
+	npSceneLoad bool
+	npPillX     float32
+	npPillW     float32
+	// 选歌封面墙：滚动/拖拽/过滤查询。
+	npWall wallState
+	// 歌词页右列滚动与当前行。
+	npLyricScroll ui.ScrollState
+	npLyricAt     int
+	// 分析页视图模型（缓存的频段/瀑布/响度等）。
+	an npAnalysisView
+	// 当前曲目的收藏/评论数（评论区状态见 comment* 字段）。
+	npLiked      bool
+	npFavKnown   bool
+	npFavCount   uint64
+	npCommentCnt uint64
+	npCountsGen  uint64
+	npFavBusy    bool
+	npCountsAt   time.Time
+	npCountsSong string
 
 	lyricsOpen   bool
 	lyricDoc     *LyricDoc

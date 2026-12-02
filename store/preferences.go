@@ -51,6 +51,12 @@ type Preferences struct {
 	ThemeAccent string `json:"theme_accent,omitempty"`
 	// SidebarWidth 是拖宽后的侧栏像素宽；0 表示默认宽度。
 	SidebarWidth int `json:"sidebar_width,omitempty"`
+	// NpScene 是 Now Playing 背景场景下标（0 烟雾 … 7 月夜，8 封面色静态）；
+	// 0 为默认，省略不写。
+	NpScene int `json:"np_scene,omitempty"`
+	// NpStageStyle 是律动页风格（0 流光 1 云阶 2 倾诉），NpSparks 是火花开关。
+	NpStageStyle int  `json:"np_stage_style,omitempty"`
+	NpSparks     bool `json:"np_sparks,omitempty"`
 }
 
 // DefaultPreferences 返回缺省偏好。
@@ -75,6 +81,9 @@ type preferencesWire struct {
 	ConvertProfile *string  `json:"convert_profile,omitempty"`
 	ThemeAccent    *string  `json:"theme_accent,omitempty"`
 	SidebarWidth   *int     `json:"sidebar_width,omitempty"`
+	NpScene        *int     `json:"np_scene,omitempty"`
+	NpStageStyle   *int     `json:"np_stage_style,omitempty"`
+	NpSparks       *bool    `json:"np_sparks,omitempty"`
 }
 
 // NormalizePlayMode 收敛到四种取值；空串与未知值回落顺序播放。
@@ -136,6 +145,15 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.SidebarWidth != nil {
 		prefs.SidebarWidth = *wire.SidebarWidth
+	}
+	if wire.NpScene != nil {
+		prefs.NpScene = *wire.NpScene
+	}
+	if wire.NpStageStyle != nil {
+		prefs.NpStageStyle = *wire.NpStageStyle
+	}
+	if wire.NpSparks != nil {
+		prefs.NpSparks = *wire.NpSparks
 	}
 	return prefs, nil
 }
