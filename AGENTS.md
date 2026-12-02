@@ -4,7 +4,7 @@
 
 ## 这个仓库是什么
 
-纯 Go + **MyGo**（`github.com/egoist/mygo v0.10.0`，native UI 用 `ui` 包自绘，无 cgo、无 webview）重写的第三方酷狗音乐播放器，自用。
+纯 Go + **MyGo**（`github.com/egoist/mygo v0.11.1`，native UI 用 `ui` 包自绘，无 cgo、无 webview）重写的第三方酷狗音乐播放器，自用。
 
 - **唯一参考**：`/home/rinnki/项目/EchoMusicNext`（Rust 的 `crates/echo-api/`，commit `470c938`，只读副本，gitignored，不改不提交）。**禁止参考 `C:\da\lib\music`（mimao 的 Dart 实现）**——这次是照 EchoMusicNext 重写，不是照 mimao，也不是照原版 EchoMusic。
 - 代码按 6 条并行线组织：M0 `domain`/`apierr` → M1 `apiutil` → M2 `api/search` ‖ M3 `api/playback` → M4 `player` → M5 `ui`。`main.go` 的最终接线由用户统一做，各线不得抢改。
@@ -34,7 +34,7 @@
 （依 `apiutil/signature.go:16-18`、`apiutil/timestamp.go:13`、上游 `util/signature.rs:6/31/46`、`tests/protocol.rs:117-165` 修正，原写"是 `{{SECRET_…}}` 形式的占位符，写入时由环境替换"；`song_auth.rs:38` 一句依上游该文件的 `grep -c` 计数修正，原误记为占位符）
 
 ### 不改 go.mod / 不动上游副本
-新增依赖写明理由。`MyGo` 核心只注册 WAV；`player/player.go` 空导入 `mygo/audio/{aac,flac,mp3,mp4,vorbis}` 触发内置解码器的 `RegisterFormat`（v0.10.0 自带，零新增解码库）。`../EchoMusicNext` 只读，它的 git 状态不要动。
+新增依赖写明理由。`MyGo` 核心只注册 WAV；`player/player.go` 空导入 `mygo/audio/{aac,flac,mp3,mp4,vorbis}` 触发内置解码器的 `RegisterFormat`（v0.10.0 起自带，零新增解码库）。`../EchoMusicNext` 只读，它的 git 状态不要动。
 
 ### 提交
 Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个 commit 一个目标，body 写清**验证了什么、没验证什么**。阶段结束即提交。AI 协作如实署名，不冒充纯人工。
@@ -69,7 +69,7 @@ go tool mygo dev               # 开发构建 + live reload，起窗口手验搜
 go run ./tools/livecheck -smoke   # 真机冒烟：设备注册 + 9 条关键链路（需先 -login 扫码）
 go run ./tools/livecheck -full    # 追加 S4 只读端点（共 27 条）
 go run ./tools/livecheck -write   # P2 写链路验收：新建临时歌单，跑完即删
-go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的版本）
+go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的版本）
 ```
 
 - `go tool mygo` 由 `go.mod` 的 `tool github.com/egoist/mygo/cmd/mygo` 提供，无需单独安装。它的 `vet` 比 `go vet` 多一层 native UI build lifetime 检查——动 `ui/` 或窗口生命周期（`main.go`）时优先跑它。
@@ -221,8 +221,26 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.10.0 对应的�
   PR #2154（issue #2153）已修未发版——记进 `main.go` 窗口装配注释与 `LESSON.md` §五
   （发版后可重估 Linux 分支，改回 `TitleBarHiddenInset` + GTK 原生按钮）。验证：
   `go build -tags e2e ./...` 通过，注入实测见 S13；未验证：PR #2154 的修复版
-  （本机仍 v0.10.0）。
+  （当时 v0.10.0；2026-12-02 已升 v0.11.1，#2154 是否包含未核实）。
+- S17（2026-12-02）UI 方向试点：全屏播放页（`ui/stage.go`）+ MyGo v0.11.1。
+  - 入口：播放栏左侧曲目信息；Esc 或舞台顶栏「收起播放页」返回。外壳一行不动。
+  - 视觉：封面主色氛围背景（模糊封面 + 渐变 + 两团缓慢漂移光晕）、CJK 衬线大字、
+    KRC 逐词点亮（封面色 → 实白）、上/当前/下三行、细线进度 + 浮动播放胶囊。
+  - 顶栏自绘（拖动 + 最小化/最大化/关闭）；播放时逐词 30fps、空闲 10fps、暂停 5fps
+    调度，暂停约 5% CPU，播放中约 25–35%（2200×1440、封面模糊背景）；后续可预模糊
+    封面或继续降帧。
+  - 过滤 KRC 开头制作信息行（「曲名 - 歌手」「词/曲/编曲…」），只显示正文；其它
+    歌词视图仍用原始文档，不受影响。
+  - 验证：build/vet/gofmt/`go test -race ./...`/`mygo vet`；Tester 新增 stage 测试
+    （逐词点亮、制作行过滤、收起、播放栏打开）；真窗 2200×1440 截图确认布局/字体/进度。
+  - 未验证：Windows/macOS 字体回退（SimSun/Songti SC）、其它 DPI、长时间功耗；
+    逐字动画、生成背景 shader、主题预设留给后续阶段。
 - **方向变更（2026-12-01）**：从「自用 + L3-P1 停止线」升级为「可分发、开源共享、尽量对齐上游功能面」，原停止线作废。后续按 A 基建 → B 高价值端点（会员资产/歌单补齐/登录方式/评论写 20 个）→ C 能力模块 → D MV/视频（MyGo `ui/video` 已解锁）→ G 分发打磨推进；**排除**插件（不能复用 QML/JS 生态）、社交关系 12 端点、投屏；**EQ 触发式**等上游 `audio.NewOutput`（PR #2114）。详见 `docs/architecture/06-delivery-plan.md` §6（本章为规划，任务尚未执行）。
+- **UI 方向变更（2026-12-02，用户裁决）**：正式放弃「上游视觉像素级对齐」，只保留
+  API/功能面/交互契约对齐。S12–S16 的配色与版式作为历史，不再作为后续 UI 的验收依据。
+  新方向：**Folia 的演出页 + Rhine 的资料页结构 + Cloudy 的工程做法**（不复制 AGPL
+  代码）。S17 先做 Now Playing 试点，外壳不动；效果确认后再决定资料页/主题。
+  `AGENTS.md` 与 `LESSON.md` 已记下「只抄 token 不等于抄 UI」的教训。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。UI 基础件（S12–S16）：`ui/theme.go`（上游语义 token）、`titlebar.go`（自绘标题栏）、`nav.go`、`playerbar.go`（88px 三段）、`account.go`、`cards.go`、`covercolor.go`、`atmosphere.go`、`pagechrome.go`、`glyphs.go`，以及 `main_e2e.go`（`//go:build e2e`）+ `tools/e2e/README.md`。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：
   - 发现页榜单卡 / 推荐歌单卡接入曲目详情（`pageTracks`）；推荐歌单走

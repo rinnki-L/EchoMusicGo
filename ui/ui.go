@@ -1,7 +1,8 @@
 // Package ui 实现 MyGo 自绘界面。S3 起提供三段式外壳 Shell（侧栏 / 内容 /
 // 播放栏 + 队列抽屉 + 歌词面板 + 登录遮罩），见 NewShell/ShellView；
+// S17 起增加全屏播放页（stage.go，UI 方向试点，从播放栏曲目信息进入）。
 // 旧的 New/AppView 保留为单页搜索播放界面，供现有 main.go 接线。
-// 明确不做：歌词动效、频谱、EQ、MV、云盘、评论、插件。
+// 仍不做：频谱、EQ、插件；MV/云盘/评论等已由后续阶段接入。
 //
 // 依赖注入：search/resolve/player 全部由构造函数传入，Tester 测试注入假实现，
 // 不碰网络、不碰真实播放器。update 钩子由接线层提供（真实窗口传 win.Update），

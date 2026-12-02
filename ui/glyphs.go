@@ -2,7 +2,7 @@ package ui
 
 // 图标字形：标题栏、侧栏、播放栏共用的一套矢量图标。
 //
-// MyGo v0.10.0 没有图标字体，原生 UI 的等价物是 ui.SVG + ui.Icon：
+// MyGo v0.11.1 没有图标字体，原生 UI 的等价物是 ui.SVG + ui.Icon：
 // 图标描边取 currentColor，颜色跟随 TextColor（ui/docs 里 gallery 的
 // 用法），任意尺寸都不糊。全部在包初始化时解析一次，View 里只传指针，
 // 不每帧解析 SVG。
