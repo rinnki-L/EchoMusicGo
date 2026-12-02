@@ -11,7 +11,7 @@ Third-party notices
 - Protocol, endpoint behavior and portions of the Go implementation are ported
   from EchoMusicNext (https://github.com/hoowhoami/EchoMusicNext),
   Copyright (c) 2026 hoowhoami, licensed under GPL-3.0. Those portions remain
-  available under GPL-3.0; GPLv3 section 13 permits combining them with this
+  available under GPL-3.0 (full text: LICENSES/GPL-3.0.txt); GPLv3 section 13 permits combining them with this
   AGPL-3.0 work. A single-license distribution would require rewriting those
   portions or permission from their copyright holder.
 

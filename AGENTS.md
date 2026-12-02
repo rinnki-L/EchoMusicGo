@@ -21,9 +21,9 @@
 ### 许可
 项目自 2026-12-02 起以 **AGPL-3.0** 发布（`LICENSE`），第三方声明见 `NOTICE`。
 - Cloudy 的 UI/UX 与代码（AGPL-3.0）可直接复用，保留其声明与源码义务。
-- 迁移自 EchoMusicNext（GPL-3.0）的协议代码保留 GPL-3.0 权利；GPLv3 §13 允许
-  与 AGPLv3 组合。要「纯单许可证」需重写这些部分或取得上游授权，不能只改顶层
-  LICENSE 抹掉 GPLv3 权利。
+- 迁移自 EchoMusicNext（GPL-3.0）的协议代码保留 GPL-3.0 权利
+  （全文 `LICENSES/GPL-3.0.txt`）；GPLv3 §13 允许与 AGPLv3 组合。要「纯单许可证」
+  需重写这些部分或取得上游授权，不能只改顶层 LICENSE 抹掉 GPLv3 权利。
 - MyGo 本体与 Cloudy 的 MyGo fork 均为 MIT，框架层可放心复用。
 - 审美/布局本身不受版权保护；触发许可的是具体代码、图片、字体等素材。
 
