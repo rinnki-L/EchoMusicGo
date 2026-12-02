@@ -59,7 +59,9 @@ var (
 		`<path d="M12 12H3M16 6H3M12 18H3"/>`)
 	iconLyrics = iconSVG(`<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>` +
 		`<path d="M7 8h10M7 12h6"/>`)
-	iconInfo   = iconSVG(`<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>`)
+	iconInfo = iconSVG(`<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>`)
+	// iconNote 是空态/错误态的图示（Cloudy mascotView 的等价物）。
+	iconNote   = iconSVG(`<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>`)
 	iconVolume = iconSVG(`<path d="M11 5 6 9H2v6h4l5 4z"/>` +
 		`<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>`)
 )

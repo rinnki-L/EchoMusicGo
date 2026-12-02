@@ -660,8 +660,8 @@ func (s *Shell) searchPage(c *ui.Context) {
 		// 热搜 / 历史 / 联想三选一；三者都不碰曲目列表。
 		s.searchTopBlocks(c, t)
 		if s.searchState == stateLoading {
-			// 加载中给骨架屏占位，避免结果区一片空白。
-			skeletonRows(c, t, 6)
+			// 加载中给 Cloudy 扫光骨架占位，避免结果区一片空白。
+			cloudySkeletonRows(c, pageShimmer(c), 6)
 			return
 		}
 		if s.searchState != stateLoaded {
