@@ -73,6 +73,9 @@ var (
 		`<path d="M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14"/><path d="M10 11v6M14 11v6"/>`)
 	iconPencil = iconSVG(`<path d="M12 20h9"/>` +
 		`<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>`)
+	iconMore = iconSVG(`<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/>` +
+		`<circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/>` +
+		`<circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>`)
 	iconPlus        = iconSVG(`<path d="M12 5v14M5 12h14"/>`)
 	iconChevronDown = iconSVG(`<path d="m6 9 6 6 6-6"/>`)
 	iconArrowUp     = iconSVG(`<path d="M12 19V5M5 12l7-7 7 7"/>`)

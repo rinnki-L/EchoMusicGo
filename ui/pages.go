@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -968,14 +969,14 @@ func (s *Shell) trackRows(c *ui.Context, t *ui.Theme, list *ui.ListState, rows [
 		idx := i
 		s.songRow(c, t, row, idx, numbered, row.Song.ID == playingID, func() {
 			s.playRows(rows, idx)
-		})
+		}, true)
 	}).Grow(1)
 }
 
 // songRow 是 Cloudy 风格的歌曲行：54 高、封面 40、圆角 14；标题 600，
 // 其余信息次要色。整行保留一条完整文本作为可见文字与无障碍标签，
 // 旧测试的 “1. 歌名 · 歌手” 查找路径不变。
-func (s *Shell) songRow(c *ui.Context, t *ui.Theme, row SearchRow, index int, numbered, playing bool, onClick func()) {
+func (s *Shell) songRow(c *ui.Context, t *ui.Theme, row SearchRow, index int, numbered, playing bool, onClick func(), withMenu ...bool) {
 	prefix := ""
 	if numbered {
 		prefix = fmt.Sprintf("%d. ", index+1)
@@ -1016,8 +1017,42 @@ func (s *Shell) songRow(c *ui.Context, t *ui.Theme, row SearchRow, index int, nu
 		if row.Trailing != "" {
 			spans = append(spans, ui.Span{Text: "  ·  " + row.Trailing, Color: t.TextMuted})
 		}
-		ui.RichText(c, spans...).FillWidth().FontSize(BodySize).MaxLines(1)
+		ui.RichText(c, spans...).Grow(1).MinWidth(0).FontSize(BodySize).MaxLines(1)
+		if len(withMenu) > 0 && withMenu[0] {
+			more := iconButton(c, iconMore, "更多", "歌曲菜单")
+			if more.Clicked() {
+				b := more.Bounds()
+				s.openSongMenu(b.X, b.Y+b.H+4, row, onClick)
+			}
+		}
 	})
+}
+
+// openSongMenu 是 Cloudy 的歌曲行菜单：图标行一致、删除类动作在末组且红色。
+// 「下一首播放」用队列 Append（当前实现没有指定位置的插入，追加到末尾
+// 后由顺序播放接上），不假装支持插入到任意位置。
+func (s *Shell) openSongMenu(x, y float32, row SearchRow, onClick func()) {
+	items := []cloudyMenuItem{
+		{Label: "立即播放", Icon: iconPlay, Do: onClick},
+		{Label: "下一首播放", Icon: iconNext, Do: func() {
+			if s.queue != nil {
+				s.queue.Append(row.Song)
+			}
+		}},
+	}
+	if len(row.Song.Artists) > 0 && row.Song.Artists[0].ID != nil {
+		id, name := *row.Song.Artists[0].ID, row.Song.Artists[0].Name
+		items = append(items, cloudyMenuItem{Label: "查看歌手", Icon: iconArtists, Do: func() { s.openArtist(id, name) }})
+	}
+	if albumID, err := strconv.ParseUint(row.Song.AlbumID, 10, 64); err == nil {
+		title := ""
+		if row.Song.AlbumTitle != nil {
+			title = *row.Song.AlbumTitle
+		}
+		id := albumID
+		items = append(items, cloudyMenuItem{Label: "查看专辑", Icon: iconLibrary, Do: func() { s.openAlbum(id, title) }})
+	}
+	s.openCloudyMenu(x, y, items)
 }
 
 // ---------------- 发现页曲目详情（榜单 / 推荐歌单）----------------
@@ -1287,12 +1322,13 @@ func (s *Shell) playlistPage(c *ui.Context) {
 				if title == "" {
 					title = "歌单"
 				}
-				ui.Text(c, title).FontSize(TitleSize).Bold().MaxLines(2).Wrap()
+				ui.Text(c, title).FontSize(TitleSize).FontWeight(700).
+					LetterSpacing(-0.6).MaxLines(2).Wrap()
 				ui.Text(c, fmt.Sprintf("%s · %d 首歌曲", kind, count)).
 					TextColor(t.TextMuted).FontSize(CaptionSize)
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					if s.detailState == stateLoaded && len(s.detailTracks) > 0 {
-						if roundIconButton(c, iconPlay, "播放全部", "播放全部").Clicked() {
+						if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
 							s.playRows(s.detailTracks, 0)
 						}
 					}
@@ -1303,7 +1339,7 @@ func (s *Shell) playlistPage(c *ui.Context) {
 							}
 						}
 						if s.deps.UploadPlaylistCover != nil && s.deps.PickImageFile != nil {
-							if ui.Button(c, "更换封面").Clicked() {
+							if pillButton(c, nil, "更换封面", t.SurfaceHover, t.Text).Clicked() {
 								s.beginUploadCover()
 							}
 						}
