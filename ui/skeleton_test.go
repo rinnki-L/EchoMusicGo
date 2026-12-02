@@ -35,10 +35,11 @@ func TestTrackRowHoverChangesSurface(t *testing.T) {
 	}, 400, 200)
 	tt.Frame()
 
-	before := pixelAt(tt.Image(), 30, 30) // 第一行左侧、文字前的空白区
+	// 第一行左边缘 (24,30)：避开 14 圆角，也避开从 x=28 开始的封面。
+	before := pixelAt(tt.Image(), 24, 30)
 	tt.Move(120, 34)
 	tt.Frame()
-	after := pixelAt(tt.Image(), 30, 30)
+	after := pixelAt(tt.Image(), 24, 30)
 	if before == after {
 		t.Fatalf("hover 后列表行底色未变化：%v", before)
 	}

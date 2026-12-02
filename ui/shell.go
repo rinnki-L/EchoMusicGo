@@ -772,6 +772,10 @@ type Shell struct {
 	// 在 View 开头算一次，内容区/侧栏共用，保证两边同一色调。
 	atmoColor ui.Color
 	atmoOn    bool
+
+	// pal 是本帧的 Cloudy 调色板（系统亮/暗 + 封面 accent）。页面读
+	// c.Theme()，Shell 的侧栏/标题栏/播放栏用 pal 拿 bg/sidebar/cardShade。
+	pal palette
 }
 
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。
@@ -881,9 +885,9 @@ func ShellView(s *Shell) func(c *ui.Context) { return s.View }
 func (s *Shell) View(c *ui.Context) {
 	// 帧内 panic 落成本地崩溃记录（脱敏、0600），随后原样重 panic 不吞掉。
 	defer diag.RecoverFrame()
-	// 每帧重建时挂上上游深色主题：MyGo 每次构建前会把主题重置为
-	// 系统外观（runtime.go defaultTheme），所以不能只在首次进入时设。
-	c.SetTheme(appTheme())
+	// 每帧重建时挂上 Cloudy 主题：MyGo 每次构建前会把主题重置为系统
+	// 外观，所以不能只在首次进入时设；dark 读的就是系统外观。
+	s.pal = s.applyTheme(c)
 	// 背景氛围跟当前播放封面走：每帧只查缓存（主色在封面解码时已算好）。
 	s.atmoColor, s.atmoOn = s.coverAtmosphere()
 	s.syncQueueCurrent()
@@ -923,16 +927,16 @@ func (s *Shell) View(c *ui.Context) {
 		s.ensureAccountSecurity()
 	}
 
-	ui.Column(c).Fill().Children(func() {
-		// 自绘标题栏：与 WindowOptions.TitleBarHeight 同高，跨平台一致。
-		s.titleBar(c)
-		ui.Row(c).Fill().Grow(1).Padding(6).Gap(6).Children(func() {
-			s.sidebar(c)
-			s.contentArea(c)
-		})
-		// 播放栏同样是浮在 shell 底上的面板（见 playerBar 的外边距）。
-		ui.Box(c).FillWidth().Padding(0, 6, 6, 6).Children(func() {
-			s.playerBar(c)
+	// Cloudy 的壳：侧栏从窗口顶一直到脚，主区在右侧（标题栏 + 页面 +
+	// 浮动播放栏）。这样顶部条只压在内容区上，不会横穿侧栏。
+	ui.Row(c).Fill().Children(func() {
+		s.sidebar(c)
+		ui.Column(c).Fill().Grow(1).Children(func() {
+			s.titleBar(c)
+			ui.Box(c).Fill().Grow(1).Children(func() {
+				s.contentArea(c)
+				s.playerBar(c)
+			})
 		})
 	})
 
@@ -1016,15 +1020,19 @@ func (s *Shell) sidebar(c *ui.Context) {
 	if s.loggedIn && s.deps.MyPlaylists != nil && s.libraryState == stateIdle {
 		s.loadLibrary()
 	}
-	sidebar := ui.Column(c).Width(230).FillHeight().Padding(14).Gap(6).Radius(CardRadius)
-	if s.atmoOn {
-		sidebar = sidebar.LinearGradient(atmospherePanelFill(s.atmoColor, colorShell))
-	} else {
-		sidebar = sidebar.Background(colorShell)
-	}
+	sidebar := ui.Column(c).Width(232).FillHeight().Padding(14).Gap(6).
+		Background(s.pal.sidebar).DragWindow()
 	sidebar.Children(func() {
 		ui.Text(c, "EchoMusic").FontSize(SectionSize).Bold()
 		ui.Text(c, "酷狗音乐 · 自用").TextColor(t.TextMuted).FontSize(CaptionSize)
+		// Cloudy 的全局搜索在侧栏顶部；提交后切到搜索页，沿用原来的
+		// 搜索/历史/联想逻辑。
+		field := ui.SearchField(c.Key("sidebarSearch"), &s.query).
+			Label("全局搜索").Placeholder("搜索歌曲").FillWidth()
+		if field.Submitted() {
+			s.navigate(pageSearch)
+			s.doSearch()
+		}
 		ui.Divider(c)
 
 		// 导航区可滚动：加入「我的歌单」子列表后行数会变多，让滚动区吸收增长，
@@ -1050,29 +1058,22 @@ func (s *Shell) sidebar(c *ui.Context) {
 				for _, item := range nav {
 					entry := item
 					active := s.navActive(entry.p)
-					btn := ui.ButtonBase(c).FillWidth().Height(26).Gap(8).Padding(0, 8).
-						Radius(ControlRadius).Label(entry.label)
+					btn := ui.ButtonBase(c).FillWidth().Height(36).Gap(10).Padding(0, 10).
+						Radius(RadiusSmall).Label(entry.label)
 					if active {
-						// 上游选中态是 accent × 0.12 的淡色底 + 白字
-						// （SidebarNavigation.qml:83-84、ThemeColors.qml:28），
-						// 不是实心蓝按钮；左侧另有 3px accent 竖条。
-						btn = btn.Background(selectedTone(t.Accent))
+						btn = btn.Background(s.pal.hover)
 					} else if btn.Hovered() {
-						btn = btn.Background(t.Surface)
+						btn = btn.Background(s.pal.hover)
 					}
 					iconColor := t.TextMuted
 					textColor := t.Text
-					barColor := ui.Transparent
 					if active {
-						iconColor = t.AccentText
-						textColor = t.AccentText
-						barColor = t.Accent
+						iconColor = t.Accent
+						textColor = t.Accent
 					}
 					btn = btn.Children(func() {
-						// 指示条始终占 3px：选中与否文字都不横跳。
-						ui.Box(c).Width(3).Height(18).Radius(1.5).Background(barColor)
 						ui.Icon(c, navIcon(entry.p)).Size(17, 17).TextColor(iconColor)
-						ui.Text(c, entry.label).FontSize(BodySize).TextColor(textColor)
+						ui.Text(c, entry.label).FontSize(13.5).FontWeight(500).TextColor(textColor)
 						ui.Spacer(c).Grow(1)
 					})
 					if btn.Clicked() {
@@ -1175,14 +1176,10 @@ func (s *Shell) sidebarPlaylists(c *ui.Context, t *ui.Theme) {
 func (s *Shell) contentArea(c *ui.Context) {
 	// 内容区是浮在 shell 底上的主面板：上游 main #29292b + cardRadius 10，
 	// 左右留白 32（Theme.qml:92/99）。
-	panel := ui.Box(c).Fill().Grow(1).Radius(CardRadius).
-		Shadow(0, 2, 16, 0, colorPanelShadow)
-	if s.atmoOn {
-		panel = panel.LinearGradient(atmospherePanelFill(s.atmoColor, colorMain))
-	} else {
-		panel = panel.Background(colorMain)
-	}
-	panel.Padding(12, PageInset).Gap(10).Children(func() {
+	// Cloudy 的主区是平铺的页面底色；播放栏浮在底部，所以内容给
+	// 84+12 的底部留白，滚动内容可以从它下面经过。
+	panel := ui.Box(c).Fill().Grow(1).Background(s.pal.bg)
+	panel.Padding(20, PageInset, 84+12, PageInset).Gap(10).Children(func() {
 		if s.notice != "" {
 			s.noticeBar(c)
 		}
@@ -1602,7 +1599,7 @@ func (s *Shell) coverElem(c *ui.Context, url string, w, h float32, shape CoverSh
 	if url != "" {
 		s.covers.request(url)
 	}
-	return ui.Box(c).Width(w).Height(h).Background(colorSurfaceHover).Radius(radius).
+	return ui.Box(c).Width(w).Height(h).Background(t.SurfaceHover).Radius(radius).
 		Center().Children(func() {
 		ui.Text(c, "♪").FontSize(min32(w, h) * 0.5).TextColor(t.Text).Opacity(0.3)
 	})

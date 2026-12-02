@@ -215,17 +215,9 @@ func (s *Shell) dailySection(c *ui.Context, t *ui.Theme) {
 		playingID := s.currentSongID()
 		for i, row := range s.daily {
 			idx := i
-			// 与「新歌」区块同一纪律：不在 ui.List 里，RowClicked 永不触发，
-			// 整行用 OnClick（LESSON §五）。
-			ui.Row(c).FillWidth().Background(rowBackground(t, row.Song.ID == playingID)).
-				Radius(ControlRadius).OnClick(func() {
+			// 不在 ui.List 里：整行用 OnClick，避免 RowClicked 永假（LESSON §五）。
+			s.songRow(c, t, row, idx, true, row.Song.ID == playingID, func() {
 				s.playRows(s.daily, idx)
-			}).Children(func() {
-				line := fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
-				if row.Duration != "" {
-					line += "  ·  " + row.Duration
-				}
-				ui.Text(c, line).FillWidth().Padding(6, 8)
 			})
 		}
 	})
@@ -910,28 +902,58 @@ func (s *Shell) trackRows(c *ui.Context, t *ui.Theme, list *ui.ListState, rows [
 	ui.List(c, list, len(rows), func(i int) {
 		row := rows[i]
 		idx := i
-		playing := row.Song.ID == playingID
-		body := ui.Row(c).FillWidth().Radius(ControlRadius)
-		body = body.Background(rowHoverBackground(t, playing, body.Hovered()))
-		body.Children(func() {
-			line := fmt.Sprintf("%s  ·  %s", row.Title, row.Artists)
-			if numbered {
-				line = fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
-			}
-			if row.Album != "" {
-				line += "  ·  " + row.Album
-			}
-			if row.Duration != "" {
-				line += "  ·  " + row.Duration
-			}
-			if row.Trailing != "" {
-				line += "  ·  " + row.Trailing
-			}
-			if ui.Text(c, line).FillWidth().Padding(6, 8).RowClicked() {
-				s.playRows(rows, idx)
-			}
+		s.songRow(c, t, row, idx, numbered, row.Song.ID == playingID, func() {
+			s.playRows(rows, idx)
 		})
 	}).Grow(1)
+}
+
+// songRow 是 Cloudy 风格的歌曲行：54 高、封面 40、圆角 14；标题 600，
+// 其余信息次要色。整行保留一条完整文本作为可见文字与无障碍标签，
+// 旧测试的 “1. 歌名 · 歌手” 查找路径不变。
+func (s *Shell) songRow(c *ui.Context, t *ui.Theme, row SearchRow, index int, numbered, playing bool, onClick func()) {
+	prefix := ""
+	if numbered {
+		prefix = fmt.Sprintf("%d. ", index+1)
+	}
+	line := prefix + row.Title + "  ·  " + row.Artists
+	if row.Album != "" {
+		line += "  ·  " + row.Album
+	}
+	if row.Duration != "" {
+		line += "  ·  " + row.Duration
+	}
+	if row.Trailing != "" {
+		line += "  ·  " + row.Trailing
+	}
+
+	body := ui.Row(c).FillWidth().Height(54).Gap(10).Padding(0, 8).
+		Radius(CardRadius).Label(line)
+	body = body.Background(rowHoverBackground(t, playing, body.Hovered()))
+	if onClick != nil {
+		body = body.OnClick(onClick)
+	}
+	body.Children(func() {
+		s.coverElem(c, row.Song.CoverURL, 40, 40, CoverMedia)
+		titleColor := t.Text
+		if playing {
+			titleColor = t.Accent
+		}
+		spans := []ui.Span{{Text: prefix + row.Title, Weight: 600, Color: titleColor}}
+		if row.Artists != "" {
+			spans = append(spans, ui.Span{Text: "  ·  " + row.Artists, Color: t.TextMuted})
+		}
+		if row.Album != "" {
+			spans = append(spans, ui.Span{Text: "  ·  " + row.Album, Color: t.TextMuted})
+		}
+		if row.Duration != "" {
+			spans = append(spans, ui.Span{Text: "  ·  " + row.Duration, Color: t.TextMuted})
+		}
+		if row.Trailing != "" {
+			spans = append(spans, ui.Span{Text: "  ·  " + row.Trailing, Color: t.TextMuted})
+		}
+		ui.RichText(c, spans...).FillWidth().FontSize(BodySize).MaxLines(1)
+	})
 }
 
 // ---------------- 发现页曲目详情（榜单 / 推荐歌单）----------------

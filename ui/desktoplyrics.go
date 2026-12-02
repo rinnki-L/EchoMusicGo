@@ -15,7 +15,7 @@ import (
 func DesktopLyricsView(s *Shell) func(c *ui.Context) { return s.desktopLyricsView }
 
 func (s *Shell) desktopLyricsView(c *ui.Context) {
-	c.SetTheme(appTheme())
+	s.pal = s.applyTheme(c)
 	t := c.Theme()
 	s.syncQueueCurrent()
 	s.ensureLyrics()

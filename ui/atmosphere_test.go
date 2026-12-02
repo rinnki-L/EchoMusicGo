@@ -41,7 +41,7 @@ func TestAtmosphereGradientStops(t *testing.T) {
 
 func TestAtmospherePanelFillIsOpaque(t *testing.T) {
 	tint := ui.RGB(151, 102, 96)
-	base := colorMain
+	base := paletteFor(true).bg
 	g := atmospherePanelFill(tint, base)
 	for i, stop := range g.Stops {
 		if stop.Color.A != 255 {

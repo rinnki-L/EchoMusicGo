@@ -282,7 +282,7 @@ func (s *Shell) loginOverlay(c *ui.Context) {
 			OnClick(func() { s.closeLogin() })
 
 		ui.Column(c).Absolute().Left(x).Top(y).Width(cardW).
-			Padding(20).Gap(12).Background(colorCard).Radius(CardRadius).
+			Padding(20).Gap(12).Background(c.Theme().Surface).Radius(CardRadius).
 			Shadow(0, 8, 28, 0, ui.RGBA(0, 0, 0, 0.35)).
 			Children(func() {
 				ui.Text(c, "登录").FontSize(SectionSize).Bold()

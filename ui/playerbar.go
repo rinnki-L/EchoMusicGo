@@ -7,6 +7,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,13 +23,17 @@ func (s *Shell) playerBar(c *ui.Context) {
 	// (w-60)/3.5），中段随窗口增长；外边距左右 18、上下 10，段间距 12。
 	sideW := float32(clampF((float64(w)-60)/3.5, 120, 320))
 
-	ui.Row(c).FillWidth().Height(88).Padding(10, 18).Gap(12).
-		Background(colorPlayer).Radius(CardRadius).
-		Shadow(0, 2, 12, 0, colorPanelShadow).Children(func() {
-		// ---- 左段：封面 56 + 单行「标题 - 歌手」----
-		// 上游 PlayerSongText.qml 是单行：标题 14 bold、" - " 分隔、歌手 13 secondary。
-		ui.Row(c).Width(sideW).Height(56).Gap(12).Children(func() {
-			s.coverElem(c, s.nowPlaying.CoverURL, 56, 56, CoverMedia)
+	// Cloudy 的播放栏是浮在主区底部的胶囊：84 总高度里 12 是脚距，
+	// 80 高的玻璃条，左右各 14。内容底部留白与这里对应（contentArea）。
+	bar := ui.Row(c).Absolute().Left(14).Right(14).Bottom(12).Height(80).
+		Padding(8, 16).Gap(10).Radius(40).
+		Material(glass.Glass{}).
+		Shadow(0, 6, 24, -6, ui.RGBA(0, 0, 0, 0.30))
+	bar.Children(func() {
+		// ---- 左段：封面 48 + 单行「标题 - 歌手」----
+		// Cloudy 的播放栏标题 13.5/600、歌手 12。
+		ui.Row(c).Width(sideW).Height(48).Gap(10).Children(func() {
+			s.coverElem(c, s.nowPlaying.CoverURL, 48, 48, CoverMedia)
 			ui.Column(c).Grow(1).Gap(2).Justify(ui.Center).Children(func() {
 				title := "未在播放"
 				artist := "在搜索或歌单里点一首歌"
@@ -42,17 +47,16 @@ func (s *Shell) playerBar(c *ui.Context) {
 					artistColor = t.Danger
 				}
 				ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, title).FontSize(BodySize).Bold().MaxLines(1)
+					ui.Text(c, title).FontSize(13.5).FontWeight(600).MaxLines(1)
 					if artist != "" {
-						ui.Text(c, "-").FontSize(13).TextColor(t.TextMuted)
-						ui.Text(c, artist).FontSize(13).TextColor(artistColor).MaxLines(1).Grow(1)
+						ui.Text(c, artist).FontSize(12).TextColor(artistColor).MaxLines(1).Grow(1)
 					}
 				})
 			})
 		})
 
 		// ---- 中段：上一首 / 播放暂停（40 圆形 accent）/ 下一首 + 两侧时间进度 ----
-		ui.Column(c).Grow(1).MinWidth(150).Gap(6).Justify(ui.Center).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(150).Gap(2).Justify(ui.Center).Children(func() {
 			ui.Row(c).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Gap(8).Children(func() {
 				if playerTransportButton(c, iconPrev, "上一首", "上一首").Clicked() {
 					s.prevSong()
@@ -101,7 +105,7 @@ func (s *Shell) playerBar(c *ui.Context) {
 		})
 
 		// ---- 右段：模式 / 队列 / 歌词 / 资料（36 按钮）+ 音量 ----
-		ui.Column(c).Width(sideW).Gap(2).Justify(ui.Center).Children(func() {
+		ui.Column(c).Width(sideW).Gap(1).Justify(ui.Center).Children(func() {
 			ui.Row(c).FillWidth().Justify(ui.End).AlignItems(ui.Center).Gap(4).Children(func() {
 				mode := s.currentPlayMode()
 				modeLabel := "播放模式：" + playModeLabel(mode)
@@ -157,13 +161,12 @@ func formatClock(d time.Duration) string {
 
 // playerTransportButton 是播放栏上一首/下一首：34×34 圆形 hover，图标 18。
 func playerTransportButton(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element {
-	t := c.Theme()
 	b := ui.ButtonBase(c).Width(34).Height(34).Radius(17).Padding(0).Label(label)
 	if tip != "" {
 		b = b.Tooltip(tip)
 	}
 	if b.Hovered() {
-		b = b.Background(t.Surface)
+		b = b.Background(ui.RGBA(128, 128, 128, 0.14))
 	}
 	return b.Children(func() {
 		ui.Icon(c, icon).Size(18, 18)
@@ -186,12 +189,12 @@ func playerRoundButton(c *ui.Context, icon *ui.SVG, label, tip string) ui.Elemen
 // playerIconButton 是播放栏右侧动作：36×36、图标 20、hover 淡底（上游 right strip 36）。
 func playerIconButton(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Width(36).Height(36).Padding(0).Radius(ControlRadius).Label(label)
+	b := ui.ButtonBase(c).Width(32).Height(32).Padding(0).Radius(RadiusSmall).Label(label)
 	if tip != "" {
 		b = b.Tooltip(tip)
 	}
 	if b.Hovered() {
-		b = b.Background(t.Surface)
+		b = b.Background(ui.RGBA(128, 128, 128, 0.14))
 	}
 	color := t.TextMuted
 	if b.Hovered() {
@@ -238,8 +241,8 @@ func (s *Shell) queueDrawer(c *ui.Context) {
 			OnClick(func() { s.queueOpen = false })
 
 		ui.Column(c).Absolute().Right(0).Top(0).Width(320).Height(h).
-			Padding(14).Gap(8).Background(colorElevated).Radius(CardRadius).
-			Shadow(-6, 0, 20, 0, colorPanelShadow).
+			Padding(14).Gap(8).Background(s.pal.card).Radius(CardRadius).
+			Shadow(-6, 0, 20, 0, s.pal.cardShade).
 			Children(func() {
 				ui.Row(c).FillWidth().Children(func() {
 					ui.Text(c, fmt.Sprintf("播放队列 (%d)", len(items))).FontSize(SectionSize).Bold()

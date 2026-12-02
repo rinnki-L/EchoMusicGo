@@ -23,7 +23,7 @@ const (
 	// pageHeadingGap 对齐上游标题与副标题的 5px。
 	pageHeadingGap float32 = 5
 	// pageTitleWeight 是标题字重：上游 semibold，MyGo 用 600。
-	pageTitleWeight = 600
+	pageTitleWeight = 700
 )
 
 // pageHeading 在当前父容器里画标题两行（标题 24 semibold / 副标题 12

@@ -1,38 +1,30 @@
 package ui
 
-// 全应用深色主题：对齐上游 EchoMusicNext 的配色语义
-// （modules/EchoMusic/Theme/ThemeStore.cpp:113-123 的 neutral(true)，
-// 派生色见 ThemeColors.qml:16-33，语义圆角与留白见 Theme.qml:92-103）。
+// Cloudy 主题层（2026-12-02 起）：沿用 Cloudy 的 palette / 圆角 / 字号 /
+// 动效尺度，替代 S12 从上游 EchoMusicNext 抄来的深色 token。
 //
-// MyGo 的 ui.Theme 只有 Background/Surface/Border/Text 这几种角色，没有
-// 上游的 shell/main/player/card 四层色。这里把控件字段设成上游对得上的
-// 语义值，分层色用包级颜色变量承载，由 shell.go 显式赋给面板/卡片：
+// 颜色取自 Cloudy `internal/app/ui_kit.go` 的 `palette`（AGPL-3.0，
+// https://github.com/nya-owo/cloudy）；默认 accent 是它的 Oklch 红，有
+// 当前封面主色时改跟随封面。亮/暗跟随系统，和 Cloudy 的默认行为一致。
 //
-//	Background  = shell  #171718（窗口底、侧栏）
-//	Surface     = card   #343436（按钮、输入框、卡片的脸）
-//	Border      =        #444446
-//	Text        =        #ffffff
-//	TextMuted   =        #bcbcbc
-//	Accent      =        #0071e3（上游默认 accent）
-//
-// 面板本体（内容区/播放栏）用 colorMain #29292b，比卡片深一档。
+// 旧代码里的 colorShell / colorMain 等包级变量逐步替换为这里的 palette；
+// 页面只读 c.Theme()，Shell 自己保留一份 palette 给侧栏/标题栏/播放栏。
 
 import "github.com/egoist/mygo/ui"
 
-// 语义圆角（Theme.qml:96-101）：卡片 10、媒体 6、控件 6。
+// Cloudy 的圆角只有四档（docs/ui.md「Corners」）：8 小件、14 卡片/行/封面、
+// 20 面板、26 对话框；999 是圆形/胶囊。
 const (
-	CardRadius    float32 = 10
-	MediaRadius   float32 = 6
-	ControlRadius float32 = 6
+	RadiusSmall   float32 = 8
+	CardRadius    float32 = 14
+	MediaRadius   float32 = 8
+	ControlRadius float32 = 8
+	PaneRadius    float32 = 20
+	DialogRadius  float32 = 26
 )
 
-// CoverShape 是封面的圆角语义，对齐上游 EchoCover.qml:11
-// （cornerRadius: circular ? width/2 : Theme.mediaRadius）。
-//
-// 调用点按场景选语义，而不是各自传数字：
-//   - CoverMedia：列表缩略图、播放栏、详情页侧图，6px；
-//   - CoverCard：内容卡与大幅封面，10px（阶段三起内容卡统一用它）；
-//   - CoverCircle：艺人头像/歌手卡，宽高一半（正圆）。
+// CoverShape 是封面的圆角语义。Cloudy 的列表封面偏 8，卡片偏 14；
+// 正圆留给头像/艺人。
 type CoverShape int
 
 const (
@@ -41,7 +33,6 @@ const (
 	CoverCircle
 )
 
-// radius 返回该语义下的圆角；CoverCircle 需要知道边长。
 func (s CoverShape) radius(side float32) float32 {
 	switch s {
 	case CoverCard:
@@ -53,77 +44,147 @@ func (s CoverShape) radius(side float32) float32 {
 	}
 }
 
-// 语义字号：页面标题 24、区块标题 18、正文 14、副文本 12。
+// Cloudy 的字号：页标题 30/700，区块 19/700，正文 13.5，副文本 12。
 const (
-	TitleSize   float32 = 24
-	SectionSize float32 = 18
-	BodySize    float32 = 14
+	TitleSize   float32 = 30
+	SectionSize float32 = 19
+	BodySize    float32 = 13.5
 	CaptionSize float32 = 12
 )
 
-// PageInset 是内容页的全局左右留白（Theme.qml:92 pageHorizontalInset = 32）。
-const PageInset float32 = 32
+// PageInset 是 Cloudy 的内容页左右留白（pagePad = 40）。
+const PageInset float32 = 40
 
-// 上游 neutral(true) 的九色（ThemeStore.cpp:113-123）：
-// shell/sidebar/main/player/card/elevated/text/secondary/border。
-var (
-	colorShell     = ui.Hex("#171718") // 窗口底 + 侧栏
-	colorMain      = ui.Hex("#29292b") // 内容区面板
-	colorPlayer    = ui.Hex("#29292b") // 播放栏面板
-	colorCard      = ui.Hex("#343436") // 卡片 / 控件脸
-	colorElevated  = ui.Hex("#29292b") // 浮层底（当前与 main 同值）
-	colorText      = ui.Hex("#ffffff")
-	colorTextMuted = ui.Hex("#bcbcbc")
-	colorBorder    = ui.Hex("#444446")
-)
+// palette 是 Cloudy `ui_kit.go` 的 palette，字段一一对应。
+type palette struct {
+	dark      bool
+	bg        ui.Color
+	sidebar   ui.Color
+	card      ui.Color
+	text      ui.Color
+	muted     ui.Color
+	faint     ui.Color
+	hairline  ui.Color
+	hover     ui.Color
+	press     ui.Color
+	accent    ui.Color
+	onAccent  ui.Color
+	cardShade ui.Color
+}
 
-// 派生色（ThemeColors.qml:23-28）：
-//
-//	hover   = tone(白) × 0.10，压在卡片 #343436 上 → #48484a
-//	pressed = tone(白) × 0.14                      → #505052
-var (
-	colorSurfaceHover   = ui.Hex("#48484a")
-	colorSurfacePressed = ui.Hex("#505052")
-)
+// paletteFor 返回 Cloudy 的亮/暗调色板；accent 默认用它的 Oklch 红。
+func paletteFor(dark bool) palette {
+	if dark {
+		bg := ui.Hex("#141416")
+		hover := ui.RGBA(255, 255, 255, 0.06)
+		press := ui.RGBA(255, 255, 255, 0.10)
+		return palette{
+			dark:      true,
+			bg:        bg,
+			sidebar:   ui.Hex("#1c1c1f"),
+			card:      hover.Over(bg),
+			text:      ui.Hex("#f5f5f7"),
+			muted:     ui.RGBA(235, 235, 245, 0.56),
+			faint:     ui.RGBA(235, 235, 245, 0.30),
+			hairline:  ui.RGBA(255, 255, 255, 0.07),
+			hover:     hover,
+			press:     press,
+			accent:    ui.Oklch(0.66, 0.20, 22),
+			onAccent:  ui.Hex("#ffffff"),
+			cardShade: ui.RGBA(0, 0, 0, 0.45),
+		}
+	}
+	bg := ui.Hex("#ffffff")
+	hover := ui.RGBA(0, 0, 0, 0.04)
+	press := ui.RGBA(0, 0, 0, 0.08)
+	return palette{
+		bg:        bg,
+		sidebar:   ui.Hex("#f4f4f6"),
+		card:      hover.Over(bg),
+		text:      ui.Hex("#1d1d1f"),
+		muted:     ui.RGBA(60, 60, 67, 0.62),
+		faint:     ui.RGBA(60, 60, 67, 0.32),
+		hairline:  ui.RGBA(0, 0, 0, 0.07),
+		hover:     hover,
+		press:     press,
+		accent:    ui.Oklch(0.60, 0.21, 24),
+		onAccent:  ui.Hex("#ffffff"),
+		cardShade: ui.RGBA(0, 0, 0, 0.16),
+	}
+}
 
-// colorPanelShadow 是面板/播放栏的投影色：深色底上只用很低的不透明度，
-// 让面板「浮起来」而不发灰。
-var colorPanelShadow = ui.RGBA(0, 0, 0, 0.35)
+// withAccent 把默认红换成当前封面的主色；太暗/太亮时提亮或压暗，
+// 保证在白字/黑字下仍可读。
+func (p palette) withAccent(c ui.Color) palette {
+	if c.A == 0 {
+		return p
+	}
+	l := colorLuma(c)
+	if p.dark {
+		if l < 0.42 {
+			c = c.Mix(ui.Hex("#ffffff"), 0.45)
+		}
+	} else if l > 0.78 {
+		c = c.Mix(ui.Hex("#000000"), 0.28)
+	}
+	p.accent = c
+	return p
+}
 
-// selectedTone 是上游 selected = accent × 0.12（ThemeColors.qml:28），
-// 用于当前播放行/选中项。
-func selectedTone(accent ui.Color) ui.Color { return accent.Alpha(0.12) }
-
-// appTheme 在 MyGo DarkTheme 上覆写上游语义色。整包共用一个实例，
-// 每个窗口的 View 入口用 Context.SetTheme 挂上（见 shell.go、mini.go）。
-var appThemeValue = newAppTheme()
-
-func appTheme() *ui.Theme { return appThemeValue }
-
-func newAppTheme() *ui.Theme {
-	t := ui.DarkTheme()
-	t.Dark = true
-	t.Background = colorShell
-	t.Surface = colorCard
-	t.SurfaceHover = colorSurfaceHover
-	t.SurfacePressed = colorSurfacePressed
-	t.Border = colorBorder
-	t.Text = colorText
-	t.TextMuted = colorTextMuted
-	t.Accent = ui.Hex("#0071e3")
-	// 上游 accentPalette（AccentPalette.cpp:137-163）对 #0071e3 的
-	// hover/pressed：Lab 明度 L -0.035 / -0.065。
-	t.AccentHover = ui.Hex("#0066d7")
-	t.AccentPressed = ui.Hex("#005ccd")
-	t.AccentText = ui.Hex("#ffffff")
-	t.InactiveAccent = t.Accent
-	t.Danger = ui.Hex("#ef4444")
+// themeFor 把 palette 映射到 MyGo 的 ui.Theme。页面只读 c.Theme()，
+// Shell 另外保留 palette 给侧栏/标题栏/播放栏。
+func themeFor(p palette) *ui.Theme {
+	var t *ui.Theme
+	if p.dark {
+		t = ui.DarkTheme()
+	} else {
+		t = ui.LightTheme()
+	}
+	t.Dark = p.dark
+	t.Background = p.bg
+	t.Surface = p.card
+	t.SurfaceHover = p.press.Over(p.bg)
+	t.SurfacePressed = p.press.Over(p.bg)
+	t.Border = p.hairline
+	t.Text = p.text
+	t.TextMuted = p.muted
+	t.Accent = p.accent
+	t.AccentHover = p.accent.Mix(ui.Hex("#ffffff"), 0.10)
+	t.AccentPressed = p.accent.Mix(ui.Hex("#000000"), 0.10)
+	t.AccentText = p.onAccent
+	t.InactiveAccent = p.accent
+	t.Danger = ui.Hex("#e5484d")
 	t.Warning = ui.Hex("#f59e0b")
 	t.Success = ui.Hex("#10b981")
-	t.Selection = ui.Hex("#0071e3").Alpha(0.4)
-	t.Focus = ui.Hex("#0071e3").Alpha(0.6)
+	t.Selection = p.accent.Alpha(0.30)
+	t.Focus = p.accent.Alpha(0.60)
 	t.Radius = ControlRadius
 	t.Spacing = 4
 	t.FontSize = BodySize
 	return t
 }
+
+// appTheme 保留给 Tester 与旧调用：Cloudy 的深色默认。新窗口用
+// Shell.applyTheme(c)（跟随系统亮/暗，并取封面 accent）。
+func appTheme() *ui.Theme { return themeFor(paletteFor(true)) }
+
+// applyTheme 读系统外观（MyGo 每帧构建前会重置 theme），挂上 Cloudy
+// theme，并返回本帧 palette。有封面主色时 accent 跟随封面。
+func (s *Shell) applyTheme(c *ui.Context) palette {
+	p := paletteFor(c.Theme().Dark)
+	if s.hasPlaying && s.covers != nil {
+		if accent, ok := s.covers.accent(s.nowPlaying.CoverURL); ok {
+			p = p.withAccent(accent)
+		}
+	}
+	c.SetTheme(themeFor(p))
+	return p
+}
+
+func colorLuma(c ui.Color) float32 {
+	return (0.2126*float32(c.R) + 0.7152*float32(c.G) + 0.0722*float32(c.B)) / 255
+}
+
+// selectedTone 是行/卡片的选中淡色底。Cloudy 的导航选中态用 accent 文字，
+// 列表行仍用一层很淡的 accent；保留这个语义给旧代码。
+func selectedTone(accent ui.Color) ui.Color { return accent.Alpha(0.12) }

@@ -41,7 +41,7 @@ func (s *Shell) toggleDesktopLyrics() {
 }
 
 func (s *Shell) miniView(c *ui.Context) {
-	c.SetTheme(appTheme())
+	s.pal = s.applyTheme(c)
 	t := c.Theme()
 	s.syncQueueCurrent()
 
@@ -70,7 +70,7 @@ func (s *Shell) miniView(c *ui.Context) {
 	}
 
 	// 整块可拖动；子元素里只有按钮是交互元素。
-	ui.Column(c).Fill().Padding(10, 12).Gap(6).Background(colorMain).
+	ui.Column(c).Fill().Padding(10, 12).Gap(6).Background(t.Background).
 		DragWindow().Children(func() {
 		// 标题行：曲名 + 主界面 + 关闭。曲名不挂点击，保证这一条能拖窗。
 		ui.Row(c).FillWidth().Height(24).Gap(6).DragWindow().Children(func() {

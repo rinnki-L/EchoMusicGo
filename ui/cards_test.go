@@ -34,11 +34,12 @@ func TestContentCardHoverChangesSurface(t *testing.T) {
 	if !tt.HasText("卡片标题") {
 		t.Fatal("卡片标题未渲染")
 	}
-	// 卡片左上角 (20,20)，内边距 6，取 (23,23) 读卡面底色。
-	before := pixelAt(tt.Image(), 23, 23)
+	// 卡片左上角 (20,20)，圆角 14；取左边缘 (24,40)：避开圆角，
+	// 也避开从 (26,26) 开始的封面。
+	before := pixelAt(tt.Image(), 24, 40)
 	tt.Move(95, 95)
 	tt.Frame()
-	after := pixelAt(tt.Image(), 23, 23)
+	after := pixelAt(tt.Image(), 24, 40)
 	if before == after {
 		t.Fatalf("hover 后卡面颜色未变化：%v", before)
 	}

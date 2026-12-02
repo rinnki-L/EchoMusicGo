@@ -32,12 +32,8 @@ const titleBarHeight float32 = 46
 // 交给它们，空白处才是拖动/双击最大化。
 func (s *Shell) titleBar(c *ui.Context) {
 	t := c.Theme()
-	w, _ := c.Size()
-	// 搜索框占窗口宽度的三分之一左右，窄窗不挤掉窗口按钮，宽窗不过长。
-	searchW := float32(clampF(float64(w)*0.36, 200, 420))
-
 	ui.Row(c).FillWidth().Height(titleBarHeight).Padding(0, 10).Gap(4).
-		Background(colorShell).DragWindow().Children(func() {
+		Background(s.pal.bg).DragWindow().Children(func() {
 		if iconButton(c, iconBack, "后退", "返回上一页").Clicked() {
 			s.navBack()
 		}
@@ -53,19 +49,6 @@ func (s *Shell) titleBar(c *ui.Context) {
 		}
 		if iconButton(c, iconRefresh, "刷新当前页", "重新加载当前页").Clicked() {
 			s.refreshPage()
-		}
-
-		ui.Spacer(c).Grow(1)
-
-		field := ui.SearchField(c.Key("searchInput"), &s.query).
-			Label("全局搜索").
-			Placeholder("搜索歌曲").
-			Width(searchW)
-		if field.Submitted() {
-			// 任意页面都能搜：先切到搜索页，再走现有 doSearch，
-			// 结果、历史、联想全部沿用搜索页那一套。
-			s.navigate(pageSearch)
-			s.doSearch()
 		}
 
 		ui.Spacer(c).Grow(1)

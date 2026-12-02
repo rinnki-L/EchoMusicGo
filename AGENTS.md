@@ -241,6 +241,19 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
   取得上游许可）。MyGo 本体与 Cloudy 的 MyGo fork 都是 MIT。审美/布局本身不受版权
   保护，抄具体代码/素材才触发。
   `AGENTS.md` 与 `LESSON.md` 已记下「只抄 token 不等于抄 UI」的教训。
+- S18（2026-12-02）Cloudy UI 基础层（第一刀）：主题/壳/播放栏/歌曲行。
+  - `ui/theme.go` 换成 Cloudy `ui_kit.go` 的 palette（AGPL-3.0）：亮/暗跟随系统，
+    accent 默认 Cloudy 红、有封面主色时跟随封面；圆角 8/14/20/26，页标题 30/700，
+    正文 13.5，页边距 40。
+  - 壳：侧栏 232 从窗口顶到底、主区独立标题栏；全局搜索移到侧栏顶部；Nav 选中态
+    改为 accent 文字 + hover 底，去掉 3px 竖条；内容区不再套圆角面板，播放栏改为
+    浮在主区底部的 80 高玻璃胶囊（`plugins/glass`）；内容留出底部 96。
+  - 歌曲行：`songRow` 统一 54 高、封面 40、圆角 14，标题 600 + 次要信息；每日
+    推荐/曲目列表已接入；完整文本仍作为可见文字与 Label，旧测试点击路径不变。
+  - 验证：build/vet/gofmt/`go test -race ./...`/`mygo vet`；真窗 2200×1440 亮色
+    截图（`/tmp/opencode/cloudy4.png`）确认侧栏/播放栏/歌曲行。
+  - 未验证/未做：暗色主题真窗、玻璃在深色/彩色背景下的观感、搜索页行内链接、
+    设置页、Now Playing、Cloudy 的日历首页与九种背景。页面仍逐页接。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。UI 基础件（S12–S16）：`ui/theme.go`（上游语义 token）、`titlebar.go`（自绘标题栏）、`nav.go`、`playerbar.go`（88px 三段）、`account.go`、`cards.go`、`covercolor.go`、`atmosphere.go`、`pagechrome.go`、`glyphs.go`，以及 `main_e2e.go`（`//go:build e2e`）+ `tools/e2e/README.md`。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：
   - 发现页榜单卡 / 推荐歌单卡接入曲目详情（`pageTracks`）；推荐歌单走
