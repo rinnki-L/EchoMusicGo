@@ -54,7 +54,7 @@ func (s *Shell) checkUpdate() {
 
 func (s *Shell) updateSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "检查更新").FontSize(SectionSize).Bold()
+		cloudySectionTitle(c, "检查更新")
 		ui.Text(c, "从 GitHub Releases 查询最新版本；有更新时打开下载页手动安装（不自动替换程序）。").
 			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		if s.deps.CheckUpdate == nil {
@@ -63,7 +63,7 @@ func (s *Shell) updateSection(c *ui.Context, t *ui.Theme) {
 		}
 		if s.updateBusy {
 			ui.Text(c, "检查中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-		} else if ui.Button(c, "检查更新").Clicked() {
+		} else if pillButton(c, nil, "检查更新", c.Theme().SurfaceHover, c.Theme().Text).Clicked() {
 			s.checkUpdate()
 		}
 		if s.updateState == stateError && s.updateErr != "" {

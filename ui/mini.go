@@ -63,22 +63,16 @@ func (s *Shell) miniView(c *ui.Context) {
 		artistColor = t.Danger
 	}
 
-	playing := s.player != nil && s.player.Playing()
-	playLabel := "播放"
-	if playing {
-		playLabel = "暂停"
-	}
-
 	// 整块可拖动；子元素里只有按钮是交互元素。
 	ui.Column(c).Fill().Padding(10, 12).Gap(6).Background(t.Background).
 		DragWindow().Children(func() {
 		// 标题行：曲名 + 主界面 + 关闭。曲名不挂点击，保证这一条能拖窗。
 		ui.Row(c).FillWidth().Height(24).Gap(6).DragWindow().Children(func() {
 			ui.Text(c, title).Bold().MaxLines(1).Grow(1).FontSize(BodySize)
-			if ui.Button(c, "主界面").Clicked() {
+			if pillButton(c, nil, "主界面", t.SurfaceHover, t.Text).Clicked() {
 				s.showMain()
 			}
-			if ui.Button(c, "×").Clicked() {
+			if iconButton(c, iconClose, "关闭迷你窗", "关闭迷你窗").Clicked() {
 				s.toggleMini()
 			}
 		})
@@ -92,16 +86,16 @@ func (s *Shell) miniView(c *ui.Context) {
 			})
 
 			ui.Row(c).Gap(4).Children(func() {
-				if ui.Button(c, "⏮").Clicked() {
+				if iconButton(c, iconPrev, "上一首", "上一首").Clicked() {
 					s.prevSong()
 				}
-				if primaryButton(c, playLabel).Clicked() {
+				if accentPlayButton(c, s.player != nil && s.player.Playing(), 32).Clicked() {
 					s.togglePlay()
 				}
-				if ui.Button(c, "⏭").Clicked() {
+				if iconButton(c, iconNext, "下一首", "下一首").Clicked() {
 					s.nextSong()
 				}
-				if ui.Button(c, playModeLabel(s.currentPlayMode())).Label("播放模式").Clicked() {
+				if pillButton(c, nil, playModeLabel(s.currentPlayMode()), t.SurfaceHover, t.Text).Clicked() {
 					s.cyclePlayMode()
 				}
 			})
@@ -142,7 +136,7 @@ func (s *Shell) miniView(c *ui.Context) {
 		})
 	})
 
-	if playing {
+	if s.player != nil && s.player.Playing() {
 		c.After(100 * time.Millisecond)
 		c.Invalidate()
 	}
