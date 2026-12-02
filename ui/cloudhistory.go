@@ -143,7 +143,7 @@ func (s *Shell) cloudHistorySection(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, "加载中…").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
-		if iconButton(c, iconChevronDown, "加载更多", "加载更多云端记录").Clicked() {
+		if pillButton(c, iconChevronDown, "加载更多", t.SurfaceHover, t.Text).Clicked() {
 			s.loadCloudHistory(s.cloudHistoryCursor, true)
 		}
 	})

@@ -163,10 +163,10 @@ func (s *Shell) recentPage(c *ui.Context) {
 func (s *Shell) clearHistoryConfirm(c *ui.Context, t *ui.Theme) {
 	ui.Row(c).FillWidth().Gap(8).Children(func() {
 		ui.Text(c, "确认清空全部播放历史？").TextColor(t.TextMuted).FontSize(CaptionSize).Grow(1)
-		if primaryButton(c, "确认清空").Clicked() {
+		if dangerButton(c, "确认清空").Clicked() {
 			s.clearHistory()
 		}
-		if iconButton(c, iconClose, "取消", "取消清空").Clicked() {
+		if pillButton(c, nil, "取消", t.SurfaceHover, t.Text).Clicked() {
 			s.cancelClearHistory()
 		}
 	})
