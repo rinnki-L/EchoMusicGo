@@ -140,6 +140,9 @@ func (s *Shell) appearanceSection(c *ui.Context, k *settingsKit) {
 				s.refresh()
 			}
 		})
+		k.row("字体", "选择应用字体；默认跟随系统。", func() {
+			settingChoose(k.c, fontLabel(s.fontFamily), func() { s.openFontPicker() })
+		})
 	})
 }
 

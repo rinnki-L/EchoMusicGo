@@ -728,6 +728,9 @@ type Shell struct {
 	glassOff bool
 	// motionLevel 动效档位：0=完整 1=简洁 2=关闭（Cloudy docs/ui.md）。
 	motionLevel int
+	// 字体族（空串=跟随系统）与字体选择对话框。
+	fontFamily string
+	fontOpen   bool
 
 	// 侧栏：0 宽表示默认 232；collapsed 时退成 64 的图标条。
 	sidebarWidth     float32
@@ -1017,6 +1020,7 @@ func (s *Shell) View(c *ui.Context) {
 	}
 	// 歌单模态对话框（新建/重命名/删除/导入/排序）：无激活时为空操作。
 	s.playlistDialogs(c)
+	s.fontPicker(c)
 	s.commandPalette(c)
 	s.cloudyToasts(c)
 }

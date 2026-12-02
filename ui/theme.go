@@ -178,6 +178,10 @@ func (s *Shell) applyTheme(c *ui.Context) palette {
 	// 动效档位每帧同步：系统「减少动态效果」等同于关闭。
 	motionLevel = s.motionLevel
 	motionEnabled = motionLevel == motionFull && !c.Preferences().ReduceMotion
+	appFontFamily = s.fontFamily
+	if appFontFamily != "" {
+		c.Root().Font(appFontFamily)
+	}
 	dark := c.Theme().Dark
 	// 外观选择覆盖系统外观：1=亮、2=暗，0=跟随系统。
 	if s.themeMode == 1 {
