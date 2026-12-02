@@ -93,7 +93,7 @@ func (s *Shell) applyDefaultSearch(gen uint64, words *DefaultSearchWords, err er
 // defaultSearchSection 画推荐搜索词；点一个即搜索。
 func (s *Shell) defaultSearchSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "推荐搜索").FontSize(SectionSize).Bold()
+		cloudySectionTitle(c, "推荐搜索")
 		if stateView(c, s.searchDefaultState, s.searchDefaultErr,
 			"服务端没有推荐搜索词：可直接输入关键词", stateViewText{
 				loading:     "推荐搜索加载中…",
@@ -345,7 +345,7 @@ func (s *Shell) searchKeywordClicked(keyword string) {
 
 func (s *Shell) hotSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "热搜").FontSize(SectionSize).Bold()
+		cloudySectionTitle(c, "热搜")
 		// 错误态只提示一句；搜索框与历史照常可用。
 		if stateView(c, s.hotState, s.hotErr, "热搜暂无内容：可直接输入关键词搜索", stateViewText{
 			loading:     "热搜加载中…",
@@ -384,7 +384,7 @@ func (s *Shell) hotSection(c *ui.Context, t *ui.Theme) {
 func (s *Shell) historySection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			ui.Text(c, "搜索历史").FontSize(SectionSize).Bold()
+			cloudySectionTitle(c, "搜索历史")
 			ui.Spacer(c).Grow(1)
 			if s.historyState == stateLoaded {
 				if iconButton(c, iconTrash, "清空历史", "清空搜索历史").Clicked() {

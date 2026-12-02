@@ -694,8 +694,9 @@ func (s *Shell) searchPage(c *ui.Context) {
 			if strings.TrimSpace(s.searchDefaultMain) != "" {
 				placeholder = s.searchDefaultMain
 			}
-			input := ui.TextInput(c, &s.query).Placeholder(placeholder).
-				Label("搜索关键词").Width(320)
+			// Cloudy 的搜索框：圆角搜索字段 + 清除按钮，右侧胶囊执行搜索。
+			input := ui.SearchField(c.Key("search-field"), &s.query).
+				Placeholder(placeholder).Label("搜索关键词").Width(360)
 			if input.Submitted() || primaryButton(c, "搜索歌曲").Clicked() {
 				s.doSearch()
 			}
@@ -713,12 +714,21 @@ func (s *Shell) searchPage(c *ui.Context) {
 		}
 		// 热搜 / 历史 / 联想三选一；三者都不碰曲目列表。
 		s.searchTopBlocks(c, t)
+		if s.searchState == stateLoaded && strings.TrimSpace(s.searchKeyword) != "" {
+			// Cloudy 搜索结果头："关键词" 30/700 + 命中数（searchHeader）。
+			cloudyHeading(c, "“"+s.searchKeyword+"”",
+				fmt.Sprintf("搜索 · 找到 %d 首歌曲", len(s.results)))
+		}
 		if s.searchState == stateLoading {
 			// 加载中给 Cloudy 扫光骨架占位，避免结果区一片空白。
 			cloudySkeletonRows(c, pageShimmer(c), 6)
 			return
 		}
 		if s.searchState != stateLoaded {
+			return
+		}
+		if len(s.results) == 0 {
+			cloudyEmpty(c, "没有找到相关结果")
 			return
 		}
 		s.searchRows(c, t)
@@ -755,14 +765,14 @@ func (s *Shell) searchRows(c *ui.Context, t *ui.Theme) {
 			s.playRows(s.results, idx)
 		}
 	}).Grow(1)
-	// 分页：还有下一页时给「加载更多」（对齐上游 SearchPage.qml 的 loadMore）。
+	// 分页：还有下一页时给 Cloudy 胶囊「加载更多」。
 	if s.searchHasMore {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			label := "加载更多"
 			if s.searchLoadingMore {
 				label = "加载中…"
 			}
-			if ui.Button(c, label).Clicked() {
+			if pillButton(c, nil, label, t.SurfaceHover, t.Text).Clicked() {
 				s.loadMoreSearch()
 			}
 		})
