@@ -19,8 +19,8 @@ func (s *Shell) playerBar(c *ui.Context) {
 		dur = s.player.Duration()
 	}
 	w, _ := c.Size()
-	// 三段布局对齐上游 Shell/PlayerBar.qml:37：左右各 sideWidth（min120/max320，
-	// (w-60)/3.5），中段随窗口增长；外边距左右 18、上下 10，段间距 12。
+	// Cloudy 的三段布局：左右各 sideWidth（min120/max320，(w-60)/3.5），
+	// 中段随窗口增长；胶囊内左右 16、上下 8，段间距 10。
 	sideW := float32(clampF((float64(w)-60)/3.5, 120, 320))
 
 	// Cloudy 的播放栏是浮在主区底部的胶囊：84 总高度里 12 是脚距，

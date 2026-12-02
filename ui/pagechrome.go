@@ -4,10 +4,10 @@ package ui
 //
 // 对齐上游 EchoMusicNext 的页面形态（HomePage.qml:117-148、
 // EchoPageScrollContainer.qml）：
-//   - 标题 24 semibold（Theme.spacedFont(24, semibold, -.6)）；
+//   - 标题 30/700（Cloudy 的页标题）；
 //   - 副标题 12 secondary（Theme.font(12) + Theme.secondaryText）；
 //   - 标题与副标题间距 5；
-//   - 页面左右留白 32 由 contentArea 的 PageInset 统一给出（Theme.qml:92），
+//   - 页面左右留白 40 由 contentArea 的 PageInset 统一给出，
 //     标题区不再各页自己 Padding；
 //   - 正文滚动用 ui.Scroll，内部一列（Go 版没有 sticky header，标题区固定
 //     在列表上方，等价于上游的 flow 头部）。
@@ -26,7 +26,7 @@ const (
 	pageTitleWeight = 700
 )
 
-// pageHeading 在当前父容器里画标题两行（标题 24 semibold / 副标题 12
+// pageHeading 在当前父容器里画标题两行（标题 30/700 / 副标题 12
 // secondary）。副标题为空时只画标题，不占空行。
 func pageHeading(c *ui.Context, title, subtitle string) {
 	t := c.Theme()
