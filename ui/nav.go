@@ -74,6 +74,12 @@ func (s *Shell) navForward() {
 // 无法原地重拉，只给一句可执行的提示，不假装刷新成功。
 func (s *Shell) refreshPage() {
 	switch s.page {
+	case pageHome:
+		s.reloadDiscovery()
+	case pageDaily:
+		s.loadDaily()
+	case pageCharts:
+		s.loadRanks()
 	case pageDiscover:
 		s.reloadDiscovery()
 	case pageSearch:

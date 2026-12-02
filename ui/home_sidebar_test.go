@@ -15,6 +15,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"probe/api/playlistcard"
 	"probe/api/rankcatalog"
 	"probe/domain"
 )
@@ -180,7 +181,7 @@ func TestHomePageStructure(t *testing.T) {
 	tt := ui.NewTester(ShellView(s), 1200, 1000)
 	tt.Frame()
 	for _, want := range []string{
-		"星期", "每日推荐", "今日为你推荐", "官方榜单", "推荐歌单", "新歌", "新碟",
+		"星期", "每日推荐", "今日为你推荐", "官方榜单", "编辑精选", "新歌", "新碟",
 	} {
 		if !tt.HasText(want) {
 			t.Fatalf("首页缺少区块 %q：%v", want, tt.Texts())
@@ -198,8 +199,13 @@ func TestDailyPageStates(t *testing.T) {
 	s.dailyState = stateLoading
 	tt := ui.NewTester(ShellView(s), 1100, 820)
 	tt.Frame()
-	if !tt.HasText("加载中") {
-		t.Fatalf("加载态应显示加载中：%v", tt.Texts())
+	// 加载态头部用扫光骨架（Cloudy dailyPage 的 trackSkeleton 形态），
+	// 标题与小标仍在，且不渲染任何歌曲文字。
+	if !tt.HasText("每日歌曲推荐") || !tt.HasText("每日推荐") {
+		t.Fatalf("加载态应显示头部标题：%v", tt.Texts())
+	}
+	if tt.HasText("晴天") {
+		t.Fatalf("加载态不应有歌曲：%v", tt.Texts())
 	}
 
 	s.dailyState = stateError
@@ -345,16 +351,24 @@ func TestHomeLoadedRenders(t *testing.T) {
 		{ID: &id, Title: "新歌榜", UpdateFrequency: "每日更新"},
 	}
 	s.rankState = stateLoaded
-	s.topCards = nil
-	s.topState = stateEmpty
+	count := uint64(23456)
+	s.topCards = []playlistcard.PlaylistCard{{
+		ID: "home-1", Title: "推荐歌单X", Creator: "小编",
+		Metadata: playlistcard.PlaylistMetadata{PlayCount: &count},
+	}}
+	s.topState = stateLoaded
+	s.rankPreviewFor = s.rankGen
+	s.rankPreview = map[uint64][]SearchRow{9: mapRows([]domain.SearchSong{song("r1", "试听曲")})}
+	s.rankPreviewState = map[uint64]searchState{9: stateLoaded}
+	s.rankPreviewErr = make(map[uint64]string)
 	s.newSongState = stateEmpty
 	s.newAlbumState = stateEmpty
 	s.styleState = stateEmpty
 	s.editorState = stateEmpty
 
-	tt := ui.NewTester(ShellView(s), 1200, 1000)
+	tt := ui.NewTester(ShellView(s), 1400, 1400)
 	tt.Frame()
-	for _, want := range []string{"每日推荐", "今日为你推荐", "官方榜单", "稻香", "七里香", "飙升榜"} {
+	for _, want := range []string{"每日推荐", "今日为你推荐", "推荐歌单X", "2万", "官方榜单", "稻香", "七里香", "飙升榜", "试听曲"} {
 		if !tt.HasText(want) {
 			t.Fatalf("首页已加载渲染缺少 %q：%v", want, tt.Texts())
 		}

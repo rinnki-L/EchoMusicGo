@@ -3,9 +3,10 @@ package ui
 // Cloudy 首页「为你推荐」与三个新页：每日推荐 / 排行榜 / 我的主页。
 //
 // 结构与视觉对齐 Cloudy 1.4.2（AGPL-3.0）：
-//   - ui_pages.go:homePage —— 问候语+日期、每日推荐大卡、今日为你推荐、
-//     官方榜单、推荐歌单；这里另加本项目有端点的首页区块（新歌/新碟/
-//     风格推荐/编辑精选）。
+//   - ui_pages.go:homePage —— 问候语+日期、台历 deck（ui_deck.go:homeDeck）、
+//     今日为你推荐歌单网格（ui_style_daily.go:recommendedGrid）、官方榜单
+//     试听卡（ui_pages.go:chartCard）；这里另加本项目有端点的首页区块
+//     （编辑精选/新歌/新碟/风格推荐）。
 //   - ui_pages.go:chartsPage —— 官方榜单 + 全部榜单。
 //   - ui_user.go:userPage + ui_mine.go:minePage —— 头像/昵称/简介/会员 facts
 //     + 创建/收藏歌单。
@@ -17,6 +18,8 @@ package ui
 
 import (
 	"fmt"
+	"math/rand"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -27,147 +30,133 @@ func gridCardWidth(c *ui.Context, cols int) float32 {
 	return (w - 2*PageInset - cloudySectionTrack*float32(cols-1)) / float32(cols)
 }
 
+// homeContentWidth 是「为你推荐」页的实际内容宽度：c.Size() 给的是窗口宽，
+// 内容区还要去掉侧栏与两侧页边距（Cloudy a.pageWidth）。
+func (s *Shell) homeContentWidth(c *ui.Context) float32 {
+	w, _ := c.Size()
+	return w - s.sidebarWidthNow() - 2*PageInset
+}
+
+// homeColumns 是 Cloudy a.columns 的本页口径（去掉侧栏后的内容宽度）。
+func (s *Shell) homeColumns(c *ui.Context, min float32) int {
+	inner := s.homeContentWidth(c)
+	return max(2, int((inner+cloudySectionTrack)/(min+cloudySectionTrack)))
+}
+
+// homeCardWidth 是 cols 列平分内容宽度后每张卡片的宽度。
+func (s *Shell) homeCardWidth(c *ui.Context, cols int) float32 {
+	return (s.homeContentWidth(c) - cloudySectionTrack*float32(cols-1)) / float32(cols)
+}
+
 // homePage 是新的 Cloudy 首页「为你推荐」。
 func (s *Shell) homePage(c *ui.Context) {
 	t := c.Theme()
+	// 榜单卡要前 3 首真实试听（rank_audio）；同一代榜单只拉一次。
+	s.ensureRankPreviews()
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		pageScroll(c, 24, func() {
+		// 区块间距按 Cloudy section 的 Margin(34,0,14,0)：页内 gap 交给
+		// 各区块自己的 MarginTop(34)，问候语到 deck 只留 heading 的 18。
+		pageScroll(c, 0, func() {
 			// 问候语 + 日期（时段问候 + 昵称）。
 			s.discoveryGreeting(c)
-			// 每日推荐大卡。
-			s.homeDailySection(c, t)
-			// 今日为你推荐（home_discover 歌曲卡墙）。
-			s.homeTodaySection(c, t)
-			// 官方榜单（官方 4 个）。
+			// 台历式 deck：每日推荐 / 为你推荐 / 官方榜单 / 私人 FM。
+			s.homeDeck(c)
+			// 今日为你推荐（Cloudy recommendedGrid；复用 top_playlists）。
+			s.homeTodayPlaylists(c, t)
+			// 官方榜单（Cloudy chartCard：84×84 封面 + 前 3 首真实试听）。
 			s.officialChartsSection(c, t)
-			// 推荐歌单。
-			s.topPlaylistsSection(c, t)
-			// 本项目有端点的其它首页区块。
-			s.newSongsSection(c, t)
-			s.newAlbumsSection(c, t)
-			s.styleSection(c, t)
-			s.editorSection(c, t)
+			// 本项目有端点的其它首页区块；顺序按 Cloudy「区块 → 更多内容」。
+			for _, section := range []func(){
+				func() { s.editorSection(c, t) },
+				func() { s.newSongsSection(c, t) },
+				func() { s.newAlbumsSection(c, t) },
+			} {
+				ui.Column(c).MarginTop(34).Children(section)
+			}
+			// 底部「风格推荐」与上方「今日为你推荐」同一套区块/卡片系统。
+			s.homeStyleSection(c, t)
 		})
 	})
 }
 
-// homeDailySection 是首页的「每日推荐」区块（大卡 + 三态）。
-func (s *Shell) homeDailySection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		cloudySectionTitle(c, "每日推荐")
-		empty := "今天没有每日推荐：可点「刷新」重试，或稍后再看"
-		if !s.loggedIn {
-			empty = "每日推荐需要登录酷狗账号：点左下角「扫码登录」后即可查看"
-		}
-		if stateView(c, s.dailyState, s.dailyErr, empty) {
-			return
-		}
-		s.dailyFeatureCard(c, t)
-	})
-}
-
-// homeTodaySection 是「今日为你推荐」：home_discover 歌曲卡墙 + 换一批。
-func (s *Shell) homeTodaySection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			cloudySectionTitle(c, "今日为你推荐")
-			ui.Spacer(c).Grow(1)
-			tip := "换一批：再推荐 4 首"
-			if s.homeAppending {
-				tip = "正在换一批…"
-			}
-			batch := iconButton(c, iconRefresh, "换一批", tip).
-				Disabled(s.homeAppending || s.homeState != stateLoaded)
-			if batch.Clicked() {
-				s.appendHomeRecommendations()
-			}
-		})
-		if stateView(c, s.homeState, s.homeErr,
-			"暂时没有推荐歌曲：可点「刷新」重试，或稍后再看") {
-			return
-		}
-		cloudyCardGrid(c, len(s.homeRows), 16, func(i int, width float32) {
-			idx := i
-			s.songCard(c, t, s.homeRows[i], width, func() {
-				s.playRows(s.homeRows, idx)
-			})
-		})
-		if s.homeNote != "" {
-			ui.Text(c, s.homeNote).TextColor(t.TextMuted).FontSize(CaptionSize)
-		}
-	})
-}
-
-// officialChartsSection 是首页的「官方榜单」区块：官方 4 个榜单卡 + 全部榜单入口。
-func (s *Shell) officialChartsSection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Baseline).Children(func() {
-			cloudySectionTitle(c, "官方榜单")
-			ui.Text(c, "每日更新的排行榜").TextColor(t.TextMuted).FontSize(CaptionSize)
-			ui.Spacer(c).Grow(1)
-			if iconButton(c, iconForward, "全部榜单", "查看全部榜单").Clicked() {
-				s.navigate(pageCharts)
-			}
-		})
-		if msg, show := stateMessage(s.rankState, s.rankErr,
-			"榜单列表为空：服务端没有返回榜单。可点「刷新」重试"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
-			return
-		}
-		official := s.ranks
-		if len(official) > 4 {
-			official = official[:4]
-		}
-		cols := min(4, max(2, cloudyColumns(c, 260)))
-		width := gridCardWidth(c, cols)
-		ui.Grid(c).Columns(cols).GapX(20).GapY(20).Children(func() {
-			for i := range official {
-				rank := official[i]
-				freq := rank.UpdateFrequency
-				if freq == "" {
-					freq = "更新频率未知"
-				}
-				s.contentCard(c, t, ContentCard{
-					Title:    rank.Title,
-					Subtitle: freq,
-					Hint:     rank.Description,
-					CoverURL: rank.CoverURL,
-					Width:    width,
-					Cover:    CoverCard,
-					OnClick:  func() { s.openRank(rank) },
-				})
-			}
-		})
-	})
-}
-
-// dailyPage 是独立的「每日推荐」页：大卡 + 完整歌曲列表。
+// dailyPage 是独立的「每日推荐」页，逐项对齐 Cloudy 1.4.2
+// ui_daily.go:540-603 dailyPage：
+//   - 头部：212×212 带日期的封面（dailyArt，ui_daily.go:17-40）+
+//     accent 小标「每日推荐」+ 30/800「每日歌曲推荐」标题 + 真实曲目数与
+//     口味说明 + 「播放全部 / 随机播放」两个胶囊按钮；
+//   - 加载时头部与列表都用扫光骨架（ui_skeleton.go:trackSkeleton）；
+//   - 已加载时用带封面的完整曲目行（songRow，54 高 / 40 封面）。
+//
+// 与 Cloudy 的差异（数据源所限）：Cloudy 头部的「历史日推」按钮在这里
+// 省略——酷狗 470c938 没有对应的历史日推端点，不造数据（见
+// docs/architecture/12-home-sidebar.md）。口味说明也不照抄 Cloudy 的
+// 「每天 6:00 更新」，只写真实可知的「每天更新」。
 func (s *Shell) dailyPage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		pageHeader(c, "每日推荐", "根据你的口味每日更新", func() {
-			if iconButton(c, iconRefresh, "刷新", "刷新每日推荐").Clicked() {
-				s.loadDaily()
-			}
-		})
-		pageScroll(c, 12, func() {
-			empty := "今天没有每日推荐：可点「刷新」重试，或稍后再看"
-			if !s.loggedIn {
-				empty = "每日推荐需要登录酷狗账号：点左下角「扫码登录」后即可查看"
-			}
-			if stateView(c, s.dailyState, s.dailyErr, empty) {
+		pageScroll(c, 0, func() {
+			loading := s.dailyState == stateLoading
+			ui.Row(c).FillWidth().Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
+				s.dailyArt(c, time.Now(), 212)
+				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
+					ui.Text(c, "每日推荐").FontSize(12).FontWeight(600).TextColor(t.Accent)
+					ui.Text(c, "每日歌曲推荐").FontSize(30).FontWeight(800).LetterSpacing(-0.6)
+					sk := pageShimmer(c)
+					if loading {
+						sk.text(c, 13, 1.3).Width(240)
+						ui.Row(c).Gap(10).Margin(8, 0, 0, 0).Children(func() {
+							sk.bone(c, 18).Size(112, 36)
+							sk.bone(c, 18).Size(112, 36)
+						})
+						return
+					}
+					if s.dailyState != stateLoaded {
+						// 错误 / 空 / 未接入 / 未开始：在头部给出原因与下一步，
+						// 与改造前的状态文案一字不差（保留既有三态）。
+						empty := "今天没有每日推荐：可点「刷新」重试，或稍后再看"
+						if !s.loggedIn {
+							empty = "每日推荐需要登录酷狗账号：点左下角「扫码登录」后即可查看"
+						}
+						stateView(c, s.dailyState, s.dailyErr, empty)
+						return
+					}
+					ui.Text(c, fmt.Sprintf("%d 首 · 根据你的音乐口味生成，每天更新", len(s.daily))).
+						FontSize(13).TextColor(t.TextMuted)
+					ui.Row(c).Gap(10).Margin(8, 0, 0, 0).Children(func() {
+						if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
+							s.playRows(s.daily, 0)
+						}
+						if pillButton(c, iconModeShuffle, "随机播放", t.SurfaceHover, t.Text).Clicked() {
+							s.playRows(shuffleRows(s.daily), 0)
+						}
+					})
+				})
+			})
+			if loading {
+				cloudySkeletonRows(c, pageShimmer(c), 8)
 				return
 			}
-			s.dailyFeatureCard(c, t)
-			playingID := s.currentSongID()
-			for i := range s.daily {
-				idx := i
-				s.songRow(c, t, s.daily[i], idx, true, s.daily[i].Song.ID == playingID, func() {
-					s.playRows(s.daily, idx)
-				})
+			if s.dailyState != stateLoaded {
+				return
 			}
+			playingID := s.currentSongID()
+			ui.Column(c).FillWidth().Gap(2).Children(func() {
+				for i := range s.daily {
+					idx := i
+					s.songRow(c, t, s.daily[i], idx, true, s.daily[i].Song.ID == playingID, func() {
+						s.playRows(s.daily, idx)
+					})
+				}
+			})
 		})
 	})
+}
+
+// shuffleRows 返回一份打乱顺序的副本，「随机播放」用它入队，不改动原切片。
+func shuffleRows(rows []SearchRow) []SearchRow {
+	out := append([]SearchRow(nil), rows...)
+	rand.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
+	return out
 }
 
 // chartsPage 是独立的「排行榜」页：官方榜单 + 全部榜单。

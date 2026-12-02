@@ -115,6 +115,13 @@ var (
 		`<path d="M3 9.5h18M8 3v3M16 3v3"/>`)
 	iconUser = iconSVG(`<circle cx="12" cy="8" r="4"/>` +
 		`<path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>`)
+	// iconSparkles 是「为你推荐」的小星光。
+	iconSparkles = iconSVG(`<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>` +
+		`<path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>`)
+	// iconHeadset 是歌单卡右上角播放数的耳机图标。
+	iconHeadset = iconSVG(`<path d="M4 14v-2a8 8 0 0 1 16 0v2"/>` +
+		`<rect x="2.5" y="14" width="4" height="7" rx="1.6"/>` +
+		`<rect x="17.5" y="14" width="4" height="7" rx="1.6"/>`)
 )
 
 // navIcon 返回侧栏导航项的图标。

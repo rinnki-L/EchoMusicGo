@@ -399,9 +399,10 @@ const (
 	pageImportPlaylist
 	// pageMV 是「MV」页（收藏 MV 列表 + ui/video 播放）。
 	pageMV
-	// pageHome 是新的 Cloudy 首页「为你推荐」：问候语+日期、每日推荐大卡、
-	// 今日为你推荐、官方榜单、推荐歌单，以及本项目有端点的首页区块。
-	// 应用默认落在这一页（对照 Cloudy ui_pages.go:homePage）。
+	// pageHome 是新的 Cloudy 首页「为你推荐」：问候语+日期、台历 deck
+	// （每日推荐/为你推荐/官方榜单/私人 FM）、今日为你推荐歌单网格、官方榜单
+	// 试听卡，以及本项目有端点的首页区块。应用默认落在这一页
+	// （对照 Cloudy ui_pages.go:homePage）。
 	pageHome
 	// pageDaily 是独立的「每日推荐」页（大卡 + 完整歌曲列表）。
 	pageDaily
@@ -492,6 +493,19 @@ type Shell struct {
 	topGen   uint64
 	topGrid  ui.GridState
 	topPick  int
+
+	// --- 首页台历 deck（Cloudy ui_deck.go）+ 榜单试听 ---
+	// deck 是首页台历的翻页状态；deckHints 记录本次运行已经自动提示过
+	// 几次翻页（不落盘，Cloudy 落盘的是 DeckHints）。
+	deck      homeDeckState
+	deckHints int
+	// 榜单前 3 首试听（rank_audio）：按 rank id 缓存，rankPreviewFor 记录
+	// 已经为哪一代榜单拉过，避免每帧重复请求。
+	rankPreview      map[uint64][]SearchRow
+	rankPreviewState map[uint64]searchState
+	rankPreviewErr   map[uint64]string
+	rankPreviewGen   uint64
+	rankPreviewFor   uint64
 
 	// 新歌（top_song）：与每日推荐同一套行渲染，点行播放。
 	newSongs     []SearchRow

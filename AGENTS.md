@@ -363,6 +363,37 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
     非像素级）。「为你推荐」页进一步做到**像素级 + 完整动效**复刻列为后续独立 Goal。
   - **既有测试的少量适配**：`shell_test`/`settings_test` 的旧侧栏点击改走命令面板；`discovery_test`
     的区块顺序改为按页面正文标签次序断言（侧栏复用了「为你推荐/每日推荐/排行榜」同名标签）。
+- S26（2026-12-02）「为你推荐」保真二轮：台历 deck / 推荐歌单网格 / 榜单试听。
+  - **台历 deck**（`ui/home_deck.go`，逐项移植 Cloudy `ui_deck.go:257-522` /
+    `ui_deck_pages.go` / `ui_daily.go`）：四页（每日推荐 / 为你推荐 / 官方榜单 /
+    私人 FM）叠放，露边 16 + 板 8，右侧书签（26/14/34/3），孔洞 y12/r3/gap18，
+    脚下翻页条与页码，拉上拉手势（2/5 或甩速过阈翻页），翻走页 RotateX 到边缘
+    淡出、回堆叠底部淡入，悬停抬 0.16、前三次自动抬 0.26 + 提示；Down/Up 键翻页。
+    MyGo v0.11.1 的 ButtonBase 在页面 Scroll 里拿不到 Dragged，拉拽改由脚下一层
+    透明 Draggable 把手读位移驱动同一 lift/RotateX（视觉/阈值不变）；模糊 backdrop
+    无等价 API，用封面 + 白 Tint 近似；提示次数只记内存、不落盘；书签按源码在右侧。
+  - **今日为你推荐**改为 Cloudy `recommendedGrid`（`ui_style_daily.go:97-109`）：
+    复用 `top_playlists`，168 列、Gap20/28，最多两排，卡片是 `playlistCard` 形态
+    （封面 14、右上角耳机 + 播放数、hover 上浮/播放按钮）；不再另列「推荐歌单」
+    区块（同一份数据会重复，酷狗 470c938 没有 Cloudy featured 同义端点）。
+  - **官方榜单**改为 Cloudy `chartCard`（`ui_pages.go:236-273`）：84×84 封面 +
+    名字/更新频率 + 前 3 首真实试听。试听复用既有 `rank_audio`（470c938
+    `rank_audio.rs:407-427`，取前 3 首），按 rankGen 每代拉一次；四态
+    loading/empty/error/unavailable。未新增协议。
+  - 区块顺序与间距：问候 → deck → 今日为你推荐 → 官方榜单 → 编辑精选/新歌/新碟/
+    风格推荐；区块间距按 Cloudy `section` 的 34/14，页标题到 deck 用 heading 的 18；
+    `homeContentWidth/homeColumns/homeCardWidth` 去掉侧栏后再算列数（修掉此前
+    卡片按窗口宽算列、右侧被裁的 bug，只用于本页）。
+  - **验证**：`gofmt -l` 空；`go build ./...`、`go build -tags e2e ./...`、
+    `go vet ./...`、`go mod tidy -diff`、`go tool mygo vet .`、
+    `/tmp/scbin/staticcheck ./...`（SA*+U1000）全绿；`go test -race ./...` 全绿；
+    覆盖率 69.4%（门禁 68.8%）；`ui/home_deck_test.go` 覆盖 deck 四页/书签/翻页条/
+    页码/上拉手势/单页/空台历、歌单网格两排上限与播放数、榜单四态/点试听播放、
+    试听并发拉取与错误态。真窗 KDE Wayland 1100×720@2x（2200×1440）截图
+    `/tmp/opencode/home-gpu-v8/`（含四页 deck、全页 2200×2800）。
+  - **未验证**：登录态真实数据渲染（截图用本地位图封面）；与 Cloudy `docs/media/
+    demo-calendar.webp` 的逐像素对照（结构/尺寸/动效对齐，平台模糊/字体不同）；
+    台历编辑（拖动排序/增删页）未做。详见 `docs/architecture/12-home-sidebar.md` §六。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。UI 基础件（S12–S16）：`ui/theme.go`（上游语义 token）、`titlebar.go`（自绘标题栏）、`nav.go`、`playerbar.go`（S18 起 Cloudy 80px 浮动玻璃胶囊）、`account.go`、`cards.go`、`covercolor.go`、`atmosphere.go`、`pagechrome.go`、`glyphs.go`，以及 `main_e2e.go`（`//go:build e2e`）+ `tools/e2e/README.md`。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：
   - 发现页榜单卡 / 推荐歌单卡接入曲目详情（`pageTracks`）；推荐歌单走
