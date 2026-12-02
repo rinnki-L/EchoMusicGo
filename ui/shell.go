@@ -722,6 +722,7 @@ type Shell struct {
 	// npStageStyle 是律动页风格（0流光 1云阶 2倾诉），npSparks 是火花开关，
 	// npComments 是右侧评论抽屉。
 	npOpen       bool
+	npClosing    bool
 	npBackground int
 	npTab        int
 	npStageStyle int

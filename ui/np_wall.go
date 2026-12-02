@@ -1,18 +1,22 @@
 package ui
 
-// 选歌页（Cloudy ui_wall 的移植，AGPL-3.0）：队列封面墙，可滚动（拖动/惯性
-// 由 ui.Scroll 提供）、点击播放、顶部搜索过滤。
+// 选歌页（Cloudy ui_wall 的移植，AGPL-3.0）：队列封面墙，可滚动（拖动/惯性 +
+// 滚轮）、点击播放、顶部搜索过滤。
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// wallState 是封面墙的滚动与过滤状态。
+// wallState 是封面墙的滚动/拖拽与过滤状态。
 type wallState struct {
-	scroll ui.ScrollState
-	query  string
+	scroll  ui.ScrollState
+	query   string
+	drag    ui.Point
+	velY    float32
+	gliding bool
 }
 
 // npWallPane 画封面墙。
@@ -53,9 +57,27 @@ func (s *Shell) npWallPane(c *ui.Context, w, h float32, white ui.Color) {
 		card := float32(160)
 		gap := float32(16)
 		cols := max(2, int((w-2*max(float32(40), w*0.05)-pad)/(card+gap)))
+		// 惯性滑动（松手后按速度继续，逐渐停下）。
+		if s.npWall.gliding {
+			s.npWall.scroll.Y += s.npWall.velY * 0.016
+			s.npWall.velY *= 0.92
+			if s.npWall.scroll.Y < 0 {
+				s.npWall.scroll.Y, s.npWall.velY, s.npWall.gliding = 0, 0, false
+			}
+			if s.npWall.scroll.MaxY > 0 && s.npWall.scroll.Y > s.npWall.scroll.MaxY {
+				s.npWall.scroll.Y, s.npWall.velY, s.npWall.gliding = s.npWall.scroll.MaxY, 0, false
+			}
+			if npAbs32(s.npWall.velY) < 8 {
+				s.npWall.gliding = false
+			} else {
+				c.After(16 * time.Millisecond)
+			}
+		}
 		scroll := ui.Scroll(c).Grow(1).TrackScroll(&s.npWall.scroll).Padding(4, 2, 12, 2)
 		scroll.Children(func() {
-			ui.Column(c).FillWidth().Gap(gap).Children(func() {
+			col := ui.Column(c).FillWidth().Gap(gap).
+				Draggable(&s.npWall.drag, ui.DraggableOptions{Axis: ui.Vertical})
+			col.Children(func() {
 				for r := 0; r*cols < len(shown); r++ {
 					ui.Row(c).FillWidth().Gap(gap).Children(func() {
 						for cix := 0; cix < cols; cix++ {
@@ -84,6 +106,22 @@ func (s *Shell) npWallPane(c *ui.Context, w, h float32, white ui.Color) {
 					})
 				}
 			})
+			// 拖拽：指针每帧的位移直接挪动滚动偏移；松手按速度续滑。
+			if _, dy, dragging := col.Dragged(); dragging {
+				s.npWall.scroll.Y -= dy
+				if s.npWall.scroll.Y < 0 {
+					s.npWall.scroll.Y = 0
+				}
+				if s.npWall.scroll.MaxY > 0 && s.npWall.scroll.Y > s.npWall.scroll.MaxY {
+					s.npWall.scroll.Y = s.npWall.scroll.MaxY
+				}
+				c.After(16 * time.Millisecond)
+			}
+			if _, vy, ok := col.DragEnded(); ok {
+				s.npWall.velY = -vy
+				s.npWall.gliding = npAbs32(vy) > 20
+				c.After(16 * time.Millisecond)
+			}
 		})
 	})
 }

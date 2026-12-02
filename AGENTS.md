@@ -326,10 +326,14 @@ go tool mygo version           # 打印 MyGo 版本（应为 v0.11.1 对应的�
     （SA*+U1000）全绿；`go test -race ./...` 全绿；覆盖率 69.2%（门禁 68.8%，新增
     `player/analysis_test.go` 合成 PCM、`ui/nowplaying_test.go` 五页签/律动菜单/评论抽屉/
     封面墙/红心/背景切换/分析暂停、`ui/backdrop_test.go` 八景编译、`services/favorite_test.go`
-    likedRow+加/移）。帧导出（Tester 2x 2200×1440）见 `/tmp/opencode/npframes/np-*.png`。
-  - **未验证（需用户/真机）**：真窗 GPU 下八景观感（对照 `docs/media/backdrops.jpg`）、
-    登录态下红心写默认收藏歌单与评论读写（`tools/livecheck`/真账号）、真窗逐页签
-    2200×1440@2x GPU 截图（Tester 软件渲染会退回封面色渐层，八景像素不在其中）。
+    likedRow+加/移）。**真窗 GPU 截图**：`ui/zz_gpuscreen_test.go`（`-tags gpuscreen`，
+    不进 CI）在 KDE Wayland 真窗 1100×720 DIP（2x → **2200×1440**）逐状态 `CapturePage`，
+    产出 `/tmp/opencode/np-gpu/np-{01..09,bg-0..8}.png`：五页签、评论抽屉、律动三风格+火花、
+    九种背景（八景 shader 真 GPU 像素 + 封面色静态）、分析播放/暂停。Tester 软件帧在
+    `/tmp/opencode/npframes/`（八景退回渐层）。
+  - **未验证（需登录态/真机）**：登录态下红心写默认收藏歌单与评论读写的**真网**手验
+    （`tools/livecheck`/真账号；演示数据已覆盖 UI 路径）；与 Cloudy `docs/media/*.webp` /
+    `backdrops.jpg` 的逐像素观感对照（八景已真 GPU 渲染，着色器为逐景移植，非像素级复刻）。
 - `services` 已有 L0 搜索/取址桥接 + S0 设备身份编排（`identity.go`）+ S2 四个 service（auth/library/discovery/playback）+ S6 新增 album/artist/history/search + S8 新增 account/cloudHistory/artistDirectory/songInfo + S9 新增 accountSecurity + S10 新增 verification + S11 新增 discovery_extra；`store/` 分两套：JSON 存设备/凭证/偏好/搜索历史（凭证 0600），SQLite（modernc.org/sqlite，纯 Go）存主资料库（歌曲/歌单/曲目/播放历史）；S3 起接线到界面。UI 基础件（S12–S16）：`ui/theme.go`（上游语义 token）、`titlebar.go`（自绘标题栏）、`nav.go`、`playerbar.go`（S18 起 Cloudy 80px 浮动玻璃胶囊）、`account.go`、`cards.go`、`covercolor.go`、`atmosphere.go`、`pagechrome.go`、`glyphs.go`，以及 `main_e2e.go`（`//go:build e2e`）+ `tools/e2e/README.md`。
 - S6（2026-12-01）界面补完（本轮并行 6 条线）：
   - 发现页榜单卡 / 推荐歌单卡接入曲目详情（`pageTracks`）；推荐歌单走

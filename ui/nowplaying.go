@@ -65,6 +65,7 @@ func (s *Shell) toggleNowPlaying() {
 	}
 	s.npOpen = !s.npOpen
 	if s.npOpen {
+		s.npClosing = false
 		s.npLastFrame = time.Time{}
 		s.npLyricAt = -999
 		s.npCountsSong = ""
@@ -73,11 +74,17 @@ func (s *Shell) toggleNowPlaying() {
 }
 
 func (s *Shell) closeNowPlaying() {
-	if s.npOpen {
-		s.npOpen = false
-		player.SetAnalyzing(false)
-		s.refresh()
+	if !s.npOpen || s.npClosing {
+		return
 	}
+	if motionEnabled {
+		s.npClosing = true
+		s.refresh()
+		return
+	}
+	s.npOpen = false
+	player.SetAnalyzing(false)
+	s.refresh()
 }
 
 // setNpTab 切到第 i 个页签；离开分析页时关闭分析测量。
@@ -278,7 +285,7 @@ func joinArtists(artists []domain.ArtistRef) string {
 
 // nowPlayingView 构建全屏层。
 func (s *Shell) nowPlayingView(c *ui.Context) {
-	if !s.npOpen {
+	if !s.npOpen && !s.npClosing {
 		return
 	}
 	w, h := c.Size()
@@ -303,7 +310,7 @@ func (s *Shell) nowPlayingView(c *ui.Context) {
 		pos = s.player.Position()
 	}
 	// 分析只在本页开启。
-	player.SetAnalyzing(s.npTab == npTabAnalysis)
+	player.SetAnalyzing(s.npTab == npTabAnalysis && !s.npClosing)
 	if s.npTab != npTabAnalysis {
 		s.an.paused = 0
 	}
@@ -331,10 +338,24 @@ func (s *Shell) nowPlayingView(c *ui.Context) {
 				{Color: ui.RGBA(0, 0, 0, 0), At: 0.6}, {Color: ui.RGBA(0, 0, 0, 0.35), At: 1},
 			}}, 0)
 		})
+		if s.npClosing && !motionEnabled {
+			s.npOpen, s.npClosing = false, false
+			player.SetAnalyzing(false)
+			return
+		}
 		if motionEnabled {
-			k := root.AnimateTo("np-open", 1, ui.Animation{Duration: 260 * time.Millisecond, Ease: ui.EaseOut})
-			root.Opacity(0.55 + 0.45*k)
-			if k < 0.999 {
+			target := float32(1)
+			if s.npClosing {
+				target = 0
+			}
+			k := root.AnimateTo("np-open", target, ui.Animation{Duration: 260 * time.Millisecond, Ease: ui.EaseOut})
+			root.Opacity(0.08 + 0.92*k)
+			if s.npClosing && k <= 0.02 {
+				s.npOpen, s.npClosing = false, false
+				player.SetAnalyzing(false)
+				return
+			}
+			if s.npClosing && k > 0.02 || !s.npClosing && k < 0.999 {
 				c.After(16 * time.Millisecond)
 			}
 		}

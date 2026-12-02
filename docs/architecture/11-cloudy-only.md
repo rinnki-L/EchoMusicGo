@@ -40,4 +40,6 @@ S24 把「音乐分析」从隐藏清单移出：`player/analysis.go` 在解码�
 `ui/backdrop.go` 用 MyGo v0.11.1 的 `ui/shader` 逐景移植了八景
 （烟雾/丝绸/光斑/极光/星空/深海/波纹/月夜）+ 封面色静态背景，`backdrop_test.go`
 逐一编译。GPU 不可用时退回封面色两段渐层（测试与无 GPU 环境）。
-真窗 GPU 观感与登录态下的红心/评论仍属人工验收项。
+真窗 GPU 截图由 `ui/zz_gpuscreen_test.go`（`-tags gpuscreen`）产出：1100×720 DIP
+在 2x DPI 下即 2200×1440，逐页签/评论抽屉/三风格+火花/九背景/分析播放暂停都有真
+GPU 像素（`/tmp/opencode/np-gpu/`）。登录态下红心/评论的真网手验仍属人工项。
