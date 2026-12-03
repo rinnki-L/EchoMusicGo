@@ -90,12 +90,21 @@ jobs:
 
       # 机器测试 + 覆盖率一次跑完：-coverprofile 聚合全仓语句覆盖率（Go 1.20+ 跨包合并）。
       # 架构机检 api/architecture_test.go 也在这条 `go test ./...` 里跑，无需单独一步。
+      # 一次跑完机器测试 + 覆盖率，输出同时落盘给按包门禁与耗时记录解析。
+      # -timeout 是每个测试二进制的上限（Go 默认 10m）。ui 在 KDE Wayland 本机 -race 实测约 599s，
+      # 距 10m 上限不到 11s，故放宽到 15m 防偶发超时；不修改 ui 测试逻辑，风险见 docs/architecture/14-testing.md。
       - name: go test -race
-        run: go test -race -coverprofile="$RUNNER_TEMP/cover.out" ./...
+        run: |
+          set -o pipefail
+          go test -race -timeout 15m -coverprofile="$RUNNER_TEMP/cover.out" ./... | tee "$RUNNER_TEMP/test.out"
 
-      # 覆盖率门禁（防倒退，不苛求）：阈值 = 2026-12-01 实测 70.8% − 2pp = 68.8%。
-      # 只防明显下滑，留测试波动余量；需要时随实测上移。
-      - name: 覆盖率门禁 (语句覆盖率 ≥ 68.8%)
+      # 按包分层覆盖率门禁：阈值由改动前实测推导（协议 2pp / 业务 3pp / UI·装配 8pp 余量）。
+      # 新增有测试的包必须登记 scripts/coverage-thresholds.txt，否则失败。
+      - name: 按包覆盖率门禁
+        run: bash scripts/coverage-gate.sh "$RUNNER_TEMP/test.out"
+
+      # 总覆盖率门禁（防整体倒退）。单包阈值之外再保留一个总量兜底。
+      - name: 总覆盖率门禁 (语句覆盖率 ≥ 68.8%)
         run: |
           set -euo pipefail
           total=$(go tool cover -func="$RUNNER_TEMP/cover.out" | tail -1 | awk '{print $3}' | tr -d '%')
@@ -107,6 +116,19 @@ jobs:
             }
             printf "覆盖率 %.1f%% ≥ 阈值 %.1f%%\n", t, th
           }' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # 每包耗时记录：不设硬阈值，只让 ui 等慢包在 summary 里可见。
+      - name: 测试耗时记录（每包）
+        run: |
+          set -euo pipefail
+          {
+            echo
+            echo "### 测试耗时（每包，按秒降序）"
+            echo '```'
+            awk '/^ok[[:space:]]/ { t=$3; sub(/s$/, "", t); print t, $2 }' "$RUNNER_TEMP/test.out" \
+              | sort -nr | head -20
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # 签名协议固定向量（上游 tests/protocol.rs:117-165）已入库为
       # apiutil/signature_test.go，并由上面的 `go test -race ./...` 覆盖。
@@ -120,7 +142,8 @@ jobs:
       - name: benchmarks smoke (性能基准，仅记录)
         run: |
           set -euo pipefail
-          go test -run '^$' -bench=. -benchmem -benchtime=200ms ./internal/... 2>&1 | tee "$RUNNER_TEMP/bench.txt"
+          go test -run '^$' -bench=. -benchmem -benchtime=200ms \
+            ./internal/... ./apiutil ./domain/jsonutil ./services ./ui ./store 2>&1 | tee "$RUNNER_TEMP/bench.txt"
           {
             echo
             echo "### 性能基准（仅记录，用于趋势，不设回归阈值）"
