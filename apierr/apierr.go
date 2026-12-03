@@ -107,6 +107,26 @@ func Decode() *ApiError {
 	return New(KindDecode, "无法解码接口返回的数据")
 }
 
+// Coerce 把任意 error 归一为 *ApiError：已是 *ApiError 的原样返回，否则按
+// 传输层失败处理（fallback 文案「网络请求失败」）。多个端点包里曾经各自
+// 复制这一小段逻辑（asApiError / asAPIError / asTransportError），统一到
+// 这里，行为逐字不变。
+func Coerce(err error) *ApiError {
+	if e, ok := err.(*ApiError); ok {
+		return e
+	}
+	return New(KindTransport, "网络请求失败")
+}
+
+// CoerceDecode 同 Coerce，但非 *ApiError 时归为解码错误——对齐各端点包里
+// 原 asDecodeError 的 fallback：apierr.Decode()。
+func CoerceDecode(err error) *ApiError {
+	if e, ok := err.(*ApiError); ok {
+		return e
+	}
+	return Decode()
+}
+
 // ResourceLimit 对齐 error.rs:91-93。
 func ResourceLimit() *ApiError {
 	return New(KindResourceLimit, "接口资源超过解码内存预算")

@@ -94,18 +94,11 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 	}
 	raw, rerr := client.RequestEndpointMode(ctx, id, ep, user_cloud.McloudMode)
 	if rerr != nil {
-		return nil, asAPIError(rerr)
+		return nil, apierr.Coerce(rerr)
 	}
 	result, apiErr := convert(raw)
 	if apiErr != nil {
 		return nil, apiErr
 	}
 	return result, nil
-}
-
-func asAPIError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
 }

@@ -47,11 +47,11 @@ func Openplat(ctx context.Context, client EndpointClient, id apiutil.Identity, p
 	now := uint64(time.Now().UnixMilli())
 	envelope, err := apiutil.LoginParameterEnvelope(map[string]any{"access_token": auth.AccessToken}, now)
 	if err != nil {
-		return nil, "", asApiError(err)
+		return nil, "", apierr.Coerce(err)
 	}
 	t1, t2, err := Proofs(device, now)
 	if err != nil {
-		return nil, "", asApiError(err)
+		return nil, "", apierr.Coerce(err)
 	}
 	body := map[string]any{
 		"dev":           device.DeviceName,
@@ -80,16 +80,9 @@ func Openplat(ctx context.Context, client EndpointClient, id apiutil.Identity, p
 		Body:   payload,
 	})
 	if reqErr != nil {
-		return nil, "", asApiError(reqErr)
+		return nil, "", apierr.Coerce(reqErr)
 	}
 	return raw, envelope.Seed, nil
-}
-
-func asApiError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
 }
 
 // DecodeLoginResponse 对齐 login_qq.rs / login_openplat.rs 完全相同的 convert：

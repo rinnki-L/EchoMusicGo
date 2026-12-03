@@ -50,7 +50,7 @@ type Client interface {
 func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (*Acknowledgement, *apierr.ApiError) {
 	fingerprint, err := apiutil.GenerateFingerprint(id)
 	if err != nil {
-		return nil, asApiError(err)
+		return nil, apierr.Coerce(err)
 	}
 	return ExecuteWithFingerprint(ctx, client, id, q, fingerprint)
 }
@@ -75,7 +75,7 @@ func ExecuteWithFingerprint(ctx context.Context, client Client, id apiutil.Ident
 	}
 	raw, err := client.RequestEndpoint(ctx, id, ep)
 	if err != nil {
-		return nil, asApiError(err)
+		return nil, apierr.Coerce(err)
 	}
 	return Convert(raw)
 }
@@ -103,7 +103,7 @@ func buildBody(id apiutil.Identity, q Query, fingerprint apiutil.Fingerprint) ([
 	}
 	pk, params, err := apiutil.VerificationEnvelope(envelope)
 	if err != nil {
-		return nil, asApiError(err)
+		return nil, apierr.Coerce(err)
 	}
 	body := map[string]any{
 		"eventid": q.EventID,
@@ -127,11 +127,4 @@ func buildBody(id apiutil.Identity, q Query, fingerprint apiutil.Fingerprint) ([
 		return nil, apierr.Encoding()
 	}
 	return encoded, nil
-}
-
-func asApiError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
 }

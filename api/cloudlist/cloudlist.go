@@ -142,7 +142,7 @@ func EncryptedAt(ctx context.Context, client Client, id apiutil.Identity, path s
 		envelope, err = apiutil.PlaylistEnvelopeWithSeed(body, id.UserID, id.Token, seed)
 	}
 	if err != nil {
-		return nil, asApiError(err)
+		return nil, apierr.Coerce(err)
 	}
 	ep := apiutil.Endpoint{
 		Origin: apiutil.OriginGateway,
@@ -167,7 +167,7 @@ func EncryptedAt(ctx context.Context, client Client, id apiutil.Identity, path s
 	}
 	raw, err := client.RequestCloud(ctx, id, ep)
 	if err != nil {
-		return nil, asApiError(err)
+		return nil, apierr.Coerce(err)
 	}
 	// 成功与 token 失效的响应都是加密体（cloudlist.rs:98）。
 	plain, err := envelope.Decrypt(raw)
@@ -175,11 +175,4 @@ func EncryptedAt(ctx context.Context, client Client, id apiutil.Identity, path s
 		return nil, apierr.Decode()
 	}
 	return plain, nil
-}
-
-func asApiError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
 }

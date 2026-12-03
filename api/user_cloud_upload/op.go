@@ -126,7 +126,7 @@ func executeAdd(ctx context.Context, client Client, id apiutil.Identity, q Query
 	body := map[string]any{"data": []any{value}, "list_ver": 0}
 	envelope, err := newEnvelope(body, id.UserID, id.Token)
 	if err != nil {
-		return nil, asAPIError(err)
+		return nil, apierr.Coerce(err)
 	}
 	ep := apiutil.Endpoint{
 		Origin: apiutil.OriginMcloud,
@@ -144,7 +144,7 @@ func executeAdd(ctx context.Context, client Client, id apiutil.Identity, q Query
 	}
 	raw, rerr := client.RequestEndpointMode(ctx, id, ep, user_cloud.McloudMode)
 	if rerr != nil {
-		return nil, asAPIError(rerr)
+		return nil, apierr.Coerce(rerr)
 	}
 	plain, apiErr := user_cloud.DecryptOrPlain(envelope, raw)
 	if apiErr != nil {
@@ -244,7 +244,7 @@ func executeBSS(ctx context.Context, upload UploadClient, id apiutil.Identity, q
 
 	raw, err := upload.RequestCloudUpload(ctx, endpointURL, method, params, authorization, body)
 	if err != nil {
-		return nil, asAPIError(err)
+		return nil, apierr.Coerce(err)
 	}
 	data, apiErr := convertBSS(raw)
 	if apiErr != nil {

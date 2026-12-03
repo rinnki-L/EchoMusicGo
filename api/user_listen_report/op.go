@@ -125,7 +125,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 	raw, reqErr := client.RequestCSCC(ctx, "/v2/post", "POST", params, encrypted)
 	if reqErr != nil {
 		listenSessions.remove(key)
-		return nil, asApiError(reqErr)
+		return nil, apierr.Coerce(reqErr)
 	}
 	acc, apiErr := Convert(raw)
 	if apiErr != nil {
@@ -197,11 +197,4 @@ func hasControlOrAmp(s string) bool {
 		}
 	}
 	return false
-}
-
-func asApiError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
 }

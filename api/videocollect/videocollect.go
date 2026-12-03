@@ -38,7 +38,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, videoID ui
 		"ctype": 2, "data": []map[string]any{{"obj_id": videoID}},
 	}, id.UserID, id.Token)
 	if err != nil {
-		return nil, asApiError(err)
+		return nil, apierr.Coerce(err)
 	}
 	userAgent := "Android9-1070-${clientver}-18-0-MV/Care-wifi"
 	path := "/v1/collect"
@@ -68,7 +68,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, videoID ui
 	}
 	raw, reqErr := client.RequestCloud(ctx, id, ep)
 	if reqErr != nil {
-		return nil, asApiError(reqErr)
+		return nil, apierr.Coerce(reqErr)
 	}
 	plaintext := raw
 	if len(raw) == 0 || raw[0] != '{' {
@@ -99,11 +99,4 @@ func randomTHash() string {
 	var b [4]byte
 	_, _ = rand.Read(b[:])
 	return strconv.FormatUint(uint64(binary.BigEndian.Uint32(b[:])%0x0fff_ffff), 10)
-}
-
-func asApiError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
 }

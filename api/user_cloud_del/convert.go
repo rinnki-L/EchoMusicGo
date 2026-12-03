@@ -11,7 +11,7 @@ import (
 func convert(raw []byte) (*CloudDeleteResult, *apierr.ApiError) {
 	var w wire
 	if err := apiutil.Decode(raw, &w); err != nil {
-		return nil, asAPIError(err)
+		return nil, apierr.Coerce(err)
 	}
 	if w.Status != 1 && w.ErrorCode == 20017 {
 		return nil, apierr.Authentication(20017)

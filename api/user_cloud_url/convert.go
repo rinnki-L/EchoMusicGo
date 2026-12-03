@@ -11,7 +11,7 @@ import (
 func convert(raw []byte) (*CloudSource, *apierr.ApiError) {
 	var w wire
 	if err := apiutil.Decode(raw, &w); err != nil {
-		return nil, asAPIError(err)
+		return nil, apierr.Coerce(err)
 	}
 	if failure := apierr.Success(w.Status, w.ErrorCode); failure != nil {
 		return nil, failure

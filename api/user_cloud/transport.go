@@ -54,7 +54,7 @@ type mcloudClient interface {
 func requestCloud(ctx context.Context, client mcloudClient, id apiutil.Identity, path string, body any, now uint64, headers map[string]string, fallbackPlain bool) ([]byte, *apierr.ApiError) {
 	envelope, err := newEnvelope(body, id.UserID, id.Token)
 	if err != nil {
-		return nil, asAPIError(err)
+		return nil, apierr.Coerce(err)
 	}
 	ep := apiutil.Endpoint{
 		Origin:  apiutil.OriginMcloud,
@@ -66,14 +66,14 @@ func requestCloud(ctx context.Context, client mcloudClient, id apiutil.Identity,
 	}
 	raw, rerr := client.RequestEndpointMode(ctx, id, ep, McloudMode)
 	if rerr != nil {
-		return nil, asAPIError(rerr)
+		return nil, apierr.Coerce(rerr)
 	}
 	if fallbackPlain {
 		return DecryptOrPlain(envelope, raw)
 	}
 	plain, derr := envelope.Decrypt(raw)
 	if derr != nil {
-		return nil, asAPIError(derr)
+		return nil, apierr.Coerce(derr)
 	}
 	return plain, nil
 }
@@ -124,10 +124,4 @@ func upperASCII(s string) string {
 	return string(b)
 }
 
-// asAPIError 把任意 error 收敛为 *apierr.ApiError（保留已类型化的错误）。
-func asAPIError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
-}
+// apierr.Coerce 把任意 error 收敛为 *apierr.ApiError（保留已类型化的错误）。

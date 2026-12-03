@@ -12,7 +12,7 @@ import (
 func convert(raw []byte) (*Matches, *apierr.ApiError) {
 	var w wire
 	if err := apiutil.Decode(raw, &w); err != nil {
-		return nil, asAPIError(err)
+		return nil, apierr.Coerce(err)
 	}
 	if w.ErrorCode == 20017 {
 		return nil, apierr.Authentication(20017)

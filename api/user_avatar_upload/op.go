@@ -79,7 +79,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 	}
 	raw, err := uploader.UploadAvatar(ctx, plan.body, plan.contentType)
 	if err != nil {
-		return nil, asAPIError(err)
+		return nil, apierr.Coerce(err)
 	}
 	file, apiErr := UploadedFile(raw)
 	if apiErr != nil {
@@ -96,10 +96,4 @@ func requireAccount(id apiutil.Identity) *apierr.ApiError {
 	return nil
 }
 
-// asAPIError 保留 ApiError，其余按传输失败处理（上传响应不经过信封解码）。
-func asAPIError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
-}
+// apierr.Coerce 保留 ApiError，其余按传输失败处理（上传响应不经过信封解码）。

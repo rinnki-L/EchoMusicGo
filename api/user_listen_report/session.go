@@ -108,7 +108,7 @@ func doSession(ctx context.Context, client Client, id apiutil.Identity, uuid str
 		"appid": "and02", "_t": t, "sign": sign,
 	}, deviceBody)
 	if reqErr != nil {
-		return nil, asApiError(reqErr)
+		return nil, apierr.Coerce(reqErr)
 	}
 	w, apiErr := envelope(raw)
 	if apiErr != nil {
@@ -133,7 +133,7 @@ func doSession(ctx context.Context, client Client, id apiutil.Identity, uuid str
 		"s": portrait, "appid": "3116", "_t": t2, "sign": sign2,
 	}, nil)
 	if reqErr2 != nil {
-		return nil, asApiError(reqErr2)
+		return nil, apierr.Coerce(reqErr2)
 	}
 	w2, apiErr2 := envelope(raw2)
 	if apiErr2 != nil {

@@ -23,7 +23,7 @@ func ValidateHash(hash string) *apierr.ApiError {
 func convertBSS(raw []byte) (*BssData, *apierr.ApiError) {
 	var w wire
 	if err := apiutil.Decode(raw, &w); err != nil {
-		return nil, asAPIError(err)
+		return nil, apierr.Coerce(err)
 	}
 	if w.ErrorCode == 20017 {
 		return nil, apierr.Authentication(20017)
@@ -50,7 +50,7 @@ func convertBSS(raw []byte) (*BssData, *apierr.ApiError) {
 func convertAdd(raw []byte) (*AddData, *apierr.ApiError) {
 	var w wire
 	if err := apiutil.Decode(raw, &w); err != nil {
-		return nil, asAPIError(err)
+		return nil, apierr.Coerce(err)
 	}
 	if w.ErrorCode == 20017 {
 		return nil, apierr.Authentication(20017)
@@ -107,11 +107,4 @@ func convertAdd(raw []byte) (*AddData, *apierr.ApiError) {
 		})
 	}
 	return &AddData{CloudCounters: counters, List: items}, nil
-}
-
-func asAPIError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
 }

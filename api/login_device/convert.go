@@ -22,7 +22,7 @@ var errNotList = errors.New("jsonutil: 无法解码接口响应字段（应为�
 func Convert(raw []byte, currentMID string) ([]domain.LoginDevice, *apierr.ApiError) {
 	var env jsonutil.Envelope[json.RawMessage]
 	if err := apiutil.Decode(raw, &env); err != nil {
-		return nil, asDecodeError(err)
+		return nil, apierr.CoerceDecode(err)
 	}
 	if env.ErrorCode == codeLoginExpired {
 		return nil, apierr.Authentication(codeLoginExpired)
@@ -114,10 +114,4 @@ func activeAfter(a, b *uint64) bool {
 	}
 }
 
-// asDecodeError 保留 ApiError（含 20018 登录过期），其余按解码失败处理。
-func asDecodeError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.Decode()
-}
+// apierr.CoerceDecode 保留 ApiError（含 20018 登录过期），其余按解码失败处理。

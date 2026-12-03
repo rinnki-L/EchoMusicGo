@@ -83,7 +83,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 	// 直接把 []byte 交给 jsonBytes 会被 base64 成字符串。
 	envelope, err := newEnvelope(buildBody(q), id.UserID, id.Token)
 	if err != nil {
-		return nil, asApiError(err)
+		return nil, apierr.Coerce(err)
 	}
 	time := nowSeconds()
 	raw, err := client.RequestEndpoint(ctx, id, apiutil.Endpoint{
@@ -96,7 +96,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 		Body: envelope.Base64Body(),
 	})
 	if err != nil {
-		return nil, asApiError(err)
+		return nil, apierr.Coerce(err)
 	}
 	plain, err := envelope.Decrypt(raw)
 	if err != nil {
@@ -107,11 +107,4 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 		return nil, apiErr
 	}
 	return change, nil
-}
-
-func asApiError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
 }

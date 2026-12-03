@@ -47,7 +47,7 @@ type Client interface {
 func Execute(ctx context.Context, client Client, id apiutil.Identity, q verify_user_info.Query) ([]byte, *apierr.ApiError) {
 	fingerprint, err := apiutil.GenerateFingerprint(id)
 	if err != nil {
-		return nil, asApiError(err)
+		return nil, apierr.Coerce(err)
 	}
 	acknowledgement, apiErr := verify_user_info.ExecuteWithFingerprint(ctx, client, id, q, fingerprint)
 	if apiErr != nil {
@@ -59,11 +59,4 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q verify_u
 		return nil, apierr.Encoding()
 	}
 	return payload, nil
-}
-
-func asApiError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
 }

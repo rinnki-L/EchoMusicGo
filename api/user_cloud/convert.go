@@ -26,7 +26,7 @@ func emptyPage(page, pageSize uint32) *CloudFilesPage {
 func Convert(raw []byte, page, pageSize uint32) (*CloudFilesPage, *apierr.ApiError) {
 	var w wire
 	if err := apiutil.Decode(raw, &w); err != nil {
-		return nil, asAPIError(err)
+		return nil, apierr.Coerce(err)
 	}
 	if w.ErrorCode == 20010 {
 		return emptyPage(page, pageSize), nil

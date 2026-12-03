@@ -324,7 +324,7 @@ func authorize(ctx context.Context, client Client, s login_qq_qr_create.Session,
 		}
 		resp, reqErr := client.ProviderRequest(ctx, http.MethodGet, cur.String(), headers)
 		if reqErr != nil {
-			return nil, asApiError(reqErr)
+			return nil, apierr.Coerce(reqErr)
 		}
 		if apiErr := login_qq_qr_create.ParseCookies(resp.Headers, jar); apiErr != nil {
 			return nil, apiErr
@@ -362,13 +362,6 @@ func hexDigit(r rune) int {
 		return int(r-'A') + 10
 	}
 	return -1
-}
-
-func asApiError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
 }
 
 // providerURL 按给定顺序拼 query。

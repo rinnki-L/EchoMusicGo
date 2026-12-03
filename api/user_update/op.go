@@ -130,7 +130,7 @@ func SubmitFields(ctx context.Context, client Client, id apiutil.Identity, data 
 	}
 	p, err := apiutil.UserPortrait(plain)
 	if err != nil {
-		return nil, asTransportError(err)
+		return nil, apierr.Coerce(err)
 	}
 	body, err := json.Marshal(map[string]any{
 		"clienttime": time,
@@ -155,7 +155,7 @@ func SubmitFields(ctx context.Context, client Client, id apiutil.Identity, data 
 		Body:   body,
 	}, requestGrade)
 	if err != nil {
-		return nil, asTransportError(err)
+		return nil, apierr.Coerce(err)
 	}
 	return raw, nil
 }
@@ -168,10 +168,4 @@ func requireAccount(id apiutil.Identity) *apierr.ApiError {
 	return nil
 }
 
-// asTransportError 保留 ApiError（含 20018 登录过期），其余按传输失败处理。
-func asTransportError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
-}
+// apierr.Coerce 保留 ApiError（含 20018 登录过期），其余按传输失败处理。

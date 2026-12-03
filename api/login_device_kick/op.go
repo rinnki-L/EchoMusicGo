@@ -64,7 +64,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 	}
 	token, err := apiutil.UserPortrait([]byte("moc.uoguk.59::" + id.Token))
 	if err != nil {
-		return nil, asTransportError(err)
+		return nil, apierr.Coerce(err)
 	}
 	fingerprint := q.TransportFingerprint
 	if fingerprint == "" {
@@ -89,7 +89,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 		Params: params,
 	})
 	if err != nil {
-		return nil, asTransportError(err)
+		return nil, apierr.Coerce(err)
 	}
 	ack, apiErr := Convert(raw)
 	if apiErr != nil {
@@ -106,10 +106,4 @@ func requireAccount(id apiutil.Identity) *apierr.ApiError {
 	return nil
 }
 
-// asTransportError 保留 ApiError（含 20018 登录过期），其余按传输失败处理。
-func asTransportError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
-}
+// apierr.Coerce 保留 ApiError（含 20018 登录过期），其余按传输失败处理。

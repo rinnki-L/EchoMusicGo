@@ -83,7 +83,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 
 	envelope, err := newEnvelope(map[string]any{"data": targets}, id.UserID, id.Token)
 	if err != nil {
-		return nil, asAPIError(err)
+		return nil, apierr.Coerce(err)
 	}
 	ep := apiutil.Endpoint{
 		Origin:  apiutil.OriginMcloud,
@@ -95,7 +95,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 	}
 	raw, rerr := client.RequestEndpointMode(ctx, id, ep, user_cloud.McloudMode)
 	if rerr != nil {
-		return nil, asAPIError(rerr)
+		return nil, apierr.Coerce(rerr)
 	}
 	plain, apiErr := user_cloud.DecryptOrPlain(envelope, raw)
 	if apiErr != nil {
@@ -126,11 +126,4 @@ func upperASCII(s string) string {
 		}
 	}
 	return string(b)
-}
-
-func asAPIError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
 }

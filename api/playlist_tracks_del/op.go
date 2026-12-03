@@ -101,18 +101,11 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 		Body:   body,
 	})
 	if err != nil {
-		return nil, asApiError(err)
+		return nil, apierr.Coerce(err)
 	}
 	change, apiErr := Convert(raw)
 	if apiErr != nil {
 		return nil, apiErr
 	}
 	return change, nil
-}
-
-func asApiError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
 }

@@ -97,7 +97,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 	}
 	raw, reqErr := client.RequestEndpoint(ctx, id, ep)
 	if reqErr != nil {
-		return nil, asApiError(reqErr)
+		return nil, apierr.Coerce(reqErr)
 	}
 	return Convert(raw, q.Page, q.PageSize)
 }
@@ -114,11 +114,4 @@ func uintString(v uint64) string {
 		v /= 10
 	}
 	return string(buf[i:])
-}
-
-func asApiError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
 }

@@ -60,7 +60,7 @@ func Send(ctx context.Context, client Client, id apiutil.Identity, fields map[st
 	time := nowSeconds()
 	portrait, encrypted, err := apiutil.PreferenceEnvelope(id.Token, time)
 	if err != nil {
-		return nil, asApiError(err)
+		return nil, apierr.Coerce(err)
 	}
 	update := fields != nil
 	body := map[string]any{
@@ -107,7 +107,7 @@ func Send(ctx context.Context, client Client, id apiutil.Identity, fields map[st
 		},
 	}, requestGrade)
 	if err != nil {
-		return nil, asApiError(err)
+		return nil, apierr.Coerce(err)
 	}
 	return raw, nil
 }
@@ -131,11 +131,4 @@ func requireAccount(id apiutil.Identity) *apierr.ApiError {
 		return apierr.New(apierr.KindAuthentication, "请先登录")
 	}
 	return nil
-}
-
-func asApiError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.New(apierr.KindTransport, "网络请求失败")
 }

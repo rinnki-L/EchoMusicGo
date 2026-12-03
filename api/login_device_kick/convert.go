@@ -19,7 +19,7 @@ type Acknowledgement struct {
 func Convert(raw []byte) (*Acknowledgement, *apierr.ApiError) {
 	var wire jsonutil.AckEnvelope
 	if err := apiutil.Decode(raw, &wire); err != nil {
-		return nil, asDecodeError(err)
+		return nil, apierr.CoerceDecode(err)
 	}
 	if wire.ErrorCode == codeLoginExpired {
 		return nil, apierr.Authentication(codeLoginExpired)
@@ -30,10 +30,4 @@ func Convert(raw []byte) (*Acknowledgement, *apierr.ApiError) {
 	return &Acknowledgement{Removed: true}, nil
 }
 
-// asDecodeError 保留 ApiError（含 20018 登录过期），其余按解码失败处理。
-func asDecodeError(err error) *apierr.ApiError {
-	if e, ok := err.(*apierr.ApiError); ok {
-		return e
-	}
-	return apierr.Decode()
-}
+// apierr.CoerceDecode 保留 ApiError（含 20018 登录过期），其余按解码失败处理。
