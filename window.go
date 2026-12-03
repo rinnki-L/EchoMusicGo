@@ -1,0 +1,369 @@
+package main
+
+// 桌面壳装配：主窗、迷你播放器、桌面歌词、播放控制、托盘菜单、全局快捷键
+// 与应用生命周期事件。服务层由 appServices（services_setup.go）提供，
+// ShellDeps 由 buildShellDeps（wiredeps.go）装配；本文件只管「窗口/托盘」。
+//
+// 从 main() 搬出来后，main() 只剩 newAppServices → newDesktop → buildShell →
+// WhenReady → Run 的启动骨架。
+
+import (
+	"context"
+	"log"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/egoist/mygo"
+	mygoui "github.com/egoist/mygo/ui"
+
+	"probe/services"
+	"probe/store"
+	appui "probe/ui"
+)
+
+// desktop 是窗口/托盘/生命周期的装配状态。
+type desktop struct {
+	svc *appServices
+
+	app           *appui.Shell
+	winMu         sync.Mutex
+	miniWin       *mygo.Window
+	lyricWin      *mygo.Window
+	newMainWindow func()
+}
+
+func newDesktop(svc *appServices) *desktop { return &desktop{svc: svc} }
+
+// setupPlaybackCallbacks 接上系统媒体控制（MPRIS/SMTC/MPNowPlaying）的命令。
+func (d *desktop) setupPlaybackCallbacks() {
+	if m := d.svc.mediaCtl; m != nil {
+		m.OnCommand(func(cmd string, pos time.Duration) {
+			switch cmd {
+			case services.MediaCmdPlay:
+				d.svc.p.Play()
+			case services.MediaCmdPause:
+				d.svc.p.Pause()
+			case services.MediaCmdStop:
+				d.svc.p.Stop()
+			case services.MediaCmdSeek:
+				d.svc.p.Seek(pos)
+			case services.MediaCmdNext:
+				d.nextTrack()
+			case services.MediaCmdPrevious:
+				d.prevTrack()
+			}
+		})
+	}
+}
+
+// showMain 显示主窗；被销毁（退出被取消后）则重建。
+func (d *desktop) showMain() {
+	if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
+		// 最小化状态 Show 不会还原，先 Restore；隐藏（关闭到托盘）时
+		// Restore 是空操作。顺序固定为 Restore → Show → Focus，
+		// 不能反着来，否则窗口可能已经可见但仍在最小化。
+		if w.IsMinimized() {
+			w.Restore()
+		}
+		w.Show()
+		w.Focus()
+		return
+	}
+	// 主窗被销毁（只可能发生在退出被取消之后）：重建一个并重新挂
+	// 上同一份 Shell 状态，页/队列/播放器都不随窗口走，所以不丢。
+	if create := d.newMainWindow; create != nil {
+		create()
+	}
+}
+
+func (d *desktop) toggleMini() {
+	d.winMu.Lock()
+	defer d.winMu.Unlock()
+	created := false
+	if d.miniWin == nil {
+		created = true
+		mx, my := placeWindow(miniWidth, miniHeight, anchorBottomRight)
+		d.miniWin = mygo.NewWindow(mygo.WindowOptions{
+			Title:          "echo-music-go mini",
+			Width:          miniWidth,
+			Height:         miniHeight,
+			UseContentSize: true,
+			Frameless:      true,
+			X:              mx, Y: my,
+			DisableResize: true,
+			AlwaysOnTop:   true,
+			SkipTaskbar:   true, // 与歌词窗一致：Wayland 下只有 overlay 层能真正置顶
+			Content:       mygoui.View(appui.MiniView(d.app)),
+		})
+		wins.add(d.miniWin)
+	}
+	// NewWindow 默认已经显示；刚创建时不能再走下面的 IsVisible 分支，
+	// 否则第一次切换会立刻把自己藏起来。
+	if created {
+		return
+	}
+	if d.miniWin.IsVisible() {
+		d.miniWin.Hide()
+		return
+	}
+	d.miniWin.Show()
+}
+
+func (d *desktop) toggleDesktopLyrics() {
+	d.winMu.Lock()
+	defer d.winMu.Unlock()
+	created := false
+	if d.lyricWin == nil {
+		created = true
+		lx, ly := placeWindow(lyricsWidth, lyricsHeight, anchorBottomCenter)
+		d.lyricWin = mygo.NewWindow(mygo.WindowOptions{
+			Title:          "echo-music-go lyrics",
+			Width:          lyricsWidth,
+			Height:         lyricsHeight,
+			UseContentSize: true,
+			Frameless:      true,
+			Transparent:    true,
+			AlwaysOnTop:    true,
+			SkipTaskbar:    true,
+			X:              lx, Y: ly,
+			DisableResize: true,
+			// 视图自带拖动区与关闭按钮，这里不再包一层。
+			Content: mygoui.View(appui.DesktopLyricsView(d.app)),
+		})
+		wins.add(d.lyricWin)
+	}
+	if created {
+		return
+	}
+	if d.lyricWin.IsVisible() {
+		d.lyricWin.Hide()
+		return
+	}
+	d.lyricWin.Show()
+	// Wayland 下 keep-above 会被忽略，只有 gtk-layer-shell 的 overlay
+	// 层能真正压在其他窗口上；没有该库时每次显示都再声明一次。
+	d.lyricWin.SetAlwaysOnTop(true)
+}
+
+// togglePlay 是面板/托盘共用的播放控制。播放用的 ctx 必须长生命周期（S1：
+// Open 的 ctx 贯穿整个流的读取期），所以统一用 Background。
+func (d *desktop) togglePlay() {
+	p := d.svc.p
+	if p.Playing() {
+		p.Pause()
+		return
+	}
+	if p.Duration() > 0 && p.Position() < p.Duration() {
+		p.Play()
+		return
+	}
+	if err := d.svc.playback.PlayCurrent(context.Background()); err != nil {
+		log.Printf("继续播放失败: %v", err)
+	}
+}
+
+func (d *desktop) nextTrack() {
+	song, ok := d.svc.queue.Next()
+	if !ok {
+		return
+	}
+	if err := d.svc.playback.Play(context.Background(), song); err != nil {
+		log.Printf("下一首播放失败: %v", err)
+	}
+	d.svc.updateNowPlaying(song)
+}
+
+func (d *desktop) prevTrack() {
+	song, ok := d.svc.queue.Prev()
+	if !ok {
+		return
+	}
+	if err := d.svc.playback.Play(context.Background(), song); err != nil {
+		log.Printf("上一首播放失败: %v", err)
+	}
+	d.svc.updateNowPlaying(song)
+}
+
+// quit 是唯一真正的退出路径（托盘「退出」、Ctrl+Q、关闭即退出）。
+// 只做两件事：标记退出（解除主窗 OnClose 拦截）并请求 App.Quit。
+// 停播放器、销毁托盘放在 OnWillQuit——那条路径也覆盖系统信号
+// （SIGINT/SIGTERM 直接走 App.Quit，不经过这里），且只有在退出
+// 确实进行到那一步时才动音频设备，退出被取消时音乐不断。
+func (d *desktop) quit() {
+	quitting.Store(true)
+	mygo.App.Quit()
+}
+
+// closeToTrayPref 是「用户设置」与「托盘可用」的合成结果；没有托盘时
+// 一律按关闭即退出，避免把窗口藏进不存在的地方。
+func (d *desktop) closeToTrayPref() bool {
+	prefs, err := store.LoadPreferences(d.svc.st)
+	if err != nil {
+		// 读不到偏好按缺省值（开启）处理，但托盘不可用时仍然退出。
+		return trayAvailable.Load()
+	}
+	return effectiveCloseToTray(prefs.CloseToTray, trayAvailable.Load())
+}
+
+// handleMainClose 是主窗关闭请求的唯一决策点，返回是否已拦截。
+// 与 closepolicy.go 的 decideClose 一一对应，便于单测。
+func (d *desktop) handleMainClose() bool {
+	if quitting.Load() {
+		return false // 退出流程中：放行默认关闭
+	}
+	switch decideClose(d.closeToTrayPref()) {
+	case closeToTray:
+		if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
+			w.Hide()
+		}
+		return true
+	default:
+		// 不拦截：本次关闭照常销毁主窗，quit 负责停播放器并结束进程。
+		d.quit()
+		return false
+	}
+}
+
+// buildShell 装配 Shell（依赖 buildShellDeps 与服务层）。
+func (d *desktop) buildShell() {
+	d.app = appui.NewShell(buildShellDeps(d.svc, shellHandlers{
+		toggleMini:          d.toggleMini,
+		toggleDesktopLyrics: d.toggleDesktopLyrics,
+		showMain:            d.showMain,
+		quit:                d.quit,
+	}))
+}
+
+// whenReady 在 MyGo App 就绪后建窗、注册快捷键、挂应用事件、建托盘。
+func (d *desktop) whenReady() {
+	// 主窗的创建收成一个闭包：首次创建与「退出被取消后重建」共用
+	// 同一条路径，避免两套窗口选项漂移。
+	d.newMainWindow = func() {
+		w := mygo.NewWindow(mainWindowOptions(mygoui.View(appui.ShellView(d.app))))
+		// 自绘的最大化按钮要跟着窗口状态换图标（最大化 ↔ 还原）。
+		w.OnMaximize(func() { d.app.SetWindowMaximized(true) })
+		w.OnUnmaximize(func() { d.app.SetWindowMaximized(false) })
+		w.OnMinimize(func() { d.app.SetWindowMaximized(w.IsMaximized()) })
+		// OnClose 是「关主窗」的唯一入口（关闭按钮、Ctrl+W、wmctrl 等
+		// 都走它）：PreventDefault 即取消销毁，改隐藏到托盘。
+		w.OnClose(func(e *mygo.CloseEvent) {
+			if d.handleMainClose() {
+				e.PreventDefault()
+			}
+		})
+		wins.add(w)
+		mainWin.Store(w)
+		// 状态持久化可能把窗口恢复成最大化；同步一次按钮图标。
+		d.app.SetWindowMaximized(w.IsMaximized())
+	}
+	d.newMainWindow()
+
+	// 注册全局快捷键（应用在后台也生效）。冲突/未绑定只记录不崩溃，
+	// 设置页「快捷键」区会显示 ⚠ 原因（Wayland 走 XDG portal，用户可拒绝）。
+	for _, spec := range []struct {
+		acc, desc string
+		fn        func()
+	}{
+		{"CmdOrCtrl+Shift+Space", "播放 / 暂停", d.togglePlay},
+		{"CmdOrCtrl+Shift+Left", "上一首", d.prevTrack},
+		{"CmdOrCtrl+Shift+Right", "下一首", d.nextTrack},
+		{"CmdOrCtrl+Shift+M", "显示主界面", d.showMain},
+	} {
+		acc := spec.acc
+		info := appui.ShortcutInfo{Accelerator: acc, Description: spec.desc}
+		globalShortcutMu.Lock()
+		idx := len(globalShortcutInfos)
+		globalShortcutInfos = append(globalShortcutInfos, info)
+		globalShortcutMu.Unlock()
+		setConflict := func(msg string) {
+			globalShortcutMu.Lock()
+			globalShortcutInfos[idx].Conflict = msg
+			globalShortcutMu.Unlock()
+		}
+		err := mygo.GlobalShortcut.RegisterWith(acc, mygo.GlobalShortcutOptions{
+			Description: spec.desc,
+			OnKeys: func(keys string) {
+				if keys == "" {
+					setConflict("桌面未绑定（可能被拒绝或冲突）")
+				}
+			},
+		}, spec.fn)
+		if err != nil {
+			setConflict(strings.SplitN(err.Error(), "\n", 2)[0])
+			log.Printf("全局快捷键 %s 注册失败: %v", acc, err)
+		}
+	}
+
+	// 有监听器时 MyGo 不再在「最后一个窗口关闭」时自动退出
+	// （app.go:343-352）：迷你窗/歌词窗是顶层窗，主窗关掉后
+	// len(Windows()) 可能非 0，但用户要的是进程留着；没有监听器
+	// 时又会在辅助窗全关后偷偷退出。这里显式接管：只要还在跑，
+	// 就不因为「窗口数归零」退出——真正的退出只走 quit()。
+	mygo.App.OnWindowAllClosed(func() {
+		if quitting.Load() {
+			return
+		}
+		log.Printf("所有窗口已关闭，应用留在托盘运行（托盘菜单「退出」可结束）")
+	})
+
+	// 系统信号（SIGINT/SIGTERM）走 App.Quit() → OnBeforeQuit →
+	// 逐窗 OnClose。必须先在这里把 quitting 置位，否则主窗的 OnClose
+	// 会把「信号退出」也当成关窗而拦下来，prepareQuit 返回 false，
+	// 进程退不掉。
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
+		quitting.Store(true)
+	})
+	// 所有窗口已关闭、事件循环即将停止：这里才停播放器并销毁托盘，
+	// 早于此刻退出仍可能被取消，不该提前停掉音乐。
+	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		d.svc.p.Close()
+		if tray := trayPtr.Load(); tray != nil {
+			tray.Destroy()
+			trayPtr.Store(nil)
+		}
+	})
+	// 退出被取消时复位，否则此后关主窗就再也留不住托盘。
+	mygo.App.OnQuitCanceled(func() {
+		if quitting.Swap(false) {
+			log.Printf("退出被取消，继续运行")
+		}
+	})
+
+	warnOverlaySupport()
+	openDevWindows(d.toggleMini, d.toggleDesktopLyrics)
+
+	tray, err := mygo.NewTray(mygo.TrayOptions{
+		ID: "main", Icon: trayIcon, ToolTip: "echo-music-go",
+	})
+	if err != nil {
+		// 没有托盘就不能「隐藏到托盘」：关闭偏好降级为关闭即退出，
+		// 否则窗口会藏进一个不存在的地方，用户找不回来。
+		log.Printf("托盘创建失败（关闭主窗口将直接退出）: %v", err)
+		return
+	}
+	trayAvailable.Store(true)
+	trayPtr.Store(tray)
+	tray.OnClick(d.showMain)
+	tray.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
+		{ID: "show", Label: "显示主窗口", Click: func(*mygo.MenuItem, *mygo.Window) { d.showMain() }},
+		{Type: mygo.MenuItemSeparator},
+		{ID: "toggle", Label: "播放 / 暂停", Click: func(*mygo.MenuItem, *mygo.Window) {
+			d.togglePlay()
+			d.svc.updater(func() {})
+		}},
+		{ID: "prev", Label: "上一首", Click: func(*mygo.MenuItem, *mygo.Window) {
+			d.prevTrack()
+			d.svc.updater(func() {})
+		}},
+		{ID: "next", Label: "下一首", Click: func(*mygo.MenuItem, *mygo.Window) {
+			d.nextTrack()
+			d.svc.updater(func() {})
+		}},
+		{Type: mygo.MenuItemSeparator},
+		{ID: "mini", Label: "迷你播放器", Click: func(*mygo.MenuItem, *mygo.Window) { d.toggleMini() }},
+		{ID: "lyrics", Label: "桌面歌词", Click: func(*mygo.MenuItem, *mygo.Window) { d.toggleDesktopLyrics() }},
+		{Type: mygo.MenuItemSeparator},
+		{ID: "quit", Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) { d.quit() }},
+	}))
+}
