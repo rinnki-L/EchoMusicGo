@@ -45,7 +45,7 @@
                                          ▼
                               ┌────────────────────┐
                               │       api/         │  ← 协议层：随上游更新搬运
-                              │  registry + 134 op │
+                              │  registry + ops   │
                               └─────────┬──────────┘
                                         ▼
                     ┌───────────────────┼───────────────────┐
@@ -86,7 +86,7 @@ echo-music-go/
 │   ├── login_qr_key/
 │   ├── login_qr_check/
 │   ├── user_playlist/
-│   └── ...                     # 共 134 个 operation（见 03-api-catalog.md）
+│   └── ...                     # Go 版已注册的 operation（数量见 scripts/ci-stats.sh）
 │       ├── op.go               # Query 定义 + Execute（传输）+ 注册 init()
 │       ├── wire.go             # 私有 wire 结构（照抄上游字段）
 │       ├── convert.go          # ★ 纯函数 convert(raw []byte) (DTO, error)
@@ -205,5 +205,5 @@ func Lookup(op Operation) (Entry, bool) { ... }
 **纪律**：A 阶段完成并通过评审前，不启动 B 之后的批量端点搬迁。架构先稳，代码后铺。
 
 > 进度（2026-12-01）：B（L0 接线）、C（L1-P0 16 端点）、S0–S5 已全部完成（含 S5 收尾：设置页/托盘/快捷键/迷你播放器/桌面歌词）。
-> 协议层 85/134（= 2 + 16 + 45 + 1 + 9 + 5 + 方向 B 账号安全 5 + sidedt 2；其中 `verify_user_info` 在上游无独立 `Request` 枚举、本次按任务注册），剩余 49 个 P2/P3 长尾按需搬；UI 外壳与 S5 收尾均已接线，真窗口手验项见 `09-s5-manual-checklist.md`。（依 2026-12-01 `bash scripts/ci-stats.sh` 实测，原写"78/134……剩余 56 个"、更早"73/134……剩余 61 个"）
+> Go 版已注册 operation 以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test | wc -l` 或 `bash scripts/ci-stats.sh` 为准；上游 `Request` 枚举仍为 134 条，未实现的长尾按需搬，不再在文档里写“已实现/剩余”快照。`verify_user_info` 在上游无独立 `Request` 枚举、按任务注册。真窗口手验项见 `09-manual-checklist.md`。
 > `search`/`playback` 仍用 `decode.go`/`register.go` 旧布局，四件套化未做。以 `06-delivery-plan.md` 进度表为准。

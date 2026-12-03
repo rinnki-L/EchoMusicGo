@@ -93,7 +93,7 @@ ui / services / player → api → apiutil / domain / apierr
 
 ## 7. 模块导入（player 层的技术更正）
 
-**已实测**：MyGo v0.10.0 `audio/` 自带 mp3/flac/aac/mp4/vorbis 解码器，只需空导入触发：
+**已实测**：MyGo v0.11.1 `audio/` 自带 mp3/flac/aac/mp4/vorbis 解码器，只需空导入触发：
 
 ```go
 import (
@@ -105,15 +105,14 @@ import (
 )
 ```
 
-证据：`mygo@v0.10.0/audio/{mp3,flac,aac,mp4,vorbis}/*.go` 均在 `init()` 调
+证据：`mygo@v0.11.1/audio/{mp3,flac,aac,mp4,vorbis}/*.go` 均在 `init()` 调
 `audio.RegisterFormat`。**注意**：这些子包虽随 mygo 模块分发，但依赖外部解码库
 （go-mp3 / mewkiz-flac / go-aac / oggvorbis / icza-bitio 等 mygo 已声明的可选依赖），
 空导入后需 `go mod tidy` 补 go.sum 哈希，go.mod 会新增若干 **indirect** 依赖
 （见 commit `b079b3f`）。**无新增直接依赖，但不是"零依赖"**。
 
-> 这更正了 `LESSON.md` 旧条目「MyGo 核心只注册 WAV，需新增解码库」——该判断前半不准确
-> （v0.10.0 已内置各格式子包，核心 `audio.go` 默认只注册 WAV，需显式空导入），
-> 后半"需新增依赖"以 indirect 形式部分成立。按 `AGENTS.md`「文档自己会改」纪律同步修正。
+> 核心 `audio.go` 默认只注册 WAV，需显式空导入各格式子包；这些子包随 mygo 模块分发，
+> 无需新增直接解码依赖。
 
 ---
 

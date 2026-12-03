@@ -24,7 +24,7 @@
 ## 2. 真耦合点（哪里真正把它们连在一起）
 
 ### 2.1 中央登记表（唯一的全局耦合）
-- `api/contract.go`：`Operation` 常量集（134 条清单的落地）+ `Client` /
+- `api/contract.go`：当前已注册与保留的 `Operation` 常量集 + `Client` /
   `ExtendedClient` / `Handler` / `Entry` 契约类型。
 - `api/registry.go`：进程级 `registry map[Operation]Entry`，`Register` /
   `Lookup` / `All`（`sync.RWMutex`）。

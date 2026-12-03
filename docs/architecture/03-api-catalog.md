@@ -2,17 +2,14 @@
 
 > 上游基准 commit `470c938`（v0.1.10）。清单从 `lib.rs:31-541` 的 `Request` 枚举实测提取：
 > **134 个 operation**（含本地操作 `Capabilities`），`module/` 下 **136 个 .rs 文件**
-> （135 个端点模块 + `mod.rs`）。Go 版当前已实现 **85 个 operation**
-> （= search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` 1 + P2 写操作/历史/偏好 9 + 云盘 5
-> + 方向 B 账号安全 5（`login_device`/`login_device_kick`/`user_update`/`user_avatar_upload`/`user_update_avatar`）
-> + sidedt 链路 2（`verify_user_info`/`sidedt`）；
-> 以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test | wc -l` 实测为准，
-> 其中 `verify_user_info` 在上游 `470c938` 无独立 `Request` 枚举、本次按任务注册）。
+> （135 个端点模块 + `mod.rs`）。
+> Go 版已注册的 operation 以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test | wc -l`
+> 或 `bash scripts/ci-stats.sh` 实测为准；本文不再写“已实现/剩余”快照。
+> `verify_user_info` 在上游 `470c938` 无独立 `Request` 枚举、按任务注册。
 > 另有 9 个共享 helper 包（`catalog`/`recommend`/
 > `comment`/`apivalidate`/`rankcatalog`/`playlistcard`/`playlistsong`/`loginkit`/`userkit`）支撑端点复用。
-> **剩余 49 个**（134 − 85）是 P2/P3 长尾，按界面需要搬，不再整批推进。
-> 2026-12-01 已补云盘 5 个（`user_cloud*`），§4.2 全部落地；同日另接方向 B 5 + sidedt 2，
-> 并把 4 个已实现端点（发现页三区块 + 合并榜单）接进界面，见 AGENTS.md S9/S10/S11。
+> 未实现的长尾按界面/产品需要逐批搬，不再整批推进；每个 operation 的当前状态以注册表和
+> `scripts/ci-stats.sh` 为准，本文只保留上游映射与去向。
 >
 > 说明：部分 operation 名与 module 文件名不一致（上游自身的历史遗留，如
 > `ArtistSongs` ↔ `module/artist_audios_new.rs`），表中已标注。Go 版目录名**以 module 文件名为准**
@@ -87,37 +84,35 @@
 
 ### 4.1 歌单写操作（10）
 
-> 2026-11-30：`PlaylistAdd`/`PlaylistDel`/`PlaylistUpdate`/`PlaylistTracksAdd`/`PlaylistTracksDel`/`PlaylistTracksSort` 已落地；`PlaylistSort`/`PlaylistPicUpload`/`ImportPlaylist`/`PlaylistTags` 未搬。
-`PlaylistAdd` `PlaylistDel` `PlaylistUpdate` `PlaylistSort` `PlaylistTracksAdd`
-`PlaylistTracksDel` `PlaylistTracksSort` `PlaylistPicUpload` `ImportPlaylist` `PlaylistTags`
+`PlaylistAdd`✅ `PlaylistDel`✅ `PlaylistUpdate`✅ `PlaylistSort`✅ `PlaylistTracksAdd`✅
+`PlaylistTracksDel`✅ `PlaylistTracksSort`✅ `PlaylistPicUpload`✅ `ImportPlaylist`✅ `PlaylistTags`✅
 
 ### 4.2 云盘（5）
-`UserCloud` `UserCloudUrl` `UserCloudMatch` `UserCloudUpload` `UserCloudDel`
+`UserCloud`✅ `UserCloudUrl`✅ `UserCloudMatch`✅ `UserCloudUpload`✅ `UserCloudDel`✅
 
 ### 4.3 历史 / 已购 / 偏好（9）
 
-> 2026-11-30：`UserHistory`、`UserPreference`(+Update) 已落地；其余按需。
-`UserHistory` `UserPurchasedSongs` `UserPurchasedAlbums` `UserPreference` `UserPreferenceUpdate`
-`UserListenReport` `UserGradeInfo` `UserGradeProgress` `YouthListenLevelRank`
+`UserHistory`✅ `UserPurchasedSongs`✅ `UserPurchasedAlbums`✅ `UserPreference`✅ `UserPreferenceUpdate`✅
+`UserListenReport`✅ `UserGradeInfo`✅ `UserGradeProgress`✅ `YouthListenLevelRank`✅
 
 ### 4.4 社交（14）
 `ArtistFollow` `ArtistUnfollow` `UserFollow` `UserFollowAdd` `UserFollowDel`
 `UserFollowMessage` `UserFollowChat` `UserFans` `UserFriends` `UserVisitors`
-`Blacklist` `BlacklistList` `LoginDevice`✅ `LoginDeviceKick`✅
+`Blacklist` `BlacklistList` `LoginDevice`✅ `LoginDeviceKick`✅（其余社交端点明确不做）
 
 ### 4.5 账号管理（6）
-`RegisterDev`✅ `UserUpdate`✅ `UserAvatarUpload`✅ `UserUpdateAvatar`✅ `UserBatchUnionVipinfo`
+`RegisterDev`✅ `UserUpdate`✅ `UserAvatarUpload`✅ `UserUpdateAvatar`✅ `UserBatchUnionVipinfo`✅
 `Sidedt`✅*(module: `sidedt`)*
 
-> 本组 5 个账号安全端点（方向 B）与 `sidedt` 于 2026-12-01 落地并接线，见 AGENTS.md S9/S10；
+> 本组 5 个账号安全端点与 `sidedt` 已落地并接线（commit `b4f8374`/`f60b967`/`8b0133d`/`22a3d90`）；
 > `user_avatar_upload` 的 BSS 外部传输未接入，运行期返回 `KindUnsupported`。
 > `verify_user_info` 在上游无独立 `Request` 枚举、本次按任务注册，见头部计数说明。
 
 ### 4.6 评论写操作（5）
 
-> 2026-11-30 补录：这 5 个上游 operation 之前漏列（§6 全量映射里有），归入 P2 写操作，均未搬。
+> 5 个评论写 operation 均已落地；错误/日志不写 token/URL，成功只代表“已受理”，真网写操作需用户在场确认。
 
-`CommentMusicSend` `CommentAlbumSend` `CommentPlaylistSend` `CommentFloorSend` `CommentMusicDel`
+`CommentMusicSend`✅ `CommentAlbumSend`✅ `CommentPlaylistSend`✅ `CommentFloorSend`✅ `CommentMusicDel`✅
 
 ---
 
@@ -125,11 +120,11 @@
 
 | 类别 | Operation |
 | --- | --- |
-| 登录方式 | `LoginQq` `LoginQqQrCreate` `LoginQqQrCheck` `LoginWxCreate` `LoginWxCheck` `LoginOpenplat` |
-| MV / 视频 | `VideoDetail` `VideoUrl` `VideoPrivilege` `MvCollect` `MvCollectDel` `UserVideoCollect` |
-| 音效 EQ | `EffectsArtist` `EffectsBrand` `EffectsBrandDetail` `EffectsMatch` `GetModel` |
-| 听歌识曲 | `AudioMatch` |
-| 一起听 | `ListenTogetherRoom` `ListenTogetherMusic` `ListenTogetherChat` |
+| 登录方式 | `LoginQq`✅ `LoginQqQrCreate`✅ `LoginQqQrCheck`✅ `LoginWxCreate`✅ `LoginWxCheck`✅ `LoginOpenplat`✅ |
+| MV / 视频 | `VideoDetail`✅ `VideoUrl`✅ `VideoPrivilege`✅ `MvCollect`✅ `MvCollectDel`✅ `UserVideoCollect`✅ |
+| 音效 EQ（未做） | `EffectsArtist` `EffectsBrand` `EffectsBrandDetail` `EffectsMatch` `GetModel` |
+| 听歌识曲（未做） | `AudioMatch` |
+| 一起听（未做） | `ListenTogetherRoom` `ListenTogetherMusic` `ListenTogetherChat` |
 | 其他 | `Capabilities`（本地能力查询，非网络端点） |
 
 ---
@@ -138,7 +133,7 @@
 
 > 从 `lib.rs:31-541` 的 `Request` 枚举按声明顺序实测提取，共 **134 条**。⚠ 标记表示
 > operation 名与 module 文件名不一致（上游历史遗留，Go 版目录名以 module 文件名为准）。
-> 已实现的 85 条（= search/playback 2 + L1-P0 16 + L1-P1 45 + S0 的 `RegisterDev` 1 + P2 写操作/历史/偏好 9 + 云盘 5 + 方向 B 账号安全 5 + sidedt 2）见 §2/§3/§4 的 ✅；本节只做映射，不重复状态。剩余 49 条未实现，按需搬。（依 2026-12-01 `bash scripts/ci-stats.sh` 实测，原写"已实现的 78 条……剩余 56 条"、更早写"73 条……剩余 61 条"）
+> 已实现状态见 §2/§3/§4/§5 的 ✅；本节只做上游 operation → Go 目录映射，不重复状态。未实现项按需搬；当前数量与状态以注册表和 `scripts/ci-stats.sh` 为准。
 
 | 1 | AudioMatch | audio_match |
 | 2 | TopSong | top_song |
@@ -282,78 +277,10 @@
 
 ---
 
-## 7. 分批落地建议
+## 7. 状态与去向
 
-| 批次 | 端点范围 | 数量 | 目标 |
-| --- | --- | --- | --- |
-| A（本次） | 架构骨架 + search/playback 重构 | 2 | 立规矩 |
-| B | P0 核心闭环（登录/用户/歌词/歌单） | ~16 | 端到端可用 |
-| C | P1 发现/专辑歌手/评论/搜索完善 | ~45 | 常用功能齐全 |
-| D | P2 歌单写/云盘/社交/账号 | ~45 | 资料库管理 |
-| E | P3 + 系统集成 | ~26 | 逼近上游 |
-
-每批结束跑：注册表机检 + `go build/vet/test ./...` + `tools/check-upstream.sh`。
-
----
-
-## 7. 已实现但无界面入口的端点（2026-12-01 盘点）
-
-> 本节记录「协议层已落地、`ui/`+`services/`+`main.go` 零调用」的端点，
-> 用于回答「还缺什么」。分类依据：扫全仓 `import "probe/api/<op>"`，
-> 排除 `api/registry_test.go` 的空导入（那是注册机检，不是真实调用方）。
-> 合计 41 个：内部替代 3 + 明确不做 10 + 待评估 28。
-
-### 7.1 被上层内部协议替代，不需要界面入口（3）
-
-| 端点 | 说明 |
-| --- | --- |
-| `get_verify_info` | `api/playback` 自己实现了取址链里的同源请求，不 import 本包 |
-| `user_verify` | 同上，取址链内部协议 |
-| `privilege_lite` | 音质权益，取址链已在 `playback` 内处理 |
-
-### 7.2 明确不做（设计决定，改前需用户点头）（10）
-
-- **评论 6 个**：`comment_music` `comment_album` `comment_playlist` `comment_floor`
-  `comment_music_classify` `comment_music_hotword`
-  （`ui/ui.go:4` 明写「明确不做：…评论」）
-- **弹幕 4 个**：`song_barrage` `song_barrage_send` `video_barrage` `video_barrage_send`
-
-> `comment_count` 已移出本节：`services/library.go:16` 已 import 并封装为
-> `CommentCount`（`:174`），属于已实现且有服务层调用方，不再算「明确不做」。
-> （依 2026-12-01 `services/library.go` import 实测修正，原写"评论 7 个"含 `comment_count`）
-
-### 7.3 待评估（长尾，按需）（28）
-
-> 表头原写 27，实测下列 28 项（依 2026-12-01 逐项计数），已订正。
-> 28 个中 12 个已于 2026-12-01 接线（8 个 S8 + 4 个待评估批次，标 ✅；此处 ✅ 指协议层之外
-> `services/`+`main.go` 已接、界面入口真正可用，与全文「已实现」含义不同），
-> 剩余 16 个待评估。§7 合计 41=3+10+28 不变，只是内部状态变化。
-
-发现类：`home_discover`✅ `discovery_card_recommend` `discovery_card_single`
-`discovery_card_tag` `everyday_style_recommend`✅ `ai_recommend_song` `rank_top`✅ `top_ip`✅
-搜索类：`search_default`✅
-歌手/图片：`artist_lists`✅ `images_audio` `album_dycover`
-MV/音频：`kmr_audio_mv` `krm_audio`✅
-榜单：`song_ranking`✅ `song_ranking_filter` `song_climax`
-登录辅助：`login` `login_cellphone` `captcha_sent` `user_info`✅ `user_detail`✅
-`user_vip_detail`✅ `user_preference` `user_preference_update` `user_history`✅
-云盘：`user_cloud_match` `user_cloud_upload`
-
-> 其中 `user_cloud_upload` 依赖 BSS 外部上传传输（`apiutil` 未实现），
-> 运行期返回 `KindUnsupported`；`user_preference`(+Update) 已有服务层、界面未展示。
-> 8 个 ✅（S8）的接线细节见 AGENTS.md「当前接线状态」S8 条与 commit `a9e53de`/`da54b1f`；
-> 另 4 个 ✅（发现页三区块 + 合并榜单）见 AGENTS.md S11 条与 commit `dd2899d`/`96d539c`/`38d72d8`。
-> 剩余 16 个未接原因见 `a9e53de` commit body：MV/图集无展示位（`ui/ui.go:4` 明写不做 MV）、
-> 发现页区块重叠/需 tag 语义、榜单辅助参数与已接榜单重复、推荐权重语义风险/与扫码登录重复；
-> §7.1 内部协议 3 与 §7.2 评论弹幕 10 按分类不动。
-
-### 7.4 判断口径
-
-「有端点没入口」本身不是缺陷——有些是基础设施（7.1），有些是设计上不做（7.2）。
-真正的浪费是「用户会用、端点也验证过，却没有任何入口」：本轮已把这类
-（榜单/推荐歌单详情、专辑页、歌手页、最近播放、搜索历史、播放模式、
-新歌新碟、私人 FM、歌单写操作、云盘、账号资料/云端历史/歌手分类/歌曲资料/
-默认搜索词、账号安全、为你推荐/风格推荐/编辑精选/合并榜单）全部接通。
-余下情形同样有界：`sidedt`/`verify_user_info` 属登录验证码确认链路、扫码登录不经过
-（AGENTS.md S10）；`user_avatar_upload`/`user_cloud_upload` 的 BSS 外部传输未接入，
-运行期返回 `KindUnsupported`——都不是「用户会用却没入口」的浪费。
+- **已实现**：以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test` 或 `bash scripts/ci-stats.sh` 为准；本文 §2–§6 只保留上游映射与批次，不再维护逐端点状态表。
+- **明确不做**：社交关系 12、投屏、插件系统；见 `06-delivery-plan.md` §5.1。
+- **暂缓 / 能力受阻**：一起听 3、音效与耳机目录 5（等 MyGo `audio.NewOutput`）、听歌识曲 `audio_match`（需系统音频采集）。
+- **传输未接入**：头像上传（imgphp multipart）与云盘上传（BSS），对应 operation 返回 `KindUnsupported`，界面显示“暂不支持”，不伪装成功。
+- **界面入口**：是否“有端点没入口”随 UI 迭代变化，不在 API 目录里抄；当前可用页面与缺口见 `AGENTS.md`「当前状态」、`11-cloudy-only.md`、`12-home-sidebar.md`。

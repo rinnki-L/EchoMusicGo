@@ -15,7 +15,7 @@ import (
 // 值采用上游 serde operation 的 snake_case，便于与上游对照。
 type Operation string
 
-// Operation 常量。按 03-api-catalog.md / 07-l1-p0-contracts.md 分批补充。
+// Operation 常量。按 03-api-catalog.md 的上游映射分批补充。
 const (
 	OpSearch           Operation = "search"
 	OpSongUrlAuthMerge Operation = "song_url_auth_merge"
