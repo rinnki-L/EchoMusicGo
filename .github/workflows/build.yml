@@ -425,6 +425,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      # gh release create 需要仓库上下文（否则 "not a git repository"）。
+      - uses: actions/checkout@v4
+
       # 不设 merge-multiple：每个 artifact 下载到自己的子目录，避免多平台
       # 同名文件（install.sh / PKGBUILD）互相覆盖。
       - uses: actions/download-artifact@v4
