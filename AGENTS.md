@@ -51,7 +51,7 @@ Conventional Commits + scope（`feat(api): …`、`fix(domain): …`），一个
 ### 数字只引用脚本，不抄快照（重要）
 **测试文件数、测试函数数、包数、operation 数的唯一口径是 `bash scripts/ci-stats.sh`**（CI 每次跑完写进 `$GITHUB_STEP_SUMMARY`）。文档、commit body、PR 描述里需要这些数字时，写“见 `bash scripts/ci-stats.sh` 实测”或只引用当次脚本输出，**不再把快照抄进文档**。历史上 AGENTS / 架构文档各抄一份，出现过多个过期数字并存；以后只认脚本。
 
-2026-12-03 本次盘点实测（只用于本轮校准，不作为长期快照）：**113 个 operation、320 个 `_test.go`、1495 个测试函数、143 个 Go 包**。以后一律重新跑脚本，不沿用这组数。
+2026-12-03 任务开始时实测（只用于本轮校准，不作为长期快照）：**113 个 operation、320 个 `_test.go`、1495 个测试函数、143 个 Go 包**。本轮补了契约/基准/安全测试，最终数字会更高；以后一律重新跑脚本，不沿用这组数。
 
 ### 覆盖率与测试门禁
 - CI `verify` 跑全量 `go test -race`（含架构机检）；覆盖率按包分层守门，阈值在 `scripts/coverage-thresholds.txt`，由 `bash scripts/coverage-gate.sh <go test 输出>` 校验。
