@@ -1,0 +1,555 @@
+package ui
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"probe/api/playlistcard"
+	"probe/api/rankcatalog"
+	"probe/domain"
+	"probe/internal/diag"
+)
+
+// shellSearch 收纳 Shell 中「搜索」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellSearch struct {
+	// --- 搜索 ---
+	query         string
+	searchKeyword string
+	results       []SearchRow
+	searchState   searchState
+	searchStatus  string
+	searchGen     uint64
+	searchList    ui.ListState
+	// searchCommitted 表示当前输入已经提交过搜索：此时隐藏联想区，把空间
+	// 留给结果；用户再次改动输入时复位。
+	searchCommitted bool
+	// searchStarted 让热搜/历史只在第一次进入搜索页时加载。
+	searchStarted bool
+	// 搜索结果分页（SearchPage 接入时生效）：searchPage 是已加载到第几页，
+	// searchHasMore 表示还有下一页，searchLoadingMore 表示正在追加，
+	// searchMoreGen 作废过期的「加载更多」响应。
+	searchPageNum     uint32
+	searchHasMore     bool
+	searchLoadingMore bool
+	searchMoreGen     uint64
+
+	// 热搜
+	hotGroups []domain.HotSearchGroup
+	hotState  searchState
+	hotErr    string
+	hotGen    uint64
+
+	// 搜索框默认词（search_default）：Main 兼作输入框占位文案。
+	searchDefaultWords []string
+	searchDefaultMain  string
+	searchDefaultState searchState
+	searchDefaultErr   string
+	searchDefaultGen   uint64
+
+	// 搜索历史（最新在前，上限由 store 统一为 20 条）
+	history      []string
+	historyState searchState
+	historyErr   string
+	historyGen   uint64
+
+	// 输入联想：suggestInput 是最近一次比对过的关键词，suggestPending 非空
+	// 表示防抖尚未到期；截止时间用 UI 时钟（c.Now）计算，Tester 可推进。
+	suggestInput    string
+	suggestPending  string
+	suggestDeadline time.Time
+	suggestWords    []string
+	suggestState    searchState
+	suggestErr      string
+	suggestGen      uint64
+}
+
+// shellDiscovery 收纳 Shell 中「发现」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellDiscovery struct {
+	// --- 发现 ---
+	discoveryStarted bool
+	ranks            []rankcatalog.Rank
+	rankState        searchState
+	rankErr          string
+	rankGen          uint64
+
+	daily      []SearchRow
+	dailyState searchState
+	dailyErr   string
+	dailyGen   uint64
+
+	topCards []playlistcard.PlaylistCard
+	topState searchState
+	topErr   string
+	topGen   uint64
+	topGrid  ui.GridState
+	topPick  int
+
+	// --- 首页台历 deck（Cloudy ui_deck.go）+ 榜单试听 ---
+	// deck 是首页台历的翻页状态；deckHints 记录本次运行已经自动提示过
+	// 几次翻页（不落盘，Cloudy 落盘的是 DeckHints）。
+	deck      homeDeckState
+	deckHints int
+	// 榜单前 3 首试听（rank_audio）：按 rank id 缓存，rankPreviewFor 记录
+	// 已经为哪一代榜单拉过，避免每帧重复请求。
+	rankPreview      map[uint64][]SearchRow
+	rankPreviewState map[uint64]searchState
+	rankPreviewErr   map[uint64]string
+	rankPreviewGen   uint64
+	rankPreviewFor   uint64
+
+	// 新歌（top_song）：与每日推荐同一套行渲染，点行播放。
+	newSongs     []SearchRow
+	newSongState searchState
+	newSongErr   string
+	newSongGen   uint64
+
+	// 新碟（top_album）：四个地区分组 + 地区选择（默认「全部」）。
+	newAlbumRegions []NewAlbumRegionRow
+	newAlbumState   searchState
+	newAlbumErr     string
+	newAlbumGen     uint64
+	newAlbumRegion  int // 地区选择器下标，0 = 全部
+	newAlbumGrid    ui.GridState
+	newAlbumPick    int
+
+	// 为你推荐（home_discover）：一次 4 首，可「换一批」追加。
+	homeRows      []SearchRow
+	homeState     searchState
+	homeErr       string
+	homeGen       uint64
+	homeSeen      map[string]struct{} // 已出现过的 Song ID（append 去重，replace 清空）
+	homeAppending bool
+	homeMoreGen   uint64
+	homeNote      string // 追加结果提示（没有新歌 / 失败原因）
+
+	// 风格推荐（everyday_style_recommend）：标签多选，改动即按当前选择重拉。
+	styleGroups []StyleTagGroupRow
+	styleRows   []SearchRow
+	styleState  searchState
+	styleErr    string
+	styleGen    uint64
+
+	// 编辑精选（top_ip）：推荐歌单同构的卡片网格。
+	editorCards []playlistcard.PlaylistCard
+	editorState searchState
+	editorErr   string
+	editorGen   uint64
+	editorGrid  ui.GridState
+	editorPick  int
+}
+
+// shellLibrary 收纳 Shell 中「我的歌单」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellLibrary struct {
+	// --- 我的歌单 ---
+	playlists    []PlaylistRow
+	libraryState searchState
+	libraryErr   string
+	libraryGen   uint64
+	libraryList  ui.ListState
+	// libraryCreating / libraryBusy 控制「新建歌单」对话框与提交中禁用。
+	libraryCreating  bool
+	libraryBusy      bool
+	newPlaylistTitle string
+	// importDialogOpen 是「导入歌单」对话框（与侧栏的导入页共用 importURL/submitImport）。
+	importDialogOpen bool
+	// --- 歌单库排序（playlist_sort）---
+	librarySortMode bool
+	librarySortBusy bool
+}
+
+// shellDetail 收纳 Shell 中「歌单详情」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellDetail struct {
+	// --- 歌单详情 ---
+	detailRow    PlaylistRow
+	detailTracks []SearchRow
+	detailFiles  []uint64 // 与 detailTracks 对齐的 file_id；nil 表示未知（只读）
+	detailState  searchState
+	detailErr    string
+	detailGen    uint64
+	detailList   ui.ListState
+	// detailRevision 来自曲目读取的 list_ver，供排序乐观锁；0 时回落 detailRow.Revision。
+	detailRevision uint64
+	// detailBusy 表示一次写操作（改名/删除/移出/排序）正在进行，禁用按钮防重复提交。
+	detailBusy bool
+	// detailRenaming / detailDeleteConfirm 是重命名输入、删除二次确认的界面态。
+	detailRenaming      bool
+	detailRenameInput   string
+	detailDeleteConfirm bool
+}
+
+// shellTags 收纳 Shell 中「歌单分类标签（playlist_tags）」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellTags struct {
+	// --- 歌单分类标签（playlist_tags）---
+	tagLoaded    bool
+	tagGroups    []PlaylistTagGroup
+	tagState     searchState
+	tagErr       string
+	tagGen       uint64
+	tagSelected  string // 当前选中的子标签 id
+	tagCards     []playlistcard.PlaylistCard
+	tagCardState searchState
+	tagCardErr   string
+	tagCardGen   uint64
+	tagCardGrid  ui.GridState
+	tagCardPick  int
+}
+
+// shellImport 收纳 Shell 中「导入歌单（import_playlist）」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellImport struct {
+	// --- 导入歌单（import_playlist）---
+	importURL        string
+	importState      searchState
+	importErr        string
+	importTask       *ImportTaskRow
+	importStatusRows []ImportTaskRow
+	importStatusErr  string
+	importBusy       bool
+}
+
+// shellTracks 收纳 Shell 中「发现页曲目详情（榜单 / 推荐歌单）」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellTracks struct {
+	// --- 发现页曲目详情（榜单 / 推荐歌单）---
+	tracksKind     string // "榜单" / "歌单"，只用于空态文案
+	tracksTitle    string
+	tracksSubtitle string
+	tracksRows     []SearchRow
+	tracksState    searchState
+	tracksErr      string
+	tracksGen      uint64
+	tracksList     ui.ListState
+	tracksBack     page // 返回目标页（发现页）
+}
+
+// shellRecent 收纳 Shell 中「最近播放」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellRecent struct {
+	// --- 最近播放 ---
+	recentRows         []RecentPlayRow
+	recentState        searchState
+	recentErr          string
+	recentGen          uint64
+	recentList         ui.ListState
+	recentClearConfirm bool // 「清空历史」二次确认：true 时操作行显示确认/取消
+
+	// --- 云端播放历史（user_history，最近播放页的第二个页签）---
+	recentTab           int // 0 = 本机，1 = 云端
+	cloudHistoryRows    []CloudHistoryItem
+	cloudHistoryState   searchState
+	cloudHistoryErr     string
+	cloudHistoryGen     uint64
+	cloudHistoryList    ui.ListState
+	cloudHistoryCursor  string
+	cloudHistoryHasMore bool
+	cloudHistoryMore    bool // 正在加载下一页
+	cloudHistoryMoreErr string
+}
+
+// shellAccount 收纳 Shell 中「「我的」账号资料（user_detail + user_info + user_vip_detail）」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellAccount struct {
+	// --- 「我的」账号资料（user_detail + user_info + user_vip_detail）---
+	accountInfo  *AccountInfo
+	accountState searchState
+	accountErr   string
+	accountGen   uint64
+
+	// --- 「我的」会员 / 资产（B1：6 个端点合并）---
+	assetInfo  *AssetInfo
+	assetState searchState
+	assetErr   string
+	assetGen   uint64
+}
+
+// shellArtistDir 收纳 Shell 中「歌手分类目录（artist_lists）」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellArtistDir struct {
+	// --- 歌手分类目录（artist_lists）---
+	artistDir      *ArtistDirectoryPage
+	artistDirState searchState
+	artistDirErr   string
+	artistDirGen   uint64
+	artistDirSex   int // SexFilters 下标
+	artistDirType  int // TypeFilters 下标
+	artistDirList  ui.ListState
+}
+
+// shellSongInfo 收纳 Shell 中「歌曲资料（krm_audio + song_ranking）」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellSongInfo struct {
+	// --- 歌曲资料（krm_audio + song_ranking）---
+	songInfo       *SongInfo
+	songInfoState  searchState
+	songInfoErr    string
+	songInfoGen    uint64
+	songInfoSongID uint64
+
+	// --- 评论（B4，挂在歌曲资料页）---
+	comments           []CommentRow
+	commentsResourceID string
+	commentState       searchState
+	commentErr         string
+	commentGen         uint64
+	commentTotal       uint64
+	commentPage        uint32
+	commentHasMore     bool
+	commentLoadingMore bool
+	commentInput       string
+	commentBusy        bool
+	commentReplyActive bool
+	commentReplyTarget CommentRow
+	commentReplyInput  string
+	commentDeleteID    string // 非空表示等待二次确认删除该评论
+}
+
+// shellMV 收纳 Shell 中「MV/视频（D 批）」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellMV struct {
+	// --- MV/视频（D 批）---
+	mvRows      []MVRow
+	mvState     searchState
+	mvErr       string
+	mvGen       uint64
+	mvCurrent   *MVRow
+	mvPlayer    *ui.VideoPlayer
+	mvURL       string
+	mvBusy      bool
+	mvCollected bool
+	mvPlaying   bool
+	mvSeek      float64
+}
+
+// shellNav 收纳 Shell 中「返回 / 前进栈（详情页互跳；标题栏按钮驱动）」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellNav struct {
+	// --- 返回 / 前进栈（详情页互跳；标题栏按钮驱动）---
+	back    []navTarget
+	forward []navTarget
+
+	// winMaximized 是窗口最大化状态的界面副本：由 main.go 的
+	// OnMaximize/OnUnmaximize 经 SetWindowMaximized 更新，只用于切图标。
+	winMaximized bool
+}
+
+// shellFM 收纳 Shell 中「私人 FM」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellFM struct {
+	// --- 私人 FM ---
+	fmTracks []FMTrack
+	fmIndex  int
+	fmState  searchState
+	fmErr    string
+	fmGen    uint64
+}
+
+// shellCloud 收纳 Shell 中「云盘」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellCloud struct {
+	// --- 云盘 ---
+	cloudRows          pagedRows[CloudTrack]
+	cloudGen           uint64
+	cloudQuota         CloudQuota
+	cloudPlaying       bool   // 当前播放是否来自云盘（阻止队列同步覆盖 nowPlaying）
+	cloudDeleteConfirm uint64 // 待二次确认删除的 file_id（0 表示无）
+	cloudBusy          bool   // 删除进行中
+}
+
+// shellAlbum 收纳 Shell 中「专辑详情」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellAlbum struct {
+	// --- 专辑详情 ---
+	albumID        uint64
+	albumTitle     string
+	albumInfo      *AlbumInfo
+	albumInfoState searchState
+	albumInfoErr   string
+	albumGen       uint64
+	albumSongs     pagedRows[SearchRow]
+	albumSongGen   uint64
+}
+
+// shellArtist 收纳 Shell 中「歌手详情」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellArtist struct {
+	// --- 歌手详情 ---
+	artistID        uint64
+	artistName      string
+	artistInfo      *ArtistInfo
+	artistInfoState searchState
+	artistInfoErr   string
+	artistGen       uint64
+	artistTab       int
+	artistSongs     pagedRows[SearchRow]
+	artistSongGen   uint64
+	artistAlbums    pagedRows[domain.AlbumSummary]
+	artistAlbumGen  uint64
+}
+
+// shellQueue 收纳 Shell 中「队列抽屉 / 歌词」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellQueue struct {
+	// --- 队列抽屉 / 歌词 ---
+	queueOpen    bool
+	queueList    ui.ListState
+	lyricsOpen   bool
+	lyricDoc     *LyricDoc
+	lyricsState  searchState
+	lyricsErr    string
+	lyricsGen    uint64
+	lyricsSongID string
+}
+
+// shellNowPlaying 收纳 Shell 中「Now Playing 全屏层：npBackground 取八景之一，npTab 为五个页签之一，」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellNowPlaying struct {
+	// Now Playing 全屏层：npBackground 取八景之一，npTab 为五个页签之一，
+	// npStageStyle 是律动页风格（0流光 1云阶 2倾诉），npSparks 是火花开关，
+	// npComments 是右侧评论抽屉。
+	npOpen       bool
+	npClosing    bool
+	npBackground int
+	npTab        int
+	npStageStyle int
+	npSparks     bool
+	npComments   bool
+	// npPointerAt 记录指针是否在窗口内、最后一次移动的时间，用于控件收拢；
+	// npCalm 在指针离开或静止后置 true。
+	npLastMove time.Time
+	npCalm     bool
+	// npDrift 记录背景漂移的秒数（播放时递增，暂停停住）。
+	npDrift     float64
+	npBass      float32
+	npLastFrame time.Time
+	npSceneLoad bool
+	npPillX     float32
+	npPillW     float32
+	// 背景缓存：半分辨率 canvas，30fps 重绘，逐帧只做一次放大贴图（省 GPU/CPU）。
+	npBgCanvas *ui.Canvas
+	npBgAt     time.Time
+	npBgScene  int
+	npBgAccent ui.Color
+	// 选歌封面墙：滚动/拖拽/过滤查询。
+	npWall wallState
+	// 歌词页右列滚动与当前行。
+	npLyricScroll ui.ScrollState
+	npLyricAt     int
+	// 分析页视图模型（缓存的频段/瀑布/响度等）。
+	an npAnalysisView
+	// 当前曲目的收藏/评论数（评论区状态见 comment* 字段）。
+	npLiked      bool
+	npFavKnown   bool
+	npFavCount   uint64
+	npCommentCnt uint64
+	npCountsGen  uint64
+	npFavBusy    bool
+	npCountsAt   time.Time
+	npCountsSong string
+}
+
+// shellSettings 收纳 Shell 中「设置」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellSettings struct {
+	// --- 设置 ---
+	quality        string
+	qualityPick    int
+	convertProfile string
+	convertPick    int
+	// 外观：themeMode 0=跟随系统 1=亮 2=暗；chosenAccent 非透明时覆盖封面色。
+	themeMode    int
+	themePick    int
+	accentHex    string
+	chosenAccent ui.Color
+	// glassOff 关闭液态玻璃（Cloudy 的 settings.opaque），面板改用实色。
+	glassOff bool
+	// motionLevel 动效档位：0=完整 1=简洁 2=关闭（Cloudy docs/ui.md）。
+	motionLevel int
+	// 字体族（空串=跟随系统）与字体选择对话框。
+	fontFamily string
+	fontOpen   bool
+}
+
+// shellSidebar 收纳 Shell 中「侧栏：0 宽表示默认 232；collapsed 时退成 64 的图标条。」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellSidebar struct {
+	// 侧栏：0 宽表示默认 232；collapsed 时退成 64 的图标条。
+	sidebarWidth     float32
+	sidebarCollapsed bool
+	sideDragging     bool
+	// 新版侧栏下半「我的歌单」「收藏的歌单」两组的折叠态（对照 Cloudy
+	// side_custom.go 的 mineCollapsed / savedCollapsed）。
+	mineCollapsed  bool
+	savedCollapsed bool
+}
+
+// shellCommand 收纳 Shell 中「Ctrl+K 命令面板。」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellCommand struct {
+	// Ctrl+K 命令面板。
+	cmdOpen      bool
+	cmdQuery     string
+	cmdSelected  int
+	updateState  searchState
+	updateInfo   *UpdateInfo
+	updateErr    string
+	updateBusy   bool
+	closeToTray  bool
+	storageDir   string
+	storageLib   string
+	about        string
+	accountKnown bool
+}
+
+// shellDiag 收纳 Shell 中「设置：诊断（崩溃记录只读缓存 + 导出状态）」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellDiag struct {
+	// --- 设置：诊断（崩溃记录只读缓存 + 导出状态） ---
+	crashRecords []diag.CrashRecord
+	crashLoaded  bool
+	crashErr     string
+	exportBusy   bool
+}
+
+// shellAccountSecurity 收纳 Shell 中「设置：账号与安全」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellAccountSecurity struct {
+	// --- 设置：账号与安全 ---
+	devices           []DeviceSession
+	deviceState       searchState
+	deviceErr         string
+	deviceGen         uint64
+	deviceKickConfirm string
+	deviceKickBusy    bool
+	profileName       string
+	profileSignature  string
+	profileBirthday   string
+	profileBusy       bool
+	profileGen        uint64
+	avatarPath        string
+	avatarFile        string
+	avatarBusy        bool
+	avatarGen         uint64
+}
+
+// shellPlayerBar 收纳 Shell 中「播放栏」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellPlayerBar struct {
+	// --- 播放栏 ---
+	queue       Queue
+	player      PlayerControl
+	volume      float64
+	volumeDirty bool
+	miniSeek    float64
+	seekValue   float64
+	seeking     bool
+	nowPlaying  domain.SearchSong
+	hasPlaying  bool
+	playErr     string
+	playGen     uint64
+	// playMode 是队列播放模式的界面副本，只用于渲染与切模式；
+	// 真值在队列上（Queue.Mode/SetMode），这样自动续播也走同一份状态。
+	playMode string
+}
+
+// shellLogin 收纳 Shell 中「账号 / 登录」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellLogin struct {
+	// --- 账号 / 登录 ---
+	loggedIn  bool
+	nickname  string
+	avatarURL string
+
+	loginOpen   bool
+	login       loginState
+	loginKey    string
+	loginQR     *ui.Bitmap
+	loginStatus string
+	loginGen    uint64
+	loginStop   chan struct{}
+
+	// B3：登录方式切换（0=酷狗二维码, 1=QQ, 2=微信）与其临时状态。
+	loginMethod      int
+	loginMethodIndex int
+	qqLogin          qqLoginState
+	wxKey            string
+}
