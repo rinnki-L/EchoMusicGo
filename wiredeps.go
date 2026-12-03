@@ -1,0 +1,1017 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/transfer"
+	mygoui "github.com/egoist/mygo/ui"
+	mygovideo "github.com/egoist/mygo/ui/video"
+
+	"probe/api/playlist_sort"
+	"probe/api/playlist_update"
+	"probe/api/playlistcard"
+	"probe/domain"
+	"probe/player"
+	"probe/services"
+	"probe/store"
+	appui "probe/ui"
+)
+
+// appServices 是服务层实例与由它们派生的 handler 的集合：newAppServices
+// （services_setup.go）构造它，buildShellDeps 用它装配 appui.ShellDeps。
+// 这样 main() 只做启动编排，不掺服务构造与字段映射。
+type appServices struct {
+	st       *store.Store
+	p        *player.Player
+	queue    *services.Queue
+	mediaCtl *services.MediaControlService
+
+	search     func(ctx context.Context, keyword string) ([]domain.SearchSong, error)
+	searchPage func(ctx context.Context, keyword string, page, pageSize uint32) ([]domain.SearchSong, bool, error)
+
+	cachePlayedSong  func(song domain.SearchSong)
+	updateNowPlaying func(song domain.SearchSong)
+
+	updater func(fn func())
+
+	reporter     *services.ListeningReporter
+	listenReport *services.ListenReportService
+
+	playback        *services.PlaybackService
+	discovery       *services.DiscoveryService
+	personalFM      *services.PersonalFMService
+	searchSvc       *services.SearchService
+	library         *services.LibraryService
+	playlistWrite   *services.PlaylistWriteService
+	history         *services.HistoryService
+	account         *services.AccountService
+	asset           *services.AssetService
+	cloudHistory    *services.CloudHistoryService
+	artistDirectory *services.ArtistDirectoryService
+	songInfo        *services.SongInfoService
+	commentWrite    *services.CommentWriteService
+	favorite        *services.FavoriteService
+	videoSvc        *services.VideoService
+	album           *services.AlbumService
+	artist          *services.ArtistService
+	lyrics          *services.LyricsService
+	cloud           *services.CloudService
+	updateSvc       *services.UpdateService
+	auth            *services.AuthService
+	loginMethods    *services.LoginMethodsService
+	accountSecurity *services.AccountSecurityService
+}
+
+// shellHandlers 是 ShellDeps 里跨窗口/进程的回调，由 main() 的窗口装配提供。
+type shellHandlers struct {
+	toggleMini          func()
+	toggleDesktopLyrics func()
+	showMain            func()
+	quit                func()
+}
+
+func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
+	st, p, queue := s.st, s.p, s.queue
+	search, searchPage := s.search, s.searchPage
+	cachePlayedSong, updateNowPlaying := s.cachePlayedSong, s.updateNowPlaying
+	updater := s.updater
+	reporter, listenReport := s.reporter, s.listenReport
+	playback := s.playback
+	discovery, personalFM := s.discovery, s.personalFM
+	searchSvc := s.searchSvc
+	library, playlistWrite, history := s.library, s.playlistWrite, s.history
+	account, asset := s.account, s.asset
+	cloudHistory, artistDirectory, songInfo := s.cloudHistory, s.artistDirectory, s.songInfo
+	commentWrite, favorite := s.commentWrite, s.favorite
+	videoSvc := s.videoSvc
+	album, artist, lyrics, cloud, updateSvc := s.album, s.artist, s.lyrics, s.cloud, s.updateSvc
+	auth, loginMethods, accountSecurity := s.auth, s.loginMethods, s.accountSecurity
+	toggleMini, toggleDesktopLyrics := h.toggleMini, h.toggleDesktopLyrics
+	showMain, quit := h.showMain, h.quit
+	var reportMixID uint64
+	var reportDurMS uint64
+	return appui.ShellDeps{
+		Search:     search,
+		SearchPage: searchPage,
+		Play: func(ctx context.Context, song domain.SearchSong) error {
+			cachePlayedSong(song)
+			reporter.ResetPosition() // 切歌：丢弃上一曲的采样点，避免跳变计入时长
+			// 结束上一首的听歌事件（用切歌瞬间的位置作为播放时长，近似完整播放判定）。
+			if reportMixID != 0 {
+				elapsed := uint64(p.Position() / time.Millisecond)
+				completed := reportDurMS > 0 && elapsed+1000 >= reportDurMS
+				prev := reportMixID
+				go func() { _ = listenReport.End(context.Background(), prev, elapsed, completed) }()
+			}
+			err := playback.Play(ctx, song)
+			if err == nil {
+				updateNowPlaying(song)
+				if mix, perr := strconv.ParseUint(song.ID, 10, 64); perr == nil && mix != 0 {
+					reportMixID = mix
+					reportDurMS = 0
+					if song.DurationMS != nil {
+						reportDurMS = *song.DurationMS
+					}
+					go func() { _ = listenReport.Start(context.Background(), mix) }()
+				} else {
+					reportMixID = 0
+				}
+			}
+			return err
+		},
+		Preload: func(ctx context.Context, song domain.SearchSong) error {
+			src, err := playback.Resolve(ctx, song)
+			if err != nil {
+				return err
+			}
+			return p.Preload(ctx, src)
+		},
+		Queue:  queue,
+		Player: p,
+		// 榜单合并 rank_top 的推荐顺序（rank_list 只补字段），对齐上游 mergeRanks。
+		Ranks: discovery.MergedRanks,
+		DailyRecommend: func(ctx context.Context) ([]domain.SearchSong, error) {
+			daily, err := discovery.DailyRecommendations(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if daily == nil {
+				return nil, nil
+			}
+			out := make([]domain.SearchSong, 0, len(daily.Songs))
+			for _, song := range daily.Songs {
+				out = append(out, domain.SearchSong{SongSummary: song.SongSummary})
+			}
+			return out, nil
+		},
+		TopPlaylists: func(ctx context.Context) ([]playlistcard.PlaylistCard, error) {
+			// 660 是「推荐」分类；分类值非法时 api 层会返回 input 错误。
+			return discovery.TopPlaylists(ctx, "660")
+		},
+		// 发现页两个详情入口：榜单曲目 / 推荐歌单（公开歌单）曲目。
+		RankSongs:            discovery.RankSongs,
+		PublicPlaylistTracks: discovery.PublicPlaylistTracks,
+		// 发现页「新歌」「新碟」两个区块。
+		TopNewSongs: discovery.TopNewSongs,
+		TopNewAlbums: func(ctx context.Context) ([]appui.NewAlbumRegionRow, error) {
+			regions, err := discovery.TopNewAlbums(ctx)
+			if err != nil {
+				return nil, err
+			}
+			rows := make([]appui.NewAlbumRegionRow, 0, len(regions))
+			for _, region := range regions {
+				row := appui.NewAlbumRegionRow{Key: region.Key}
+				for _, card := range region.Cards {
+					item := appui.NewAlbumCardRow{
+						Title:       card.Title,
+						Creator:     card.Creator,
+						CoverURL:    card.CoverURL,
+						SongCount:   card.SongCount,
+						PublishedAt: card.PublishedAt,
+					}
+					// 上游 AlbumCard.id 是十进制字符串；解析不了就当不可点，
+					// 不把 0 当成合法专辑 ID 传给详情页。
+					if id, ok := parseUintID(card.ID); ok {
+						item.AlbumID = id
+					}
+					row.Cards = append(row.Cards, item)
+				}
+				rows = append(rows, row)
+			}
+			return rows, nil
+		},
+		// 发现页补充区块：为你推荐 / 风格推荐 / 编辑精选。
+		HomeRecommendations: discovery.HomeRecommendations,
+		StyleRecommendations: func(ctx context.Context, tagIDs []string) (*appui.StylePage, error) {
+			page, err := discovery.StyleRecommendations(ctx, tagIDs)
+			if err != nil || page == nil {
+				return nil, err
+			}
+			out := &appui.StylePage{Songs: page.Songs}
+			for _, group := range page.Groups {
+				row := appui.StyleTagGroupRow{Name: group.Name}
+				for _, tag := range group.Tags {
+					row.Tags = append(row.Tags, appui.StyleTagRow{
+						ID: tag.ID, Name: tag.Name, Selected: tag.Default,
+					})
+				}
+				out.Groups = append(out.Groups, row)
+			}
+			return out, nil
+		},
+		EditorPlaylists: discovery.EditorPlaylists,
+		// 私人 FM：取批（play）+ 标记不喜欢（garbage）。FmSong 走 DiscoverySong，
+		// ID=MixSongID、Hash、AudioID（反馈时优先用作 songid）。
+		PersonalFMNext: func(ctx context.Context) ([]appui.FMTrack, error) {
+			songs, err := personalFM.Next(ctx)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]appui.FMTrack, 0, len(songs))
+			for _, s := range songs {
+				out = append(out, appui.FMTrack{
+					Song: domain.SearchSong{
+						AudioID:     s.Metadata.AudioID,
+						SongSummary: s.SongSummary,
+					},
+					Mark:       s.PersonalFm.Mark,
+					Headline:   s.Metadata.Recommendation.Headline,
+					Similarity: s.PersonalFm.Similarity,
+				})
+			}
+			return out, nil
+		},
+		PersonalFMGarbage: func(ctx context.Context, track appui.FMTrack, playtimeMS uint64) error {
+			return personalFM.Garbage(ctx, track.Song, track.Mark, playtimeMS)
+		},
+		// 搜索页顶部三个区块：热搜 / 联想 / 搜索历史。
+		HotSearches: searchSvc.HotSearches,
+		Suggest:     searchSvc.Suggest,
+		LoadSearchHistory: func() ([]string, error) {
+			return searchSvc.History()
+		},
+		RecordSearch: searchSvc.RecordSearch,
+		ClearSearchHistory: func() error {
+			return searchSvc.ClearHistory()
+		},
+		MyPlaylists: func(ctx context.Context) ([]appui.PlaylistRow, error) {
+			playlists, err := library.Playlists(ctx)
+			if err != nil {
+				return nil, err
+			}
+			rows := make([]appui.PlaylistRow, 0, len(playlists))
+			for _, item := range playlists {
+				if item.CloudListID == nil {
+					continue
+				}
+				row := appui.PlaylistRow{
+					CloudListID: *item.CloudListID,
+					Title:       item.Title,
+					CoverURL:    item.CoverURL,
+					Kind:        string(item.Kind),
+				}
+				if item.SongCount != nil {
+					row.SongCount = int(*item.SongCount)
+				}
+				if item.Revision != nil {
+					row.Revision = *item.Revision
+				}
+				if item.SortIndex != nil {
+					row.SortIndex = *item.SortIndex
+				}
+				rows = append(rows, row)
+			}
+			return rows, nil
+		},
+		PlaylistTracks: func(ctx context.Context, cloudListID uint64) ([]domain.SearchSong, error) {
+			songs, err := library.PlaylistTracks(ctx, cloudListID)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]domain.SearchSong, 0, len(songs))
+			for _, song := range songs {
+				out = append(out, services.SongFromSummary(song))
+			}
+			return out, nil
+		},
+		// 歌单写操作：详情页带 file_id/revision 读取 + 新建/改名/删除/移出/排序。
+		// 自建歌单才走带 file_id 的读取；收藏歌单在 UI 侧仍走 PlaylistTracks 只读。
+		PlaylistTracksDetailed: func(ctx context.Context, cloudListID uint64) ([]appui.PlaylistTrackRow, uint64, error) {
+			snap, err := playlistWrite.Tracks(ctx, cloudListID)
+			if err != nil {
+				return nil, 0, err
+			}
+			rows := make([]appui.PlaylistTrackRow, 0, len(snap.Tracks))
+			for _, entry := range snap.Tracks {
+				rows = append(rows, appui.NewPlaylistTrackRow(entry.Song, entry.FileID))
+			}
+			return rows, snap.Revision, nil
+		},
+		CreatePlaylist: func(ctx context.Context, title string, private bool) (uint64, error) {
+			change, err := playlistWrite.Create(ctx, title, private)
+			if err != nil {
+				return 0, err
+			}
+			if change == nil || change.CloudListID == nil {
+				return 0, nil
+			}
+			return *change.CloudListID, nil
+		},
+		RenamePlaylist: func(ctx context.Context, cloudListID uint64, title string, revision uint64, sortIndex int64) error {
+			// 只对自建歌单改名，Kind 固定 owned。
+			_, err := playlistWrite.Rename(ctx, cloudListID, title, revision, sortIndex, playlist_update.KindOwned)
+			return err
+		},
+		UploadPlaylistCover: func(ctx context.Context, cloudListID uint64, revision uint64, sortIndex int64, path string) (string, error) {
+			// 选文件 → 上传 → 用返回的 custom/ 引用更新封面（只改封面，Kind 固定 owned）。
+			up, err := playlistWrite.UploadCoverFromFile(ctx, path)
+			if err != nil {
+				return "", err
+			}
+			change, err := playlistWrite.SetCover(ctx, cloudListID, revision, sortIndex, playlist_update.KindOwned, up.Reference)
+			if err != nil {
+				return "", err
+			}
+			if change != nil && change.CoverURL != nil {
+				return *change.CoverURL, nil
+			}
+			return "", nil
+		},
+		PickImageFile: func() (string, error) {
+			// 原生文件选择框；只在后台 goroutine 调用（Dialog.Open 会 postMain）。
+			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+				Title:       "选择歌单封面（PNG）",
+				ButtonLabel: "选择",
+				Filters: []mygo.FileFilter{{
+					Name:       "图片",
+					Extensions: []string{"png"},
+					MIMETypes:  []string{"image/png"},
+				}},
+			})
+			if err != nil {
+				return "", err
+			}
+			if len(paths) == 0 {
+				return "", nil // 用户取消
+			}
+			return paths[0], nil
+		},
+		DeletePlaylist: func(ctx context.Context, cloudListID uint64) error {
+			_, err := playlistWrite.Delete(ctx, cloudListID)
+			return err
+		},
+		RemovePlaylistTracks: func(ctx context.Context, cloudListID uint64, fileIDs []uint64) error {
+			_, err := playlistWrite.RemoveTracks(ctx, cloudListID, fileIDs)
+			return err
+		},
+		SortPlaylistTracks: func(ctx context.Context, cloudListID uint64, revision uint64, fileIDs []uint64) error {
+			_, err := playlistWrite.SortTracks(ctx, cloudListID, revision, fileIDs)
+			return err
+		},
+		// B2：歌单分类标签 / 导入 / 歌单库排序。
+		PlaylistTags: func(ctx context.Context) ([]appui.PlaylistTagGroup, error) {
+			cats, err := playlistWrite.Tags(ctx)
+			if err != nil {
+				return nil, err
+			}
+			groups := make([]appui.PlaylistTagGroup, 0, len(cats))
+			for _, c := range cats {
+				children := make([]appui.PlaylistTag, 0, len(c.Children))
+				for _, ch := range c.Children {
+					children = append(children, appui.PlaylistTag{ID: ch.ID, Name: ch.Name})
+				}
+				groups = append(groups, appui.PlaylistTagGroup{ID: c.ID, Name: c.Name, Children: children})
+			}
+			return groups, nil
+		},
+		PlaylistsByCategory: discovery.TopPlaylists,
+		ImportPlaylist: func(ctx context.Context, url string) (*appui.ImportTaskRow, error) {
+			task, err := playlistWrite.ImportLink(ctx, url)
+			if err != nil {
+				return nil, err
+			}
+			return importTaskRow(task), nil
+		},
+		ImportPlaylistStatus: func(ctx context.Context, taskIDs []uint64) ([]appui.ImportTaskRow, error) {
+			tasks, err := playlistWrite.ImportStatus(ctx, taskIDs)
+			if err != nil {
+				return nil, err
+			}
+			rows := make([]appui.ImportTaskRow, 0, len(tasks))
+			for i := range tasks {
+				rows = append(rows, *importTaskRow(&tasks[i]))
+			}
+			return rows, nil
+		},
+		SortLibrary: func(ctx context.Context, order []appui.LibrarySortOrder) error {
+			targets := make([]services.LibrarySortTarget, 0, len(order))
+			for _, o := range order {
+				kind := playlist_sort.KindOwned
+				if o.Kind == "collected" {
+					kind = playlist_sort.KindCollected
+				}
+				targets = append(targets, services.LibrarySortTarget{
+					CloudListID: o.CloudListID, Kind: kind, Position: o.Position,
+				})
+			}
+			_, err := playlistWrite.SortLibrary(ctx, targets)
+			return err
+		},
+		RecentPlays: func(ctx context.Context, limit int) ([]appui.RecentPlayRow, error) {
+			entries, err := history.RecentPlays(limit)
+			if err != nil {
+				return nil, err
+			}
+			rows := make([]appui.RecentPlayRow, 0, len(entries))
+			for _, e := range entries {
+				rows = append(rows, appui.RecentPlayRow{
+					Song:     domain.SearchSong{SongSummary: e.Song},
+					PlayedAt: e.PlayedAt,
+					Source:   e.Source,
+					HasMeta:  e.HasMetadata,
+				})
+			}
+			return rows, nil
+		},
+		ClearPlayHistory: history.ClearPlayHistory,
+		// ---- 无入口端点接线（账号资料 / 云端历史 / 歌手分类 / 歌曲资料 / 默认搜索词）----
+		// 账号资料：user_detail + user_info + user_vip_detail。
+		Account: func(ctx context.Context) (*appui.AccountInfo, error) {
+			overview, err := account.Overview(ctx)
+			if err != nil || overview == nil {
+				return nil, err
+			}
+			info := &appui.AccountInfo{
+				Nickname:  overview.Nickname,
+				AvatarURL: overview.AvatarURL,
+				Biography: overview.Biography,
+				Badge:     overview.Badge,
+				Failures:  overview.Failures,
+			}
+			info.Facts = make([]appui.AccountFact, 0, len(overview.Facts))
+			for _, fact := range overview.Facts {
+				info.Facts = append(info.Facts, appui.AccountFact{Label: fact.Label, Value: fact.Value})
+			}
+			return info, nil
+		},
+		// 会员 / 资产：B1 六个端点经 services.AssetService 合并后渲染到「我的」页。
+		// 五个只读区块各自独立失败；user_grade_progress 是写端点，不自动触发。
+		Asset: func(ctx context.Context) (*appui.AssetInfo, error) {
+			overview, err := asset.Overview(ctx)
+			if err != nil || overview == nil {
+				return nil, err
+			}
+			info := &appui.AssetInfo{Failures: overview.Failures}
+			for _, m := range overview.Memberships {
+				info.Memberships = append(info.Memberships, appui.AssetMembership{
+					Business: m.Business, Product: m.Product, Active: m.Active, Paid: m.Paid,
+				})
+			}
+			for _, song := range overview.PurchasedSongs {
+				info.PurchasedSongs = append(info.PurchasedSongs, appui.AssetSong{
+					Title: song.Title, Artists: song.Artists, CoverURL: song.CoverURL,
+				})
+			}
+			for _, album := range overview.PurchasedAlbums {
+				info.PurchasedAlbums = append(info.PurchasedAlbums, appui.AssetAlbum{
+					Title: album.Title, Artists: album.Artists, CoverURL: album.CoverURL,
+				})
+			}
+			if g := overview.Grade; g != nil {
+				info.Grade = &appui.AssetGrade{
+					Grade: g.Grade, ListeningSpeed: g.ListeningSpeed,
+					ListeningSeconds: g.ListeningSeconds, CurrentPoints: g.CurrentPoints,
+					GradePoints: g.GradePoints, NextGradePoints: g.NextGradePoints, NextGrade: g.NextGrade,
+				}
+			}
+			if r := overview.Rank; r != nil {
+				info.Rank = &appui.AssetRank{
+					RankType: r.RankType, Rank: r.Rank, RankPercent: r.RankPercent, Total: r.Total,
+				}
+				for _, e := range r.Entries {
+					info.Rank.Entries = append(info.Rank.Entries, appui.AssetRankEntry{
+						Rank: e.Rank, Nickname: e.Nickname, Points: e.Points,
+					})
+				}
+			}
+			return info, nil
+		},
+		// 等级时长上报：由播放/同步层按需调用，界面不自动写服务端。
+		ReportGradeProgress: asset.ReportGradeProgress,
+		// 云端播放历史（最近播放页「云端」页签）。
+		CloudHistory: func(ctx context.Context, cursor string) (*appui.CloudHistoryPage, error) {
+			page, err := cloudHistory.Page(ctx, cursor)
+			if err != nil || page == nil {
+				return nil, err
+			}
+			items := make([]appui.CloudHistoryItem, 0, len(page.Items))
+			for _, item := range page.Items {
+				items = append(items, appui.CloudHistoryItem{
+					Song: item.Song, PlayCount: item.PlayCount, PlayedAt: item.PlayedAt,
+				})
+			}
+			return &appui.CloudHistoryPage{Items: items, Cursor: page.Cursor, HasMore: page.HasMore}, nil
+		},
+		// 歌手分类目录（侧栏「歌手分类」页）。
+		ArtistDirectory: func(ctx context.Context, sex, category, musician uint32) (*appui.ArtistDirectoryPage, error) {
+			dir, err := artistDirectory.Directory(ctx, sex, category, musician)
+			if err != nil || dir == nil {
+				return nil, err
+			}
+			page := &appui.ArtistDirectoryPage{
+				Groups:      make([]appui.ArtistGroupRow, 0, len(dir.Groups)),
+				SexFilters:  make([]appui.ArtistFilterRow, 0, len(dir.SexFilters)),
+				TypeFilters: make([]appui.ArtistFilterRow, 0, len(dir.TypeFilters)),
+			}
+			for _, group := range dir.Groups {
+				row := appui.ArtistGroupRow{Label: group.Label}
+				for _, artist := range group.Artists {
+					row.Artists = append(row.Artists, appui.ArtistCardRow{
+						ID: artist.ID, Name: artist.Name, CoverURL: artist.CoverURL,
+						SongCount: artist.SongCount, Fans: artist.Fans, Introduction: artist.Introduction,
+					})
+				}
+				page.Groups = append(page.Groups, row)
+			}
+			for _, filter := range dir.SexFilters {
+				page.SexFilters = append(page.SexFilters, appui.ArtistFilterRow{
+					Label: filter.Label, Sex: filter.Sex, Category: filter.Category, Musician: filter.Musician,
+				})
+			}
+			for _, filter := range dir.TypeFilters {
+				page.TypeFilters = append(page.TypeFilters, appui.ArtistFilterRow{
+					Label: filter.Label, Sex: filter.Sex, Category: filter.Category, Musician: filter.Musician,
+				})
+			}
+			return page, nil
+		},
+		// 歌曲资料（播放栏「资料」）：krm_audio + song_ranking。
+		SongInfo: func(ctx context.Context, albumAudioID uint64) (*appui.SongInfo, error) {
+			info, err := songInfo.Lookup(ctx, albumAudioID)
+			if err != nil || info == nil {
+				return nil, err
+			}
+			out := &appui.SongInfo{Failures: info.Failures}
+			if info.Facts != nil {
+				out.Facts = &appui.SongInfoFacts{
+					Title: info.Facts.Title, AlbumTitle: info.Facts.AlbumTitle,
+					CoverURL: info.Facts.CoverURL, Artists: info.Facts.Artists,
+					PublishedAt: info.Facts.PublishedAt, AlbumPublishedAt: info.Facts.AlbumPublishedAt,
+					Language: info.Facts.Language, Lyricist: info.Facts.Lyricist,
+					Composer: info.Facts.Composer, BPM: info.Facts.BPM,
+					TempoDescription: info.Facts.TempoDescription,
+				}
+			}
+			if info.Ranking != nil {
+				out.Ranking = &appui.SongInfoRanking{
+					PlatformNum: info.Ranking.PlatformNum, PlatformTotal: info.Ranking.PlatformTotal,
+				}
+				for _, entry := range info.Ranking.Entries {
+					out.Ranking.Entries = append(out.Ranking.Entries, appui.SongInfoRankingEntry{
+						PlatformName: entry.PlatformName, Position: entry.Position,
+						Times: entry.Times, LastTime: entry.LastTime,
+					})
+				}
+			}
+			return out, nil
+		},
+		// ---- B4：评论读一页 + 发 / 回复 / 删除 ----
+		Comments: func(ctx context.Context, resource, id string, page, pageSize uint32) ([]appui.CommentRow, string, uint64, error) {
+			entries, resID, total, err := commentWrite.Comments(ctx, commentResource(resource), id, page, pageSize)
+			if err != nil {
+				return nil, "", 0, err
+			}
+			rows := make([]appui.CommentRow, 0, len(entries))
+			for _, e := range entries {
+				c := e.Comment
+				rows = append(rows, appui.CommentRow{
+					ID: c.ID, ThreadID: c.ThreadID, ParentID: c.ParentID,
+					ParentUserID: c.ParentUserID, ParentContent: c.ParentContent,
+					UserID: c.UserID, UserName: c.UserName, AvatarURL: c.AvatarURL,
+					Content: c.Content, CreatedAt: c.CreatedAt,
+					Likes: c.Likes.Count, ReplyCount: c.ReplyCount, Mine: e.Mine,
+				})
+			}
+			return rows, resID, total, nil
+		},
+		SendComment: func(ctx context.Context, resource, id string, mixSongID uint64, name, content string) error {
+			var mix *uint64
+			if mixSongID != 0 {
+				m := mixSongID
+				mix = &m
+			}
+			_, err := commentWrite.Send(ctx, commentResource(resource), id, mix, name, content)
+			return err
+		},
+		ReplyComment: func(ctx context.Context, resource, id, threadID, parentID, replyUserName, replyContent, name, content string) error {
+			_, err := commentWrite.Reply(ctx, commentResource(resource), id, threadID, parentID, replyUserName, replyContent, name, content)
+			return err
+		},
+		DeleteComment: func(ctx context.Context, resource, id, commentID, threadID string) error {
+			_, err := commentWrite.Delete(ctx, commentResource(resource), id, commentID, threadID)
+			return err
+		},
+		// ---- 收藏（红心）/ 计数：默认收藏歌单 + 收藏数/评论数 ----
+		ToggleFavorite: func(ctx context.Context, s domain.SearchSong) (bool, error) {
+			return favorite.Toggle(ctx, s)
+		},
+		FavoriteState: func(ctx context.Context, s domain.SearchSong) (bool, bool, error) {
+			return favorite.FavoriteState(ctx, s)
+		},
+		FavoriteCount: func(ctx context.Context, mixSongID uint64) (uint64, error) {
+			counts, err := library.FavoriteCount(ctx, mixSongID)
+			if err != nil {
+				return 0, err
+			}
+			for _, c := range counts {
+				if c.Count != nil {
+					return *c.Count, nil
+				}
+			}
+			return 0, nil
+		},
+		CommentCount: func(ctx context.Context, hash string) (uint64, error) {
+			v, err := library.CommentCount(ctx, hash)
+			if err != nil || v == nil {
+				return 0, err
+			}
+			return *v, nil
+		},
+		// ---- D：MV/视频 ----
+		MVCollected: func(ctx context.Context, page, pageSize uint32) ([]appui.MVRow, error) {
+			pg, err := videoSvc.Collected(ctx, page, pageSize)
+			if err != nil {
+				return nil, err
+			}
+			if pg == nil {
+				return nil, nil
+			}
+			rows := make([]appui.MVRow, 0, len(pg.Page.Items))
+			for _, it := range pg.Page.Items {
+				var id uint64
+				if it.ID != nil {
+					id = *it.ID
+				}
+				rows = append(rows, appui.MVRow{
+					ID: id, Title: it.Title, Artist: it.Artist, CoverURL: it.CoverURL,
+					Hash: pickMVHash(it.Variants), DurationMS: it.DurationMS,
+				})
+			}
+			return rows, nil
+		},
+		MVOpenURL: func(ctx context.Context, hash string) (string, error) {
+			v, err := videoSvc.URL(ctx, hash)
+			if err != nil {
+				return "", err
+			}
+			if v == nil || v.URL == "" {
+				return "", fmt.Errorf("该视频没有可用的播放地址")
+			}
+			return v.URL, nil
+		},
+		MVOpenPlayer: func(url string) (*mygoui.VideoPlayer, error) {
+			return mygovideo.OpenURL(url)
+		},
+		MVCollect: func(ctx context.Context, videoID uint64) error {
+			_, err := videoSvc.Collect(ctx, videoID)
+			return err
+		},
+		MVUncollect: func(ctx context.Context, videoID uint64) error {
+			_, err := videoSvc.Uncollect(ctx, videoID)
+			return err
+		},
+		MVFullscreen: wins.toggleFullscreen,
+		// 搜索页默认词（推荐搜索区 + 输入框占位）。
+		DefaultSearch: func(ctx context.Context) (*appui.DefaultSearchWords, error) {
+			words, err := searchSvc.DefaultWords(ctx)
+			if err != nil || words == nil {
+				return nil, err
+			}
+			return &appui.DefaultSearchWords{Main: words.Main, Words: words.Words}, nil
+		},
+		// ---- 方向 B：账号与安全（设备列表/踢线/资料编辑/头像）----
+		DeviceSessions: func(ctx context.Context) ([]appui.DeviceSession, error) {
+			devices, err := accountSecurity.Devices(ctx)
+			if err != nil {
+				return nil, err
+			}
+			rows := make([]appui.DeviceSession, 0, len(devices))
+			for _, d := range devices {
+				rows = append(rows, appui.DeviceSession{
+					ID: d.ID, TransportFingerprint: d.TransportFingerprint,
+					Model: d.Model, Platform: d.Platform, Location: d.Location,
+					LoginType: d.LoginType, ActiveAtSeconds: d.ActiveAtSeconds,
+					AppID: d.AppID, ClientVersion: d.ClientVersion, Current: d.Current,
+				})
+			}
+			return rows, nil
+		},
+		KickDevice: func(ctx context.Context, row appui.DeviceSession) error {
+			return accountSecurity.KickDevice(ctx, domain.LoginDevice{
+				ID: row.ID, TransportFingerprint: row.TransportFingerprint,
+				Model: row.Model, Platform: row.Platform, Location: row.Location,
+				LoginType: row.LoginType, ActiveAtSeconds: row.ActiveAtSeconds,
+				AppID: row.AppID, ClientVersion: row.ClientVersion, Current: row.Current,
+			})
+		},
+		UpdateProfile: func(ctx context.Context, patch appui.ProfilePatch) error {
+			return accountSecurity.UpdateProfile(ctx, services.ProfilePatch{
+				Nickname: patch.Nickname, Gender: patch.Gender, Birthday: patch.Birthday,
+				Signature: patch.Signature, Province: patch.Province, City: patch.City,
+			})
+		},
+		// 图片上传在无外部 BSS 传输时返回 KindUnsupported，UI 显示「不支持」。
+		UploadAvatar: accountSecurity.UploadAvatar,
+		UpdateAvatar: func(ctx context.Context, fileName string) (appui.AvatarUpdate, error) {
+			res, err := accountSecurity.UpdateAvatar(ctx, fileName)
+			if err != nil || res == nil {
+				return appui.AvatarUpdate{}, err
+			}
+			return appui.AvatarUpdate{AvatarURL: res.AvatarURL, ReviewPending: res.ReviewPending}, nil
+		},
+		// 专辑详情：元数据 + 分页曲目（pageSize 传 0 由服务层取上游默认值）。
+		AlbumDetail: func(ctx context.Context, albumID uint64) (*appui.AlbumInfo, error) {
+			detail, err := album.Detail(ctx, albumID)
+			if err != nil || detail == nil {
+				return nil, err
+			}
+			info := &appui.AlbumInfo{
+				Title:       detail.Title,
+				Artists:     detail.Artists,
+				CoverURL:    detail.CoverURL,
+				PublishedAt: detail.PublishedAt,
+				Publisher:   detail.Publisher,
+			}
+			if detail.ID != nil {
+				info.ID = *detail.ID
+			}
+			return info, nil
+		},
+		AlbumSongs: album.Songs,
+		// 歌手详情：元数据 + 分页歌曲 + 分页专辑。
+		ArtistDetail: func(ctx context.Context, artistID uint64) (*appui.ArtistInfo, error) {
+			detail, err := artist.Detail(ctx, artistID)
+			if err != nil || detail == nil {
+				return nil, err
+			}
+			info := &appui.ArtistInfo{
+				Name:        detail.Name,
+				AvatarURL:   detail.AvatarURL,
+				Description: detail.Description,
+				Fans:        detail.Fans,
+				AlbumCount:  detail.AlbumCount,
+			}
+			if detail.ID != nil {
+				info.ID = *detail.ID
+			}
+			return info, nil
+		},
+		ArtistSongs:  artist.Songs,
+		ArtistAlbums: artist.Albums,
+		Lyrics: func(ctx context.Context, song domain.SearchSong) (*appui.LyricDoc, error) {
+			doc, err := lyrics.Fetch(ctx, song)
+			if err != nil || doc == nil {
+				return nil, err
+			}
+			lines := make([]appui.LyricLine, 0, len(doc.Lines))
+			for _, line := range doc.Lines {
+				// 逐字时间轴必须一并搬过去：ui 侧靠 Words 判断按字高亮还是
+				// 整行高亮（纯 LRC 的 Words 为 nil，退化为旧行为）。
+				var words []appui.LyricWord
+				if len(line.Words) > 0 {
+					words = make([]appui.LyricWord, 0, len(line.Words))
+					for _, w := range line.Words {
+						words = append(words, appui.LyricWord{At: w.At, Duration: w.Duration, Text: w.Text})
+					}
+				}
+				lines = append(lines, appui.LyricLine{At: line.At, Text: line.Text, Words: words})
+			}
+			return &appui.LyricDoc{Lines: lines}, nil
+		},
+		// 云盘读侧：列表（分页 + 配额）+ 云盘自己的取址播放 + 可选删除。
+		// 云盘取址走 user_cloud_url 的普通签名 GET，不经过 playback 三段链。
+		CloudList: func(ctx context.Context, page, pageSize uint32) (*appui.CloudPage, error) {
+			res, err := cloud.List(ctx, page, pageSize)
+			if err != nil {
+				return nil, err
+			}
+			if res == nil {
+				return nil, nil
+			}
+			tracks := make([]appui.CloudTrack, 0, len(res.Files))
+			for _, f := range res.Files {
+				tracks = append(tracks, appui.CloudTrack{
+					Song:         domain.SearchSong{SongSummary: f.Song},
+					FileID:       f.FileID,
+					AlbumAudioID: f.AlbumAudioID,
+					AudioID:      f.AudioID,
+					Hash:         f.Hash,
+					Name:         f.SourceName,
+					Extension:    f.Extension,
+					SizeText:     formatCloudSize(f.SizeBytes),
+				})
+			}
+			return &appui.CloudPage{
+				Tracks:   tracks,
+				Page:     res.Page,
+				PageSize: res.PageSize,
+				Total:    res.Total,
+				Quota: appui.CloudQuota{
+					UsedBytes:      res.Quota.UsedBytes,
+					TotalBytes:     res.Quota.TotalBytes,
+					AvailableBytes: res.Quota.AvailableBytes,
+					FileCount:      res.Quota.FileCount,
+				},
+			}, nil
+		},
+		PlayCloud: func(ctx context.Context, track appui.CloudTrack) error {
+			src, err := cloud.Resolve(ctx, services.CloudTrack{
+				Hash:         track.Hash,
+				AlbumAudioID: track.AlbumAudioID,
+				AudioID:      track.AudioID,
+				Name:         track.Name,
+			})
+			if err != nil {
+				return err
+			}
+			if err := p.Open(ctx, src); err != nil {
+				return err
+			}
+			reporter.ResetPosition()
+			p.Play()
+			return nil
+		},
+		DeleteCloud: func(ctx context.Context, fileID, albumAudioID uint64) error {
+			return cloud.Delete(ctx, fileID, albumAudioID)
+		},
+		Login: appui.LoginDeps{
+			Start: func(ctx context.Context) (string, string, error) {
+				session, err := auth.Start(ctx)
+				if err != nil {
+					return "", "", err
+				}
+				if session == nil {
+					return "", "", nil
+				}
+				return session.Key, session.ImageDataURL, nil
+			},
+			Poll: func(ctx context.Context, key string) (domain.QrLoginStatus, error) {
+				status, err := auth.Poll(ctx, key)
+				if status == nil {
+					return domain.QrLoginStatus{}, err
+				}
+				return *status, err
+			},
+			Logout: func() error {
+				reporter.Reset() // 退出登录：作废未结算账本，不再以旧账号身份上报
+				return auth.Logout()
+			},
+			CurrentUser: func() (string, bool) {
+				creds, found, err := auth.Credentials()
+				if err != nil || !found {
+					return "", false
+				}
+				return creds.Nickname, creds.UserID != 0
+			},
+		},
+		LoginMethods: appui.LoginMethodDeps{
+			QQCreate: loginMethods.QQCreate,
+			QQPoll:   loginMethods.QQPoll,
+			WXCreate: loginMethods.WXCreate,
+			WXPoll:   loginMethods.WXPoll,
+		},
+		LoadVolume: func() (float64, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.Volume, err
+		},
+		SaveVolume: func(volume float64) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.Volume = volume
+			return store.SavePreferences(st, prefs)
+		},
+		LoadPlayMode: func() (string, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.PlayMode, err
+		},
+		SavePlayMode: func(mode string) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.PlayMode = mode
+			return store.SavePreferences(st, prefs)
+		},
+		LoadAppearance: func() (string, string, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.Theme, prefs.ThemeAccent, err
+		},
+		SaveAppearance: func(theme, accent string) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.Theme, prefs.ThemeAccent = theme, accent
+			return store.SavePreferences(st, prefs)
+		},
+		LoadNpScene: func() (int, int, bool, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.NpScene, prefs.NpStageStyle, prefs.NpSparks, err
+		},
+		SaveNpScene: func(scene, stageStyle int, sparks bool) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.NpScene, prefs.NpStageStyle, prefs.NpSparks = scene, stageStyle, sparks
+			return store.SavePreferences(st, prefs)
+		},
+		LoadSidebarWidth: func() (int, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.SidebarWidth, err
+		},
+		SaveSidebarWidth: func(width int) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.SidebarWidth = width
+			return store.SavePreferences(st, prefs)
+		},
+		Quality: func() (string, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.Quality, err
+		},
+		SetQuality: func(quality string) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.Quality = quality
+			return store.SavePreferences(st, prefs)
+		},
+		GetConvertProfile: func() (string, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.ConvertProfile, err
+		},
+		SetConvertProfile: func(profile string) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.ConvertProfile = profile
+			return store.SavePreferences(st, prefs)
+		},
+		CheckUpdate: func(ctx context.Context) (*appui.UpdateInfo, error) {
+			info, err := updateSvc.Check(ctx)
+			if err != nil || info == nil {
+				return nil, err
+			}
+			return &appui.UpdateInfo{
+				Current: info.Current, Latest: info.Latest, PageURL: info.PageURL,
+				Notes: info.Notes, Available: info.Available,
+			}, nil
+		},
+		OpenExternal: func(url string) error { return mygo.Shell.OpenExternal(url) },
+		StorageInfo: func() (string, string) {
+			return st.Dir(), filepath.Join(st.Dir(), store.LibraryFileName)
+		},
+		CopyText: func(text string) error {
+			// 剪贴板写入对任意 goroutine 安全；在点击回调里直接调用即可。
+			return mygo.Clipboard.Write(transfer.TextData(text))
+		},
+		GlobalShortcuts: func() []appui.ShortcutInfo {
+			globalShortcutMu.Lock()
+			defer globalShortcutMu.Unlock()
+			return append([]appui.ShortcutInfo(nil), globalShortcutInfos...)
+		},
+		About:               aboutString,
+		ToggleMini:          toggleMini,
+		ToggleDesktopLyrics: toggleDesktopLyrics,
+		ShowMain:            showMain,
+		Quit:                quit,
+		// 自绘标题栏的窗口按钮。全部在点击时才取 mainWin，
+		// 因为 NewShell 早于建窗，闭包里不能捕获当时的空指针。
+		MinimizeWindow: func() {
+			if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
+				w.Minimize()
+			}
+		},
+		ToggleMaximizeWindow: func() {
+			if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
+				w.ToggleMaximize()
+			}
+		},
+		CloseWindow: func() {
+			if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
+				// 延到本轮构建之后关闭：视图回调里直接销毁原生窗口，
+				// GTK/AppKit 可能还在画这一帧。Close 仍走 OnClose，
+				// 关闭到托盘的语义不变。
+				w.Update(func() { w.Close() })
+			}
+		},
+		LoadCloseToTray: func() (bool, error) {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				return true, err
+			}
+			return prefs.CloseToTray, nil
+		},
+		SaveCloseToTray: func(on bool) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.CloseToTray = on
+			return store.SavePreferences(st, prefs)
+		},
+		Update: updater,
+	}
+}

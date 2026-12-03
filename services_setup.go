@@ -1,0 +1,168 @@
+package main
+
+// 服务层构造：把 main() 里的「建 client、开库、建玩家、建一堆 service、
+// 派生搜索/历史缓存/系统媒体面板 handler、启动听歌时长采样」整块搬到这里，
+// 返回一个 appServices 与它的 cleanup。main() 只做启动编排。
+//
+// 都是纯构造，不含窗口/事件逻辑；行为与原 main() 中的顺序逐行一致。
+
+import (
+	"context"
+	"log"
+	"strings"
+	"time"
+
+	"probe/apiutil"
+	"probe/domain"
+	"probe/player"
+	"probe/services"
+	"probe/store"
+)
+
+// newAppServices 构造服务层与派生 handler。cleanup 关闭 SQLite 主资料库。
+func newAppServices() (*appServices, func()) {
+	client, err := apiutil.NewClient()
+	if err != nil {
+		log.Fatal(err)
+	}
+	st, err := store.Open("")
+	if err != nil {
+		log.Fatal(err)
+	}
+	lib, err := store.OpenLibrary(st.Dir())
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	p := player.New()
+
+	// 系统媒体控制（MPRIS/SMTC/MPNowPlaying）：更新系统媒体面板并接收媒体键。
+	mediaCtl := services.NewMediaControl()
+	s := &appServices{st: st, p: p, mediaCtl: mediaCtl}
+	s.updateNowPlaying = func(song domain.SearchSong) {
+		if mediaCtl == nil {
+			return
+		}
+		names := make([]string, 0, len(song.Artists))
+		for _, a := range song.Artists {
+			if a.Name != "" {
+				names = append(names, a.Name)
+			}
+		}
+		album := ""
+		if song.AlbumTitle != nil {
+			album = *song.AlbumTitle
+		}
+		var dur time.Duration
+		if song.DurationMS != nil {
+			dur = time.Duration(*song.DurationMS) * time.Millisecond
+		}
+		mediaCtl.SetTrack(song.Title, strings.Join(names, "、"), album, dur)
+	}
+
+	// 设备身份：首次运行换取 DFID。服务端风控可能只确认不分配（上游
+	// register_dev.rs:1-2 已记载），此时按上游语义保持临时身份继续，
+	// 不伪造 DFID，也不阻塞启动。
+	regCtx, cancelRegister := context.WithTimeout(context.Background(), 8*time.Second)
+	if _, err := services.LoadOrRegister(regCtx, st, services.RegisterVia(client)); err != nil {
+		log.Printf("设备注册未完成，本次用临时身份: %v", err)
+	}
+	cancelRegister()
+
+	s.auth = services.NewAuth(st, client)
+	s.library = services.NewLibrary(st, lib, client)
+	s.discovery = services.NewDiscovery(st, client, nil)
+	s.playback = services.NewPlayback(st, lib, client, p)
+	s.lyrics = services.NewLyrics(st, client)
+	s.searchSvc = services.NewSearch(st, client)
+	s.history = services.NewHistory(lib)
+	s.album = services.NewAlbum(st, client)
+	s.artist = services.NewArtist(st, client)
+	s.personalFM = services.NewPersonalFM(st, client)
+	s.playlistWrite = services.NewPlaylistWrite(st, client)
+	s.favorite = services.NewFavoriteService(s.library, s.playlistWrite)
+	s.loginMethods = services.NewLoginMethods(st, client)
+	s.commentWrite = services.NewCommentWrite(st, client)
+	s.videoSvc = services.NewVideo(st, client)
+	s.updateSvc = services.NewUpdate()
+	s.cloud = services.NewCloud(st, client)
+	// 无入口端点接线的服务层：账号资料 / 云端历史 / 歌手分类 / 歌曲资料。
+	s.account = services.NewAccount(st, client)
+	// B1：会员 / 资产（批量会员 / 已购 / 等级 / 等级榜 + 等级时长上报）。
+	s.asset = services.NewAsset(st, client)
+	s.cloudHistory = services.NewCloudHistory(st, client)
+	s.artistDirectory = services.NewArtistDirectory(st, client)
+	s.songInfo = services.NewSongInfo(st, client)
+	// 方向 B：账号安全与资料管理（设备列表/踢线/资料编辑/头像）。
+	s.accountSecurity = services.NewAccountSecurity(st, client)
+	s.queue = s.playback.Queue()
+
+	// 听歌时长上报：逐秒采样播放位置，累计满 60 秒时按上游 ListeningReporter
+	// 的账本语义（先 GET 基准、再写 60 秒，不确定结果不重放）上报一次。
+	// 未登录/暂停时只复位采样点，不发请求。
+	s.reporter = services.NewListeningReporter(st, client)
+	// 听歌事件上报（CSCC start/end）：与上面等级账本相互独立。
+	s.listenReport = services.NewListenReport(st, client)
+	go func() {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			if p.Playing() && p.Duration() > 0 {
+				s.reporter.Tick(true, true, int64(p.Position()/time.Millisecond), 1)
+			} else {
+				s.reporter.Tick(false, false, 0, 1)
+			}
+		}
+	}()
+
+	// 播放历史只存 song_id，最近播放页要显示歌名/歌手/封面，因此在开始播放时
+	// 把歌曲元数据一并写进 SQLite 的 songs 缓存表（下次读历史即可关联）。
+	// 缓存写入是辅助数据，失败只记日志，不影响播放。
+	s.cachePlayedSong = func(song domain.SearchSong) {
+		if err := lib.UpsertSongs([]domain.SongSummary{song.SongSummary}); err != nil {
+			log.Printf("缓存播放歌曲元数据失败: %v", err)
+		}
+	}
+
+	// 后台回调改 UI 必须走 windows.update。窗口未就绪（含 Tester 无窗口）时
+	// 直接执行 fn——此时调用方即 UI 线程，无并发问题。
+	s.updater = func(fn func()) { wins.update(fn) }
+
+	// 自动续播：自然播完取队列下一首，取址成功才续；播放历史在这里补记
+	// （自动续播不经过 PlaybackService.Play）。
+	p.SetNext(func(ctx context.Context) (player.Source, bool, error) {
+		song, ok := s.queue.Next()
+		if !ok {
+			return player.Source{}, false, nil
+		}
+		s.cachePlayedSong(song)
+		if err := s.playback.RecordPlay(song.ID); err != nil {
+			log.Printf("写入播放历史失败: %v", err)
+		}
+		src, err := s.playback.Resolve(ctx, song)
+		if err != nil {
+			return player.Source{}, false, err
+		}
+		s.updateNowPlaying(song)
+		return src, true, nil
+	})
+
+	// 搜索每次重新合成身份：登录后必须用新凭证，不能沿用启动时的匿名快照。
+	s.search = func(ctx context.Context, keyword string) ([]domain.SearchSong, error) {
+		id, err := services.Identity(st)
+		if err != nil {
+			return nil, err
+		}
+		return services.SearchFunc(client, id)(ctx, keyword)
+	}
+	// 分页搜索：带上 page/pageSize，返回是否还有更多；搜索页「加载更多」用。
+	s.searchPage = func(ctx context.Context, keyword string, page, pageSize uint32) ([]domain.SearchSong, bool, error) {
+		id, err := services.Identity(st)
+		if err != nil {
+			return nil, false, err
+		}
+		return services.SearchPageFunc(client, id)(ctx, keyword, page, pageSize)
+	}
+
+	return s, func() { lib.Close() }
+}
