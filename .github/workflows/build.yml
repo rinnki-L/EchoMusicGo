@@ -483,10 +483,24 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          # 只上传文件：macOS/iOS 的 .app 是目录，gh release create 不接受目录
-          # （iOS 已在 build-ios 里打成 zip）。
-          mapfile -t files < <(find release-assets -type f | sort)
+          # 只上传可分发文件（macOS/iOS 的 .app 是目录，iOS 已在 build-ios 打成 zip）。
+          # 各平台同名文件（裸 echo-music-go、icon.png 等）平铺上传会被 Releases
+          # 拒绝（ReleaseAsset.name already exists）；只取分发件，同名加 artifact
+          # 目录名前缀去重。
+          stage="$(mktemp -d)"
+          declare -A seen
+          while IFS= read -r f; do
+            base="$(basename "$f")"
+            dir="$(basename "$(dirname "$f")")"
+            if [ -n "${seen[$base]:-}" ]; then base="$dir-$base"; fi
+            seen[$base]=1
+            cp "$f" "$stage/$base"
+          done < <(find release-assets -type f \
+            \( -name '*.tar.gz' -o -name '*.deb' -o -name '*.rpm' \
+               -o -name '*.dmg' -o -name '*.apk' -o -name '*.aab' -o -name '*.zip' \
+               -o -name '*setup*.exe' -o -name 'EchoMusicGo.exe' \) | sort)
+          ls -la "$stage"
           # 0.x 视为测试版：加 --prerelease（1.0 起不再加）。
           pre=""
           case "$TAG" in v0.*) pre="--prerelease";; esac
-          gh release create "$TAG" "${files[@]}" --title "$TAG" $pre --generate-notes
+          gh release create "$TAG" "$stage"/* --title "$TAG" $pre --generate-notes
