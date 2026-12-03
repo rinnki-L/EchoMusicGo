@@ -16,7 +16,7 @@ import (
 	"probe/store"
 )
 
-func buildKRC(t *testing.T, plain string) string {
+func buildKRC(t testing.TB, plain string) string {
 	t.Helper()
 	var buf bytes.Buffer
 	zw := zlib.NewWriter(&buf)
