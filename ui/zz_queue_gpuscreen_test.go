@@ -11,6 +11,7 @@ package ui
 //     go test -tags gpuscreen_queue ./ui -run TestQueueGPUFrames -count=1
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -43,7 +44,19 @@ func queueDemoSongs() []domain.SearchSong {
 }
 
 func queueDemoShell() (*Shell, *localQueue) {
-	s := NewShell(ShellDeps{Update: func(fn func()) { fn() }})
+	s := NewShell(ShellDeps{
+		Update: func(fn func()) { fn() },
+		MyPlaylists: func(context.Context) ([]PlaylistRow, error) {
+			return []PlaylistRow{
+				{CloudListID: 21, Title: "我喜欢的音乐", SongCount: 128, Kind: "owned"},
+				{CloudListID: 22, Title: "通勤路上", SongCount: 36, Kind: "owned"},
+				{CloudListID: 23, Title: "深夜写码", SongCount: 54, Kind: "owned"},
+			}, nil
+		},
+		PlaylistTracks: func(context.Context, uint64) ([]domain.SearchSong, error) {
+			return queueDemoSongs(), nil
+		},
+	})
 	s.loggedIn = true
 	s.motionLevel = motionOff
 	q := newLocalQueue(queueDemoSongs()...)
@@ -142,6 +155,25 @@ func TestMain(m *testing.M) {
 				q.Move([]int{2}, 0) // 当前曲「夜曲」拖到最前
 				s.nowPlaying, _ = q.Current()
 				s.notice = "已调整播放队列顺序"
+			})
+
+			// 7. 添加歌单到播放队列的抽屉。
+			shot("07-add-playlist", func() {
+				s.queueOpen = false
+				s.npOpen = true
+				s.npTab = npTabQueue
+				s.queueAdding = true
+				s.queueClearConfirm = false
+				s.notice = ""
+			})
+
+			// 8. 空队列：列出我的歌单，点一个整张开始播放。
+			shot("08-empty-playlists", func() {
+				s.npOpen = true
+				s.npTab = npTabQueue
+				s.queueAdding = false
+				q.Clear()
+				s.notice = ""
 			})
 
 			// 6. 「下一首播放」插入到当前曲之后（随机/单曲循环下一次强制播放）。

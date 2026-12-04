@@ -4,8 +4,10 @@ package ui
 // 覆盖当前曲高亮/切歌不变、单曲移出、清空二次确认、拖动提交顺序与空态。
 
 import (
+	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -58,7 +60,7 @@ func TestQueueDrawerRemoveAndCurrentIndex(t *testing.T) {
 	}
 
 	// 移出当前曲之前的行：当前曲 b 与索引一起前移，不应跳播。
-	if err := tt.Click("移出队列"); err != nil {
+	if err := tt.Click("从待播清单移除"); err != nil {
 		t.Fatalf("点击移出队列失败: %v", err)
 	}
 	tt.Frame()
@@ -71,7 +73,7 @@ func TestQueueDrawerRemoveAndCurrentIndex(t *testing.T) {
 	}
 
 	// 移出当前曲：音频不中断，播放栏不被下一首覆盖；索引落到下一首。
-	if err := tt.Click("移出队列"); err != nil {
+	if err := tt.Click("从待播清单移除"); err != nil {
 		t.Fatalf("点击移出当前曲失败: %v", err)
 	}
 	tt.Frame()
@@ -98,7 +100,7 @@ func TestQueueDrawerClearNeedsConfirm(t *testing.T) {
 	tt := ui.NewTester(ShellView(s), 900, 700)
 	tt.Frame()
 
-	if err := tt.Click("清空队列"); err != nil {
+	if err := tt.Click("清空待播"); err != nil {
 		t.Fatalf("点击清空队列失败: %v", err)
 	}
 	tt.Frame()
@@ -118,10 +120,10 @@ func TestQueueDrawerClearNeedsConfirm(t *testing.T) {
 	if s.nowPlaying.ID != "b" {
 		t.Fatalf("清空队列不应中断当前音频，nowPlaying=%s", s.nowPlaying.ID)
 	}
-	if !tt.HasText("队列为空") {
+	if !tt.HasText("还没有要播放的歌曲") {
 		t.Fatal("清空后应显示空态原因与下一步")
 	}
-	if tt.HasText("移出队列") || tt.HasText("清空队列") {
+	if tt.HasText("从待播清单移除") || tt.HasText("清空待播") {
 		t.Fatal("空队列不应再显示编辑动作")
 	}
 }
@@ -132,11 +134,11 @@ func TestQueueDrawerDragReorder(t *testing.T) {
 	tt := ui.NewTester(ShellView(s), 900, 700)
 	tt.Frame()
 
-	from, ok := tt.Find("1. 歌a  ·  歌手")
+	from, ok := tt.Find("歌a")
 	if !ok {
 		t.Fatal("找不到第 1 行")
 	}
-	to, ok := tt.Find("3. 歌c  ·  歌手")
+	to, ok := tt.Find("歌c")
 	if !ok {
 		t.Fatal("找不到第 3 行")
 	}
@@ -169,11 +171,11 @@ func TestNowPlayingQueuePaneSharesEdits(t *testing.T) {
 	s.motionLevel = motionOff
 	tt := ui.NewTester(ShellView(s), 1100, 720)
 	tt.Frame()
-	if !tt.HasText("待播清单 · 3") {
+	if !tt.HasText("共 3 首 · 接下来 1 首") {
 		t.Fatalf("待播清单标题不符：%q", tt.Texts())
 	}
 
-	if err := tt.Click("移出队列"); err != nil {
+	if err := tt.Click("从待播清单移除"); err != nil {
 		t.Fatalf("待播清单点击移出失败: %v", err)
 	}
 	tt.Frame()
@@ -182,7 +184,7 @@ func TestNowPlayingQueuePaneSharesEdits(t *testing.T) {
 		t.Fatalf("两处共用队列状态不符：index=%d now=%s", q.Index(), s.nowPlaying.ID)
 	}
 
-	if err := tt.Click("清空队列"); err != nil {
+	if err := tt.Click("清空待播"); err != nil {
 		t.Fatalf("待播清单点击清空失败: %v", err)
 	}
 	tt.Frame()
@@ -193,7 +195,7 @@ func TestNowPlayingQueuePaneSharesEdits(t *testing.T) {
 		t.Fatalf("待播清单确认清空失败: %v", err)
 	}
 	tt.Frame()
-	if q.Len() != 0 || !tt.HasText("队列为空") {
+	if q.Len() != 0 || !tt.HasText("还没有要播放的歌曲") {
 		t.Fatal("待播清单应显示空态")
 	}
 }
@@ -209,11 +211,11 @@ func TestNowPlayingQueueDragReorder(t *testing.T) {
 	if s.npQueueList.Reorder == nil {
 		t.Fatal("待播清单列表没有挂上拖动排序")
 	}
-	from, ok := tt.Find("1. 歌a  ·  歌手")
+	from, ok := tt.Find("歌a")
 	if !ok {
 		t.Fatal("待播清单找不到第 1 行")
 	}
-	to, ok := tt.Find("3. 歌c  ·  歌手")
+	to, ok := tt.Find("歌c")
 	if !ok {
 		t.Fatal("待播清单找不到第 3 行")
 	}
@@ -277,7 +279,7 @@ func TestQueuePanelsShareLiveOrder(t *testing.T) {
 	s.queueOpen = true
 	tt := ui.NewTester(ShellView(s), 1100, 720)
 	tt.Frame()
-	if err := tt.Click("移出队列"); err != nil {
+	if err := tt.Click("从待播清单移除"); err != nil {
 		t.Fatalf("抽屉移出失败: %v", err)
 	}
 	tt.Frame()
@@ -288,10 +290,145 @@ func TestQueuePanelsShareLiveOrder(t *testing.T) {
 	s.npOpen = true
 	s.npTab = npTabQueue
 	tt.Frame()
-	if !tt.HasText("待播清单 · 2") {
+	if !tt.HasText("共 2 首 · 接下来 1 首") {
 		t.Fatalf("待播清单应读到最新队列：%q", tt.Texts())
 	}
-	if tt.HasText("1. 歌a  ·  歌手") {
+	if _, ok := tt.Find("歌a"); ok {
 		t.Fatal("待播清单不应显示已移出的旧曲")
 	}
+}
+
+// npQueueShell 打开 Now Playing 待播清单页，可选登录与歌单依赖。
+func npQueueShell(t *testing.T, loggedIn bool, deps ShellDeps) (*Shell, *localQueue, *ui.Tester) {
+	t.Helper()
+	s, q := queueEditShell("a", "b", "c")
+	s.loggedIn = loggedIn
+	s.deps.MyPlaylists = deps.MyPlaylists
+	s.deps.PlaylistTracks = deps.PlaylistTracks
+	s.npOpen = true
+	s.npTab = npTabQueue
+	s.motionLevel = motionOff
+	tt := ui.NewTester(ShellView(s), 1100, 720)
+	tt.Frame()
+	return s, q, tt
+}
+
+// TestQueuePaneHeaderAndRowLayout 验表头计数、两行歌曲行与时长。
+func TestQueuePaneHeaderAndRowLayout(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	q := newLocalQueue(
+		withDuration(song("a", "歌a"), 225000),
+		withDuration(song("b", "歌b"), 61000),
+		song("c", "歌c"),
+	)
+	s.queue = q
+	q.SetIndex(1)
+	s.nowPlaying, _ = q.Current()
+	s.hasPlaying = true
+	s.npOpen = true
+	s.npTab = npTabQueue
+	s.motionLevel = motionOff
+	tt := ui.NewTester(ShellView(s), 1100, 720)
+	tt.Frame()
+	if !tt.HasText("共 3 首 · 接下来 1 首") {
+		t.Fatalf("表头计数不符：%q", tt.Texts())
+	}
+	if _, ok := tt.Find("歌a"); !ok {
+		t.Fatal("缺少歌名行")
+	}
+	if _, ok := tt.Find("3:45"); !ok {
+		t.Fatalf("缺少时长：%q", tt.Texts())
+	}
+	if _, ok := tt.Find("1:01"); !ok {
+		t.Fatalf("缺少第二首时长：%q", tt.Texts())
+	}
+}
+
+// TestQueueAddPlaylistDrawer 验添加歌单抽屉只列我的歌单，选中后追加到队尾。
+func TestQueueAddPlaylistDrawer(t *testing.T) {
+	var gotID uint64
+	deps := ShellDeps{
+		MyPlaylists: func(context.Context) ([]PlaylistRow, error) {
+			return []PlaylistRow{
+				{CloudListID: 7, Title: "通勤路上", SongCount: 2},
+				{CloudListID: 8, Title: "深夜写码", SongCount: 1},
+			}, nil
+		},
+		PlaylistTracks: func(_ context.Context, id uint64) ([]domain.SearchSong, error) {
+			gotID = id
+			return []domain.SearchSong{song("x", "歌x"), song("y", "歌y")}, nil
+		},
+	}
+	s, q, tt := npQueueShell(t, true, deps)
+	if err := tt.Click("添加歌单"); err != nil {
+		t.Fatalf("点添加歌单失败：%v", err)
+	}
+	waitQueueLists(t, s, tt)
+	if !tt.HasText("添加歌单到播放列表") || !tt.HasText("加入播放队列 通勤路上") {
+		t.Fatalf("添加歌单抽屉内容不符：%q", tt.Texts())
+	}
+	if err := tt.Click("加入播放队列 通勤路上"); err != nil {
+		t.Fatalf("点歌单失败：%v", err)
+	}
+	tt.Frame()
+	if gotID != 7 {
+		t.Fatalf("应载入歌单 7，实际 %d", gotID)
+	}
+	assertQueueEditIDs(t, q, "a", "b", "c", "x", "y")
+	if s.queueAdding {
+		t.Fatal("添加后抽屉应关闭")
+	}
+	if !tt.HasText("已添加歌单《通勤路上》的 2 首到播放队列") {
+		t.Fatalf("缺少添加成功提示：%q", tt.Texts())
+	}
+}
+
+// TestQueueEmptyListsMyPlaylists 验空队列时列出我的歌单，点一个整张播放。
+func TestQueueEmptyListsMyPlaylists(t *testing.T) {
+	deps := ShellDeps{
+		MyPlaylists: func(context.Context) ([]PlaylistRow, error) {
+			return []PlaylistRow{{CloudListID: 9, Title: "收藏集", SongCount: 2}}, nil
+		},
+		PlaylistTracks: func(context.Context, uint64) ([]domain.SearchSong, error) {
+			return []domain.SearchSong{song("p", "歌p"), song("q", "歌q")}, nil
+		},
+	}
+	s, q, tt := npQueueShell(t, true, deps)
+	q.Clear()
+	tt.Frame()
+	waitQueueLists(t, s, tt)
+	if !tt.HasText("还没有要播放的歌曲") || !tt.HasText("从你的歌单开始播放") {
+		t.Fatalf("空队列引导文案不符：%q", tt.Texts())
+	}
+	if _, ok := tt.Find("播放歌单 收藏集"); !ok {
+		t.Fatalf("空队列应列出我的歌单：%q", tt.Texts())
+	}
+	if err := tt.Click("播放歌单 收藏集"); err != nil {
+		t.Fatalf("点歌单开播失败：%v", err)
+	}
+	tt.Frame()
+	assertQueueEditIDs(t, q, "p", "q")
+	if s.nowPlaying.ID != "p" {
+		t.Fatalf("应从第一首开始播，nowPlaying=%s", s.nowPlaying.ID)
+	}
+}
+
+// waitQueueLists 等异步的我的歌单加载落地，并再出一帧。
+func waitQueueLists(t *testing.T, s *Shell, tt *ui.Tester) {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		if s.queueListsState == stateLoaded || s.queueListsState == stateError {
+			tt.Frame()
+			return
+		}
+		time.Sleep(time.Millisecond)
+		tt.Frame()
+	}
+	t.Fatal("我的歌单加载超时")
+}
+
+// withDuration 给测试歌曲补时长（毫秒）。
+func withDuration(s domain.SearchSong, ms uint64) domain.SearchSong {
+	s.DurationMS = &ms
+	return s
 }

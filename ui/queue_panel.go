@@ -43,6 +43,8 @@ func queueStageStyle(accent, white ui.Color) queueStyle {
 
 // queueListBody 渲染队列列表本身（调用方负责标题/空态/清空确认）。
 // list 由抽屉和 Now Playing 各自持有，避免同一帧两个 List 共用一个状态。
+// 行按 Cloudy ui_queue.go：封面 + 歌名/歌手两行 + 时长 + 移出；当前曲用
+// accent 底色高亮，点行切歌，按住行拖动排序。
 func (s *Shell) queueListBody(c *ui.Context, list *ui.ListState, st queueStyle) {
 	items := s.queue.Items()
 	idx := s.queue.Index()
@@ -53,49 +55,48 @@ func (s *Shell) queueListBody(c *ui.Context, list *ui.ListState, st queueStyle) 
 		j := i
 		playing := !detached && i == idx
 		row := mapRows([]domain.SearchSong{song})[0]
-		line := fmt.Sprintf("%d. %s", i+1, row.Title)
-		if row.Artists != "" {
-			line += "  ·  " + row.Artists
-		}
-		if row.Duration != "" {
-			line += "  ·  " + row.Duration
-		}
-		body := ui.Row(c).FillWidth().Height(46).Gap(8).Padding(2, 8).
-			Radius(ControlRadius).Label(line)
+		body := ui.ButtonBase(c.Key(queueItemKey(items, i))).Height(58).FillWidth().
+			Padding(2, 10).Gap(14).Radius(14).AlignItems(ui.Center).FocusRing(false).
+			Label(row.Title)
+		bg := st.surface.Alpha(0)
 		switch {
 		case playing && st.dark:
-			body = body.Background(st.text.Alpha(0.16))
+			bg = st.text.Alpha(0.12)
 		case playing:
-			body = body.Background(selectedTone(st.accent))
+			bg = selectedTone(st.accent)
 		case body.Hovered():
-			body = body.Background(st.surface)
+			bg = st.surface
 		}
+		body = body.Background(body.AnimateColor("bg", bg, motionAnim(motionHover)))
 		body.Children(func() {
-			if playing {
-				icon := st.accent
-				if st.dark {
-					icon = st.text
+			s.coverElem(c, song.CoverURL, 42, 42, CoverMedia)
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
+				titleColor := st.text
+				weight := 600
+				if playing {
+					weight = 700
+					if !st.dark {
+						titleColor = st.accent
+					}
 				}
-				ui.Icon(c, iconPlay).Size(12, 12).TextColor(icon)
-			}
-			s.coverElem(c, song.CoverURL, 32, 32, CoverMedia)
-			titleColor := st.text
-			weight := 500
-			if playing {
-				weight = 700
-				if !st.dark {
-					titleColor = st.accent
+				ui.Text(c, row.Title).FontSize(14).FontWeight(weight).TextColor(titleColor).
+					SingleLine().MinWidth(0)
+				if row.Artists != "" {
+					ui.Text(c, row.Artists).FontSize(12.5).TextColor(st.muted).SingleLine().MinWidth(0)
 				}
+			})
+			if row.Duration != "" {
+				ui.Text(c, row.Duration).FontSize(12).FontFeatures("tnum").
+					TextColor(st.muted).Shrink(0)
 			}
-			ui.Text(c, line).Grow(1).MaxLines(1).FontWeight(weight).TextColor(titleColor)
-			if iconButtonColor(c, iconMinus, "移出队列", "从队列移出", st.muted).Clicked() {
+			if iconButtonColor(c, iconClose, "从待播清单移除", "从待播清单移除（当前曲继续播）", st.muted.Alpha(0.7)).Clicked() {
 				s.removeQueueRow(j)
 			}
 		})
-		if body.RowClicked() {
+		if body.RowClicked() && !playing {
 			s.jumpQueue(j)
 		}
-	}).Grow(1)
+	}).Grow(1).Padding(6, 0, 32, 0).Gap(2)
 }
 
 // prepareQueueReorder 给队列列表挂上拖动排序；少于两首或依赖不可用时只读。
@@ -168,7 +169,7 @@ func (s *Shell) removeQueueRow(i int) {
 	s.refresh()
 }
 
-// queueClearEntry 是标题栏里的「清空队列」图标；确认态时把入口收进下方确认行。
+// queueClearEntry 是标题栏里的「清空待播」胶囊；确认态时把入口收进下方确认行。
 func (s *Shell) queueClearEntry(c *ui.Context, st queueStyle) {
 	if s.queue == nil || s.queue.Len() == 0 {
 		s.queueClearConfirm = false
@@ -177,7 +178,12 @@ func (s *Shell) queueClearEntry(c *ui.Context, st queueStyle) {
 	if s.queueClearConfirm {
 		return
 	}
-	if iconButtonColor(c, iconTrash, "清空队列", "清空播放队列", st.muted).Clicked() {
+	bg, fg := st.surface, st.muted
+	if st.dark {
+		bg, fg = ui.RGBA(255, 255, 255, 0.1), st.text.Alpha(0.85)
+	}
+	if pillButton(c, nil, "清空待播", bg, fg).
+		Tooltip("清空整个播放列表；当前音频继续播完，之后不再自动续播").Clicked() {
 		s.queueClearConfirm = true
 		s.refresh()
 	}
@@ -227,5 +233,5 @@ func (s *Shell) confirmClearQueue() {
 
 // queueEmptyText 是两处面板共用的空态文案。
 func queueEmptyText() string {
-	return "队列为空：搜索或打开歌单后点一首歌，就会出现在这里。"
+	return "还没有要播放的歌曲：搜索或打开歌单后点一首歌，就会出现在这里。"
 }

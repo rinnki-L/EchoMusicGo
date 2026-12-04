@@ -391,14 +391,24 @@ type shellArtist struct {
 // shellQueue 收纳 Shell 中「队列抽屉 / 歌词」领域的字段（匿名嵌入，s.field 访问不变）。
 type shellQueue struct {
 	// --- 队列抽屉 / 歌词 ---
-	queueOpen    bool
-	queueList    ui.ListState
-	lyricsOpen   bool
-	lyricDoc     *LyricDoc
-	lyricsState  searchState
-	lyricsErr    string
-	lyricsGen    uint64
-	lyricsSongID string
+	queueOpen  bool
+	queueList  ui.ListState
+	lyricsOpen bool
+	// --- 待播清单的「添加歌单」与空队列歌单 ---
+	// queueAdding 是「添加歌单到播放列表」抽屉的开关。
+	queueAdding bool
+	// queueLists 是我自己的歌单（含喜欢），供抽屉与空队列列表使用。
+	queueLists      []PlaylistRow
+	queueListsState searchState
+	queueListsErr   string
+	queueListsGen   uint64
+	// queuePlaylistID 是正在载入的歌单 ID（0 表示空闲），用来禁用重复点击。
+	queuePlaylistID uint64
+	lyricDoc        *LyricDoc
+	lyricsState     searchState
+	lyricsErr       string
+	lyricsGen       uint64
+	lyricsSongID    string
 }
 
 // shellNowPlaying 收纳 Shell 中「Now Playing 全屏层：npBackground 取八景之一，npTab 为五个页签之一，」领域的字段（匿名嵌入，s.field 访问不变）。
