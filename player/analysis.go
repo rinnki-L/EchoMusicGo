@@ -83,6 +83,13 @@ type analyzer struct {
 	chroma   [12]float64
 	keyN     int
 	rate     int
+
+	// 积分响度：把分块的 K 加权均方累计成 100 ms 一步，供分析页显示
+	// 「已测」整段响度。只统计分析开启期间真正听过的部分，不是离线扫全曲。
+	loudSteps  []float64
+	loudAcc    float64 // 当前步累计的均方
+	loudFrames int     // 当前步累计的帧数
+	loudStep   int     // 一步的帧数（100 ms）
 }
 
 func newAnalyzer(rate int) *analyzer {
@@ -91,6 +98,8 @@ func newAnalyzer(rate int) *analyzer {
 		fl:    make([]complex128, fftSize),
 		fr:    make([]complex128, fftSize),
 		rate:  rate,
+		// 100 ms 一步，与 loudMeter 的积分口径一致。
+		loudStep: max(1, rate/10),
 	}
 	for i := range an.slots {
 		an.slots[i].chunk = -1
@@ -186,7 +195,25 @@ func (an *analyzer) analyze(chunk int64, l, r []float32, window *[fftSize]float3
 	slot.low = float32(low / float64(lowBands))
 	an.mu.Lock()
 	an.slots[chunk%anSlots] = slot
+	an.loudAcc += kms
+	an.loudFrames += fftSize
+	if an.loudFrames >= an.loudStep {
+		an.loudSteps = append(an.loudSteps, an.loudAcc/float64(an.loudFrames))
+		an.loudAcc, an.loudFrames = 0, 0
+	}
 	an.mu.Unlock()
+}
+
+// integratedLoudness 返回已测部分的积分响度（LUFS）与相对 -18 LUFS 的增益。
+func (an *analyzer) integratedLoudness() (lufs, gain float64, ok bool) {
+	an.mu.RLock()
+	steps := append([]float64(nil), an.loudSteps...)
+	an.mu.RUnlock()
+	lufs, ok = integratedOfSteps(steps)
+	if !ok {
+		return 0, 0, false
+	}
+	return lufs, loudRef - lufs, true
 }
 
 func (an *analyzer) pitch(l, r []float32) {
@@ -402,6 +429,23 @@ func (p *Player) AnalysisChroma() ([12]float32, float64) {
 	return out, float64(an.keyN) * anKeySize / float64(an.rate)
 }
 
+// AnalysisIntegratedLoudness 返回分析开启期间已测部分的积分响度（LUFS）
+// 与相对 -18 LUFS 的增益；数据不足或全静音时 ok=false。
+// 它不是离线扫全曲的「整首响度」，而是听到哪里算到哪里。
+func (p *Player) AnalysisIntegratedLoudness() (lufs, gain float64, ok bool) {
+	p.mu.Lock()
+	tap := p.tap
+	p.mu.Unlock()
+	if tap == nil {
+		return 0, 0, false
+	}
+	an := tap.currentAnalyzer()
+	if an == nil {
+		return 0, 0, false
+	}
+	return an.integratedLoudness()
+}
+
 // SourceFormat 返回正在播放音源的采样率与位深（位深未知时为 0）。
 func (p *Player) SourceFormat() (rate, bits int) {
 	p.mu.Lock()
@@ -475,13 +519,12 @@ func (m *loudMeter) feed(samples []float32) {
 
 func lufsOf(power float64) float64 { return -0.691 + 10*math.Log10(power) }
 
-// IntegratedLUFS 返回整段的积分响度（LUFS），太短或太静则 ok=false。
-// 供测试与「整首响度」使用。
-func (m *loudMeter) integrated() (float64, bool) {
-	steps := m.steps
-	if m.n > m.step/2 {
-		steps = append(steps, m.sum/float64(m.n))
-	}
+// loudRef 是均衡的参考响度（LUFS）：增益把曲目拉向它。
+const loudRef = -18.0
+
+// integratedOfSteps 按 EBU R128 的 -70 绝对门限与 -10 LU 相对门限，
+// 从 100 ms 步长的均方求积分响度。
+func integratedOfSteps(steps []float64) (float64, bool) {
 	var blocks []float64
 	for i := 0; i+4 <= len(steps); i++ {
 		blocks = append(blocks, (steps[i]+steps[i+1]+steps[i+2]+steps[i+3])/4)
@@ -509,6 +552,16 @@ func (m *loudMeter) integrated() (float64, bool) {
 		return 0, false
 	}
 	return lufsOf(sum / float64(n)), true
+}
+
+// IntegratedLUFS 返回整段的积分响度（LUFS），太短或太静则 ok=false。
+// 供测试与「整首响度」使用。
+func (m *loudMeter) integrated() (float64, bool) {
+	steps := m.steps
+	if m.n > m.step/2 {
+		steps = append(steps, m.sum/float64(m.n))
+	}
+	return integratedOfSteps(steps)
 }
 
 // ---- 节奏（BPM） ----

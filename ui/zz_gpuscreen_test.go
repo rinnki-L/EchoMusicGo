@@ -18,6 +18,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -38,6 +39,7 @@ func gpuDemoSongs() []domain.SearchSong {
 		out = append(out, domain.SearchSong{SongSummary: domain.SongSummary{
 			ID: fmt.Sprintf("%d", 1000+i), Hash: "a1b2c3d4e5f60718293a4b5c6d7e8f90",
 			Title: n, AlbumID: "222",
+			AlbumTitle: func() *string { v := "叶惠美"; return &v }(),
 			Artists:    []domain.ArtistRef{{Name: "周杰伦"}},
 			DurationMS: func() *uint64 { v := uint64(225000); return &v }(),
 		}})
@@ -62,7 +64,15 @@ func (p *gpuDemoPlayer) Position() time.Duration { return p.pos }
 func (p *gpuDemoPlayer) Duration() time.Duration { return p.dur }
 func (p *gpuDemoPlayer) Seek(t time.Duration)    { p.pos = t }
 func (p *gpuDemoPlayer) Analysis() (player.Analysis, bool) {
-	return p.an, true
+	out := p.an
+	// 让各频段随时间起伏，瀑布截出来才有纹理（真机是解码 PCM 自然变化）。
+	now := float64(time.Now().UnixNano()%int64(time.Second)) / float64(time.Second)
+	for b := 2; b < 48; b++ {
+		k := float32(0.55 + 0.45*math.Sin(now*7+float64(b)*0.55))
+		out.L[b] *= k
+		out.R[b] *= k
+	}
+	return out, true
 }
 func (p *gpuDemoPlayer) AnalysisLows(dst []float32) (int, float64) {
 	// 造一段稳定的 120 BPM 低频，让 BPM 有值。
@@ -87,6 +97,9 @@ func (p *gpuDemoPlayer) AnalysisChroma() ([12]float32, float64) {
 	}
 	return ch, 12
 }
+func (p *gpuDemoPlayer) AnalysisIntegratedLoudness() (float64, float64, bool) {
+	return -13.2, -4.8, true
+}
 func (p *gpuDemoPlayer) SourceFormat() (int, int) { return 44100, 16 }
 
 func gpuDemoShell() *Shell {
@@ -99,10 +112,19 @@ func gpuDemoShell() *Shell {
 	s.hasPlaying = true
 	s.loggedIn = true
 	p := &gpuDemoPlayer{playing: true, pos: 32 * time.Second, dur: 225 * time.Second}
-	p.an.L[6], p.an.L[12], p.an.L[20], p.an.L[30], p.an.L[44] = 0.85, 0.7, 0.55, 0.4, 0.25
-	p.an.R[6], p.an.R[12], p.an.R[20], p.an.R[30], p.an.R[44] = 0.75, 0.65, 0.6, 0.35, 0.2
+	// 一条有坡度的宽带频谱（更像真实音乐），让瀑布/频谱截图有内容。
+	for b := 2; b < 48; b++ {
+		amp := 0.95 * math.Exp(-float64(b)/70) * (0.75 + 0.25*math.Abs(math.Sin(float64(b)*1.7)))
+		p.an.L[b], p.an.R[b] = float32(amp), float32(amp*0.82)
+	}
 	p.an.RmsL, p.an.RmsR, p.an.Low, p.an.Peak, p.an.Corr = 0.32, 0.29, 0.6, 0.92, 0.88
 	s.player = p
+	// 预填 30 秒响度环，截图里曲线与动态读数才有内容（真机是播放中自然填满）。
+	for i := range s.an.loud {
+		s.an.loud[i] = npLufsShown(-18 + 5*math.Sin(float64(i)*0.21))
+	}
+	s.an.loudN = npLoudSlots
+	s.an.loudI = 0
 	s.lyricsSongID = s.nowPlaying.ID
 	s.lyricDoc = &LyricDoc{Lines: []LyricLine{
 		{At: 0, Text: "故事的小黄花"},
@@ -174,7 +196,11 @@ func TestMain(m *testing.M) {
 					return // 已截过，续跑时跳过
 				}
 				w.Update(func() { gpuApply(s, tab, style, scene, sparks, paused, comments) })
-				time.Sleep(700 * time.Millisecond)
+				wait := 700 * time.Millisecond
+				if tab == npTabAnalysis {
+					wait = 2600 * time.Millisecond // 让瀑布/响度攒出足够的列
+				}
+				time.Sleep(wait)
 				png, err := w.CapturePage()
 				if err != nil {
 					fmt.Println("capture", name, err)

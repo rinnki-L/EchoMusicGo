@@ -5,6 +5,10 @@ package ui
 
 import (
 	"context"
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -18,10 +22,12 @@ import (
 // fakeAnalysisPlayer 满足 PlayerControl + npAnalyzer。
 type fakeAnalysisPlayer struct {
 	fakePlayer
-	an   player.Analysis
-	anOK bool
-	rate int
-	bits int
+	an      player.Analysis
+	anOK    bool
+	rate    int
+	bits    int
+	chroma  [12]float32
+	chromaS float64
 }
 
 func (p *fakeAnalysisPlayer) Analysis() (player.Analysis, bool) { return p.an, p.anOK }
@@ -37,7 +43,10 @@ func (p *fakeAnalysisPlayer) AnalysisLoudness() (float64, float64, bool) {
 }
 func (p *fakeAnalysisPlayer) AnalysisPeak(seconds float64) float32 { return 0.5 }
 func (p *fakeAnalysisPlayer) AnalysisChroma() ([12]float32, float64) {
-	return [12]float32{}, 0
+	return p.chroma, p.chromaS
+}
+func (p *fakeAnalysisPlayer) AnalysisIntegratedLoudness() (float64, float64, bool) {
+	return -13.5, -4.5, true
 }
 func (p *fakeAnalysisPlayer) SourceFormat() (int, int) { return p.rate, p.bits }
 
@@ -288,5 +297,137 @@ func TestNowPlayingOpensOnlyWithTrack(t *testing.T) {
 	}
 	if s.notice == "" {
 		t.Fatal("应提示先播放")
+	}
+}
+
+// TestAnalysisPanePortLayout 验分析页按参考构图渲染关键文案，且缩放后控件仍可点。
+func TestAnalysisPanePortLayout(t *testing.T) {
+	s, p := npTestShell(t, ShellDeps{})
+	tt := openNP(t, s)
+	if err := tt.Click("分析"); err != nil {
+		t.Fatalf("进入分析页失败：%v", err)
+	}
+	tt.Frame()
+	for _, want := range []string{"正在播放", "晴天"} {
+		if !tt.HasText(want) {
+			t.Fatalf("分析页缺 %q：%q", want, tt.Texts())
+		}
+	}
+	if _, ok := tt.Find("上一首"); !ok {
+		t.Fatal("分析页缺上一首按钮")
+	}
+	if _, ok := tt.Find("下一首"); !ok {
+		t.Fatal("分析页缺下一首按钮")
+	}
+	if _, ok := tt.Find("暂停"); !ok {
+		t.Fatal("播放中应显示暂停按钮")
+	}
+	if err := tt.Click("暂停"); err != nil {
+		t.Fatalf("点暂停失败：%v", err)
+	}
+	tt.Frame()
+	if p.playing {
+		t.Fatal("点暂停后仍在播放")
+	}
+}
+
+// TestAnalysisScaleDropsLyricsWhenShort 验紧凑窗口退到不含歌词的构图。
+func TestAnalysisScaleDropsLyricsWhenShort(t *testing.T) {
+	s, tall := analysisScale(1100, 624, 10)
+	if tall != anTightH {
+		t.Fatalf("1100×624 应用紧凑构图，得 tall=%.0f", tall)
+	}
+	if s < 0.4 || s > 1.1 {
+		t.Fatalf("缩放 %.2f 越界", s)
+	}
+	if _, tall := analysisScale(1100, 1100, 10); tall != anH {
+		t.Fatalf("高窗口应保留歌词构图，得 tall=%.0f", tall)
+	}
+}
+
+// TestAnalysisReadingsFill 验十二项读数、整段响度与动态范围被填上。
+func TestAnalysisReadingsFill(t *testing.T) {
+	s, p := npTestShell(t, ShellDeps{})
+	p.anOK = true
+	p.an.L[10] = 0.8
+	p.an.L[20] = 0.6
+	p.an.RmsL, p.an.RmsR, p.an.Low = 0.3, 0.3, 0.5
+	p.chroma = [12]float32{1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1}
+	p.chromaS = 12
+	base := time.Unix(2000, 0)
+	for i := 0; i < 70; i++ {
+		if i%2 == 0 {
+			p.an.RmsL, p.an.RmsR = 0.05, 0.05
+		} else {
+			p.an.RmsL, p.an.RmsR = 0.5, 0.5
+		}
+		s.an.step(base.Add(time.Duration(i)*100*time.Millisecond), p, "song-1")
+	}
+	if !s.an.songOK || s.an.songLUFS != -13.5 {
+		t.Fatalf("整段响度未读到：ok=%v lufs=%.1f", s.an.songOK, s.an.songLUFS)
+	}
+	if s.an.dr <= 0 {
+		t.Fatal("动态范围应大于 0")
+	}
+	if s.an.key == "" {
+		t.Fatal("调性未测出")
+	}
+	got := s.anReadings()
+	if got[0] == "--" || got[2] == "--" || got[8] == "--" {
+		t.Fatalf("读数未填：%v", got)
+	}
+	if got[11] != "-02:28" {
+		t.Fatalf("剩余时间 %q，期望 -02:28", got[11])
+	}
+}
+
+// TestDynamicRange 验动态范围算法：静音/过短为 0，响轻交替为正。
+func TestDynamicRange(t *testing.T) {
+	ring := make([]float32, npLoudSlots)
+	for i := 0; i < 100; i++ {
+		if i%2 == 0 {
+			ring[i] = 0.05
+		} else {
+			ring[i] = 0.5
+		}
+	}
+	if dr := dynamicRange(ring, 100, 100); dr <= 0 {
+		t.Fatalf("响轻交替应有动态范围，得 %.1f", dr)
+	}
+	if dr := dynamicRange(ring, 0, 10); dr != 0 {
+		t.Fatalf("样本不足应返回 0，得 %.1f", dr)
+	}
+}
+
+// TestAnalysisGramAccumulates 验分析页连续出帧时瀑布真的在推列。
+func TestAnalysisGramAccumulates(t *testing.T) {
+	s := npFrameShell(t)
+	s.npTab = npTabAnalysis
+	if p, ok := s.player.(*fakeAnalysisPlayer); ok {
+		for b := 2; b < 48; b++ {
+			amp := 0.8 * math.Exp(-float64(b)/24) * (0.62 + 0.38*math.Abs(math.Sin(float64(b)*1.7)))
+			p.an.L[b], p.an.R[b] = float32(amp), float32(amp*0.82)
+		}
+	}
+	tt := ui.NewTester(ShellView(s), 1100, 720)
+	tt.Frame()
+	tt.Advance(3 * time.Second)
+	tt.Frame()
+	if s.an.gramCols < 50 {
+		t.Fatalf("3 秒内瀑布只推了 %d 列，期望 > 50", s.an.gramCols)
+	}
+	if s.an.loudN < 25 {
+		t.Fatalf("3 秒内响度环只攒了 %d 点", s.an.loudN)
+	}
+	if dir := os.Getenv("ECHO_ANALYSIS_PNG"); dir != "" {
+		os.MkdirAll(dir, 0755)
+		f, err := os.Create(filepath.Join(dir, "analysis-software.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

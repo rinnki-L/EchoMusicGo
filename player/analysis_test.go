@@ -81,6 +81,38 @@ func TestAnalyzerSine(t *testing.T) {
 	}
 }
 
+func TestAnalyzerIntegratedLoudness(t *testing.T) {
+	const rate = 48000
+	an := newAnalyzer(rate)
+	// 2 秒 1 kHz 正弦，积分响度应可测；加倍振幅应约 +6 LU。
+	an2 := newAnalyzer(rate)
+	feedChunks(an, synth(rate, rate*2, 1000, 0.25))
+	feedChunks(an2, synth(rate, rate*2, 1000, 0.5))
+	lufs, gain, ok := an.integratedLoudness()
+	if !ok {
+		t.Fatal("2 秒正弦应可测积分响度")
+	}
+	if lufs < -40 || lufs > 0 {
+		t.Fatalf("LUFS %.1f 超出合理范围", lufs)
+	}
+	if math.Abs(gain-(loudRef-lufs)) > 1e-9 {
+		t.Fatalf("增益 %.2f 与参考 %.2f 不符", gain, loudRef-lufs)
+	}
+	loud2, _, ok2 := an2.integratedLoudness()
+	if !ok2 {
+		t.Fatal("加倍振幅应可测积分响度")
+	}
+	if d := loud2 - lufs; math.Abs(d-6.02) > 0.5 {
+		t.Fatalf("振幅加倍后响度差 %.2f LU，期望约 6", d)
+	}
+	// 静音没有积分响度。
+	sil := newAnalyzer(rate)
+	feedChunks(sil, make([]float32, rate*2*2))
+	if _, _, ok := sil.integratedLoudness(); ok {
+		t.Fatal("静音不应有积分响度")
+	}
+}
+
 func TestAnalyzerSilence(t *testing.T) {
 	const rate = 48000
 	an := newAnalyzer(rate)

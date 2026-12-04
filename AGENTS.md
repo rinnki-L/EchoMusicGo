@@ -110,7 +110,7 @@ go run ./tools/livecheck -smoke   # 真机冒烟，需登录态
 - **传输/解码**：`apiutil` 负责 Origin/Endpoint/签名/加密/验证/SID-EDT 指纹；`domain/jsonutil` 是容错解码统一入口。
 - **业务/存储**：`services` 有 auth/library/discovery/playback/search/album/artist/history/account/cloud/comment/favorite/playlist write 等编排；`store` 用 JSON 存设备/凭证/偏好/搜索历史（凭证 0600、目录 0700），SQLite（`modernc.org/sqlite`，纯 Go）存歌曲/歌单/曲目/播放历史。
 - **播放器**：WAV/mp3/flac/aac/mp4/vorbis；HTTP Range 分块 `io.ReadSeeker`（256 KiB 块、LRU、Seek 不从头下），`Preload`/`SetNext` 自动续播；`player/analysis.go` 旁路 PCM 供频谱/LUFS/BPM/调性分析。
-- **UI**：复用 Cloudy 设计系统，不再追求 EchoMusicNext QML 像素级对齐。默认页「为你推荐」（台历 deck + 今日推荐 + 官方榜单 + 新歌/新碟/风格/编辑精选）；左侧栏固定入口 + 可折叠歌单 + 账号菜单；`Ctrl+K` 命令面板；Now Playing 五页签（歌词/律动/分析/待播清单/选歌）+ 评论抽屉 + 八景 shader；另有设置、搜索、歌单/专辑/歌手、云盘、最近播放、MV、评论、桌面歌词、托盘/迷你窗。Cloudy 专属但本仓库无后端的模块不搬，见 `docs/architecture/11-cloudy-only.md`。
+- **UI**：复用 Cloudy 设计系统，不再追求 EchoMusicNext QML 像素级对齐。默认页「为你推荐」（台历 deck + 今日推荐 + 官方榜单 + 新歌/新碟/风格/编辑精选）；左侧栏固定入口 + 可折叠歌单 + 账号菜单；`Ctrl+K` 命令面板；Now Playing 五页签（歌词/律动/分析/待播清单/选歌；分析页按 Cloudy 固定构图：旋转唱片、频谱+频率刻度、瀑布、响度、四路电平、十二项读数、悬停提示）+ 评论抽屉 + 八景 shader；另有设置、搜索、歌单/专辑/歌手、云盘、最近播放、MV、评论、桌面歌词、托盘/迷你窗。Cloudy 专属但本仓库无后端的模块不搬，见 `docs/architecture/11-cloudy-only.md`。
 - **已真机验证**（KDE Wayland）：Cloudy 首页/侧栏/播放栏/歌曲行/菜单/对话框/toast；Now Playing 五页签/八景 GPU 截图；列表多选、歌单选择、自建歌单拖拽；队列抽屉/待播清单/清空/下一首插入。只读 livecheck 链路曾用真实登录态跑通（登录态不进 git/日志）。
 - **仍待验 / 已知缺口**：会改账号数据的操作（红心写默认收藏歌单、评论发/回复/删、批量收藏/移出/加入歌单）需用户在场真网手验；头像上传依赖的外部 BSS 传输未接入（返回 `KindUnsupported`）；MV 画质切换/相关推荐、歌词皮肤未做；Windows/macOS 真机与 X11 未验。
 
