@@ -220,6 +220,10 @@ func TestMain(m *testing.M) {
 			shot("06-analysis-pause", npTabAnalysis, 0, 0, false, true, false)
 			shot("07-queue", npTabQueue, 0, 0, false, false, false)
 			shot("08-wall", npTabWall, 0, 0, false, false, false)
+			w.Update(func() { s.npWall.find.query = "夜" })
+			shot("09-wall-search", npTabWall, 0, 0, false, false, false)
+			// 搜索后墙对准「夜曲」；清掉搜索，免得影响后续背景截图。
+			w.Update(func() { s.npWall.find.query = "" })
 			shot("09-comments", npTabLyrics, 0, 0, false, false, true)
 			for i := 0; i <= len(npSceneLabels); i++ {
 				shot(fmt.Sprintf("bg-%d", i), npTabLyrics, 0, i, false, false, false)

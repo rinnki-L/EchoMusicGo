@@ -79,6 +79,7 @@ var (
 	iconPlus        = iconSVG(`<path d="M12 5v14M5 12h14"/>`)
 	iconCheck       = iconSVG(`<path d="m5 12 5 5L20 7"/>`)
 	iconChevronDown = iconSVG(`<path d="m6 9 6 6 6-6"/>`)
+	iconChevronUp   = iconSVG(`<path d="m6 15 6-6 6 6"/>`)
 	iconArrowUp     = iconSVG(`<path d="M12 19V5M5 12l7-7 7 7"/>`)
 	iconArrowDown   = iconSVG(`<path d="M12 5v14M19 12l-7 7-7-7"/>`)
 	iconThumbsDown  = iconSVG(`<path d="M17 14V2"/>` +

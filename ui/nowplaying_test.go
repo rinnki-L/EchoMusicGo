@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"image/png"
 	"math"
 	"os"
@@ -187,7 +188,7 @@ func TestNowPlayingCommentDrawer(t *testing.T) {
 	}
 }
 
-func TestNowPlayingWallFilter(t *testing.T) {
+func TestNowPlayingWallSearchDims(t *testing.T) {
 	s, _ := npTestShell(t, ShellDeps{})
 	tt := openNP(t, s)
 	if err := tt.Click("选歌"); err != nil {
@@ -197,13 +198,77 @@ func TestNowPlayingWallFilter(t *testing.T) {
 	if !tt.HasText("晴天") || !tt.HasText("下雨") {
 		t.Fatalf("封面墙未显示队列歌曲：%q", tt.Texts())
 	}
-	s.npWall.query = "晴"
+	s.npWall.find.query = "晴"
 	tt.Frame()
-	if !tt.HasText("晴天") {
-		t.Fatal("过滤后应显示晴天")
+	f := &s.npWall.find
+	if !f.finding() || len(f.found) != 1 || f.current() != 0 {
+		t.Fatalf("搜索应匹配第 0 首：finding=%v found=%v at=%d", f.finding(), f.found, f.at)
 	}
-	if tt.HasText("下雨") {
-		t.Fatal("过滤后不应显示下雨")
+	// 参考是「匹配发亮、其余变暗」，不把不匹配的封面从墙里删掉。
+	if !tt.HasText("晴天") || !tt.HasText("下雨") {
+		t.Fatalf("搜索时封面仍在，只按匹配变暗：%q", tt.Texts())
+	}
+}
+
+// TestWallLayout 验封面墙按 2.5 倍纵横比铺列，短队列居中。
+func TestWallLayout(t *testing.T) {
+	l := layWall(20, 1100, 500, 72, 112)
+	if l.cols != 8 || l.rows != 3 {
+		t.Fatalf("20 首应排 8×3，得 %d×%d", l.cols, l.rows)
+	}
+	mid := l.centre(0, 1100, 500, 72, 112)
+	if p := l.clamp(ui.Point{X: -99999, Y: 99999}); p.Y != l.bounds.Y+l.bounds.H {
+		t.Fatalf("越界应夹到边界：%+v bounds=%+v", p, l.bounds)
+	}
+	_ = mid
+	one := layWall(1, 1100, 500, 72, 112)
+	if one.cols != 1 || one.rows != 1 || one.bounds.W != 0 || one.bounds.H != 0 {
+		t.Fatalf("单曲应居中且无可拖范围：%+v", one)
+	}
+}
+
+// TestWallClickPlays 验点墙上的封面切歌，当前曲点击不切。
+func TestWallClickPlays(t *testing.T) {
+	s, _ := npTestShell(t, ShellDeps{})
+	tt := openNP(t, s)
+	if err := tt.Click("选歌"); err != nil {
+		t.Fatalf("进入选歌失败：%v", err)
+	}
+	tt.Frame()
+	b, ok := tt.Find("下雨")
+	if !ok {
+		t.Fatalf("找不到第二首封面：%q", tt.Texts())
+	}
+	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	tt.Frame()
+	if s.nowPlaying.ID != "2" {
+		t.Fatalf("点封面应切到第 2 首，nowPlaying=%s", s.nowPlaying.ID)
+	}
+}
+
+// TestWallSearchStep 验匹配项之间的前后切换。
+func TestWallSearchStep(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	q := newLocalQueue(song("1", "晴天"), song("2", "雨爱"), song("3", "雨天"))
+	s.queue = q
+	s.nowPlaying = song("1", "晴天")
+	s.hasPlaying = true
+	s.npOpen = true
+	s.npTab = npTabWall
+	s.motionLevel = motionOff
+	tt := ui.NewTester(ShellView(s), 1100, 720)
+	tt.Frame()
+	s.npWall.find.query = "雨"
+	tt.Frame()
+	if got := len(s.npWall.find.found); got != 2 {
+		t.Fatalf("应匹配 2 首，得 %d", got)
+	}
+	if err := tt.Click("下一首匹配"); err != nil {
+		t.Fatalf("点下一首匹配失败：%v", err)
+	}
+	tt.Frame()
+	if s.npWall.find.current() != 2 {
+		t.Fatalf("应在第 2 个匹配（队列下标 2），得 %d", s.npWall.find.current())
 	}
 }
 
@@ -447,5 +512,74 @@ func TestAnalysisLyricsByHeight(t *testing.T) {
 	st.Frame()
 	if st.HasText("随记忆一直晃到现在") {
 		t.Fatal("矮窗应省略卡下歌词")
+	}
+}
+
+// TestWallDragMoves 验封面墙可任意方向拖动，且松手停在边界内。
+func TestWallDragMoves(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	var songs []domain.SearchSong
+	for i := 0; i < 64; i++ {
+		songs = append(songs, song(fmt.Sprintf("%d", i+1), fmt.Sprintf("歌%d", i+1)))
+	}
+	s.queue = newLocalQueue(songs...)
+	s.queue.SetIndex(0)
+	s.nowPlaying = songs[0]
+	s.hasPlaying = true
+	s.npOpen = true
+	s.npTab = npTabWall
+	s.motionLevel = motionOff
+	tt := ui.NewTester(ShellView(s), 1100, 720)
+	tt.Frame()
+	before := s.npWall.off
+	tt.Press(700, 500)
+	for k := 1; k <= 6; k++ {
+		tt.Move(700-float32(k)*20, 500-float32(k)*12)
+	}
+	tt.Release(580, 428)
+	tt.Frame()
+	if s.npWall.off == before {
+		t.Fatalf("拖动应改变墙的偏移，仍为 %+v", s.npWall.off)
+	}
+	l := layWall(len(songs), 1100, 720-96, 72, 112)
+	got := s.npWall.off
+	if got.X < l.bounds.X-0.5 || got.X > l.bounds.X+l.bounds.W+0.5 ||
+		got.Y < l.bounds.Y-0.5 || got.Y > l.bounds.Y+l.bounds.H+0.5 {
+		t.Fatalf("拖动后越界：off=%+v bounds=%+v", got, l.bounds)
+	}
+}
+
+// TestWallSongShowsLyrics 验墙上方正在播放卡显示当前与下一句歌词。
+func TestWallSongShowsLyrics(t *testing.T) {
+	s := npFrameShell(t)
+	s.npTab = npTabWall
+	tt := ui.NewTester(ShellView(s), 1100, 720)
+	tt.Frame()
+	if !tt.HasText("随记忆一直晃到现在") {
+		t.Fatalf("选歌页应显示当前歌词：%q", tt.Texts())
+	}
+	if !tt.HasText("晴天") || !tt.HasText("歌手") {
+		t.Fatalf("选歌页应显示歌名/歌手：%q", tt.Texts())
+	}
+}
+
+// TestWallSearchTyping 验页签右侧搜索框可聚焦输入并把匹配结果算出来。
+func TestWallSearchTyping(t *testing.T) {
+	s, _ := npTestShell(t, ShellDeps{})
+	tt := openNP(t, s)
+	if err := tt.Click("选歌"); err != nil {
+		t.Fatalf("进入选歌失败：%v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("搜索这里的歌"); err != nil {
+		t.Fatalf("点搜索框失败：%v", err)
+	}
+	tt.Type("下")
+	tt.Frame()
+	if s.npWall.find.query != "下" {
+		t.Fatalf("搜索词未落到状态：%q", s.npWall.find.query)
+	}
+	if f := &s.npWall.find; len(f.found) != 1 || f.current() != 1 {
+		t.Fatalf("「下」应匹配第 2 首，found=%v at=%d", f.found, f.at)
 	}
 }

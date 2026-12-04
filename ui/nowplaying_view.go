@@ -242,6 +242,11 @@ func (s *Shell) npTabsBar(c *ui.Context, w float32, white ui.Color) {
 			}
 		}
 	})
+	// 选歌页：页签右侧的队列搜索。
+	if s.npTab == npTabWall {
+		ui.Box(c).Absolute().Right(12).Top(58).Width(min(float32(240), w*0.2)).Height(30).
+			Children(func() { s.npWallFindField(c, white) })
+	}
 	// 律动页：页签右侧「律动效果」。
 	if s.npTab == npTabStage {
 		ui.Box(c).Absolute().Left(x + total + 16).Top(58).Children(func() {
@@ -295,7 +300,7 @@ func (s *Shell) npBody(c *ui.Context, pos time.Duration, accent ui.Color, w, h f
 	case npTabQueue:
 		s.npQueuePane(c, accent, white)
 	case npTabWall:
-		s.npWallPane(c, w, h, white)
+		s.npWallPane(c, pos, accent, w, h, white)
 	default:
 		s.npLyricsPane(c, pos, accent, w, h, white)
 	}
