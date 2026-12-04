@@ -23,7 +23,6 @@ func (s *Shell) commands() []commandItem {
 		{label: "每日推荐", hint: "根据口味每日更新", icon: iconCalendar, run: func() { s.navigate(pageDaily) }},
 		{label: "排行榜", hint: "官方榜单与全部榜单", icon: iconCharts, run: func() { s.navigate(pageCharts) }},
 		{label: "我的主页", hint: "账号资料与我的歌单", icon: iconUser, run: func() { s.navigate(pageProfile) }},
-		{label: "发现", hint: "浏览榜单与推荐", icon: iconDiscover, run: func() { s.navigate(pageDiscover) }},
 		{label: "搜索", hint: "搜索歌曲、歌手与专辑", icon: iconSearch, run: func() { s.navigate(pageSearch) }},
 		{label: "歌手分类", hint: "按性别与曲风浏览", icon: iconArtists, run: func() { s.navigate(pageArtists) }},
 		{label: "私人 FM", hint: "连续推荐", icon: iconFM, run: func() { s.navigate(pagePersonalFM) }},

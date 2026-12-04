@@ -68,11 +68,10 @@ func TestRanksRenderCoverAndOpen(t *testing.T) {
 		Description:     "榜单简介",
 	}}
 	s.rankState = stateLoaded
-	// 阻止 View 首次进入时 reloadDiscovery 覆盖手工准备的榜单状态。
 	s.discoveryStarted = true
+	s.page = pageCharts
 
-	// 发现页区块重排后「排行榜」在最下方，窗口需够高才能点到底部卡片。
-	tt := ui.NewTester(ShellView(s), 1200, 1600)
+	tt := ui.NewTester(ShellView(s), 1200, 1200)
 	tt.Frame()
 	if !tt.HasText("榜单甲") || !tt.HasText("每天更新") {
 		t.Fatal("榜单卡未渲染标题与更新频率")

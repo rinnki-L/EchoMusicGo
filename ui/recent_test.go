@@ -36,7 +36,7 @@ func TestRecentPageStates(t *testing.T) {
 	empty.recentState = stateEmpty
 	tt = ui.NewTester(ShellView(empty), 900, 600)
 	tt.Frame()
-	if !tt.HasText("还没有播放记录") || !tt.HasText("去搜索或发现页") {
+	if !tt.HasText("还没有播放记录") || !tt.HasText("去搜索或首页") {
 		t.Fatal("空态文案缺少原因/下一步")
 	}
 	if tt.HasText("暂无数据") {

@@ -146,7 +146,7 @@ func (s *Shell) recentPage(c *ui.Context) {
 		}
 
 		if stateView(c, s.recentState, s.recentErr,
-			"还没有播放记录：去搜索或发现页听一首") {
+			"还没有播放记录：去搜索或首页听一首") {
 			return
 		}
 

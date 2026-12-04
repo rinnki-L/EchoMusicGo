@@ -33,6 +33,7 @@ func (s *Shell) beginPlaylist(row PlaylistRow) uint64 {
 }
 
 func (s *Shell) openPlaylist(row PlaylistRow) {
+	s.pushBack()
 	gen := s.beginPlaylist(row)
 	s.loadPlaylistTracks(gen, row)
 }
@@ -145,8 +146,8 @@ func (s *Shell) playlistPage(c *ui.Context) {
 		// 头部对齐上游 Playlists/PlaylistDetailHeader.qml：返回 + 150 大封面 +
 		// 24 标题 + 统计 + 播放全部/重命名/删除。
 		ui.Row(c).FillWidth().Gap(20).AlignItems(ui.Start).Children(func() {
-			if iconButton(c, iconBack, "返回我的歌单", "返回我的歌单").Clicked() {
-				s.navigate(pageLibrary)
+			if iconButton(c, iconBack, s.backLabel(), "返回上一页").Clicked() {
+				s.goBack()
 			}
 			s.coverElem(c, row.CoverURL, 150, 150, CoverMedia)
 			ui.Column(c).Grow(1).Gap(10).Children(func() {

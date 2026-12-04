@@ -65,7 +65,7 @@ func queueDemoShell() (*Shell, *localQueue) {
 	s.queue.OnChange(func() {})
 	s.nowPlaying, _ = q.Current()
 	s.hasPlaying = true
-	s.page = pageDiscover
+	s.page = pageHome
 	return s, q
 }
 

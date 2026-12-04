@@ -24,7 +24,7 @@ func (s *Shell) View(c *ui.Context) {
 	if s.lyricsOpen {
 		s.ensureLyrics()
 	}
-	if s.page == pageHome || s.page == pageDiscover || s.page == pageDaily || s.page == pageCharts {
+	if s.page == pageHome || s.page == pageDaily || s.page == pageCharts {
 		s.ensureDiscovery()
 	}
 	if s.page == pageProfile {
@@ -97,7 +97,7 @@ func (s *Shell) View(c *ui.Context) {
 }
 
 // navigate 切页；发现/我的首次进入时异步加载，已加载的页面保留状态。
-// 返回发现页时 discoveryStarted 已置位，不会重新拉取三个区块。
+// 返回首页时 discoveryStarted 已置位，不会重新拉取各区块。
 // 侧栏切页视为新的起点，返回栈一并清空。
 func (s *Shell) navigate(p page) {
 	s.back = nil
@@ -115,8 +115,6 @@ func (s *Shell) switchPage(p page) {
 		s.ensureDiscovery()
 	case pageProfile:
 		s.ensureLibrary()
-	case pageDiscover:
-		s.ensureDiscovery()
 	case pageLibrary:
 		s.ensureLibrary()
 	case pageSearch:
@@ -142,7 +140,7 @@ func (s *Shell) switchPage(p page) {
 }
 
 // navActive 报告侧栏项是否应高亮：歌单详情挂在「我的」下，
-// 发现页的曲目详情挂在「发现」下。
+// 曲目详情按打开它的来源页归属。
 func (s *Shell) navActive(p page) bool {
 	if s.page == p {
 		return true
@@ -150,12 +148,14 @@ func (s *Shell) navActive(p page) bool {
 	switch p {
 	case pageLibrary:
 		return s.page == pagePlaylist
-	case pageDiscover:
-		return s.page == pageTracks
 	case pageSearch:
-		// 专辑/歌手详情多从搜索结果进入，挂在「搜索」下；
-		// 从发现页进入时也保持这一归属，避免侧栏空高亮。
-		return s.page == pageAlbum || s.page == pageArtist
+		// 专辑/歌手/曲目详情多从搜索结果进入，挂在「搜索」下。
+		return s.page == pageAlbum || s.page == pageArtist ||
+			s.page == pageTracks && s.tracksFrom == pageSearch
+	}
+	// 曲目详情没有写死的归属：按打开它的来源页高亮，其余默认落回首页。
+	if s.page == pageTracks {
+		return s.tracksFrom == p || s.tracksFrom == 0 && p == pageHome
 	}
 	return false
 }
@@ -302,8 +302,6 @@ func (s *Shell) contentArea(c *ui.Context) {
 			s.chartsPage(c)
 		case pageProfile:
 			s.profilePage(c)
-		case pageDiscover:
-			s.discoveryPage(c)
 		case pageSearch:
 			s.searchPage(c)
 		case pageLibrary:
@@ -341,7 +339,7 @@ func (s *Shell) contentArea(c *ui.Context) {
 // refresh 在 UI 线程之外的状态变更后请求重绘。
 func (s *Shell) refresh() { s.update(func() {}) }
 
-// ensureDiscovery 只在第一次进入发现页时触发加载。
+// ensureDiscovery 只在第一次进入首页/每日推荐/排行榜时触发加载。
 func (s *Shell) ensureDiscovery() {
 	if s.discoveryStarted {
 		return

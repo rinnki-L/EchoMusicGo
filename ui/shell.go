@@ -374,13 +374,12 @@ type ShellDeps struct {
 type page int
 
 const (
-	pageDiscover page = iota
-	pageSearch
+	pageSearch page = iota
 	pageLibrary
 	pagePlaylist
 	pageSettings
-	// pageTracks 是发现页来源的曲目详情（榜单 / 推荐歌单）。返回目标是发现页，
-	// 与「我的歌单」的 pagePlaylist 分开，避免返回时串到歌单库。
+	// pageTracks 是曲目详情（榜单 / 推荐歌单 / 搜索结果）。返回目标记在
+	// Shell.back 栈里，来源页只用于侧栏高亮。
 	pageTracks
 	// pageRecent 是「最近播放」页（SQLite 播放历史 + 歌曲元数据）。
 	pageRecent

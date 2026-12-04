@@ -532,7 +532,7 @@ func TestNavActiveForAlbumAndArtistPages(t *testing.T) {
 	if !s.navActive(pageSearch) {
 		t.Fatal("专辑详情应高亮「搜索」")
 	}
-	if s.navActive(pageDiscover) || s.navActive(pageLibrary) {
+	if s.navActive(pageHome) || s.navActive(pageLibrary) {
 		t.Fatal("专辑详情不应高亮其它项")
 	}
 	s.page = pageArtist

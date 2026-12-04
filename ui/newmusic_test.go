@@ -278,7 +278,7 @@ func TestNewAlbumsSkipsInvalidID(t *testing.T) {
 		t.Fatalf("点击新碟卡失败: %v", err)
 	}
 	tt.Frame()
-	if s.page != pageDiscover {
+	if s.page != pageHome {
 		t.Fatalf("无效 ID 不应切页，page=%v", s.page)
 	}
 	if !strings.Contains(s.notice, "专辑") || strings.Contains(s.notice, "待接入") {
@@ -355,11 +355,7 @@ func TestDiscoverRefreshReloadsAllBlocks(t *testing.T) {
 	loadDiscover(s)
 	s.loggedIn = true // 每日推荐需要登录
 
-	tt := ui.NewTester(ShellView(s), 960, 900)
-	tt.Frame()
-	if err := tt.Click("刷新"); err != nil {
-		t.Fatalf("点击刷新失败: %v", err)
-	}
+	s.reloadDiscovery()
 	up.flush(t, 5)
 	if ranks != 1 || daily != 1 || top != 1 || newSongs != 1 || newAlbums != 1 {
 		t.Fatalf("刷新未覆盖全部区块: ranks=%d daily=%d top=%d newSongs=%d newAlbums=%d",
@@ -367,7 +363,7 @@ func TestDiscoverRefreshReloadsAllBlocks(t *testing.T) {
 	}
 }
 
-// 返回发现页不重拉：discoveryStarted 守住五个区块（含新增两个）。
+// 返回首页不重拉：discoveryStarted 守住各区块（含新增两个）。
 func TestDiscoverBackDoesNotReloadNewBlocks(t *testing.T) {
 	up := newUpdates()
 	var newSongs, newAlbums int
@@ -389,8 +385,8 @@ func TestDiscoverBackDoesNotReloadNewBlocks(t *testing.T) {
 	}
 
 	s.navigate(pageSearch)
-	s.navigate(pageDiscover)
+	s.navigate(pageHome)
 	if newSongs != 1 || newAlbums != 1 {
-		t.Fatalf("返回发现页不应重拉: newSongs=%d newAlbums=%d", newSongs, newAlbums)
+		t.Fatalf("返回首页不应重拉: newSongs=%d newAlbums=%d", newSongs, newAlbums)
 	}
 }

@@ -200,7 +200,7 @@ func (s *Shell) sidebarAccount(c *ui.Context, t *ui.Theme) {
 		if primaryButton(c, "扫码登录").Clicked() {
 			s.openLogin()
 		}
-		ui.Text(c, "未登录：可浏览发现页，歌单与每日推荐需登录").
+		ui.Text(c, "未登录：可浏览首页与排行榜，歌单与每日推荐需登录").
 			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		return
 	}

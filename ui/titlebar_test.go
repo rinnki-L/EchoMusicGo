@@ -17,7 +17,7 @@ import (
 // 标题栏搜索框在任意页面提交后都应切到搜索页并开始搜索。
 func TestTitleBarSearchSubmitsFromAnyPage(t *testing.T) {
 	s := newTestShell(ShellDeps{})
-	s.page = pageDiscover
+	s.page = pageHome
 	tt := ui.NewTester(ShellView(s), 960, 640)
 	tt.Frame()
 
@@ -42,7 +42,7 @@ func TestTitleBarSearchSubmitsFromAnyPage(t *testing.T) {
 // 标题栏后退/前进共用 Shell 的返回栈；新的分支导航会清空前进栈。
 func TestTitleBarBackForwardStacks(t *testing.T) {
 	s := newTestShell(ShellDeps{})
-	s.page = pageDiscover
+	s.page = pageHome
 	tt := ui.NewTester(ShellView(s), 960, 640)
 	tt.Frame()
 
@@ -53,8 +53,8 @@ func TestTitleBarBackForwardStacks(t *testing.T) {
 		t.Fatalf("点击后退失败: %v", err)
 	}
 	tt.Frame()
-	if s.page != pageDiscover {
-		t.Fatalf("后退后应回发现页，实际 page=%v", s.page)
+	if s.page != pageHome {
+		t.Fatalf("后退后应回首页，实际 page=%v", s.page)
 	}
 	if len(s.forward) != 1 || s.forward[0].p != pageAlbum || s.forward[0].id != 7 {
 		t.Fatalf("前进栈 = %+v", s.forward)
@@ -114,7 +114,7 @@ func TestTitleBarSearchFocusAndSharedQuery(t *testing.T) {
 // 空前进栈时按钮仍在（禁用外观），点击不 panic、不改变页面。
 func TestTitleBarForwardDisabledAtStart(t *testing.T) {
 	s := newTestShell(ShellDeps{})
-	s.page = pageDiscover
+	s.page = pageHome
 	tt := ui.NewTester(ShellView(s), 960, 640)
 	tt.Frame()
 
@@ -122,7 +122,7 @@ func TestTitleBarForwardDisabledAtStart(t *testing.T) {
 		t.Fatalf("点击前进失败: %v", err)
 	}
 	tt.Frame()
-	if s.page != pageDiscover {
+	if s.page != pageHome {
 		t.Fatalf("空前进栈不应切页，实际 page=%v", s.page)
 	}
 }

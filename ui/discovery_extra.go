@@ -150,41 +150,6 @@ func uniqueSongRows(songs []domain.SearchSong, seen map[string]struct{}) []Searc
 	return mapRows(kept)
 }
 
-func (s *Shell) homeSection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			cloudySectionTitle(c, "为你推荐")
-			ui.Spacer(c).Grow(1)
-			// 换一批 = 追加一批（page_size=4），不是整批替换；加载中禁用防连点。
-			tip := "换一批：再推荐 4 首"
-			if s.homeAppending {
-				tip = "正在换一批…"
-			}
-			batch := iconButton(c, iconRefresh, "换一批", tip).
-				Disabled(s.homeAppending || s.homeState != stateLoaded)
-			if batch.Clicked() {
-				s.appendHomeRecommendations()
-			}
-		})
-		if stateView(c, s.homeState, s.homeErr,
-			"暂时没有推荐歌曲：可点「刷新」重试，或稍后再看") {
-			return
-		}
-		// Cloudy「今日为你推荐」卡墙：多列正方形封面卡，最多两行。
-		cloudyCardGrid(c, len(s.homeRows), 16, func(i int, width float32) {
-			idx := i
-			s.songCard(c, t, s.homeRows[i], width, func() {
-				s.playRows(s.homeRows, idx)
-			})
-		})
-		if s.homeNote != "" {
-			ui.Text(c, s.homeNote).TextColor(t.TextMuted).FontSize(CaptionSize)
-		}
-	})
-}
-
-// ---------------- 风格推荐（everyday_style_recommend） ----------------
-
 func (s *Shell) loadStyleRecommendations(tagIDs []string) {
 	s.styleGen++
 	gen := s.styleGen
@@ -277,48 +242,6 @@ func (s *Shell) styleTagIDs() []string {
 	}
 	return out
 }
-
-func (s *Shell) styleSection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		cloudySectionTitle(c, "风格推荐")
-		// 标签可多选：改动即按当前选择重拉（上游 toggleTag 语义）。
-		// 即使歌曲区为空/出错，筛选行仍保留，便于换组合重试。
-		changed := false
-		for gi := range s.styleGroups {
-			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-				if name := s.styleGroups[gi].Name; name != "" {
-					ui.Text(c, name).TextColor(t.TextMuted).FontSize(CaptionSize)
-				}
-				for ti := range s.styleGroups[gi].Tags {
-					tag := &s.styleGroups[gi].Tags[ti]
-					label := tag.Name
-					if label == "" {
-						label = tag.ID
-					}
-					if ui.Toggle(c, &tag.Selected, label).Changed() {
-						changed = true
-					}
-				}
-			})
-		}
-		if changed {
-			s.loadStyleRecommendations(s.styleTagIDs())
-		}
-		if stateView(c, s.styleState, s.styleErr,
-			"这个偏好组合暂时没有推荐：换个标签，或点「刷新」重试") {
-			return
-		}
-		// Cloudy 风格推荐同样是封面卡网格。
-		cloudyCardGrid(c, len(s.styleRows), 16, func(i int, width float32) {
-			idx := i
-			s.songCard(c, t, s.styleRows[i], width, func() {
-				s.playRows(s.styleRows, idx)
-			})
-		})
-	})
-}
-
-// ---------------- 编辑精选（top_ip） ----------------
 
 func (s *Shell) loadEditorPlaylists() {
 	s.editorGen++

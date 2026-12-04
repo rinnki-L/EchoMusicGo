@@ -174,8 +174,6 @@ func (s *Shell) backLabel() string {
 	label := last.label
 	if label == "" {
 		switch last.p {
-		case pageDiscover:
-			label = "发现"
 		case pageSearch:
 			label = "搜索"
 		case pageLibrary:
@@ -183,7 +181,7 @@ func (s *Shell) backLabel() string {
 		case pagePlaylist:
 			label = "歌单"
 		case pageTracks:
-			label = "发现页"
+			label = "曲目列表"
 		case pageSettings:
 			label = "设置"
 		case pageAlbum:
@@ -208,6 +206,7 @@ func shortLabel(label string, max int) string {
 // 用 switchPage 而不是 navigate：剩下的返回层级要保留，不能整栈清空。
 func (s *Shell) goBack() {
 	if len(s.back) == 0 {
+		// 没有来源记录时退回搜索（专辑/歌手多从搜索进入）。
 		s.navigate(pageSearch)
 		return
 	}

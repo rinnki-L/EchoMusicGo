@@ -111,7 +111,6 @@ func TestMainPagesShareHeaderSkeleton(t *testing.T) {
 		subtitle string
 		setup    func(*Shell)
 	}{
-		{"discover", pageDiscover, "发现", "发现下一首心动好歌", func(s *Shell) { s.discoveryStarted = true }},
 		{"search", pageSearch, "搜索", "搜索歌曲、歌手与专辑", nil},
 		{"library", pageLibrary, "我的歌单", "自建与收藏歌单", nil},
 		{"recent", pageRecent, "最近播放", "本机与云端播放记录", nil},
@@ -144,17 +143,4 @@ func TestMainPagesShareHeaderSkeleton(t *testing.T) {
 	}
 }
 
-// TestDiscoverHeaderUsesIconRefresh 钉住发现页头部：标题区走 pageHeader，
 // 「刷新」是图标按钮（label 仍保留给辅助技术与测试定位）。
-func TestDiscoverHeaderUsesIconRefresh(t *testing.T) {
-	s := newTestShell(ShellDeps{})
-	s.discoveryStarted = true
-	tt := ui.NewTester(ShellView(s), 960, 700)
-	tt.Frame()
-	if !tt.HasText("发现下一首心动好歌") {
-		t.Fatalf("发现页缺少副标题：%q", tt.Texts())
-	}
-	if r, ok := tt.Find("刷新"); !ok || r.W > 32 || r.H > 32 {
-		t.Fatalf("发现页「刷新」应为图标按钮：%+v ok=%v", r, ok)
-	}
-}

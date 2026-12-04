@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -14,7 +12,7 @@ import (
 	"probe/domain"
 )
 
-// ---------------- 发现 ----------------
+// ---------------- 首页/榜单数据 ----------------
 
 func (s *Shell) loadRanks() {
 	s.rankGen++
@@ -130,197 +128,6 @@ func (s *Shell) applyTopPlaylists(gen uint64, cards []playlistcard.PlaylistCard,
 	s.topPick = -1
 	s.topGrid = ui.GridState{}
 }
-
-func (s *Shell) discoveryPage(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		pageHeader(c, "发现", s.discoverySubtitle(), func() {
-			if iconButton(c, iconRefresh, "刷新", "刷新发现页").Clicked() {
-				s.reloadDiscovery()
-			}
-		})
-		// 区块间距对齐上游 HomePage.qml/ExplorePage.qml 的 spacing:32。
-		// 顺序按上游分组：先「歌曲推荐」（每日/为你/风格），再 Explore 的
-		// 推荐歌单 → 编辑精选 → 新碟，最后补 新歌 / 排行榜。
-		pageScroll(c, 24, func() {
-			// Cloudy 首页的日历式问候（时段 + 昵称 + 日期），再进入各区块。
-			s.discoveryGreeting(c)
-			s.dailySection(c, t)
-			s.homeSection(c, t)
-			s.styleSection(c, t)
-			s.topPlaylistsSection(c, t)
-			s.editorSection(c, t)
-			s.newAlbumsSection(c, t)
-			s.newSongsSection(c, t)
-			s.ranksSection(c, t)
-		})
-	})
-}
-
-// discoverySubtitle 对齐上游 HomePage.qml:142 的
-// `greeting + "，发现下一首心动好歌"`；Go 版没有时段问候，用登录昵称。
-func (s *Shell) discoverySubtitle() string {
-	if s.loggedIn {
-		if name := strings.TrimSpace(s.nickname); name != "" {
-			return name + "，发现下一首心动好歌"
-		}
-	}
-	return "发现下一首心动好歌"
-}
-
-func (s *Shell) ranksSection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		cloudySectionTitle(c, "排行榜")
-		if msg, show := stateMessage(s.rankState, s.rankErr, "榜单列表为空：服务端没有返回榜单。可点「刷新」重试"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
-			return
-		}
-		// 榜单卡与其它区块同一形态：封面 + 两行标题 + 副文本（更新频率），
-		// 榜单简介放进 tooltip，不挤占卡面（上游把简介放在榜单详情页）。
-		horizontalCards(c, len(s.ranks), 150, func(i int) {
-			rank := s.ranks[i]
-			freq := rank.UpdateFrequency
-			if freq == "" {
-				freq = "更新频率未知"
-			}
-			s.contentCard(c, t, ContentCard{
-				Title:    rank.Title,
-				Subtitle: freq,
-				Hint:     rank.Description,
-				CoverURL: rank.CoverURL,
-				Width:    150,
-				Cover:    CoverCard,
-				OnClick: func() {
-					s.openRank(rank)
-				},
-			})
-		})
-	})
-}
-
-func (s *Shell) dailySection(c *ui.Context, t *ui.Theme) {
-	empty := "今天没有每日推荐：可点「刷新」重试，或稍后再看"
-	if !s.loggedIn {
-		empty = "每日推荐需要登录酷狗账号：点左下角「扫码登录」后即可查看"
-	}
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		cloudySectionTitle(c, "每日推荐")
-		if msg, show := stateMessage(s.dailyState, s.dailyErr, empty); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
-			return
-		}
-		// Cloudy 首页的日历式头条卡：当日封面氛围 + 大号日期 + 一首歌。
-		s.dailyFeatureCard(c, t)
-		playingID := s.currentSongID()
-		for i, row := range s.daily {
-			idx := i
-			// 不在 ui.List 里：整行用 OnClick，避免 RowClicked 永假（LESSON §五）。
-			s.songRow(c, t, row, idx, true, row.Song.ID == playingID, func() {
-				s.playRows(s.daily, idx)
-			}, nil)
-		}
-	})
-}
-
-// dailyFeatureCard 是 Cloudy 的每日推荐大卡（ui_daily.go:dailyCard）：
-// 212 高 / 24 圆角、封面取色 Oklab 渐层、240px 日期水印、左侧播放胶囊、
-// 右侧三首歌与封面堆叠 + 黑胶。视觉主体按 Cloudy 源码尺寸实现。
-func (s *Shell) dailyFeatureCard(c *ui.Context, _ *ui.Theme) {
-	if len(s.daily) == 0 {
-		return
-	}
-	now := time.Now()
-	white := ui.Hex("#ffffff")
-	var cover *ui.Bitmap
-	base := ui.Hex("#aa2733")
-	if s.covers != nil {
-		cover = s.covers.get(s.daily[0].Song.CoverURL)
-		if accent, ok := s.covers.accent(s.daily[0].Song.CoverURL); ok {
-			base = accent
-		} else if s.daily[0].Song.CoverURL != "" {
-			s.covers.request(s.daily[0].Song.CoverURL)
-		}
-	}
-	deep, rich, glow := dailyColors(base)
-	card := ui.ButtonBase(c.Key("daily-feature")).FillWidth().
-		Height(dailyCardHeight).Radius(dailyCardRadius).
-		Label("每日推荐").TextColor(white).Clip()
-	card.Shadow(0, 14, 34, -14, s.pal.cardShade)
-	// 背景与日期水印画在卡片自身的 Draw 里，保证文字内容在其上。
-	card.Draw(func(p *ui.Painter, r ui.Rect) {
-		paintDailyBackdrop(p, r, cover, deep, rich, glow)
-		winW, _ := c.Size()
-		if winW-232-2*PageInset >= 900 {
-			p.Text(r.X+dailyPadX+300, r.Y+dailyCardHeight*0.22+180,
-				fmt.Sprintf("%d", now.Day()), 240, white.Alpha(0.055))
-		}
-	})
-	card.Children(func() {
-		ui.Row(c).FillWidth().Height(dailyCardHeight).AlignItems(ui.Center).
-			Padding(0, dailyPadX).Children(func() {
-			// 左列：日期 / 大标题 / 歌手指要 / 播放胶囊。
-			ui.Column(c).Width(300).Gap(4).Children(func() {
-				ui.Textf(c, "%d月%d日 %s", int(now.Month()), now.Day(),
-					[...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}[int(now.Weekday())]).
-					FontSize(12).FontWeight(600).TextColor(white.Alpha(0.66))
-				ui.Text(c, "每日推荐").FontSize(32).FontWeight(800).
-					LetterSpacing(-0.8).LineHeight(1.15).TextColor(white)
-				ui.Text(c, fmt.Sprintf("%s 等 %d 首", s.daily[0].Artists, len(s.daily))).
-					FontSize(13).TextColor(white.Alpha(0.8)).MaxLines(1)
-				dailyPlayPill(c, false, func() { s.playRows(s.daily, 0) })
-			})
-			winW, _ := c.Size()
-			if winW-232-2*PageInset >= 1040 {
-				ui.Box(c).Width(24)
-				dailySongList(c, s.daily, func(i int) { s.playRows(s.daily, i) })
-			}
-			ui.Spacer(c).Grow(1)
-			dailyRecord(c, cover, base, false)
-		})
-	})
-	if card.Clicked() {
-		s.playRows(s.daily, 0)
-	}
-}
-
-func (s *Shell) topPlaylistsSection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		cloudySectionTitle(c, "推荐歌单")
-		if msg, show := stateMessage(s.topState, s.topErr, "推荐歌单为空：服务端没有返回歌单。可点「刷新」重试"); show {
-			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize)
-			return
-		}
-		s.topGrid.Selected = &s.topPick
-		grid := ui.GridView(c, &s.topGrid, len(s.topCards), 150,
-			contentCardHeight(150, CoverCard), func(i int) {
-				card := s.topCards[i]
-				idx := i
-				meta := card.Creator
-				if card.SongCount != nil {
-					if meta != "" {
-						meta += " · "
-					}
-					meta += fmt.Sprintf("%d 首", *card.SongCount)
-				}
-				if meta == "" {
-					meta = "歌单"
-				}
-				s.contentCard(c, t, ContentCard{
-					Title:    card.Title,
-					Subtitle: meta,
-					CoverURL: card.CoverURL,
-					Width:    150,
-					Cover:    CoverCard,
-					Selected: idx == s.topPick,
-				})
-			}).FillWidth().Height(440)
-		if grid.Changed() && s.topPick >= 0 && s.topPick < len(s.topCards) {
-			s.openTopPlaylist(s.topCards[s.topPick])
-		}
-	})
-}
-
-// ---------------- 新歌 / 新碟 ----------------
 
 // NewAlbumRegionRow 是新碟区块的界面 view model：一个地区分组。
 // 服务层用 chn/eur/jpn/kor 作 key，中文文案留在界面层。

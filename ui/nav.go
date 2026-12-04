@@ -9,21 +9,13 @@ package ui
 
 import "strings"
 
-// navBack 是标题栏「后退」：有返回栈就弹栈；没有时按页面的自然来源回退
-// （歌单详情回「我的」、发现页曲目回发现页、其余回搜索）。
+// navBack 是标题栏「后退」：有返回栈就弹栈；没有时回默认首页。
 func (s *Shell) navBack() {
 	if len(s.back) > 0 {
 		s.goBack()
 		return
 	}
-	switch s.page {
-	case pagePlaylist:
-		s.navigate(pageLibrary)
-	case pageTracks:
-		s.navigate(s.tracksBack)
-	default:
-		s.navigate(pageSearch)
-	}
+	s.navigate(pageHome)
 }
 
 // navForward 是标题栏「前进」：恢复上一次后退离开的页面。
@@ -70,7 +62,7 @@ func (s *Shell) navForward() {
 // refreshPage 重新拉取当前页的数据。各页复用已有的 load 函数（内部都有
 // 请求代号，迟到响应不会覆盖新结果）；详情页按 ID 重开。
 //
-// 发现页曲目详情没有保存来源（榜单 ID / 歌单 ID 只用于一次性请求），
+// 曲目详情没有保存来源（榜单 ID / 歌单 ID 只用于一次性请求），
 // 无法原地重拉，只给一句可执行的提示，不假装刷新成功。
 func (s *Shell) refreshPage() {
 	switch s.page {
@@ -80,8 +72,6 @@ func (s *Shell) refreshPage() {
 		s.loadDaily()
 	case pageCharts:
 		s.loadRanks()
-	case pageDiscover:
-		s.reloadDiscovery()
 	case pageSearch:
 		if strings.TrimSpace(s.query) != "" {
 			s.doSearch()

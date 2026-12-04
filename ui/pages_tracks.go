@@ -13,9 +13,11 @@ import (
 	"probe/domain"
 )
 
-// ---------------- 发现页曲目详情（榜单 / 推荐歌单）----------------
+// ---------------- 曲目详情（榜单 / 推荐歌单 / 搜索结果）----------------
 
 // beginTracks 切到曲目详情页并进入加载态，返回请求代号；测试直接调用它。
+// 进入前把当前页压进返回栈，返回时回到打开它的页面（首页/排行榜等），
+// 不再写死来源页。
 func (s *Shell) beginTracks(kind, title, subtitle string) uint64 {
 	s.tracksKind = kind
 	s.tracksTitle = title
@@ -26,7 +28,8 @@ func (s *Shell) beginTracks(kind, title, subtitle string) uint64 {
 	s.tracksList = ui.ListState{}
 	s.tracksGen++
 	s.sel = shellSelection{}
-	s.tracksBack = pageDiscover
+	s.tracksFrom = s.page
+	s.pushBack()
 	s.page = pageTracks
 	s.notice = ""
 	return s.tracksGen
@@ -114,8 +117,8 @@ func (s *Shell) tracksPage(c *ui.Context) {
 
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
 		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-			if iconButton(c, iconBack, "返回发现", "返回发现页").Clicked() {
-				s.navigate(s.tracksBack)
+			if iconButton(c, iconBack, s.backLabel(), "返回上一页").Clicked() {
+				s.goBack()
 			}
 			ui.Column(c).Gap(pageHeadingGap).Grow(1).Children(func() {
 				pageHeading(c, title, count)
@@ -131,7 +134,7 @@ func (s *Shell) tracksPage(c *ui.Context) {
 		if stateView(c, s.tracksState, s.tracksErr,
 			"这个"+s.tracksKind+"没有曲目：可以返回换一个，或稍后再看", stateViewText{
 				loading:     "曲目加载中…",
-				errorMsg:    "曲目加载失败：" + s.tracksErr + "。可返回发现页重进，或检查网络",
+				errorMsg:    "曲目加载失败：" + s.tracksErr + "。可返回上一页重进，或检查网络",
 				unavailable: "未接入曲目服务",
 			}) {
 			return

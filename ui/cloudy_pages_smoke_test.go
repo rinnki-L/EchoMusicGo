@@ -17,7 +17,7 @@ var cloudySmokePages = []struct {
 	name string
 	page page
 }{
-	{"discover", pageDiscover},
+
 	{"search", pageSearch},
 	{"library", pageLibrary},
 	{"playlist", pagePlaylist},

@@ -220,10 +220,13 @@ type shellImport struct {
 	importBusy       bool
 }
 
-// shellTracks 收纳 Shell 中「发现页曲目详情（榜单 / 推荐歌单）」领域的字段（匿名嵌入，s.field 访问不变）。
+// shellTracks 收纳 Shell 中「曲目详情（榜单 / 推荐歌单 / 搜索结果）」领域的字段（匿名嵌入，s.field 访问不变）。
 type shellTracks struct {
-	// --- 发现页曲目详情（榜单 / 推荐歌单）---
-	tracksKind     string // "榜单" / "歌单"，只用于空态文案
+	// --- 曲目详情（榜单 / 推荐歌单 / 搜索结果）---
+	// tracksKind 是 "榜单" / "歌单"，只用于空态文案。
+	tracksKind string
+	// tracksFrom 是打开曲目详情的来源页，只用于侧栏高亮（返回走返回栈）。
+	tracksFrom     page
 	tracksTitle    string
 	tracksSubtitle string
 	tracksRows     []SearchRow
@@ -231,7 +234,6 @@ type shellTracks struct {
 	tracksErr      string
 	tracksGen      uint64
 	tracksList     ui.ListState
-	tracksBack     page // 返回目标页（发现页）
 }
 
 // shellRecent 收纳 Shell 中「最近播放」领域的字段（匿名嵌入，s.field 访问不变）。

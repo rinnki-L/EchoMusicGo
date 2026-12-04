@@ -166,8 +166,12 @@ discovery/account/library 依赖，未新增任何 470c938 之外的协议。
 
 ## 七、S27 每日推荐页 / 首页风格推荐 / 台历书签点击修复
 
-本轮只动「为你推荐」首页与「每日推荐」页相关 UI；发现页/搜索页/其它页视觉与行为
-不变（发现页的旧「风格推荐」仍走 `discovery_extra.go:styleSection`）。
+本轮只动「为你推荐」首页与「每日推荐」页相关 UI；搜索页/其它页视觉与行为不变。
+
+> 2026-12-04 补记：废弃的「发现」页（`pageDiscover` / `discoveryPage` 及其独占的
+> `dailySection`、`homeSection`、`styleSection`、`topPlaylistsSection`、
+> `ranksSection`、`dailyFeatureCard`）已删除；详情页返回改走返回栈，回到打开它的
+> 来源页。见下方 §八。
 
 ### 1. 每日推荐页（`ui/home.go:dailyPage` 复刻 Cloudy `ui_daily.go:540-603`）
 
@@ -199,7 +203,7 @@ discovery/account/library 依赖，未新增任何 470c938 之外的协议。
   换成胶囊 chip（`cloudyChip`，选中 accent 底/onAccent 字，未选中透明/muted、
   hover 抬起）。
 - 三态保留（加载 / 错误 / 空 / 未接入），筛选行在空/错时仍保留。
-- 发现页的旧风格区不受影响（仍用原 `styleSection` 的 `ui.Toggle` 与旧网格）。
+- ~~发现页的旧风格区不受影响~~（2026-12-04 发现页已删除，旧 `styleSection` 一并移除）。
 
 ### 3. 台历右侧书签点击 bug（只翻前页，不滚/不跳）
 
@@ -247,3 +251,15 @@ discovery/account/library 依赖，未新增任何 470c938 之外的协议。
 | 书签几何 | `ui_deck.go:94-97` 宽26 顶14 高34 距3 | 同（命中区也 26，见 §3） | 一致 |
 
 字体为系统字体（非 Cloudy 自带），封面为截图文本地位图；这两项是平台/数据偏差。
+
+## 八、2026-12-04 清理废弃「发现」页
+
+- 删页：`pageDiscover`、`discoveryPage`、`discoverySubtitle`，以及只服务该页的
+  `dailySection`、`dailyFeatureCard`、`homeSection`、`styleSection`、
+  `topPlaylistsSection`、`ranksSection`；连带删除失去引用的 `cloudyCardGrid`、
+  `dailyPlayPill`、`dailySongList`、`dailyRecord`、`paintDailyBackdrop` 与
+  旧卡片尺寸常量。
+- 返回栈：`beginTracks`/`openPlaylist` 进入详情前 `pushBack()`，不再写死
+  「发现页」或「我的歌单」；标题栏后退和详情页返回都走 `goBack()`。
+  侧栏高亮按 `tracksFrom` 决定（首页/排行榜/搜索进入的曲目详情各自归属）。
+- 命令面板删「发现」入口；空态/未登录文案里「发现页」改为「首页/排行榜」。

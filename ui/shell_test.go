@@ -49,9 +49,8 @@ func newTestShell(deps ShellDeps) *Shell {
 		deps.Login.CurrentUser = func() (string, bool) { return "", false }
 	}
 	s := NewShell(deps)
-	// 既有测试默认断言的是旧的「发现」页；生产默认页改为 pageHome 后，
-	// 测试助手固定到 pageDiscover，保持原有行为（新首页用例显式设置 pageHome）。
-	s.page = pageDiscover
+	// 与生产默认一致：落在「为你推荐」首页。
+	s.page = pageHome
 	return s
 }
 
@@ -73,7 +72,7 @@ func TestNavigationKeepsPageState(t *testing.T) {
 		t.Fatalf("搜索未进入 loaded：state=%v len=%d", s.searchState, len(s.results))
 	}
 
-	s.navigate(pageDiscover)
+	s.navigate(pageHome)
 	s.navigate(pageLibrary)
 	s.navigate(pageSearch)
 	if s.page != pageSearch {
@@ -541,7 +540,7 @@ func TestShellRendersAtMinimumWindow(t *testing.T) {
 	s.loginStatus = "等待扫码…请用酷狗 App 扫描二维码"
 	tt := ui.NewTester(ShellView(s), 640, 480)
 	tt.Frame()
-	if !tt.HasText("发现") || !tt.HasText("等待扫码") {
+	if !tt.HasText("为你推荐") || !tt.HasText("等待扫码") {
 		t.Fatal("最小窗口下外壳/登录遮罩未渲染")
 	}
 }
