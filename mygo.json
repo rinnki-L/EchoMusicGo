@@ -4,7 +4,7 @@
   "identifier": "com.rinnki.echomusicgo",
   "version": "0.1.0",
   "copyright": "Copyright © 2026 rinnki-L",
-  "license": "GPL-3.0-only",
+  "license": "AGPL-3.0-only",
   "main": ".",
   "out": "build",
   "linux": {

@@ -22,7 +22,7 @@
 ## 硬约束
 
 ### 许可
-`LICENSE`/`NOTICE` 是 **AGPL-3.0**；`mygo.json` 的 `license` 字段仍写着 `GPL-3.0-only`（未同步，改许可别只改一处）。
+`LICENSE`/`NOTICE`/`mygo.json` 统一为 **AGPL-3.0**（`mygo.json` 用 SPDX `AGPL-3.0-only`，会写进 RPM/PKGBUILD）。改许可时三处一起改。
 
 - Cloudy 的 UI/UX 与代码（AGPL-3.0）可直接复用，保留声明。
 - 迁移自 EchoMusicNext（GPL-3.0）的协议代码保留 GPL-3.0 权利（`LICENSES/GPL-3.0.txt`）；GPLv3 §13 允许与 AGPLv3 组合。要「纯单许可证」需重写这些部分或取得上游授权，不能只改顶层 LICENSE。
