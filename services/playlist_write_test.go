@@ -544,3 +544,42 @@ func TestSetCoverMapsQuery(t *testing.T) {
 		t.Fatalf("SetCover 不应带 title: %v", got.Title)
 	}
 }
+
+func TestAddSongsMapsAndChunks(t *testing.T) {
+	st := loggedInStore(t)
+	c := &fakeWriteClient{responses: [][]byte{[]byte(addTracksJSON)}}
+	s := NewPlaylistWrite(st, c)
+
+	songs := []domain.SearchSong{
+		{SongSummary: domain.SongSummary{ID: "111", Hash: "a1b2c3d4e5f60718293a4b5c6d7e8f90", Title: "第一首", AlbumID: "222"}},
+		{SongSummary: domain.SongSummary{ID: "333", Hash: "fedcba9876543210fedcba9876543210", Title: "第二首", AlbumID: "222"}},
+	}
+	if err := s.AddSongs(context.Background(), 123, songs); err != nil {
+		t.Fatalf("AddSongs: %v", err)
+	}
+	if len(c.endpoints) != 1 {
+		t.Fatalf("两首应合并为一次请求，实际 %d", len(c.endpoints))
+	}
+	body := string(c.endpoints[0].Body)
+	for _, want := range []string{"a1b2c3d4e5f60718293a4b5c6d7e8f90", "fedcba9876543210fedcba9876543210"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("加歌请求体缺 %s：%s", want, body)
+		}
+	}
+}
+
+func TestAddSongsValidation(t *testing.T) {
+	st := loggedInStore(t)
+	c := &fakeWriteClient{}
+	s := NewPlaylistWrite(st, c)
+	if err := s.AddSongs(context.Background(), 123, nil); err == nil {
+		t.Fatal("空歌曲列表应报错")
+	}
+	err := s.AddSongs(context.Background(), 123, []domain.SearchSong{{SongSummary: domain.SongSummary{Title: "缺 hash"}}})
+	if err == nil || !strings.Contains(err.Error(), "hash") {
+		t.Fatalf("缺 hash 应报可读错误，实际 %v", err)
+	}
+	if len(c.endpoints) != 0 {
+		t.Fatal("参数不合法不应发请求")
+	}
+}

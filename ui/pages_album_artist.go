@@ -256,6 +256,7 @@ func (s *Shell) showAlbum(albumID uint64, title string) {
 	s.albumInfoState = stateLoading
 	s.albumInfoErr = ""
 	s.albumSongs.reset(stateLoading)
+	s.sel = shellSelection{}
 	s.albumGen++
 	s.albumSongGen++
 	s.page = pageAlbum
@@ -383,6 +384,12 @@ func (s *Shell) albumPage(c *ui.Context) {
 					s.playRows(s.albumSongs.rows, 0)
 				}
 			}
+			if s.albumSongs.state == stateLoaded && len(s.albumSongs.rows) > 0 &&
+				!s.selectionActiveFor(selectionScopeAlbum) {
+				if pillButton(c, nil, "多选", t.SurfaceHover, t.Text).Clicked() {
+					s.beginSelection(selectionScopeAlbum)
+				}
+			}
 		})
 		ui.Divider(c)
 		s.albumSongsSection(c, t)
@@ -459,7 +466,8 @@ func (s *Shell) albumSongsSection(c *ui.Context, t *ui.Theme) {
 			}) {
 			return
 		}
-		s.trackRows(c, t, &p.list, p.rows, true)
+		s.selectionToolbar(c, t, selectionScopeAlbum, len(p.rows), false)
+		s.trackRows(c, t, &p.list, p.rows, true, selectionScopeAlbum)
 		if p.moreErr != "" {
 			ui.Text(c, "加载更多失败："+p.moreErr+"。可再点一次重试").
 				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
@@ -721,7 +729,7 @@ func (s *Shell) artistSongsSection(c *ui.Context, t *ui.Theme) {
 			}) {
 			return
 		}
-		s.trackRows(c, t, &p.list, p.rows, true)
+		s.trackRows(c, t, &p.list, p.rows, true, selectionScopeNone)
 		if p.moreErr != "" {
 			ui.Text(c, "加载更多失败："+p.moreErr+"。可再点一次重试").
 				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()

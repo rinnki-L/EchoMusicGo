@@ -25,6 +25,7 @@ func (s *Shell) beginTracks(kind, title, subtitle string) uint64 {
 	s.tracksErr = ""
 	s.tracksList = ui.ListState{}
 	s.tracksGen++
+	s.sel = shellSelection{}
 	s.tracksBack = pageDiscover
 	s.page = pageTracks
 	s.notice = ""
@@ -135,6 +136,6 @@ func (s *Shell) tracksPage(c *ui.Context) {
 			}) {
 			return
 		}
-		s.trackRows(c, t, &s.tracksList, s.tracksRows, true)
+		s.trackRows(c, t, &s.tracksList, s.tracksRows, true, selectionScopeNone)
 	})
 }

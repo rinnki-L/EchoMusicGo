@@ -30,7 +30,7 @@ func TestTrackRowHoverChangesSurface(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(appTheme())
 		ui.Box(c).Fill().Padding(20).Children(func() {
-			s.trackRows(c, c.Theme(), &list, rows, false)
+			s.trackRows(c, c.Theme(), &list, rows, false, selectionScopeNone)
 		})
 	}, 400, 200)
 	tt.Frame()

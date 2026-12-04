@@ -191,6 +191,11 @@ type ShellDeps struct {
 	RemovePlaylistTracks func(ctx context.Context, cloudListID uint64, fileIDs []uint64) error
 	// SortPlaylistTracks 按 fileIDs 顺序重排曲目。
 	SortPlaylistTracks func(ctx context.Context, cloudListID uint64, revision uint64, fileIDs []uint64) error
+	// SetFavoriteBatch 把一批歌曲设为收藏/取消收藏（services.FavoriteService.SetLiked 适配）。
+	// 服务层只读一次默认收藏歌单，再按差集批量 AddTracks / RemoveTracks。
+	SetFavoriteBatch func(ctx context.Context, songs []domain.SearchSong, liked bool) (changed int, err error)
+	// AddPlaylistTracks 把一批歌曲加入指定自建歌单（services.PlaylistWriteService.AddSongs 适配）。
+	AddPlaylistTracks func(ctx context.Context, cloudListID uint64, songs []domain.SearchSong) error
 
 	// --- B2：歌单分类标签 / 导入 / 歌单库排序（services.PlaylistWriteService 适配）---
 	// PlaylistTags 拉歌单分类标签（Tag 分组 + 子标签）。
@@ -441,6 +446,9 @@ type Shell struct {
 	shellLibrary
 
 	shellDetail
+
+	// sel 是三处歌曲列表共用的多选/批量操作状态。
+	sel shellSelection
 
 	shellTags
 

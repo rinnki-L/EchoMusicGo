@@ -51,6 +51,7 @@ func (s *Shell) doSearch() {
 // beginSearch 立即进入加载态并返回请求代号；测试直接调用它。
 func (s *Shell) beginSearch(keyword string) uint64 {
 	s.searchGen++
+	s.sel = shellSelection{}
 	s.searchKeyword = keyword
 	s.searchState = stateLoading
 	s.searchStatus = "搜索中…"
@@ -187,8 +188,17 @@ func (s *Shell) searchPage(c *ui.Context) {
 		s.searchTopBlocks(c, t)
 		if s.searchState == stateLoaded && strings.TrimSpace(s.searchKeyword) != "" {
 			// Cloudy 搜索结果头："关键词" 30/700 + 命中数（searchHeader）。
-			cloudyHeading(c, "“"+s.searchKeyword+"”",
-				fmt.Sprintf("搜索 · 找到 %d 首歌曲", len(s.results)))
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+				ui.Column(c).Grow(1).Children(func() {
+					cloudyHeading(c, "“"+s.searchKeyword+"”",
+						fmt.Sprintf("搜索 · 找到 %d 首歌曲", len(s.results)))
+				})
+				if len(s.results) > 0 && !s.selectionActiveFor(selectionScopeSearch) {
+					if pillButton(c, nil, "多选", t.SurfaceHover, t.Text).Clicked() {
+						s.beginSelection(selectionScopeSearch)
+					}
+				}
+			})
 		}
 		if s.searchState == stateLoading {
 			// 加载中给 Cloudy 扫光骨架占位，避免结果区一片空白。
@@ -202,6 +212,7 @@ func (s *Shell) searchPage(c *ui.Context) {
 			cloudyEmpty(c, "没有找到相关结果")
 			return
 		}
+		s.selectionToolbar(c, t, selectionScopeSearch, len(s.results), false)
 		s.searchRows(c, t)
 	})
 }
@@ -214,13 +225,22 @@ func (s *Shell) searchPage(c *ui.Context) {
 // 所以「点名字进详情、点别处播放」不会同时触发。
 func (s *Shell) searchRows(c *ui.Context, t *ui.Theme) {
 	playingID := s.currentSongID()
+	selecting := s.selectionActiveFor(selectionScopeSearch)
 	ui.List(c, &s.searchList, len(s.results), func(i int) {
 		row := s.results[i]
 		idx := i
 		playing := row.Song.ID == playingID
+		selected := selecting && s.isSelected(idx)
 		body := ui.Row(c).FillWidth().Gap(2).Padding(6, 8).Radius(ControlRadius)
-		body = body.Background(rowHoverBackground(t, playing, body.Hovered()))
+		if selected {
+			body = body.Background(selectedTone(t.Accent))
+		} else {
+			body = body.Background(rowHoverBackground(t, playing && !selecting, body.Hovered()))
+		}
 		body.Children(func() {
+			if selecting {
+				selectionCheck(c, t, selected)
+			}
 			ui.Text(c, row.Title).MaxLines(1)
 			ui.Text(c, "  ·  ").TextColor(t.TextMuted)
 			s.searchArtistLinks(c, t, row)
@@ -233,7 +253,11 @@ func (s *Shell) searchRows(c *ui.Context, t *ui.Theme) {
 			}
 		})
 		if body.RowClicked() {
-			s.playRows(s.results, idx)
+			if selecting {
+				s.toggleSelection(idx, len(s.results))
+			} else {
+				s.playRows(s.results, idx)
+			}
 		}
 	}).Grow(1)
 	// 分页：还有下一页时给 Cloudy 胶囊「加载更多」。

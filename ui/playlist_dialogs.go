@@ -19,7 +19,8 @@ import (
 // dialogActive 表示有模态对话框正在显示（登录遮罩或歌单对话框之一）。
 func (s *Shell) dialogActive() bool {
 	return s.loginOpen || s.libraryCreating || s.detailRenaming ||
-		s.detailDeleteConfirm || s.importDialogOpen || s.librarySortMode
+		s.detailDeleteConfirm || s.importDialogOpen || s.librarySortMode ||
+		s.sel.dialog != selectionDialogNone
 }
 
 func (s *Shell) playlistDialogs(c *ui.Context) {
@@ -195,7 +196,7 @@ func (s *Shell) sortDialogBody(c *ui.Context, t *ui.Theme) {
 	})
 }
 
-// closePlaylistDialogs 关闭全部歌单对话框并清空临时输入。
+// closePlaylistDialogs 关闭全部歌单对话框与多选批量弹窗并清空临时输入。
 func (s *Shell) closePlaylistDialogs() {
 	s.libraryCreating = false
 	s.newPlaylistTitle = ""
@@ -205,5 +206,7 @@ func (s *Shell) closePlaylistDialogs() {
 	s.importDialogOpen = false
 	s.importURL = ""
 	s.librarySortMode = false
+	s.sel.dialog = selectionDialogNone
+	s.sel.targetPlaylist = 0
 	s.refresh()
 }

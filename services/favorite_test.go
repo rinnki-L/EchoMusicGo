@@ -117,3 +117,90 @@ func TestFavoriteNoLikedList(t *testing.T) {
 		t.Fatal("没有默认收藏歌单应报错")
 	}
 }
+
+func TestFavoriteSetLikedAddsOnlyMissing(t *testing.T) {
+	st := loggedInStore(t)
+	lib := openLibrary(t)
+	c := &fakeWriteClient{responses: [][]byte{
+		[]byte(likedPlaylistsJSON), // Playlists
+		[]byte(favoriteTracksJSON), // Tracks
+		[]byte(addTracksJSON),      // AddTracks
+	}}
+	fav := NewFavoriteService(NewLibrary(st, lib, c), NewPlaylistWrite(st, c))
+
+	present := domain.SearchSong{SongSummary: domain.SongSummary{
+		ID: "111", Hash: "a1b2c3d4e5f60718293a4b5c6d7e8f90", Title: "第一首",
+	}}
+	fresh := domain.SearchSong{SongSummary: domain.SongSummary{
+		ID: "999", Hash: "ffffffffffffffffffffffffffffffff", Title: "新歌", AlbumID: "222",
+	}}
+	changed, err := fav.SetLiked(context.Background(), []domain.SearchSong{present, fresh, fresh}, true)
+	if err != nil {
+		t.Fatalf("SetLiked: %v", err)
+	}
+	if changed != 1 {
+		t.Fatalf("只应新增 1 首（已在收藏的跳过、重复只提交一次），实际 %d", changed)
+	}
+	if len(c.endpoints) != 3 {
+		t.Fatalf("调用次数 %d，期望 3（歌单 + 快照 + 一次加歌）", len(c.endpoints))
+	}
+	body := string(c.endpoints[2].Body)
+	if !strings.Contains(body, fresh.Hash) {
+		t.Fatalf("加歌请求体应含新歌 hash：%s", body)
+	}
+	if strings.Contains(body, present.Hash) {
+		t.Fatalf("已在收藏的歌曲不应重复加入：%s", body)
+	}
+}
+
+func TestFavoriteSetLikedRemovesPresent(t *testing.T) {
+	st := loggedInStore(t)
+	lib := openLibrary(t)
+	c := &fakeWriteClient{responses: [][]byte{
+		[]byte(likedPlaylistsJSON),
+		[]byte(favoriteTracksJSON),
+		[]byte(removeTracksJSON),
+	}}
+	fav := NewFavoriteService(NewLibrary(st, lib, c), NewPlaylistWrite(st, c))
+
+	present := domain.SearchSong{SongSummary: domain.SongSummary{
+		ID: "111", Hash: "a1b2c3d4e5f60718293a4b5c6d7e8f90", Title: "第一首",
+	}}
+	fresh := domain.SearchSong{SongSummary: domain.SongSummary{
+		ID: "999", Hash: "ffffffffffffffffffffffffffffffff", Title: "新歌",
+	}}
+	changed, err := fav.SetLiked(context.Background(), []domain.SearchSong{present, fresh}, false)
+	if err != nil {
+		t.Fatalf("SetLiked: %v", err)
+	}
+	if changed != 1 {
+		t.Fatalf("只应移出快照里存在的 1 首，实际 %d", changed)
+	}
+	if !strings.Contains(string(c.endpoints[2].Body), "9001") {
+		t.Fatalf("移出请求体应含 file_id 9001：%s", string(c.endpoints[2].Body))
+	}
+}
+
+func TestFavoriteSetLikedNoChangeSkipsWrite(t *testing.T) {
+	st := loggedInStore(t)
+	lib := openLibrary(t)
+	c := &fakeWriteClient{responses: [][]byte{
+		[]byte(likedPlaylistsJSON),
+		[]byte(favoriteTracksJSON),
+	}}
+	fav := NewFavoriteService(NewLibrary(st, lib, c), NewPlaylistWrite(st, c))
+
+	present := domain.SearchSong{SongSummary: domain.SongSummary{
+		ID: "111", Hash: "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+	}}
+	changed, err := fav.SetLiked(context.Background(), []domain.SearchSong{present}, true)
+	if err != nil {
+		t.Fatalf("SetLiked: %v", err)
+	}
+	if changed != 0 {
+		t.Fatalf("已在收藏里应无变更，实际 %d", changed)
+	}
+	if len(c.endpoints) != 2 {
+		t.Fatalf("无变更不应发写请求，实际调用 %d", len(c.endpoints))
+	}
+}

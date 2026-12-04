@@ -293,7 +293,7 @@ func (s *Shell) npBody(c *ui.Context, pos time.Duration, accent ui.Color, w, h f
 	case npTabAnalysis:
 		s.npAnalysisPane(c, pos, accent, w, h, white)
 	case npTabQueue:
-		s.npQueuePane(c, white)
+		s.npQueuePane(c, accent, white)
 	case npTabWall:
 		s.npWallPane(c, w, h, white)
 	default:

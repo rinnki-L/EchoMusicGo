@@ -29,7 +29,7 @@ func TestSongMenuOpensWithCloudyActions(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(appTheme())
 		ui.Row(c).Fill().Padding(20).Children(func() {
-			s.songRow(c, c.Theme(), row, 0, false, false, func() { played = true }, true)
+			s.songRow(c, c.Theme(), row, 0, false, false, func() { played = true }, nil, true)
 		})
 		s.cloudyMenu(c)
 	}, 600, 200)
@@ -52,8 +52,10 @@ func TestSongMenuOpensWithCloudyActions(t *testing.T) {
 	}
 }
 
-func TestSongMenuNextAppendsToQueue(t *testing.T) {
-	s := newTestShell(ShellDeps{})
+func TestSongMenuNextInsertsAfterCurrent(t *testing.T) {
+	q := newLocalQueue(song("q1", "队列一"), song("q2", "队列二"))
+	q.SetIndex(0)
+	s := newTestShell(ShellDeps{Queue: q})
 	row := songForMenu()
 	before := s.queue.Len()
 	s.openSongMenu(0, 0, row, func() {})
@@ -68,5 +70,13 @@ func TestSongMenuNextAppendsToQueue(t *testing.T) {
 	}
 	if got := s.queue.Len(); got != before+1 {
 		t.Fatalf("下一首播放后队列长度 = %d, want %d", got, before+1)
+	}
+	items := s.queue.Items()
+	if items[1].ID != row.Song.ID {
+		t.Fatalf("「下一首播放」应插在当前曲之后，实际顺序 %s,%s",
+			items[0].ID, items[1].ID)
+	}
+	if got, ok := s.queue.Next(); !ok || got.ID != row.Song.ID {
+		t.Fatalf("强制下一首应为插入曲，实际 %+v ok=%v", got, ok)
 	}
 }

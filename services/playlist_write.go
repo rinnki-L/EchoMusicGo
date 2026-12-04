@@ -24,6 +24,8 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"probe/api/import_playlist"
@@ -82,6 +84,10 @@ type PlaylistTrackSnapshot struct {
 	Tracks   []PlaylistTrackEntry
 	Revision uint64
 }
+
+// trackWriteChunk 是 playlist_tracks_add / playlist_tracks_del 的单次上限
+// （api/playlist_tracks_add/op.go:88、playlist_tracks_del/op.go:69）。
+const trackWriteChunk = 300
 
 // PlaylistWriteService 是歌单写操作的编排入口。零值不可用，必须用 NewPlaylistWrite。
 type PlaylistWriteService struct {
@@ -205,6 +211,35 @@ func (s *PlaylistWriteService) AddTracks(ctx context.Context, cloudListID uint64
 		CloudListID: cloudListID,
 		Tracks:      converted,
 	})
+}
+
+// AddSongs 把一批歌曲加入指定歌单：按标题 / hash / 专辑 ID / 歌曲 ID 映射成
+// AddTrack，超过单次上限 300 时按服务端上限分批提交。
+func (s *PlaylistWriteService) AddSongs(ctx context.Context, cloudListID uint64, songs []domain.SearchSong) error {
+	if len(songs) == 0 {
+		return fmt.Errorf("services: 没有要加入歌单的歌曲")
+	}
+	tracks := make([]AddTrack, 0, len(songs))
+	for _, song := range songs {
+		if strings.TrimSpace(song.Hash) == "" {
+			return fmt.Errorf("services: 曲目缺少 hash，无法加入歌单")
+		}
+		albumID, _ := strconv.ParseUint(strings.TrimSpace(song.AlbumID), 10, 64)
+		var songID uint64
+		if v, ok := songIDOf(song); ok {
+			songID = v
+		}
+		tracks = append(tracks, AddTrack{
+			Title: song.Title, Hash: song.Hash, AlbumID: albumID, SongID: songID,
+		})
+	}
+	for start := 0; start < len(tracks); start += trackWriteChunk {
+		end := min(start+trackWriteChunk, len(tracks))
+		if _, err := s.AddTracks(ctx, cloudListID, tracks[start:end]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RemoveTracks 从歌单移出曲目（file_id 必须来自 Tracks 的新鲜读取）。

@@ -18,6 +18,11 @@ func (s *Shell) syncQueueCurrent() {
 	if s.cloudPlaying {
 		return
 	}
+	// 移出当前曲后音频继续播到结束；此时队列索引已指向下一首，别提前把
+	// 播放栏改成下一首。自动续播消费 detached 后本函数才会对齐下一首。
+	if s.queue.Detached() {
+		return
+	}
 	song, ok := s.queue.Current()
 	if !ok || song.ID == "" || song.ID == s.nowPlaying.ID {
 		return

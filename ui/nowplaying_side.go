@@ -6,19 +6,30 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
+	"probe/domain"
 )
 
-// npQueuePane 是待播清单：整队列列表，当前行高亮、点击切歌。
-func (s *Shell) npQueuePane(c *ui.Context, white ui.Color) {
+// npQueuePane 是待播清单：整队列列表，当前行高亮、点击切歌；与播放栏队列
+// 抽屉共用同一套移出/清空/拖动排序。
+func (s *Shell) npQueuePane(c *ui.Context, accent, white ui.Color) {
+	items := []domain.SearchSong(nil)
+	if s.queue != nil {
+		items = s.queue.Items()
+	}
+	st := queueStageStyle(accent, white)
 	ui.Column(c).FillWidth().FillHeight().Padding(24, max(float32(40), 0), 24, max(float32(40), 0)).Children(func() {
-		if s.queue == nil || s.queue.Len() == 0 {
-			cloudyEmpty(c, "队列为空：先播放一首歌")
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
+			ui.Text(c, "待播清单 · "+strconv.Itoa(len(items))).
+				FontSize(SectionSize).FontWeight(700).TextColor(white).Grow(1)
+			s.queueClearEntry(c, st)
+		})
+		s.queueClearConfirmRow(c, st)
+		if len(items) == 0 {
+			cloudyEmpty(c, queueEmptyText())
 			return
 		}
-		items := s.queue.Items()
-		ui.Text(c, "待播清单 · "+strconv.Itoa(len(items))).FontSize(SectionSize).FontWeight(700).TextColor(white)
-		rows := mapRows(items)
-		s.trackRows(c, c.Theme(), &s.queueList, rows, true)
+		s.queueListBody(c, &s.npQueueList, st)
 	})
 }
 

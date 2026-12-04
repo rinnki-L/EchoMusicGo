@@ -178,6 +178,19 @@ type shellDetail struct {
 	detailDeleteConfirm bool
 }
 
+// shellSelection 收纳 Shell 中「歌曲列表多选 / 批量操作」领域的字段
+// （匿名嵌入，s.field 访问不变）。选择按当前列表下标记录，换页/重载时清空。
+type shellSelection struct {
+	active bool
+	scope  selectionScope
+	chosen map[int]struct{}
+	busy   bool
+	err    string
+	dialog selectionDialog
+	// targetPlaylist 是「加入歌单」弹窗里当前选中的自建歌单。
+	targetPlaylist uint64
+}
+
 // shellTags 收纳 Shell 中「歌单分类标签（playlist_tags）」领域的字段（匿名嵌入，s.field 访问不变）。
 type shellTags struct {
 	// --- 歌单分类标签（playlist_tags）---
@@ -418,6 +431,8 @@ type shellNowPlaying struct {
 	npBgAccent ui.Color
 	// 选歌封面墙：滚动/拖拽/过滤查询。
 	npWall wallState
+	// 待播清单列表状态（与播放栏队列抽屉分开，避免同一帧两个 List 共用状态）。
+	npQueueList ui.ListState
 	// 歌词页右列滚动与当前行。
 	npLyricScroll ui.ScrollState
 	npLyricAt     int
@@ -523,10 +538,13 @@ type shellPlayerBar struct {
 	miniSeek    float64
 	seekValue   float64
 	seeking     bool
-	nowPlaying  domain.SearchSong
-	hasPlaying  bool
-	playErr     string
-	playGen     uint64
+	// queueClearConfirm 是「清空播放队列」的二次确认态；抽屉与 Now Playing
+	// 待播清单共用同一状态。
+	queueClearConfirm bool
+	nowPlaying        domain.SearchSong
+	hasPlaying        bool
+	playErr           string
+	playGen           uint64
 	// playMode 是队列播放模式的界面副本，只用于渲染与切模式；
 	// 真值在队列上（Queue.Mode/SetMode），这样自动续播也走同一份状态。
 	playMode string

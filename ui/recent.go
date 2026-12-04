@@ -155,7 +155,7 @@ func (s *Shell) recentPage(c *ui.Context) {
 		for i, rp := range s.recentRows {
 			rows[i] = recentSearchRow(rp, now)
 		}
-		s.trackRows(c, t, &s.recentList, rows, false)
+		s.trackRows(c, t, &s.recentList, rows, false, selectionScopeNone)
 	})
 }
 

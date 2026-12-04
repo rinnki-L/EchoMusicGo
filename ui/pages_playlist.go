@@ -26,6 +26,7 @@ func (s *Shell) beginPlaylist(row PlaylistRow) uint64 {
 	s.detailRenaming = false
 	s.detailRenameInput = ""
 	s.detailDeleteConfirm = false
+	s.sel = shellSelection{}
 	s.detailGen++
 	s.page = pagePlaylist
 	return s.detailGen
@@ -124,6 +125,7 @@ func (s *Shell) reloadPlaylistTracks() {
 	s.detailTracks = nil
 	s.detailFiles = nil
 	s.detailList = ui.ListState{}
+	s.sel = shellSelection{}
 	s.loadPlaylistTracks(gen, s.detailRow)
 }
 
@@ -154,12 +156,21 @@ func (s *Shell) playlistPage(c *ui.Context) {
 				}
 				ui.Text(c, title).FontSize(TitleSize).FontWeight(700).
 					LetterSpacing(-0.6).MaxLines(2).Wrap()
-				ui.Text(c, fmt.Sprintf("%s · %d 首歌曲", kind, count)).
-					TextColor(t.TextMuted).FontSize(CaptionSize)
+				meta := fmt.Sprintf("%s · %d 首歌曲", kind, count)
+				if s.canManagePlaylist() && s.canEditTracks() && s.deps.SortPlaylistTracks != nil {
+					meta += " · 按住曲目行可拖动排序"
+				}
+				ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize)
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					if s.detailState == stateLoaded && len(s.detailTracks) > 0 {
 						if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
 							s.playRows(s.detailTracks, 0)
+						}
+					}
+					if s.detailState == stateLoaded && len(s.detailTracks) > 0 &&
+						!s.detailBusy && !s.selectionActiveFor(selectionScopePlaylist) {
+						if pillButton(c, nil, "多选", t.SurfaceHover, t.Text).Clicked() {
+							s.beginSelection(selectionScopePlaylist)
 						}
 					}
 					if s.canManagePlaylist() && !s.detailBusy {
@@ -184,6 +195,9 @@ func (s *Shell) playlistPage(c *ui.Context) {
 		})
 		ui.Divider(c)
 
+		s.selectionToolbar(c, t, selectionScopePlaylist, len(s.detailTracks),
+			s.canManagePlaylist() && s.canEditTracks())
+
 		empty := "这个歌单没有曲目：可以返回换一个歌单。"
 		if row.Collected() {
 			empty = "收藏歌单没有返回曲目：服务端对该类歌单只返回 0 首（已知行为）。请换一个自建歌单。"
@@ -199,7 +213,7 @@ func (s *Shell) playlistPage(c *ui.Context) {
 			s.editableTrackRows(c, t, &s.detailList, s.detailTracks, s.detailFiles)
 			return
 		}
-		s.trackRows(c, t, &s.detailList, s.detailTracks, true)
+		s.trackRows(c, t, &s.detailList, s.detailTracks, true, selectionScopePlaylist)
 	})
 }
 
@@ -221,23 +235,49 @@ func (s *Shell) canEditTracks() bool {
 	return s.deps.RemovePlaylistTracks != nil || s.deps.SortPlaylistTracks != nil
 }
 
-// editableTrackRows 渲染可写歌单的曲目行：整行点击播放，右侧「上移/下移/移出」。
+// editableTrackRows 渲染可写歌单的曲目行：非多选时整行点击播放、右侧
+// 「上移/下移/移出」，并支持按住行拖动排序（松手后提交整份顺序）；多选时
+// 行首显示勾选框，点行切换选中，行级按钮让位给批量操作条。
 // 与 trackRows 共用播放路径（s.playRows）；写操作期间禁用按钮并显示「处理中…」。
 func (s *Shell) editableTrackRows(c *ui.Context, t *ui.Theme, list *ui.ListState, rows []SearchRow, files []uint64) {
 	playingID := s.currentSongID()
+	selecting := s.selectionActiveFor(selectionScopePlaylist)
+	if !selecting {
+		s.prepareDetailReorder(list, files)
+	} else {
+		list.Reorder = nil
+		list.Key = nil
+	}
 	ui.List(c, list, len(rows), func(i int) {
 		row := rows[i]
 		idx := i
 		playing := row.Song.ID == playingID
+		selected := selecting && s.isSelected(idx)
 		body := ui.Row(c).FillWidth().Gap(6).Padding(4, 8).Radius(ControlRadius)
-		body = body.Background(rowHoverBackground(t, playing, body.Hovered()))
+		if selected {
+			body = body.Background(selectedTone(t.Accent))
+		} else {
+			body = body.Background(rowHoverBackground(t, playing && !selecting, body.Hovered()))
+		}
+		if selecting {
+			body = body.OnClick(func() { s.toggleSelection(idx, len(rows)) })
+		}
 		body.Children(func() {
+			if selecting {
+				selectionCheck(c, t, selected)
+			}
 			line := fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
 			if row.Duration != "" {
 				line += "  ·  " + row.Duration
 			}
-			if ui.Text(c, line).Grow(1).MaxLines(1).RowClicked() {
-				s.playRows(rows, idx)
+			text := ui.Text(c, line).Grow(1).MaxLines(1)
+			if !selecting {
+				if text.RowClicked() {
+					s.playRows(rows, idx)
+				}
+			}
+			if selecting {
+				return
 			}
 			if s.detailBusy {
 				ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
@@ -262,6 +302,115 @@ func (s *Shell) editableTrackRows(c *ui.Context, t *ui.Theme, list *ui.ListState
 			}
 		})
 	}).Grow(1)
+}
+
+// prepareDetailReorder 给自建歌单列表挂上 ListState.Reorder：MyGo 在滚动
+// 列表内部处理按住行拖动、边缘滚动与插入位置，松手时回调一次。多选/写操作
+// 进行中不挂，避免拖拽与选择冲突。
+func (s *Shell) prepareDetailReorder(list *ui.ListState, files []uint64) {
+	list.Reorder = nil
+	if len(files) == 0 {
+		list.Key = nil
+		return
+	}
+	snapshot := append([]uint64(nil), files...)
+	list.Key = func(i int) any {
+		if i >= 0 && i < len(snapshot) {
+			return snapshot[i]
+		}
+		return i
+	}
+	if s.deps.SortPlaylistTracks == nil || s.detailBusy {
+		return
+	}
+	list.Reorder = func(rows []int, to int) {
+		s.reorderDetailTracks(rows, to)
+	}
+}
+
+// reorderDetailTracks 把拖动的行移到 to 之前，按新顺序提交一次 SortPlaylistTracks。
+func (s *Shell) reorderDetailTracks(rows []int, to int) {
+	if s.detailBusy || !s.canEditTracks() || s.sel.active {
+		return
+	}
+	next := reorderTrackFiles(s.detailFiles, rows, to)
+	if sameUint64s(next, s.detailFiles) {
+		return // 落回原位，不提交无意义的写请求
+	}
+	s.sortTracks(next)
+}
+
+// reorderTrackFiles 返回把 rows 移到 to 之前后的 file_id 顺序；行下标非法
+// 或重复时忽略对应项。to 是「插到第 to 行之前」，等于列表长度表示末尾。
+func reorderTrackFiles(files []uint64, rows []int, to int) []uint64 {
+	if len(files) == 0 {
+		return nil
+	}
+	seen := make(map[int]struct{}, len(rows))
+	moving := make([]int, 0, len(rows))
+	for _, r := range rows {
+		if r < 0 || r >= len(files) {
+			continue
+		}
+		if _, ok := seen[r]; ok {
+			continue
+		}
+		seen[r] = struct{}{}
+		moving = append(moving, r)
+	}
+	if len(moving) == 0 {
+		return append([]uint64(nil), files...)
+	}
+	for i := 1; i < len(moving); i++ {
+		for j := i; j > 0 && moving[j] < moving[j-1]; j-- {
+			moving[j], moving[j-1] = moving[j-1], moving[j]
+		}
+	}
+	if to < 0 {
+		to = 0
+	}
+	if to > len(files) {
+		to = len(files)
+	}
+	insert := to
+	for _, r := range moving {
+		if r < to {
+			insert--
+		}
+	}
+	rest := make([]uint64, 0, len(files)-len(moving))
+	for i, f := range files {
+		if _, ok := seen[i]; ok {
+			continue
+		}
+		rest = append(rest, f)
+	}
+	if insert < 0 {
+		insert = 0
+	}
+	if insert > len(rest) {
+		insert = len(rest)
+	}
+	out := make([]uint64, 0, len(files))
+	out = append(out, rest[:insert]...)
+	for _, r := range moving {
+		out = append(out, files[r])
+	}
+	out = append(out, rest[insert:]...)
+	return out
+}
+
+// sameUint64s 报告两个 file_id 序列是否完全相同。
+func sameUint64s(a, b []uint64) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // ---------------- 歌单写操作（改名 / 删除 / 移出 / 排序）----------------

@@ -73,6 +73,16 @@ type Queue interface {
 	Items() []domain.SearchSong
 	Replace(items []domain.SearchSong)
 	Append(items ...domain.SearchSong)
+	// InsertAfterNext 把歌曲插到下一首位置，并作为一次性强制下一首。
+	InsertAfterNext(items ...domain.SearchSong) bool
+	// RemoveAt 移出第 i 首；移出当前曲不中断音频，索引落到下一首。
+	RemoveAt(i int) bool
+	// Move 把 rows 移到 to 之前（ListState.Reorder 语义）。
+	Move(rows []int, to int) bool
+	// Clear 清空队列；音频不中断，之后自动续播停止。
+	Clear()
+	// Detached 报告当前音频是否已不在队列里（移出当前曲后继续播到结束）。
+	Detached() bool
 	OnChange(fn func())
 	// Mode/SetMode 读写播放模式；取值见 PlayMode*。
 	Mode() string
@@ -89,6 +99,11 @@ type localQueue struct {
 	played   map[int]bool
 	history  []int
 	onChange func()
+	// detached/hasForceNext/forceNext 语义与 services.Queue 完全一致：
+	// detached 表示当前音频已不在队列里；forceNext 是一次性「下一首播放」。
+	detached     bool
+	hasForceNext bool
+	forceNext    int
 }
 
 func newLocalQueue(items ...domain.SearchSong) *localQueue {
@@ -137,6 +152,8 @@ func (q *localQueue) SetMode(mode string) {
 	q.mode = mode
 	q.played = nil
 	q.history = nil
+	q.hasForceNext = false
+	q.forceNext = -1
 	q.remember()
 	q.mu.Unlock()
 	q.notify()
@@ -157,8 +174,31 @@ func (q *localQueue) Next() (domain.SearchSong, bool) {
 	q.mu.Lock()
 	n := len(q.items)
 	if n == 0 || q.index < 0 || q.index >= n {
+		q.detached = false
 		q.mu.Unlock()
 		return domain.SearchSong{}, false
+	}
+	if q.hasForceNext {
+		target := q.forceNext
+		q.hasForceNext = false
+		q.forceNext = -1
+		if target >= 0 && target < n {
+			q.index = target
+			q.detached = false
+			q.remember()
+			item := q.items[q.index]
+			q.mu.Unlock()
+			q.notify()
+			return item, true
+		}
+	}
+	if q.detached {
+		q.detached = false
+		item := q.items[q.index]
+		q.remember()
+		q.mu.Unlock()
+		q.notify()
+		return item, true
 	}
 	mode := q.mode
 	if mode == "" {
@@ -194,8 +234,24 @@ func (q *localQueue) Prev() (domain.SearchSong, bool) {
 	q.mu.Lock()
 	n := len(q.items)
 	if n == 0 || q.index < 0 || q.index >= n {
+		q.detached = false
 		q.mu.Unlock()
 		return domain.SearchSong{}, false
+	}
+	q.hasForceNext = false
+	q.forceNext = -1
+	if q.detached {
+		if q.index <= 0 {
+			q.mu.Unlock()
+			return domain.SearchSong{}, false
+		}
+		q.detached = false
+		q.index--
+		item := q.items[q.index]
+		q.remember()
+		q.mu.Unlock()
+		q.notify()
+		return item, true
 	}
 	mode := q.mode
 	if mode == "" {
@@ -230,10 +286,20 @@ func (q *localQueue) SetIndex(i int) bool {
 		return false
 	}
 	q.index = i
+	q.detached = false
+	q.hasForceNext = false
+	q.forceNext = -1
 	q.remember()
 	q.mu.Unlock()
 	q.notify()
 	return true
+}
+
+// Detached 报告当前音频是否已不在队列里。
+func (q *localQueue) Detached() bool {
+	q.mu.RLock()
+	defer q.mu.RUnlock()
+	return q.detached
 }
 
 func (q *localQueue) remember() {
@@ -334,8 +400,151 @@ func (q *localQueue) Replace(items []domain.SearchSong) {
 	// 与 services.Queue 一致：替换后不把第 0 首记为已播。
 	q.played = nil
 	q.history = nil
+	q.detached = false
+	q.hasForceNext = false
+	q.forceNext = -1
 	q.mu.Unlock()
 	q.notify()
+}
+
+// insertLocked 在 at 处插入 items，并同步平移当前索引、已播集合、历史与
+// 一次性下一首（调用方持锁）。语义与 services.Queue 一致。
+func (q *localQueue) insertLocked(at int, items []domain.SearchSong) {
+	n := len(items)
+	tail := append([]domain.SearchSong(nil), q.items[at:]...)
+	q.items = append(q.items[:at], items...)
+	q.items = append(q.items, tail...)
+	if q.index >= at {
+		q.index += n
+	}
+	if len(q.played) > 0 {
+		shifted := make(map[int]bool, len(q.played))
+		for idx, played := range q.played {
+			if idx >= at {
+				idx += n
+			}
+			shifted[idx] = played
+		}
+		q.played = shifted
+	}
+	for i := range q.history {
+		if q.history[i] >= at {
+			q.history[i] += n
+		}
+	}
+	if q.hasForceNext && q.forceNext >= at {
+		q.forceNext += n
+	}
+}
+
+// shiftForRemoveLocked 修正删掉 at 后的已播集合、历史与一次性下一首。
+func (q *localQueue) shiftForRemoveLocked(at int) {
+	if len(q.played) > 0 {
+		shifted := make(map[int]bool, len(q.played))
+		for idx, played := range q.played {
+			switch {
+			case idx == at:
+				continue
+			case idx > at:
+				shifted[idx-1] = played
+			default:
+				shifted[idx] = played
+			}
+		}
+		q.played = shifted
+	}
+	if len(q.history) > 0 {
+		history := q.history[:0]
+		for _, idx := range q.history {
+			switch {
+			case idx == at:
+				continue
+			case idx > at:
+				history = append(history, idx-1)
+			default:
+				history = append(history, idx)
+			}
+		}
+		q.history = history
+	}
+	if q.hasForceNext {
+		switch {
+		case q.forceNext == at:
+			q.hasForceNext = false
+			q.forceNext = -1
+		case q.forceNext > at:
+			q.forceNext--
+		}
+	}
+}
+
+// queueMoveOrder 与 services.Queue 的同名实现一致。
+func queueMoveOrder(n int, rows []int, to int) ([]int, []int, bool) {
+	order := make([]int, n)
+	for i := range order {
+		order[i] = i
+	}
+	seen := make(map[int]struct{}, len(rows))
+	moving := make([]int, 0, len(rows))
+	for _, r := range rows {
+		if r < 0 || r >= n {
+			continue
+		}
+		if _, dup := seen[r]; dup {
+			continue
+		}
+		seen[r] = struct{}{}
+		moving = append(moving, r)
+	}
+	if len(moving) == 0 {
+		return order, order, false
+	}
+	for i := 1; i < len(moving); i++ {
+		for j := i; j > 0 && moving[j] < moving[j-1]; j-- {
+			moving[j], moving[j-1] = moving[j-1], moving[j]
+		}
+	}
+	if to < 0 {
+		to = 0
+	}
+	if to > n {
+		to = n
+	}
+	insert := to
+	for _, r := range moving {
+		if r < to {
+			insert--
+		}
+	}
+	rest := make([]int, 0, n-len(moving))
+	for i := 0; i < n; i++ {
+		if _, ok := seen[i]; ok {
+			continue
+		}
+		rest = append(rest, i)
+	}
+	if insert < 0 {
+		insert = 0
+	}
+	if insert > len(rest) {
+		insert = len(rest)
+	}
+	next := make([]int, 0, n)
+	next = append(next, rest[:insert]...)
+	next = append(next, moving...)
+	next = append(next, rest[insert:]...)
+	oldToNew := make([]int, n)
+	for newPos, old := range next {
+		oldToNew[old] = newPos
+	}
+	changed := false
+	for i, pos := range oldToNew {
+		if i != pos {
+			changed = true
+			break
+		}
+	}
+	return next, oldToNew, changed
 }
 
 func (q *localQueue) Append(items ...domain.SearchSong) {
@@ -347,10 +556,148 @@ func (q *localQueue) Append(items ...domain.SearchSong) {
 	q.items = append(q.items, items...)
 	if wasEmpty {
 		q.index = 0
+		q.detached = false
 		q.remember()
 	}
 	q.mu.Unlock()
 	q.notify()
+}
+
+// InsertAfterNext 语义与 services.Queue 一致。
+func (q *localQueue) InsertAfterNext(items ...domain.SearchSong) bool {
+	if len(items) == 0 {
+		return false
+	}
+	q.mu.Lock()
+	if len(q.items) == 0 {
+		q.items = append([]domain.SearchSong(nil), items...)
+		q.index = 0
+		q.detached = false
+		q.hasForceNext = false
+		q.forceNext = -1
+		q.played = nil
+		q.history = nil
+		q.mu.Unlock()
+		q.notify()
+		return true
+	}
+	at := q.index + 1
+	if q.detached && q.index >= 0 {
+		at = q.index
+	}
+	if q.index < 0 {
+		at = 0
+	}
+	if at < 0 {
+		at = 0
+	}
+	if at > len(q.items) {
+		at = len(q.items)
+	}
+	q.insertLocked(at, items)
+	q.hasForceNext = true
+	q.forceNext = at
+	q.mu.Unlock()
+	q.notify()
+	return true
+}
+
+// RemoveAt 语义与 services.Queue 一致。
+func (q *localQueue) RemoveAt(i int) bool {
+	q.mu.Lock()
+	if i < 0 || i >= len(q.items) {
+		q.mu.Unlock()
+		return false
+	}
+	oldIndex := q.index
+	wasDetached := q.detached
+	q.items = append(q.items[:i], q.items[i+1:]...)
+	q.shiftForRemoveLocked(i)
+	n := len(q.items)
+	switch {
+	case n == 0:
+		q.index = -1
+		q.detached = false
+		q.hasForceNext = false
+		q.forceNext = -1
+		q.played = nil
+		q.history = nil
+	case wasDetached && i == oldIndex:
+		if i < n {
+			q.index = i
+		} else {
+			q.index = -1
+		}
+	case !wasDetached && i == oldIndex:
+		q.detached = true
+		if i < n {
+			q.index = i
+		} else {
+			q.index = -1
+		}
+	case oldIndex > i:
+		q.index = oldIndex - 1
+	}
+	q.mu.Unlock()
+	q.notify()
+	return true
+}
+
+// Move 语义与 services.Queue 一致。
+func (q *localQueue) Move(rows []int, to int) bool {
+	q.mu.Lock()
+	order, oldToNew, changed := queueMoveOrder(len(q.items), rows, to)
+	if !changed {
+		q.mu.Unlock()
+		return false
+	}
+	oldItems := q.items
+	next := make([]domain.SearchSong, len(order))
+	for newPos, old := range order {
+		next[newPos] = oldItems[old]
+	}
+	q.items = next
+	if q.index >= 0 && q.index < len(oldToNew) {
+		q.index = oldToNew[q.index]
+	}
+	if q.hasForceNext && q.forceNext >= 0 && q.forceNext < len(oldToNew) {
+		q.forceNext = oldToNew[q.forceNext]
+	}
+	if q.played != nil {
+		remapped := make(map[int]bool, len(q.played))
+		for old, played := range q.played {
+			if old >= 0 && old < len(oldToNew) && played {
+				remapped[oldToNew[old]] = true
+			}
+		}
+		q.played = remapped
+	}
+	for i := range q.history {
+		old := q.history[i]
+		if old >= 0 && old < len(oldToNew) {
+			q.history[i] = oldToNew[old]
+		}
+	}
+	q.mu.Unlock()
+	q.notify()
+	return true
+}
+
+// Clear 语义与 services.Queue 一致。
+func (q *localQueue) Clear() {
+	q.mu.Lock()
+	empty := len(q.items) == 0
+	q.items = nil
+	q.index = -1
+	q.detached = false
+	q.hasForceNext = false
+	q.forceNext = -1
+	q.played = nil
+	q.history = nil
+	q.mu.Unlock()
+	if !empty {
+		q.notify()
+	}
 }
 
 func (q *localQueue) OnChange(fn func()) {

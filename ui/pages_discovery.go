@@ -217,7 +217,7 @@ func (s *Shell) dailySection(c *ui.Context, t *ui.Theme) {
 			// 不在 ui.List 里：整行用 OnClick，避免 RowClicked 永假（LESSON §五）。
 			s.songRow(c, t, row, idx, true, row.Song.ID == playingID, func() {
 				s.playRows(s.daily, idx)
-			})
+			}, nil)
 		}
 	})
 }

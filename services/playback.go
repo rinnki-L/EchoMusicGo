@@ -65,6 +65,15 @@ type Queue struct {
 	played   map[int]bool  // 随机模式本轮已播索引
 	history  []int         // 随机模式已播顺序（Prev 用）
 	onChange func()
+
+	// detached 表示当前音频已不在 items 里：用户移出了正在播放的曲目，
+	// 但音频继续播到结束。此时 index 指向「下一首」目标（没有则 -1），
+	// Current 返回的是下一首；界面用 Detached 判断不要把播放栏改成下一首。
+	detached bool
+	// hasForceNext/forceNext 是一次性「下一首播放」：用户把歌曲插到当前曲之后，
+	// 下一次 Next 优先返回它（随机/单曲循环也覆盖），消费后恢复原模式。
+	hasForceNext bool
+	forceNext    int
 }
 
 // NewQueue 创建队列；传空时当前索引为 -1。
@@ -97,6 +106,8 @@ func (q *Queue) SetMode(mode string) {
 	q.mode = mode
 	q.played = nil
 	q.history = nil
+	q.hasForceNext = false
+	q.forceNext = -1
 	q.remember()
 	q.mu.Unlock()
 	q.notify()
@@ -147,8 +158,34 @@ func (q *Queue) Next() (domain.SearchSong, bool) {
 	q.mu.Lock()
 	n := len(q.items)
 	if n == 0 || q.index < 0 || q.index >= n {
+		q.detached = false
 		q.mu.Unlock()
 		return domain.SearchSong{}, false
+	}
+	// 一次性「下一首播放」优先于播放模式：随机/单曲循环也被覆盖一次。
+	if q.hasForceNext {
+		target := q.forceNext
+		q.hasForceNext = false
+		q.forceNext = -1
+		if target >= 0 && target < n {
+			q.index = target
+			q.detached = false
+			q.remember()
+			item := q.items[q.index]
+			q.mu.Unlock()
+			q.notify()
+			return item, true
+		}
+	}
+	// 当前曲已被移出队列：index 已指向下一首，这一次只返回它、不再前进，
+	// 否则自动续播会跳掉刚落到的那首。
+	if q.detached {
+		q.detached = false
+		item := q.items[q.index]
+		q.remember()
+		q.mu.Unlock()
+		q.notify()
+		return item, true
 	}
 	mode := q.mode
 	if mode == "" {
@@ -190,8 +227,26 @@ func (q *Queue) Prev() (domain.SearchSong, bool) {
 	q.mu.Lock()
 	n := len(q.items)
 	if n == 0 || q.index < 0 || q.index >= n {
+		q.detached = false
 		q.mu.Unlock()
 		return domain.SearchSong{}, false
+	}
+	// 手动上一首放弃尚未消费的一次性「下一首播放」。
+	q.hasForceNext = false
+	q.forceNext = -1
+	if q.detached {
+		// index 指向被移出当前曲的下一首；上一首是它前一项（没有就停）。
+		if q.index <= 0 {
+			q.mu.Unlock()
+			return domain.SearchSong{}, false
+		}
+		q.detached = false
+		q.index--
+		item := q.items[q.index]
+		q.remember()
+		q.mu.Unlock()
+		q.notify()
+		return item, true
 	}
 	mode := q.mode
 	if mode == "" {
@@ -229,10 +284,20 @@ func (q *Queue) SetIndex(i int) bool {
 		return false
 	}
 	q.index = i
+	q.detached = false
+	q.hasForceNext = false
+	q.forceNext = -1
 	q.remember()
 	q.mu.Unlock()
 	q.notify()
 	return true
+}
+
+// Detached 报告当前音频是否已不在队列里（移出当前曲后继续播到结束）。
+func (q *Queue) Detached() bool {
+	q.mu.RLock()
+	defer q.mu.RUnlock()
+	return q.detached
 }
 
 // remember 在当前索引上记账（调用方持锁）。只有随机模式需要，其余模式
@@ -344,10 +409,161 @@ func (q *Queue) Append(items ...domain.SearchSong) {
 	q.items = append(q.items, items...)
 	if wasEmpty {
 		q.index = 0
+		q.detached = false
 		q.remember()
 	}
 	q.mu.Unlock()
 	q.notify()
+}
+
+// InsertAfterNext 把歌曲插到「下一首」位置，并把它设为一次性的下一首：
+//   - 顺序/列表循环：插在当前曲之后，自然成为下一首；
+//   - 单曲循环/随机：下一次 Next 强制返回它一次，随后恢复原模式；
+//   - 当前曲已被移出（detached）：插在 index 指向的下一首之前。
+//
+// 空队列时等同于 Append（当前索引指向第一首）。返回是否插入。
+func (q *Queue) InsertAfterNext(items ...domain.SearchSong) bool {
+	if len(items) == 0 {
+		return false
+	}
+	q.mu.Lock()
+	if len(q.items) == 0 {
+		q.items = append([]domain.SearchSong(nil), items...)
+		q.index = 0
+		q.detached = false
+		q.hasForceNext = false
+		q.forceNext = -1
+		q.played = nil
+		q.history = nil
+		q.mu.Unlock()
+		q.notify()
+		return true
+	}
+	at := q.index + 1
+	if q.detached && q.index >= 0 {
+		at = q.index
+	}
+	if q.index < 0 {
+		at = 0
+	}
+	if at < 0 {
+		at = 0
+	}
+	if at > len(q.items) {
+		at = len(q.items)
+	}
+	q.insertLocked(at, items)
+	q.hasForceNext = true
+	q.forceNext = at
+	q.mu.Unlock()
+	q.notify()
+	return true
+}
+
+// RemoveAt 移出第 i 首。语义：
+//   - 非当前曲：当前曲与索引跟着原曲目修正；
+//   - 当前曲：音频不中断，detached=true，index 指向下一首（没有则 -1），
+//     下一次 Next 返回下一首但不跳格；队列清空时 index=-1。
+func (q *Queue) RemoveAt(i int) bool {
+	q.mu.Lock()
+	if i < 0 || i >= len(q.items) {
+		q.mu.Unlock()
+		return false
+	}
+	oldIndex := q.index
+	wasDetached := q.detached
+	q.items = append(q.items[:i], q.items[i+1:]...)
+	q.shiftForRemoveLocked(i)
+	n := len(q.items)
+	switch {
+	case n == 0:
+		q.index = -1
+		q.detached = false
+		q.hasForceNext = false
+		q.forceNext = -1
+		q.played = nil
+		q.history = nil
+	case wasDetached && i == oldIndex:
+		// 被移出的是「下一首」目标：新目标落到同一位置（没有则 -1），
+		// 当前音频仍然脱离队列。
+		if i < n {
+			q.index = i
+		} else {
+			q.index = -1
+		}
+	case !wasDetached && i == oldIndex:
+		// 被移出的是正在播放的曲目：音频继续，索引指向下一首（没有则 -1）。
+		q.detached = true
+		if i < n {
+			q.index = i
+		} else {
+			q.index = -1
+		}
+	case oldIndex > i:
+		q.index = oldIndex - 1
+	}
+	q.mu.Unlock()
+	q.notify()
+	return true
+}
+
+// Move 按 ListState.Reorder 的语义重排：把 rows 移到 to 之前（to=len 表示
+// 末尾）。当前索引、一次性下一首、随机已播集合与历史都跟随原曲目移动，
+// 不因重排切歌。返回顺序是否真的变化。
+func (q *Queue) Move(rows []int, to int) bool {
+	q.mu.Lock()
+	order, oldToNew, changed := queueMoveOrder(len(q.items), rows, to)
+	if !changed {
+		q.mu.Unlock()
+		return false
+	}
+	oldItems := q.items
+	next := make([]domain.SearchSong, len(order))
+	for newPos, old := range order {
+		next[newPos] = oldItems[old]
+	}
+	q.items = next
+	if q.index >= 0 && q.index < len(oldToNew) {
+		q.index = oldToNew[q.index]
+	}
+	if q.hasForceNext && q.forceNext >= 0 && q.forceNext < len(oldToNew) {
+		q.forceNext = oldToNew[q.forceNext]
+	}
+	if q.played != nil {
+		remapped := make(map[int]bool, len(q.played))
+		for old, played := range q.played {
+			if old >= 0 && old < len(oldToNew) && played {
+				remapped[oldToNew[old]] = true
+			}
+		}
+		q.played = remapped
+	}
+	for i := range q.history {
+		old := q.history[i]
+		if old >= 0 && old < len(oldToNew) {
+			q.history[i] = oldToNew[old]
+		}
+	}
+	q.mu.Unlock()
+	q.notify()
+	return true
+}
+
+// Clear 清空队列：音频不中断，之后自动续播因队列为空而停止。
+func (q *Queue) Clear() {
+	q.mu.Lock()
+	empty := len(q.items) == 0
+	q.items = nil
+	q.index = -1
+	q.detached = false
+	q.hasForceNext = false
+	q.forceNext = -1
+	q.played = nil
+	q.history = nil
+	q.mu.Unlock()
+	if !empty {
+		q.notify()
+	}
 }
 
 // Replace 整体替换队列并把当前索引重置到第一首（空队列为 -1）。
@@ -364,8 +580,154 @@ func (q *Queue) Replace(items []domain.SearchSong) {
 	}
 	q.played = nil
 	q.history = nil
+	q.detached = false
+	q.hasForceNext = false
+	q.forceNext = -1
 	q.mu.Unlock()
 	q.notify()
+}
+
+// insertLocked 在 at 处插入 items，并同步平移当前索引、随机已播集合、历史与
+// 一次性下一首（调用方持锁）。
+func (q *Queue) insertLocked(at int, items []domain.SearchSong) {
+	n := len(items)
+	tail := append([]domain.SearchSong(nil), q.items[at:]...)
+	q.items = append(q.items[:at], items...)
+	q.items = append(q.items, tail...)
+	if q.index >= at {
+		q.index += n
+	}
+	if len(q.played) > 0 {
+		shifted := make(map[int]bool, len(q.played))
+		for idx, played := range q.played {
+			if idx >= at {
+				idx += n
+			}
+			shifted[idx] = played
+		}
+		q.played = shifted
+	}
+	for i := range q.history {
+		if q.history[i] >= at {
+			q.history[i] += n
+		}
+	}
+	if q.hasForceNext && q.forceNext >= at {
+		q.forceNext += n
+	}
+}
+
+// shiftForRemoveLocked 在删掉 at 之后修正随机已播集合、历史与一次性下一首
+// （调用方持锁；当前索引由 RemoveAt 按语义单独处理）。
+func (q *Queue) shiftForRemoveLocked(at int) {
+	if len(q.played) > 0 {
+		shifted := make(map[int]bool, len(q.played))
+		for idx, played := range q.played {
+			switch {
+			case idx == at:
+				continue
+			case idx > at:
+				shifted[idx-1] = played
+			default:
+				shifted[idx] = played
+			}
+		}
+		q.played = shifted
+	}
+	if len(q.history) > 0 {
+		history := q.history[:0]
+		for _, idx := range q.history {
+			switch {
+			case idx == at:
+				continue
+			case idx > at:
+				history = append(history, idx-1)
+			default:
+				history = append(history, idx)
+			}
+		}
+		q.history = history
+	}
+	if q.hasForceNext {
+		switch {
+		case q.forceNext == at:
+			q.hasForceNext = false
+			q.forceNext = -1
+		case q.forceNext > at:
+			q.forceNext--
+		}
+	}
+}
+
+// queueMoveOrder 把 rows 移到 to 之前，返回新顺序（newPos → oldIndex）、
+// oldIndex → newPos 映射，以及顺序是否变化。to 的原点与 ListState.Reorder
+// 一致：插到原第 to 行之前，to=长度表示末尾。
+func queueMoveOrder(n int, rows []int, to int) ([]int, []int, bool) {
+	order := make([]int, n)
+	for i := range order {
+		order[i] = i
+	}
+	seen := make(map[int]struct{}, len(rows))
+	moving := make([]int, 0, len(rows))
+	for _, r := range rows {
+		if r < 0 || r >= n {
+			continue
+		}
+		if _, dup := seen[r]; dup {
+			continue
+		}
+		seen[r] = struct{}{}
+		moving = append(moving, r)
+	}
+	if len(moving) == 0 {
+		return order, order, false
+	}
+	for i := 1; i < len(moving); i++ {
+		for j := i; j > 0 && moving[j] < moving[j-1]; j-- {
+			moving[j], moving[j-1] = moving[j-1], moving[j]
+		}
+	}
+	if to < 0 {
+		to = 0
+	}
+	if to > n {
+		to = n
+	}
+	insert := to
+	for _, r := range moving {
+		if r < to {
+			insert--
+		}
+	}
+	rest := make([]int, 0, n-len(moving))
+	for i := 0; i < n; i++ {
+		if _, ok := seen[i]; ok {
+			continue
+		}
+		rest = append(rest, i)
+	}
+	if insert < 0 {
+		insert = 0
+	}
+	if insert > len(rest) {
+		insert = len(rest)
+	}
+	next := make([]int, 0, n)
+	next = append(next, rest[:insert]...)
+	next = append(next, moving...)
+	next = append(next, rest[insert:]...)
+	oldToNew := make([]int, n)
+	for newPos, old := range next {
+		oldToNew[old] = newPos
+	}
+	changed := false
+	for i, pos := range oldToNew {
+		if i != pos {
+			changed = true
+			break
+		}
+	}
+	return next, oldToNew, changed
 }
 
 // OnChange 注册队列变更回调（S3 可据此刷新界面）；nil 取消。

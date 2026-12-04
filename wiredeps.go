@@ -353,6 +353,13 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			_, err := playlistWrite.SortTracks(ctx, cloudListID, revision, fileIDs)
 			return err
 		},
+		// 列表多选批量动作：收藏/取消收藏走默认收藏歌单，加入歌单走 AddSongs。
+		SetFavoriteBatch: func(ctx context.Context, songs []domain.SearchSong, liked bool) (int, error) {
+			return favorite.SetLiked(ctx, songs, liked)
+		},
+		AddPlaylistTracks: func(ctx context.Context, cloudListID uint64, songs []domain.SearchSong) error {
+			return playlistWrite.AddSongs(ctx, cloudListID, songs)
+		},
 		// B2：歌单分类标签 / 导入 / 歌单库排序。
 		PlaylistTags: func(ctx context.Context) ([]appui.PlaylistTagGroup, error) {
 			cats, err := playlistWrite.Tags(ctx)

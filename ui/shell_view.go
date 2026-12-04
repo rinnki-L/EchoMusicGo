@@ -11,6 +11,8 @@ import (
 func (s *Shell) View(c *ui.Context) {
 	// 帧内 panic 落成本地崩溃记录（脱敏、0600），随后原样重 panic 不吞掉。
 	defer diag.RecoverFrame()
+	// 离开列表所属页面时退出多选，避免旧下标落到新列表。
+	s.syncSelectionScope()
 	// 每帧重建时挂上 Cloudy 主题：MyGo 每次构建前会把主题重置为系统
 	// 外观，所以不能只在首次进入时设；dark 读的就是系统外观。
 	s.pal = s.applyTheme(c)
@@ -87,6 +89,8 @@ func (s *Shell) View(c *ui.Context) {
 	}
 	// 歌单模态对话框（新建/重命名/删除/导入/排序）：无激活时为空操作。
 	s.playlistDialogs(c)
+	// 多选批量动作的二次确认/歌单选择弹窗。
+	s.selectionDialogs(c)
 	s.fontPicker(c)
 	s.commandPalette(c)
 	s.cloudyToasts(c)

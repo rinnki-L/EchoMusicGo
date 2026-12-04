@@ -130,7 +130,7 @@ func (s *Shell) cloudHistorySection(c *ui.Context, t *ui.Theme) {
 	for i, item := range s.cloudHistoryRows {
 		rows[i] = cloudHistoryRow(item, now)
 	}
-	s.trackRows(c, t, &s.cloudHistoryList, rows, false)
+	s.trackRows(c, t, &s.cloudHistoryList, rows, false, selectionScopeNone)
 
 	ui.Row(c).FillWidth().Gap(8).Children(func() {
 		if s.cloudHistoryMoreErr != "" {

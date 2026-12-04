@@ -317,3 +317,239 @@ func TestPlaybackRecordPlayRequiresLibrary(t *testing.T) {
 		t.Fatal("缺资料库应报错")
 	}
 }
+
+// queueSongs 造一组 ID 明确的队列曲目，便于断言顺序与索引。
+func queueSongs(ids ...string) []domain.SearchSong {
+	out := make([]domain.SearchSong, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, domain.SearchSong{SongSummary: domain.SongSummary{ID: id, Title: "歌" + id}})
+	}
+	return out
+}
+
+func queueIDs(q *Queue) []string {
+	items := q.Items()
+	out := make([]string, len(items))
+	for i, item := range items {
+		out[i] = item.ID
+	}
+	return out
+}
+
+func assertQueueIDs(t *testing.T, q *Queue, want ...string) {
+	t.Helper()
+	got := queueIDs(q)
+	if len(got) != len(want) {
+		t.Fatalf("队列顺序 %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("队列顺序 %v, want %v", got, want)
+		}
+	}
+}
+
+func TestQueueInsertAfterNextSequence(t *testing.T) {
+	q := NewQueue(queueSongs("a", "b", "c")...)
+	q.SetIndex(0)
+	if !q.InsertAfterNext(queueSongs("x", "y")...) {
+		t.Fatal("InsertAfterNext 应返回 true")
+	}
+	assertQueueIDs(t, q, "a", "x", "y", "b", "c")
+	if q.Index() != 0 {
+		t.Fatalf("插入下一首不应移动当前索引，实际 %d", q.Index())
+	}
+	// 一次性强制下一首只作用一次；其后按新顺序继续。
+	for _, want := range []string{"x", "y", "b"} {
+		got, ok := q.Next()
+		if !ok || got.ID != want {
+			t.Fatalf("Next 应为 %s，实际 %+v ok=%v", want, got, ok)
+		}
+	}
+}
+
+func TestQueueInsertAfterNextSingleLoop(t *testing.T) {
+	q := NewQueue(queueSongs("a", "b")...)
+	q.SetMode(PlayModeSingle)
+	q.SetIndex(0)
+	q.InsertAfterNext(queueSongs("x")...)
+	got, ok := q.Next()
+	if !ok || got.ID != "x" {
+		t.Fatalf("单曲循环下「下一首播放」应强制返回插入曲，实际 %+v ok=%v", got, ok)
+	}
+	// 强制目标消费后回到单曲循环：Next 仍返回同一首。
+	again, ok := q.Next()
+	if !ok || again.ID != "x" {
+		t.Fatalf("强制目标之后应恢复单曲循环，实际 %+v ok=%v", again, ok)
+	}
+}
+
+func TestQueueInsertAfterNextShuffleForcedOnce(t *testing.T) {
+	q := NewQueue(queueSongs("a", "b", "c", "d")...)
+	q.SetMode(PlayModeShuffle)
+	q.SetIndex(0)
+	q.InsertAfterNext(queueSongs("x")...)
+	got, ok := q.Next()
+	if !ok || got.ID != "x" {
+		t.Fatalf("随机模式应先播强制下一首，实际 %+v ok=%v", got, ok)
+	}
+	if q.history[len(q.history)-1] != 1 {
+		t.Fatalf("强制下一首应记入随机历史，history=%v", q.history)
+	}
+	prev, ok := q.Prev()
+	if !ok || prev.ID != "a" {
+		t.Fatalf("Prev 应回到插曲前的当前曲，实际 %+v ok=%v", prev, ok)
+	}
+	next, ok := q.Next()
+	if !ok || next.ID == "x" {
+		t.Fatalf("强制目标消费后不应再被强制，实际 %+v ok=%v", next, ok)
+	}
+}
+
+func TestQueueRemoveNonCurrentAdjustsIndex(t *testing.T) {
+	q := NewQueue(queueSongs("a", "b", "c", "d")...)
+	q.SetIndex(2) // c
+	if !q.RemoveAt(0) {
+		t.Fatal("RemoveAt 应成功")
+	}
+	assertQueueIDs(t, q, "b", "c", "d")
+	if q.Index() != 1 || q.Detached() {
+		t.Fatalf("移出当前曲之前一项后索引应跟随 c：index=%d detached=%v", q.Index(), q.Detached())
+	}
+	if cur, ok := q.Current(); !ok || cur.ID != "c" {
+		t.Fatalf("当前曲应仍为 c，实际 %+v ok=%v", cur, ok)
+	}
+	if got, ok := q.Next(); !ok || got.ID != "d" {
+		t.Fatalf("Next 应为 d，实际 %+v ok=%v", got, ok)
+	}
+	if got, ok := q.Prev(); !ok || got.ID != "c" {
+		t.Fatalf("Prev 应为 c，实际 %+v ok=%v", got, ok)
+	}
+}
+
+func TestQueueRemoveCurrentKeepsDetachedUntilNext(t *testing.T) {
+	q := NewQueue(queueSongs("a", "b", "c", "d")...)
+	q.SetIndex(1) // b
+	if !q.RemoveAt(1) {
+		t.Fatal("RemoveAt 应成功")
+	}
+	assertQueueIDs(t, q, "a", "c", "d")
+	if !q.Detached() || q.Index() != 1 {
+		t.Fatalf("移出当前曲后应 detached 且索引指向下一首：detached=%v index=%d", q.Detached(), q.Index())
+	}
+	// detached 状态下 Current 已是下一首，但 Next 只消费一次、不跳格。
+	got, ok := q.Next()
+	if !ok || got.ID != "c" {
+		t.Fatalf("detached 后 Next 应为 c，实际 %+v ok=%v", got, ok)
+	}
+	if q.Detached() {
+		t.Fatal("Next 消费后应恢复非 detached")
+	}
+	got, ok = q.Next()
+	if !ok || got.ID != "d" {
+		t.Fatalf("消费 detached 后 Next 应为 d，实际 %+v ok=%v", got, ok)
+	}
+}
+
+func TestQueueRemoveCurrentLastStopsAutoNext(t *testing.T) {
+	q := NewQueue(queueSongs("a", "b", "c")...)
+	q.SetIndex(2)
+	q.RemoveAt(2)
+	assertQueueIDs(t, q, "a", "b")
+	if !q.Detached() || q.Index() != -1 {
+		t.Fatalf("移出末曲后应 detached 且 index=-1：detached=%v index=%d", q.Detached(), q.Index())
+	}
+	if _, ok := q.Next(); ok {
+		t.Fatal("没有下一首时 Next 应返回 false")
+	}
+}
+
+func TestQueueClearKeepsNoAutoNext(t *testing.T) {
+	q := NewQueue(queueSongs("a", "b")...)
+	q.SetIndex(1)
+	q.Clear()
+	if q.Len() != 0 || q.Index() != -1 || q.Detached() {
+		t.Fatalf("Clear 后应空且 index=-1：len=%d index=%d detached=%v", q.Len(), q.Index(), q.Detached())
+	}
+	if _, ok := q.Next(); ok {
+		t.Fatal("清空后 Next 应返回 false")
+	}
+}
+
+func TestQueueMoveKeepsCurrentAndShuffleHistory(t *testing.T) {
+	q := NewQueue(queueSongs("a", "b", "c", "d")...)
+	q.SetMode(PlayModeShuffle)
+	q.SetIndex(2) // c：played/history 都是 2
+	if !q.Move([]int{0}, 3) {
+		t.Fatal("Move 应返回 true")
+	}
+	assertQueueIDs(t, q, "b", "c", "a", "d")
+	if q.Index() != 1 {
+		t.Fatalf("当前曲应跟随 c 移到索引 1，实际 %d", q.Index())
+	}
+	if cur, ok := q.Current(); !ok || cur.ID != "c" {
+		t.Fatalf("重排后当前曲应仍为 c，实际 %+v ok=%v", cur, ok)
+	}
+	if !q.played[1] || len(q.history) == 0 || q.history[len(q.history)-1] != 1 {
+		t.Fatalf("随机已播集合/历史应随曲目重映射：played=%v history=%v", q.played, q.history)
+	}
+	if !q.Move([]int{1}, 0) {
+		t.Fatal("再次 Move 应返回 true")
+	}
+	assertQueueIDs(t, q, "c", "b", "a", "d")
+	if q.Index() != 0 {
+		t.Fatalf("当前曲应跟随 c 移到索引 0，实际 %d", q.Index())
+	}
+}
+
+func TestQueueRemoveForceTargetClearsOverride(t *testing.T) {
+	q := NewQueue(queueSongs("a", "b", "c")...)
+	q.SetIndex(0)
+	q.InsertAfterNext(queueSongs("x")...)
+	if !q.RemoveAt(1) {
+		t.Fatal("RemoveAt 应成功")
+	}
+	assertQueueIDs(t, q, "a", "b", "c")
+	if got, ok := q.Next(); !ok || got.ID != "b" {
+		t.Fatalf("强制目标被移出后应按原顺序到 b，实际 %+v ok=%v", got, ok)
+	}
+}
+
+func TestQueueInsertWhileDetachedGoesBeforeNext(t *testing.T) {
+	q := NewQueue(queueSongs("a", "b", "c")...)
+	q.SetIndex(1) // b
+	q.RemoveAt(1)
+	assertQueueIDs(t, q, "a", "c")
+	if !q.Detached() || q.Index() != 1 {
+		t.Fatalf("前置状态不符：detached=%v index=%d", q.Detached(), q.Index())
+	}
+	q.InsertAfterNext(queueSongs("x")...)
+	assertQueueIDs(t, q, "a", "x", "c")
+	if got, ok := q.Next(); !ok || got.ID != "x" {
+		t.Fatalf("detached 中插入的下一首应先播 x，实际 %+v ok=%v", got, ok)
+	}
+	if q.Detached() {
+		t.Fatal("插入曲开始播放后应恢复非 detached")
+	}
+	if got, ok := q.Next(); !ok || got.ID != "c" {
+		t.Fatalf("随后应接原来的下一首 c，实际 %+v ok=%v", got, ok)
+	}
+}
+
+func TestQueueEditOutOfRangeIsSafe(t *testing.T) {
+	q := NewQueue(queueSongs("a", "b")...)
+	q.SetIndex(0)
+	if q.RemoveAt(-1) || q.RemoveAt(9) {
+		t.Fatal("越界 RemoveAt 应返回 false")
+	}
+	if q.Move(nil, 0) || q.Move([]int{99}, 0) {
+		t.Fatal("无效 Move 应返回 false")
+	}
+	if q.InsertAfterNext() {
+		t.Fatal("空 InsertAfterNext 应返回 false")
+	}
+	assertQueueIDs(t, q, "a", "b")
+	if q.Index() != 0 {
+		t.Fatalf("越界操作不应改变索引，实际 %d", q.Index())
+	}
+}

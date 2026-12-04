@@ -151,6 +151,98 @@ func snapshotHas(snap *PlaylistTrackSnapshot, song domain.SearchSong) bool {
 	return ok
 }
 
+// SetLiked 把一批歌曲设为收藏（liked=true）或取消收藏：默认收藏歌单与曲目
+// 快照各只读一次，再按差集批量加入/移出，返回实际变更的曲目数。
+// 已处于目标状态的歌曲会被跳过；重复的 song 只提交一次。
+func (s *FavoriteService) SetLiked(ctx context.Context, songs []domain.SearchSong, liked bool) (int, error) {
+	if s == nil || s.lib == nil || s.pw == nil {
+		return 0, ErrFavoriteUnavailable
+	}
+	if len(songs) == 0 {
+		return 0, nil
+	}
+	listID, ok, err := s.LikedCloudList(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if !ok {
+		return 0, ErrFavoriteNoLikedList
+	}
+	snap, err := s.pw.Tracks(ctx, listID)
+	if err != nil {
+		return 0, err
+	}
+
+	if liked {
+		adds := make([]AddTrack, 0, len(songs))
+		seen := make(map[string]struct{}, len(songs))
+		for _, song := range songs {
+			if strings.TrimSpace(song.Hash) == "" {
+				return 0, ErrFavoriteNoHash
+			}
+			if snapshotHas(snap, song) {
+				continue
+			}
+			key := favoriteSongKey(song)
+			if _, dup := seen[key]; dup {
+				continue
+			}
+			seen[key] = struct{}{}
+			albumID, _ := strconv.ParseUint(strings.TrimSpace(song.AlbumID), 10, 64)
+			var songID uint64
+			if v, ok := songIDOf(song); ok {
+				songID = v
+			}
+			adds = append(adds, AddTrack{
+				Title: song.Title, Hash: song.Hash, AlbumID: albumID, SongID: songID,
+			})
+		}
+		changed := 0
+		for start := 0; start < len(adds); start += trackWriteChunk {
+			end := min(start+trackWriteChunk, len(adds))
+			if _, err := s.pw.AddTracks(ctx, listID, adds[start:end]); err != nil {
+				return changed, err
+			}
+			changed += end - start
+		}
+		return changed, nil
+	}
+
+	removes := make([]uint64, 0, len(songs))
+	seenFiles := make(map[uint64]struct{}, len(songs))
+	for _, song := range songs {
+		entry, present := snapshotEntry(snap, song)
+		if !present {
+			continue
+		}
+		if entry.FileID == 0 {
+			return 0, ErrFavoriteNoFileID
+		}
+		if _, dup := seenFiles[entry.FileID]; dup {
+			continue
+		}
+		seenFiles[entry.FileID] = struct{}{}
+		removes = append(removes, entry.FileID)
+	}
+	changed := 0
+	for start := 0; start < len(removes); start += trackWriteChunk {
+		end := min(start+trackWriteChunk, len(removes))
+		if _, err := s.pw.RemoveTracks(ctx, listID, removes[start:end]); err != nil {
+			return changed, err
+		}
+		changed += end - start
+	}
+	return changed, nil
+}
+
+// favoriteSongKey 给去重用的歌曲身份：优先 hash，退回歌曲 ID。
+func favoriteSongKey(song domain.SearchSong) string {
+	if strings.TrimSpace(song.Hash) != "" {
+		return "h:" + strings.ToLower(strings.TrimSpace(song.Hash))
+	}
+	return "i:" + song.ID
+}
+
 func snapshotEntry(snap *PlaylistTrackSnapshot, song domain.SearchSong) (PlaylistTrackEntry, bool) {
 	if snap == nil {
 		return PlaylistTrackEntry{}, false

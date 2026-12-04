@@ -145,7 +145,7 @@ func (s *Shell) dailyPage(c *ui.Context) {
 					idx := i
 					s.songRow(c, t, s.daily[i], idx, true, s.daily[i].Song.ID == playingID, func() {
 						s.playRows(s.daily, idx)
-					})
+					}, nil)
 				}
 			})
 		})

@@ -9,8 +9,6 @@ import (
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
-
-	"probe/domain"
 )
 
 func (s *Shell) playerBar(c *ui.Context) {
@@ -231,34 +229,34 @@ func (s *Shell) queueDrawer(c *ui.Context) {
 	t := c.Theme()
 	w, h := c.Size()
 	items := s.queue.Items()
+	st := queueDrawerStyle(t)
 
 	ui.Overlay(c, func() {
 		ui.Box(c).Absolute().Left(0).Top(0).Width(w).Height(h).
 			Background(ui.RGBA(0, 0, 0, 0.25)).
-			OnClick(func() { s.queueOpen = false })
-
-		drawer := ui.Column(c).Absolute().Right(0).Top(0).Width(320).Height(h).
-			Padding(14).Gap(8)
-		s.pane(drawer, PaneRadius, false).Children(func() {
-			ui.Row(c).FillWidth().Children(func() {
-				cloudySectionTitle(c, fmt.Sprintf("播放队列 (%d)", len(items)))
-				ui.Spacer(c).Grow(1)
-				if iconButton(c, iconClose, "关闭", "关闭队列").Clicked() {
-					s.queueOpen = false
-				}
+			OnClick(func() {
+				s.queueOpen = false
+				s.queueClearConfirm = false
 			})
 
+		drawer := ui.Column(c).Absolute().Right(0).Top(0).Width(340).Height(h).
+			Padding(14).Gap(8)
+		s.pane(drawer, PaneRadius, false).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+				cloudySectionTitle(c, fmt.Sprintf("播放队列 (%d)", len(items))).Grow(1)
+				s.queueClearEntry(c, st)
+				if iconButton(c, iconClose, "关闭", "关闭队列").Clicked() {
+					s.queueOpen = false
+					s.queueClearConfirm = false
+				}
+			})
+			s.queueClearConfirmRow(c, st)
+
 			if len(items) == 0 {
-				cloudyEmpty(c, "队列为空：搜索或打开歌单后点一首歌，就会出现在这里。")
+				cloudyEmpty(c, queueEmptyText())
 				return
 			}
-			idx := s.queue.Index()
-			ui.List(c, &s.queueList, len(items), func(i int) {
-				song := items[i]
-				j := i
-				row := mapRows([]domain.SearchSong{song})[0]
-				s.songRow(c, t, row, i, true, i == idx, func() { s.jumpQueue(j) })
-			}).Grow(1)
+			s.queueListBody(c, &s.queueList, st)
 		})
 	})
 }
