@@ -17,6 +17,21 @@ Cloudy（AGPL-3.0）有、但我们的 Kugou 后端没有对应能力的模块�
 | 周报 | NetEase 听歌报告 | 无端点，隐藏 |
 | 字体导入（`file:` 前缀） | 用户自带字体文件 | 只列系统字体，不打包/导入字体文件 |
 
+## 私人 FM 页（2026-12-04）
+
+按 Cloudy 1.4.2 `ui_radio.go:285-407` 的 `fmPage`/`fmCard`/`fmCovers` 重做了
+「私人 FM」页：320 高的大卡、封面虚化铺底、232 封面叠着右后方探出的下一首、
+「私人 FM」小标 + 30/800 歌名 + 歌手 + 推荐理由（`recommendation.headline`）+
+相似度（`personal_fm.similarity`）、白色圆播放钮与不喜欢/上一首/下一首。
+
+不搬的部分（酷狗 470c938 无对应端点，不摆空壳）：
+
+- **FM 模式分段**（推荐 / 熟悉 / 探索，Cloudy `fmModes`）：`personal_fm` 没有 mode 参数。
+- **心动模式**（`heartRadio` / `HeartMode`）：没有「按红心歌曲取相似推荐」的端点。
+- **风格漫游**（`stylePrefix` / `roamer`）：没有对应端点。
+- **当前曲的红心按钮**：红心写默认收藏歌单那类会改账号数据的操作仍待真网手验，
+  暂不放进 FM 卡。
+
 ## 纪律
 
 - 这些模块**不出现在**侧栏、命令面板、`docs/architecture/06-delivery-plan.md` 的

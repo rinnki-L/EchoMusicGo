@@ -382,7 +382,7 @@ func (s *Shell) editorSection(c *ui.Context, t *ui.Theme) {
 					Cover:    CoverCard,
 					Selected: idx == s.editorPick,
 				})
-			}).FillWidth().Height(440)
+			}).ScrollbarStyle(sectionScrollbarStyle).FillWidth().Height(440)
 		// 与「推荐歌单」共用打开的路径：卡片 ID 走公开歌单两跳链。
 		if grid.Changed() && s.editorPick >= 0 && s.editorPick < len(s.editorCards) {
 			s.openTopPlaylist(s.editorCards[s.editorPick])

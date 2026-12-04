@@ -529,7 +529,7 @@ func (s *Shell) newAlbumsSection(c *ui.Context, t *ui.Theme) {
 					Cover:    CoverCard,
 					Selected: idx == s.newAlbumPick,
 				})
-			}).FillWidth().Height(440)
+			}).ScrollbarStyle(sectionScrollbarStyle).FillWidth().Height(440)
 		if grid.Changed() && s.newAlbumPick >= 0 && s.newAlbumPick < len(cards) {
 			s.openNewAlbum(cards[s.newAlbumPick])
 		}

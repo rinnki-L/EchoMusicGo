@@ -110,7 +110,7 @@ func homeDemoShell() *Shell {
 		s.rankPreview[id] = mapRows(songs[i%len(songs) : i%len(songs)+3])
 		s.rankPreviewState[id] = stateLoaded
 	}
-	for i := 0; i < 6; i++ {
+	for i := 0; i < 30; i++ {
 		s.editorCards = append(s.editorCards, playlistcard.PlaylistCard{
 			ID: fmt.Sprintf("ed-%d", i), Title: fmt.Sprintf("编辑精选 %d", i), Creator: "编辑",
 			CoverURL: fmt.Sprintf("file:///tmp/opencode/home-covers/c%d.png", (i+3)%8+1),
@@ -118,6 +118,14 @@ func homeDemoShell() *Shell {
 	}
 	s.editorState = stateLoaded
 	s.newAlbumRegions = []NewAlbumRegionRow{{Key: "chn"}, {Key: "eur"}, {Key: "jpn"}, {Key: "kor"}}
+	for ri := range s.newAlbumRegions {
+		for i := 0; i < 10; i++ {
+			s.newAlbumRegions[ri].Cards = append(s.newAlbumRegions[ri].Cards, NewAlbumCardRow{
+				AlbumID: uint64(9000 + ri*10 + i), Title: fmt.Sprintf("新碟 %d-%d", ri, i), Creator: "歌手",
+				CoverURL: fmt.Sprintf("file:///tmp/opencode/home-covers/c%d.png", (i+ri)%8+1),
+			})
+		}
+	}
 	s.newAlbumState = stateLoaded
 	s.playlists = []PlaylistRow{
 		{CloudListID: 1, Title: "我喜欢的音乐", Kind: "owned", SongCount: 128},
@@ -192,6 +200,18 @@ func TestMain(m *testing.M) {
 				s.deck.front = deckDaily
 				w.SetContentSize(1100, 1400)
 			})
+			shot("13-personal-fm", func() {
+				s.page = pagePersonalFM
+				s.fmState = stateLoaded
+				s.fmIndex = 0
+				w.SetContentSize(1100, 720)
+			})
+			shot("12-sections", func() {
+				s.page = pageHome
+				s.deck.front = deckDaily
+				w.SetContentSize(1100, 2600)
+			})
+			w.SetContentSize(1100, 1400)
 			w.SetContentSize(1100, 720)
 			shot("02-search-results", func() { s.page = pageSearch; s.menu.open = false })
 			shot("03-account-menu", func() {

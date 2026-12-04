@@ -15,6 +15,7 @@ package ui
 import (
 	"context"
 	"log"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -223,11 +224,17 @@ func (s *Shell) applyMoreFM(gen uint64, tracks []FMTrack, err error) {
 	s.playFMTrack(start)
 }
 
-// personalFMPage 渲染私人 FM 电台页。
+// personalFMPage 渲染私人 FM 电台页，按 Cloudy ui_radio.go:285-407 的 fmPage：
+// 标题行 + 320 高的大卡（封面铺底、236 封面叠着下一首、30/800 歌名、
+// 推荐理由与「不喜欢 / 上一首 / 播放 / 下一首」），不再是居中的裸封面。
+//
+// 与 Cloudy 的差异（数据源所限）：没有 FM 模式分段（推荐/熟悉/探索）、
+// 「心动模式」与「风格漫游」两个区块——酷狗 470c938 没有对应端点，不造数据，
+// 记入 docs/architecture/11-cloudy-only.md。
 func (s *Shell) personalFMPage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		pageHeader(c, "私人 FM", "根据你的口味连续推荐", func() {
+		pageHeader(c, "私人 FM", "无尽推荐", func() {
 			if s.loggedIn && s.fmState == stateLoaded {
 				if iconButton(c, iconRefresh, "刷新", "刷新私人 FM").Clicked() {
 					s.loadPersonalFM()
@@ -266,39 +273,108 @@ func (s *Shell) personalFMPage(c *ui.Context) {
 		if s.fmIndex < 0 || s.fmIndex >= len(s.fmTracks) {
 			return
 		}
-		s.fmNowPlaying(c, t)
+		pageScroll(c, 0, func() {
+			s.fmCard(c)
+		})
 	})
 }
 
-// fmNowPlaying 渲染当前曲目：大封面 + 歌名歌手 + 推荐信息 + 三个操作。
-func (s *Shell) fmNowPlaying(c *ui.Context, t *ui.Theme) {
+// fmCard 是私人 FM 的大卡：当前曲目的封面铺底并虚化，封面叠着下一首，
+// 右侧是电台标签、歌名、歌手、推荐理由与操作。
+func (s *Shell) fmCard(c *ui.Context) {
+	p := s.pal
 	track := s.fmTracks[s.fmIndex]
-	ui.Column(c).Fill().Grow(1).Gap(16).Children(func() {
-		ui.Row(c).FillWidth().Children(func() {
-			ui.Spacer(c).Grow(1)
-			s.coverElem(c, track.Song.CoverURL, 240, 240, CoverMedia)
-			ui.Spacer(c).Grow(1)
+	wide := s.homeContentWidth(c)
+	card := ui.Box(c.Key("fm-card")).FillWidth().Height(320).Radius(26).
+		Background(ui.Hex("#232328")).Shadow(0, 18, 44, -16, p.cardShade).Clip()
+	card.Children(func() {
+		// 封面铺底：放得比卡片大一圈，模糊后四周不留浅边。
+		if bm := s.covers.get(track.Song.CoverURL); bm != nil {
+			fill := ui.Image(c, bm).Absolute().Left(-40).Top(-40).Width(wide + 80).Height(400).
+				Fit(ui.Cover).Blur(46).Opacity(0.55)
+			fill.PassThrough()
+		} else if track.Song.CoverURL != "" {
+			s.covers.request(track.Song.CoverURL)
+		}
+		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(26).PassThrough().
+			LinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+				{Color: ui.RGBA(0, 0, 0, 0.38), At: 0},
+				{Color: ui.RGBA(0, 0, 0, 0.12), At: 1},
+			}})
+		ui.Row(c.Key("fm-content")).Absolute().Left(0).Top(0).Right(0).Bottom(0).
+			Padding(36, 40).Gap(40).AlignItems(ui.Center).Children(func() {
+			s.fmCovers(c)
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, iconRadio).Size(14, 14).TextColor(ui.Hex("#ffffff").Alpha(0.75))
+					ui.Text(c, "私人 FM").FontSize(12).FontWeight(600).TextColor(ui.Hex("#ffffff").Alpha(0.75))
+				})
+				ui.Text(c, songTitle(track.Song)).FontSize(30).FontWeight(800).
+					LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2).TextColor(ui.Hex("#ffffff"))
+				ui.Text(c, artistsOf(track.Song)).FontSize(14).TextColor(ui.Hex("#ffffff").Alpha(0.7)).
+					SingleLine().MinWidth(0)
+				if track.Headline != "" {
+					ui.Text(c, track.Headline).FontSize(13).TextColor(ui.Hex("#ffffff").Alpha(0.65)).
+						MaxLines(2).Wrap()
+				}
+				if track.Similarity != "" {
+					ui.Text(c, "相似度 "+track.Similarity).FontSize(12).
+						TextColor(ui.Hex("#ffffff").Alpha(0.45)).SingleLine()
+				}
+				ui.Row(c).Gap(14).AlignItems(ui.Center).Margin(20, 0, 0, -8).Children(func() {
+					if iconButtonColor(c, iconTrash, "不喜欢", "不喜欢这首", ui.Hex("#ffffff").Alpha(0.8)).Clicked() {
+						s.fmDislike()
+					}
+					if iconButtonColor(c, iconPrev, "上一首", "上一首", ui.Hex("#ffffff").Alpha(0.8)).Clicked() {
+						s.fmPrev()
+					}
+					play := ui.ButtonBase(c.Key("fm-play")).Size(56, 56).Center().Radius(999).
+						Background(ui.Hex("#ffffff")).TextColor(ui.Hex("#1d1d1f")).Label("播放/暂停")
+					pose := ui.Pose{}
+					if play.Pressed() {
+						pose.Scale = 0.92
+					} else if play.Hovered() {
+						pose.Scale = 1.05
+					}
+					play.AnimatePose(pose, motionAnim(motionHover))
+					play.Children(func() {
+						playPause(c, play, s.player != nil && s.player.Playing(), 22)
+					})
+					if play.Clicked() {
+						s.togglePlay()
+					}
+					if iconButtonColor(c, iconNext, "下一首", "下一首", ui.Hex("#ffffff").Alpha(0.8)).Clicked() {
+						s.fmNext()
+					}
+				})
+			})
 		})
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, songTitle(track.Song)).FontSize(TitleSize).Bold().MaxLines(1)
-			ui.Text(c, artistsOf(track.Song)).TextColor(t.TextMuted).FontSize(BodySize).MaxLines(1)
-			if track.Headline != "" {
-				ui.Text(c, "推荐理由："+track.Headline).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-			}
-			if track.Similarity != "" {
-				ui.Text(c, "相似度："+track.Similarity).TextColor(t.TextMuted).FontSize(CaptionSize)
-			}
-		})
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			if iconButton(c, iconPrev, "上一首", "上一首").Clicked() {
-				s.fmPrev()
-			}
-			if iconButton(c, iconThumbsDown, "不喜欢", "不喜欢这首").Clicked() {
-				s.fmDislike()
-			}
-			if roundIconButton(c, iconNext, "下一首", "下一首").Clicked() {
-				s.fmNext()
-			}
+	})
+}
+
+// fmCovers 是当前封面 + 右后方探出的下一首封面：换歌时后者前进。
+func (s *Shell) fmCovers(c *ui.Context) {
+	const size, peek = 232.0, 34.0
+	ui.Box(c.Key("fm-cover-stack")).Size(size+peek, size).Shrink(0).Children(func() {
+		if s.fmIndex+1 < len(s.fmTracks) {
+			next := s.fmTracks[s.fmIndex+1]
+			cover := ui.Box(c.Key("fm-next")).Absolute().Left(peek).Top(10).
+				Size(size-32, size-32).Radius(14).
+				Shadow(0, 20, 44, -10, ui.RGBA(0, 0, 0, 0.55))
+			cover.Children(func() {
+				s.coverElem(c, next.Song.CoverURL, size-32, size-32, CoverCard)
+			})
+		}
+		cur := s.fmTracks[s.fmIndex]
+		cover := ui.Box(c.Key("fm-cover")).Absolute().Left(0).Top(0).Size(size, size).
+			Radius(14).Shadow(0, 20, 44, -10, ui.RGBA(0, 0, 0, 0.55))
+		pose := ui.Pose{}
+		if s.player == nil || !s.player.Playing() {
+			pose.Scale = 0.94
+		}
+		cover.AnimatePose(pose, ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond}})
+		cover.Children(func() {
+			s.coverElem(c, cur.Song.CoverURL, size, size, CoverCard)
 		})
 	})
 }

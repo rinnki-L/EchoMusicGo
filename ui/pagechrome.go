@@ -49,14 +49,22 @@ func pageHeader(c *ui.Context, title, subtitle string, actions ...func()) ui.Ele
 	})
 }
 
+// sectionScrollbarStyle 是区块内滚动条（编辑精选/新碟的网格）的样式：
+// 比整页滚动条（track 12 / thumb 6）更细更短，避免和主滑杆抢视觉层级。
+var sectionScrollbarStyle = ui.ScrollbarStyle{TrackWidth: 8, ThumbWidth: 4, MinLength: 16}
+
 // pageScroll 是内容页统一的滚动容器：占满剩余高度，内部是一列；
 // gap 是正文区块之间的间距，由各页按上游区块密度选择。
+//
+// 滚动容器向右越过 contentArea 的 PageInset 留白，让滚动条贴窗口右缘、
+// 不压住最右侧卡片（命中区只在留白里，不会和卡片的点击抢）；内容列再用
+// 同样的右 padding 补回来，正文宽度与各页既有排版不变。
 func pageScroll(c *ui.Context, gap float32, body func()) ui.Element {
-	return ui.Box(c).Fill().Grow(1).Clip().Children(func() {
-		ui.Scroll(c).Absolute().Left(0).Top(0).Fill().Children(func() {
-			ui.Column(c).FillWidth().Gap(gap).Children(body)
+	return ui.Box(c).Fill().Grow(1).Children(func() {
+		ui.Scroll(c).Absolute().Left(0).Top(0).Bottom(0).Right(-PageInset).Children(func() {
+			ui.Column(c).FillWidth().Padding(0, PageInset, 0, 0).Gap(gap).Children(body)
 		})
-		// Cloudy 的底部滚动边缘：内容滚到浮动播放栏上方时渐隐。
-		scrollEdge(c, c.Theme().Background, true)
+		// Cloudy 的底部滚动边缘：内容滚到浮动播放栏上方时渐隐（一并延到窗口右缘）。
+		scrollEdge(c, c.Theme().Background, true).Right(-PageInset)
 	})
 }

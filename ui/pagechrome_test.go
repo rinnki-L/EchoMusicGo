@@ -118,7 +118,7 @@ func TestMainPagesShareHeaderSkeleton(t *testing.T) {
 		{"cloud", pageCloud, "云盘", "音乐云盘里的歌曲", nil},
 		{"settings", pageSettings, "设置", "音质、音量、账号与窗口", nil},
 		{"artists", pageArtists, "歌手", "按性别与曲风浏览", nil},
-		{"personal-fm", pagePersonalFM, "私人 FM", "根据你的口味连续推荐", nil},
+		{"personal-fm", pagePersonalFM, "私人 FM", "无尽推荐", nil},
 		{"album", pageAlbum, "测试专辑", "", func(s *Shell) { s.albumTitle = "测试专辑" }},
 		{"artist", pageArtist, "测试歌手", "", func(s *Shell) { s.artistName = "测试歌手" }},
 		{"tracks", pageTracks, "测试榜单", "测试副标题", func(s *Shell) {
