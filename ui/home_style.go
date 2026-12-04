@@ -9,8 +9,8 @@ package ui
 //   - 卡片用 songCard（contentCard：封面 + 标题 + 歌手，hover 上浮 5px/1.015）。
 //
 // 标签筛选保留原有的分组与多选语义（everyday_style_recommend 的 groups），
-// 只把旧发现页的 ui.Toggle 换成本页的胶囊 chip（Cloudy 的分段/胶囊样式）。
-// 发现页的旧「风格推荐」仍走 discovery_extra.go:styleSection，不受本页影响。
+// 控件是胶囊 chip（Cloudy 的分段/胶囊样式）。旧的「发现」页及其 styleSection
+// 已于 2026-12-04 删除。
 
 import (
 	"github.com/egoist/mygo/ui"

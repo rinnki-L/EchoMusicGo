@@ -33,7 +33,7 @@ func cloudySectionLarge(c *ui.Context, title string) ui.Element {
 }
 
 // cloudySectionTitle 是不带大上边距的区块标题，给已经用 Gap 管理间距的
-// 页面（发现页）用；字形与 Cloudy section 一致（19/700，-0.3）。
+// 各内容页共用；字形与 Cloudy section 一致（19/700，-0.3）。
 func cloudySectionTitle(c *ui.Context, title string) ui.Element {
 	return ui.Text(c, title).FontSize(SectionSize).FontWeight(700).
 		LetterSpacing(-0.3).Margin(0, 0, 8, 0)
