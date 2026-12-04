@@ -200,6 +200,23 @@ func TestMain(m *testing.M) {
 				s.deck.front = deckDaily
 				w.SetContentSize(1100, 1400)
 			})
+			shot("14-tracks", func() {
+				s.page = pageTracks
+				s.tracksKind, s.tracksTitle, s.tracksSubtitle = "榜单", "飙升榜", "每日更新"
+				s.tracksCover = "file:///tmp/opencode/home-covers/c1.png"
+				s.tracksRows = s.homeRows
+				s.tracksState = stateLoaded
+				w.SetContentSize(1100, 720)
+			})
+			shot("15-playlist", func() {
+				s.page = pagePlaylist
+				s.detailRow = PlaylistRow{CloudListID: 1, Title: "我喜欢的音乐", Kind: "owned", SongCount: len(s.homeRows),
+					CoverURL: "file:///tmp/opencode/home-covers/c2.png"}
+				s.detailTracks = s.homeRows
+				s.detailState = stateLoaded
+				s.detailList = ui.ListState{}
+				w.SetContentSize(1100, 720)
+			})
 			shot("13-personal-fm", func() {
 				s.page = pagePersonalFM
 				s.fmState = stateLoaded

@@ -188,8 +188,8 @@ func TestTracksPageRendersThreeStates(t *testing.T) {
 
 	tt := ui.NewTester(ShellView(s), 960, 640)
 	tt.Frame()
-	if !tt.HasText("飙升榜") || !tt.HasText("曲目加载中…") {
-		t.Fatal("加载态未渲染标题与加载文案")
+	if !tt.HasText("飙升榜") || tt.HasText("曲目加载失败") {
+		t.Fatal("加载态应渲染标题与骨架，而不是错误态")
 	}
 	if !tt.HasText(s.backLabel()) {
 		t.Fatalf("缺少返回入口 %q", s.backLabel())

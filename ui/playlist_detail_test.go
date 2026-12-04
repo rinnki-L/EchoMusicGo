@@ -16,7 +16,7 @@ func TestPlaylistDetailHeader(t *testing.T) {
 	ownedDetail(s, 9001, 9002) // pagePlaylist + loaded tracks + owned row(Revision/SortIndex)
 	tt := ui.NewTester(ShellView(s), 1100, 720)
 	tt.Frame()
-	for _, want := range []string{"我的歌单", "自建歌单 · 2 首歌曲", "播放全部", "重命名", "删除歌单"} {
+	for _, want := range []string{"我的歌单", "自建歌单", "2 首歌曲", "播放全部", "随机播放", "重命名", "删除歌单"} {
 		if !tt.HasText(want) {
 			t.Errorf("歌单详情头部缺少 %q", want)
 		}

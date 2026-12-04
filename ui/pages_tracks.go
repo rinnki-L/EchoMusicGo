@@ -22,6 +22,7 @@ func (s *Shell) beginTracks(kind, title, subtitle string) uint64 {
 	s.tracksKind = kind
 	s.tracksTitle = title
 	s.tracksSubtitle = subtitle
+	s.tracksCover = ""
 	s.tracksRows = nil
 	s.tracksState = stateLoading
 	s.tracksErr = ""
@@ -47,6 +48,7 @@ func (s *Shell) openRank(rank rankcatalog.Rank) {
 		subtitle = "榜单"
 	}
 	gen := s.beginTracks("榜单", rank.Title, subtitle)
+	s.tracksCover = rank.CoverURL
 	if s.deps.RankSongs == nil {
 		s.applyTracks(gen, nil, fmt.Errorf("未接入榜单曲目服务"))
 		return
@@ -72,6 +74,7 @@ func (s *Shell) openTopPlaylist(card playlistcard.PlaylistCard) {
 		subtitle = "推荐歌单"
 	}
 	gen := s.beginTracks("歌单", card.Title, subtitle)
+	s.tracksCover = card.CoverURL
 	if s.deps.PublicPlaylistTracks == nil {
 		s.applyTracks(gen, nil, fmt.Errorf("未接入公开歌单曲目服务"))
 		return
@@ -113,32 +116,55 @@ func (s *Shell) tracksPage(c *ui.Context) {
 	count := s.tracksSubtitle
 	if s.tracksState == stateLoaded {
 		count = fmt.Sprintf("%d 首", len(s.tracksRows))
+	} else if count != "" {
+		count += " · 加载中"
 	}
 
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Children(func() {
 			if iconButton(c, iconBack, s.backLabel(), "返回上一页").Clicked() {
 				s.goBack()
 			}
-			ui.Column(c).Gap(pageHeadingGap).Grow(1).Children(func() {
-				pageHeading(c, title, count)
-			})
-			if s.tracksState == stateLoaded {
-				if roundIconButton(c, iconPlay, "播放全部", "播放全部").Clicked() {
-					s.playRows(s.tracksRows, 0)
-				}
+		})
+		s.detailPageHeader(c, t, s.tracksCover, s.tracksKind, title, count, func() {
+			if s.tracksState != stateLoaded || len(s.tracksRows) == 0 {
+				return
+			}
+			if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
+				s.playRows(s.tracksRows, 0)
+			}
+			if pillButton(c, iconModeShuffle, "随机播放", t.SurfaceHover, t.Text).Clicked() {
+				s.playRows(shuffleRows(s.tracksRows), 0)
 			}
 		})
-		ui.Divider(c)
 
+		if s.tracksState == stateLoading {
+			cloudySkeletonRows(c, pageShimmer(c), 8)
+			return
+		}
 		if stateView(c, s.tracksState, s.tracksErr,
 			"这个"+s.tracksKind+"没有曲目：可以返回换一个，或稍后再看", stateViewText{
-				loading:     "曲目加载中…",
 				errorMsg:    "曲目加载失败：" + s.tracksErr + "。可返回上一页重进，或检查网络",
 				unavailable: "未接入曲目服务",
 			}) {
 			return
 		}
-		s.trackRows(c, t, &s.tracksList, s.tracksRows, true, selectionScopeNone)
+		s.detailListTools(c, t, s.tracksRows)
+		s.detailTrackList(c, t, &s.tracksList, s.tracksRows)
 	})
+}
+
+// detailTrackList 是详情页的只读曲目列表：54 高行 + 序号 + 时长，整行点播。
+func (s *Shell) detailTrackList(c *ui.Context, t *ui.Theme, list *ui.ListState, rows []SearchRow) {
+	playingID := s.currentSongID()
+	wide := s.homeContentWidth(c) > 820
+	ui.List(c, list, len(rows), func(i int) {
+		row := rows[i]
+		idx := i
+		s.detailTrackRow(c, t, row, idx, detailRowOpts{
+			playing: row.Song.ID == playingID,
+			onPlay:  func() { s.playRows(rows, idx) },
+			album:   wide,
+		})
+	}).Grow(1)
 }

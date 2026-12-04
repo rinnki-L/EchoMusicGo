@@ -225,6 +225,8 @@ type shellTracks struct {
 	// --- 曲目详情（榜单 / 推荐歌单 / 搜索结果）---
 	// tracksKind 是 "榜单" / "歌单"，只用于空态文案。
 	tracksKind string
+	// tracksCover 是来源榜单/歌单的封面，用于详情页头（可为空）。
+	tracksCover string
 	// tracksFrom 是打开曲目详情的来源页，只用于侧栏高亮（返回走返回栈）。
 	tracksFrom     page
 	tracksTitle    string

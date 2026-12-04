@@ -143,61 +143,64 @@ func (s *Shell) playlistPage(c *ui.Context) {
 	}
 
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		// 头部对齐上游 Playlists/PlaylistDetailHeader.qml：返回 + 150 大封面 +
-		// 24 标题 + 统计 + 播放全部/重命名/删除。
-		ui.Row(c).FillWidth().Gap(20).AlignItems(ui.Start).Children(func() {
+		ui.Row(c).FillWidth().Children(func() {
 			if iconButton(c, iconBack, s.backLabel(), "返回上一页").Clicked() {
 				s.goBack()
 			}
-			s.coverElem(c, row.CoverURL, 150, 150, CoverMedia)
-			ui.Column(c).Grow(1).Gap(10).Children(func() {
-				title := row.Title
-				if title == "" {
-					title = "歌单"
-				}
-				ui.Text(c, title).FontSize(TitleSize).FontWeight(700).
-					LetterSpacing(-0.6).MaxLines(2).Wrap()
-				meta := fmt.Sprintf("%s · %d 首歌曲", kind, count)
-				if s.canManagePlaylist() && s.canEditTracks() && s.deps.SortPlaylistTracks != nil {
-					meta += " · 按住曲目行可拖动排序"
-				}
-				ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize)
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					if s.detailState == stateLoaded && len(s.detailTracks) > 0 {
-						if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
-							s.playRows(s.detailTracks, 0)
-						}
-					}
-					if s.detailState == stateLoaded && len(s.detailTracks) > 0 &&
-						!s.detailBusy && !s.selectionActiveFor(selectionScopePlaylist) {
-						if pillButton(c, nil, "多选", t.SurfaceHover, t.Text).Clicked() {
-							s.beginSelection(selectionScopePlaylist)
-						}
-					}
-					if s.canManagePlaylist() && !s.detailBusy {
-						if s.deps.RenamePlaylist != nil {
-							if iconButton(c, iconPencil, "重命名", "重命名歌单").Clicked() {
-								s.beginRename()
-							}
-						}
-						if s.deps.UploadPlaylistCover != nil && s.deps.PickImageFile != nil {
-							if pillButton(c, nil, "更换封面", t.SurfaceHover, t.Text).Clicked() {
-								s.beginUploadCover()
-							}
-						}
-						if s.deps.DeletePlaylist != nil {
-							if iconButton(c, iconTrash, "删除歌单", "删除歌单").Clicked() {
-								s.requestDeletePlaylist()
-							}
-						}
-					}
-				})
-			})
 		})
-		ui.Divider(c)
+		title := row.Title
+		if title == "" {
+			title = "歌单"
+		}
+		meta := fmt.Sprintf("%d 首歌曲", count)
+		if s.canManagePlaylist() && s.canEditTracks() && s.deps.SortPlaylistTracks != nil {
+			meta += " · 按住曲目行可拖动排序"
+		}
+		s.detailPageHeader(c, t, row.CoverURL, kind, title, meta, func() {
+			if s.detailState == stateLoaded && len(s.detailTracks) > 0 {
+				if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
+					s.playRows(s.detailTracks, 0)
+				}
+				if pillButton(c, iconModeShuffle, "随机播放", t.SurfaceHover, t.Text).Clicked() {
+					s.playRows(shuffleRows(s.detailTracks), 0)
+				}
+			}
+			if s.detailState == stateLoaded && len(s.detailTracks) > 0 &&
+				!s.detailBusy && !s.selectionActiveFor(selectionScopePlaylist) {
+				if pillButton(c, nil, "多选", t.SurfaceHover, t.Text).Clicked() {
+					s.beginSelection(selectionScopePlaylist)
+				}
+			}
+			if s.canManagePlaylist() && !s.detailBusy {
+				if s.deps.RenamePlaylist != nil {
+					if iconButton(c, iconPencil, "重命名", "重命名歌单").Clicked() {
+						s.beginRename()
+					}
+				}
+				if s.deps.UploadPlaylistCover != nil && s.deps.PickImageFile != nil {
+					if pillButton(c, nil, "更换封面", t.SurfaceHover, t.Text).Clicked() {
+						s.beginUploadCover()
+					}
+				}
+				if s.deps.DeletePlaylist != nil {
+					if iconButton(c, iconTrash, "删除歌单", "删除歌单").Clicked() {
+						s.requestDeletePlaylist()
+					}
+				}
+			}
+		})
 
+		if s.detailState == stateLoading {
+			s.selectionToolbar(c, t, selectionScopePlaylist, len(s.detailTracks),
+				s.canManagePlaylist() && s.canEditTracks())
+			cloudySkeletonRows(c, pageShimmer(c), 8)
+			return
+		}
 		s.selectionToolbar(c, t, selectionScopePlaylist, len(s.detailTracks),
 			s.canManagePlaylist() && s.canEditTracks())
+		if s.detailState == stateLoaded {
+			s.detailListTools(c, t, s.detailTracks)
+		}
 
 		empty := "这个歌单没有曲目：可以返回换一个歌单。"
 		if row.Collected() {
@@ -214,7 +217,7 @@ func (s *Shell) playlistPage(c *ui.Context) {
 			s.editableTrackRows(c, t, &s.detailList, s.detailTracks, s.detailFiles)
 			return
 		}
-		s.trackRows(c, t, &s.detailList, s.detailTracks, true, selectionScopePlaylist)
+		s.detailPlaylistTrackRows(c, t, &s.detailList, s.detailTracks)
 	})
 }
 
@@ -249,58 +252,63 @@ func (s *Shell) editableTrackRows(c *ui.Context, t *ui.Theme, list *ui.ListState
 		list.Reorder = nil
 		list.Key = nil
 	}
+	wide := s.homeContentWidth(c) > 820
 	ui.List(c, list, len(rows), func(i int) {
 		row := rows[i]
 		idx := i
-		playing := row.Song.ID == playingID
 		selected := selecting && s.isSelected(idx)
-		body := ui.Row(c).FillWidth().Gap(6).Padding(4, 8).Radius(ControlRadius)
-		if selected {
-			body = body.Background(selectedTone(t.Accent))
-		} else {
-			body = body.Background(rowHoverBackground(t, playing && !selecting, body.Hovered()))
-		}
-		if selecting {
-			body = body.OnClick(func() { s.toggleSelection(idx, len(rows)) })
-		}
-		body.Children(func() {
-			if selecting {
-				selectionCheck(c, t, selected)
-			}
-			line := fmt.Sprintf("%d. %s  ·  %s", i+1, row.Title, row.Artists)
-			if row.Duration != "" {
-				line += "  ·  " + row.Duration
-			}
-			text := ui.Text(c, line).Grow(1).MaxLines(1)
-			if !selecting {
-				if text.RowClicked() {
-					s.playRows(rows, idx)
+		s.detailTrackRow(c, t, row, idx, detailRowOpts{
+			playing:   row.Song.ID == playingID,
+			selecting: selecting,
+			selected:  selected,
+			onToggle:  func() { s.toggleSelection(idx, len(rows)) },
+			onPlay:    func() { s.playRows(rows, idx) },
+			album:     wide,
+			actions: func(c *ui.Context) {
+				if s.detailBusy {
+					ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
+					return
 				}
-			}
-			if selecting {
-				return
-			}
-			if s.detailBusy {
-				ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-				return
-			}
-			if s.deps.SortPlaylistTracks != nil {
-				if i > 0 {
-					if iconButton(c, iconArrowUp, "上移", "上移一首").Clicked() {
-						s.moveTrack(idx, -1)
+				ui.Box(c).Width(110).Children(func() {
+					if s.deps.SortPlaylistTracks != nil {
+						if i > 0 {
+							if iconButton(c, iconArrowUp, "上移", "上移一首").Clicked() {
+								s.moveTrack(idx, -1)
+							}
+						}
+						if i < len(rows)-1 {
+							if iconButton(c, iconArrowDown, "下移", "下移一首").Clicked() {
+								s.moveTrack(idx, 1)
+							}
+						}
 					}
-				}
-				if i < len(rows)-1 {
-					if iconButton(c, iconArrowDown, "下移", "下移一首").Clicked() {
-						s.moveTrack(idx, 1)
+					if s.deps.RemovePlaylistTracks != nil && files[idx] != 0 {
+						if iconButton(c, iconMinus, "移出", "从歌单移出").Clicked() {
+							s.removeTrack(idx)
+						}
 					}
-				}
-			}
-			if s.deps.RemovePlaylistTracks != nil && files[idx] != 0 {
-				if iconButton(c, iconMinus, "移出", "从歌单移出").Clicked() {
-					s.removeTrack(idx)
-				}
-			}
+				})
+			},
+		})
+	}).Grow(1)
+}
+
+// detailPlaylistTrackRows 是歌单详情/收藏歌单的只读曲目列表：与可写列表
+// 共用 Cloudy 行，多选时行首换成勾选框、点行切换选中而不是播放。
+func (s *Shell) detailPlaylistTrackRows(c *ui.Context, t *ui.Theme, list *ui.ListState, rows []SearchRow) {
+	playingID := s.currentSongID()
+	selecting := s.selectionActiveFor(selectionScopePlaylist)
+	wide := s.homeContentWidth(c) > 820
+	ui.List(c, list, len(rows), func(i int) {
+		row := rows[i]
+		idx := i
+		s.detailTrackRow(c, t, row, idx, detailRowOpts{
+			playing:   row.Song.ID == playingID,
+			selecting: selecting,
+			selected:  selecting && s.isSelected(idx),
+			onToggle:  func() { s.toggleSelection(idx, len(rows)) },
+			onPlay:    func() { s.playRows(rows, idx) },
+			album:     wide,
 		})
 	}).Grow(1)
 }

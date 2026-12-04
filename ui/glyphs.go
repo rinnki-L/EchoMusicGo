@@ -209,24 +209,3 @@ func iconButtonMuted(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element 
 		ui.Icon(c, icon).Size(16, 16).TextColor(c.Theme().TextMuted)
 	})
 }
-
-// roundIconButton 是播放栏主按钮：实心 accent 圆底 + 白图标。
-func roundIconButton(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Width(34).Height(34).Radius(17).Padding(0).
-		Background(t.Accent).Label(label)
-	if tip != "" {
-		b = b.Tooltip(tip)
-	}
-	if b.Hovered() {
-		b = b.Background(t.AccentHover)
-	}
-	pose := ui.Pose{}
-	if b.Pressed() {
-		pose.Scale = 0.90
-	}
-	b = b.AnimatePose(pose, ui.Snappy)
-	return b.Children(func() {
-		ui.Icon(c, icon).Size(16, 16).TextColor(t.AccentText)
-	})
-}
