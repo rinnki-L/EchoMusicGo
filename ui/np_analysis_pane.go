@@ -140,30 +140,10 @@ func (s *Shell) coverBitmap(url string) *ui.Bitmap {
 // npAnScrub 是缩放后的进度条：时间 + 可拖动滑轨。
 func (s *Shell) npAnScrub(c *ui.Context, pos time.Duration, accent, white ui.Color, scale, fl float32) {
 	dur := s.playerDuration()
-	hi := dur.Seconds()
-	if hi <= 0 {
-		hi = 1
-	}
-	if !s.seeking {
-		s.seekValue = clampF(float64(pos.Seconds()), 0, hi)
-	}
 	size := max(13*fl, 13*scale)
-	shown := pos
-	if s.seeking {
-		shown = time.Duration(s.seekValue * float64(time.Second))
-	}
 	ui.Row(c).FillWidth().Gap(8 * scale).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, formatClock(shown)).FontSize(size).TextColor(white.Alpha(0.6))
-		seek := ui.Slider(c, &s.seekValue, 0, hi).Grow(1)
-		if seek.Dragging() || seek.Changed() {
-			s.seeking = true
-		}
-		if s.seeking && !seek.Dragging() {
-			if s.player != nil && dur > 0 {
-				s.player.Seek(time.Duration(s.seekValue * float64(time.Second)))
-			}
-			s.seeking = false
-		}
+		ui.Text(c, formatClock(s.scrubShown(pos))).FontSize(size).TextColor(white.Alpha(0.6))
+		s.scrubBar(c, pos, dur).Grow(1)
 		ui.Text(c, formatClock(dur)).FontSize(size).TextColor(white.Alpha(0.6))
 	})
 }

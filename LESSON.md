@@ -154,6 +154,18 @@
 
 ## 五、UI 与状态机（ui）
 
+### `ui.Slider` 没有 `Dragging()`，别拿它判断「松手」　复发：✕
+**现象**：拖进度条时声音卡在拖动点、发刺；音量每次拖动都写一遍偏好。
+**为什么**：MyGo 的 `Slider` 走 value input，不是 `Draggable()` 元素；`Element.Dragging()` 要求 `dragRec`（只有 `Draggable()` 才建），对普通 `Slider` 恒为 `false`，而拖动时 `Changed()` 每帧都为真。`if changed || dragging` + `if seeking && !dragging` 的写法等于每帧 seek。
+**怎么断**：用 `HandleInput` 跟踪 `InputPointerDown/Up`（滑杆取到按下后，Move/Up 会一直送回它，指针移出窗口坐标也算），按住期间只改显示不 seek，松手才 seek 一次；`InputPointerUp.Canceled` 不提交落点。共用 `scrubState`（`ui/scrub.go`），别再写回 `Dragging()` 的判法。
+（2026-12-04 探针测试证实 `Dragging()` 恒 false；依 MyGo v0.11.1 `ui/dragdrop.go:92`、`ui/base.go:182`）
+
+### 歌词自动跟随会吞掉用户滚动，要按「用户动手」暂停　复发：✕
+**现象**：歌词页滚不动，一滚就被拽回当前播放行。
+**为什么**：跟随逻辑每帧把 `ScrollState.Y` 推向当前行，且带动画时每 16ms 重建，用户滚轮/拖动改的 Y 立刻被覆盖。
+**怎么断**：每帧比较 `ScrollState.Y` 与上一帧自己写回的位置，不一致即用户动手 → 暂停跟随数秒（`npLyricFollowHold`）；新歌词载入、点某句跳转时解除暂停。不要只看输入事件，滚轮与惯性不会走 HandleInput。
+（2026-12-04 单测 `TestLyricsScrollStaysWhereUserPutIt`）
+
 ### NewWindow 返回时窗口已显示，切换逻辑别再判 IsVisible 立刻隐藏　复发：✕
 **现象**：托盘第一次点「迷你播放器」什么都不出现，第二次才出现。
 **为什么**：`mygo.NewWindow` 创建即显示；随后的 `if w.IsVisible() { w.Hide() }` 把刚建的窗口藏了。

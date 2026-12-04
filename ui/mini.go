@@ -8,7 +8,7 @@ package ui
 // 回主界面用「主界面」按钮，关闭用「×」。
 //
 // 布局按固定高度分配，避免内容溢出窗口：标题行 24、主体 56、进度 18。
-// 只读进度条每帧从 player.Position/Duration 取值；播放中每 100ms 请求
+// 进度条每帧从 player.Position/Duration 取值；播放中每 100ms 请求
 // 下一帧。所有元素都在 UI 线程构建，不在 goroutine 里碰。
 
 import (
@@ -101,19 +101,11 @@ func (s *Shell) miniView(c *ui.Context) {
 			})
 		})
 
-		// 进度行：可拖动 seek 的滑杆 + 时间（拖动即定位）。
-		seconds := dur.Seconds()
-		if seconds <= 0 {
-			seconds = 0.001
-		}
-		s.miniSeek = pos.Seconds()
+		// 进度行：可拖动 seek 的滑杆 + 时间（拖动只跟手，松手才定位）。
+		shown := s.miniSeek.shown(pos)
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			if sl := ui.Slider(c, &s.miniSeek, 0, seconds).Grow(1).Label("播放进度"); sl.Changed() {
-				if s.player != nil {
-					s.player.Seek(time.Duration(s.miniSeek * float64(time.Second)))
-				}
-			}
-			ui.Text(c, formatDuration(pos)+" / "+formatDuration(dur)).
+			s.miniSeek.bar(c, s.player, pos, dur).Grow(1).Label("播放进度")
+			ui.Text(c, formatDuration(shown)+" / "+formatDuration(dur)).
 				TextColor(t.TextMuted).FontSize(CaptionSize)
 		})
 

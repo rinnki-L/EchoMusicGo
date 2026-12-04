@@ -13,10 +13,9 @@ import (
 
 func (s *Shell) playerBar(c *ui.Context) {
 	t := c.Theme()
-	var pos, dur time.Duration
+	var pos time.Duration
 	if s.player != nil {
 		pos = s.player.Position()
-		dur = s.player.Duration()
 	}
 	w, _ := c.Size()
 	// Cloudy 的三段布局：左右各 sideWidth（min120/max320，(w-60)/3.5），
@@ -81,29 +80,10 @@ func (s *Shell) playerBar(c *ui.Context) {
 			// 进度：左当前时间 / 滑杆 / 右总时长（上游 PlaybackProgress.qml: 36 宽时间、
 			// 间距 12、10 号 medium 次要色；滑杆总宽受 480 上限约束）。
 			ui.Row(c).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Gap(12).Children(func() {
-				hi := dur.Seconds()
-				if hi <= 0 {
-					hi = 1
-				}
-				if !s.seeking {
-					s.seekValue = clampF(float64(pos.Seconds()), 0, hi)
-				}
-				shown := pos
-				if s.seeking {
-					shown = time.Duration(s.seekValue * float64(time.Second))
-				}
-				ui.Text(c, formatClock(shown)).Width(36).TextAlign(ui.End).
+				dur := s.playerDuration()
+				ui.Text(c, formatClock(s.scrubShown(pos))).Width(36).TextAlign(ui.End).
 					TextColor(t.TextMuted).FontSize(10)
-				seek := ui.Slider(c, &s.seekValue, 0, hi).Grow(1).MaxWidth(360)
-				if seek.Dragging() || seek.Changed() {
-					s.seeking = true
-				}
-				if s.seeking && !seek.Dragging() {
-					if s.player != nil && dur > 0 {
-						s.player.Seek(time.Duration(s.seekValue * float64(time.Second)))
-					}
-					s.seeking = false
-				}
+				s.scrubBar(c, pos, dur).Grow(1).MaxWidth(360)
 				ui.Text(c, formatClock(dur)).Width(36).
 					TextColor(t.TextMuted).FontSize(10)
 			})

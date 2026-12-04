@@ -110,6 +110,11 @@ func (s *Shell) applyLyrics(gen uint64, song domain.SearchSong, doc *LyricDoc, e
 	}
 	s.lyricDoc = doc
 	s.lyricsState = stateLoaded
+	// 新歌从顶部开始，并交回自动跟随。
+	s.npLyricScroll.Y = 0
+	s.npLyricSeen = 0
+	s.npLyricHold = time.Time{}
+	s.npLyricAt = -999
 }
 
 // lyricIndexAt 返回 position 处应高亮的行下标；空文档返回 -1。

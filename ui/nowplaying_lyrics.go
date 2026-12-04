@@ -6,6 +6,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// npLyricFollowHold 是用户手动滚动歌词后，自动跟随暂停的时长。
+const npLyricFollowHold = 5 * time.Second
+
 // npLyricsPane：左列大封面/标题/计数/更多/进度/控件/音量，右列逐字歌词。
 func (s *Shell) npLyricsPane(c *ui.Context, pos time.Duration, accent ui.Color, w, h float32, white ui.Color) {
 	s.ensureLyrics()
@@ -73,32 +76,12 @@ func (s *Shell) npHeart(c *ui.Context, white ui.Color) {
 	}
 }
 
-// npScrub 画进度条（可拖动 seek）。
+// npScrub 画进度条（拖动只跟手，松手才 seek）。
 func (s *Shell) npScrub(c *ui.Context, pos time.Duration, accent, white ui.Color) {
 	dur := s.playerDuration()
-	hi := dur.Seconds()
-	if hi <= 0 {
-		hi = 1
-	}
-	if !s.seeking {
-		s.seekValue = clampF(float64(pos.Seconds()), 0, hi)
-	}
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		shown := pos
-		if s.seeking {
-			shown = time.Duration(s.seekValue * float64(time.Second))
-		}
-		ui.Text(c, formatClock(shown)).FontSize(11).TextColor(white.Alpha(0.6))
-		seek := ui.Slider(c, &s.seekValue, 0, hi).Grow(1)
-		if seek.Dragging() || seek.Changed() {
-			s.seeking = true
-		}
-		if s.seeking && !seek.Dragging() {
-			if s.player != nil && dur > 0 {
-				s.player.Seek(time.Duration(s.seekValue * float64(time.Second)))
-			}
-			s.seeking = false
-		}
+		ui.Text(c, formatClock(s.scrubShown(pos))).FontSize(11).TextColor(white.Alpha(0.6))
+		s.scrubBar(c, pos, dur).Grow(1)
 		ui.Text(c, formatClock(dur)).FontSize(11).TextColor(white.Alpha(0.6))
 	})
 }
@@ -156,6 +139,12 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 	if cur != s.npLyricAt {
 		s.npLyricAt = cur
 	}
+	now := c.Now()
+	// 用户自己动了滚动（滚轮、拖动滚动条、键盘）：Y 与上一帧我们放的位置不同，
+	// 就先别抢——这正是旧实现「强制拖回当前行」的原因。
+	if npAbs32(s.npLyricScroll.Y-s.npLyricSeen) > 0.5 {
+		s.npLyricHold = now.Add(npLyricFollowHold)
+	}
 	scroll := ui.Scroll(c).Grow(1).TrackScroll(&s.npLyricScroll).Padding(h*0.3, 8, h*0.3, 8)
 	var active ui.Element
 	haveActive := false
@@ -197,6 +186,8 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 				})
 				if b.Clicked() && s.player != nil {
 					s.player.Seek(line.At)
+					// 点了某句就意味着接受跟随，回到这句。
+					s.npLyricHold = time.Time{}
 				}
 				if on {
 					active = b
@@ -206,7 +197,8 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 		})
 	})
 	// 跟随播放：把当前行缓动到视口约三分之一处（云母歌词的自动下滑）。
-	if haveActive {
+	// 用户刚自己滚动过就跳过，等他停手一段时间再接管。
+	if haveActive && !now.Before(s.npLyricHold) {
 		box := scroll.LayoutBounds()
 		lb := active.LayoutBounds()
 		if box.H > 0 && lb.H > 0 {
@@ -229,4 +221,6 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 			c.After(min(wait+20*time.Millisecond, 250*time.Millisecond))
 		}
 	}
+	// 记下这一帧我们把滚动放到的位置，供下一帧判断 Y 的变化是不是用户动的手。
+	s.npLyricSeen = s.npLyricScroll.Y
 }

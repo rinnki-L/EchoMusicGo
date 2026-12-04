@@ -120,25 +120,8 @@ func (s *Shell) npStage(c *ui.Context, pos time.Duration, accent ui.Color, w, h 
 	})
 	// 底部细条。
 	ui.Column(c).Absolute().Left(0).Bottom(0).FillWidth().Padding(0, 40, 28, 40).Gap(10).Children(func() {
-		dur := s.playerDuration()
-		hi := dur.Seconds()
-		if hi <= 0 {
-			hi = 1
-		}
-		if !s.seeking {
-			s.seekValue = clampF(float64(pos.Seconds()), 0, hi)
-		}
 		ui.Box(c).FillWidth().Children(func() {
-			bar := ui.Slider(c, &s.seekValue, 0, hi).FillWidth()
-			if bar.Dragging() || bar.Changed() {
-				s.seeking = true
-			}
-			if s.seeking && !bar.Dragging() {
-				if s.player != nil && dur > 0 {
-					s.player.Seek(time.Duration(s.seekValue * float64(time.Second)))
-				}
-				s.seeking = false
-			}
+			s.scrubBar(c, pos, s.playerDuration()).FillWidth()
 		})
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
 			ui.Row(c).Grow(1).Basis(0).Gap(12).AlignItems(ui.Center).Children(func() {
@@ -160,7 +143,7 @@ func (s *Shell) npStage(c *ui.Context, pos time.Duration, accent ui.Color, w, h 
 				}
 			})
 			ui.Row(c).Grow(1).Basis(0).Justify(ui.End).Children(func() {
-				ui.Text(c, formatClock(pos)+" / "+formatClock(dur)).FontSize(12).
+				ui.Text(c, formatClock(pos)+" / "+formatClock(s.playerDuration())).FontSize(12).
 					TextColor(white.Alpha(0.55))
 			})
 		})

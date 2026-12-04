@@ -446,6 +446,9 @@ type shellNowPlaying struct {
 	// 歌词页右列滚动与当前行。
 	npLyricScroll ui.ScrollState
 	npLyricAt     int
+	// 歌词自动跟随的暂停：手动滚动后 npLyricFollowHold 内不抢回当前行。
+	npLyricSeen float32
+	npLyricHold time.Time
 	// 分析页视图模型（缓存的频段/瀑布/响度等）。
 	an npAnalysisView
 	// 当前曲目的收藏/评论数（评论区状态见 comment* 字段）。
@@ -545,9 +548,8 @@ type shellPlayerBar struct {
 	player      PlayerControl
 	volume      float64
 	volumeDirty bool
-	miniSeek    float64
-	seekValue   float64
-	seeking     bool
+	miniSeek    scrubState
+	seek        scrubState
 	// queueClearConfirm 是「清空播放队列」的二次确认态；抽屉与 Now Playing
 	// 待播清单共用同一状态。
 	queueClearConfirm bool
