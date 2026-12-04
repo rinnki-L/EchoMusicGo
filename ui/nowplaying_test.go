@@ -431,3 +431,21 @@ func TestAnalysisGramAccumulates(t *testing.T) {
 		}
 	}
 }
+
+// TestAnalysisLyricsByHeight 验构图够高时显示当前歌词，矮窗省略（不重叠）。
+func TestAnalysisLyricsByHeight(t *testing.T) {
+	s := npFrameShell(t)
+	s.npTab = npTabAnalysis
+	tall := ui.NewTester(ShellView(s), 1100, 1000)
+	tall.Frame()
+	if !tall.HasText("随记忆一直晃到现在") {
+		t.Fatalf("高窗分析页应显示当前歌词：%q", tall.Texts())
+	}
+	short := npFrameShell(t)
+	short.npTab = npTabAnalysis
+	st := ui.NewTester(ShellView(short), 1100, 720)
+	st.Frame()
+	if st.HasText("随记忆一直晃到现在") {
+		t.Fatal("矮窗应省略卡下歌词")
+	}
+}
