@@ -2,6 +2,7 @@ package ui
 
 import (
 	"log"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -224,6 +225,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 				}
 			})
 		} else {
+			suggestOpen := false
 			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 				// Cloudy 的全局搜索在侧栏顶部；提交后切到搜索页，沿用原来的
 				// 搜索/历史/联想逻辑。提交后侧栏会出现动态「搜索结果」项。
@@ -237,10 +239,18 @@ func (s *Shell) sidebar(c *ui.Context) {
 					s.navigate(pageSearch)
 					s.doSearch()
 				}
+				// 在侧栏搜索框里打字时，就地给出搜索建议（搜索页自己另有一套）。
+				if strings.TrimSpace(s.query) != "" && !s.searchCommitted && s.page != pageSearch {
+					suggestOpen = true
+					s.syncSuggestions(c)
+				}
 				if iconButton(c, iconBack, "折叠侧栏", "折叠侧栏").Clicked() {
 					s.sidebarCollapsed = true
 				}
 			})
+			if suggestOpen {
+				s.sidebarSuggestions(c, t)
+			}
 		}
 		ui.Divider(c)
 

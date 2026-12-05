@@ -423,7 +423,7 @@ func (s *Shell) suggestSection(c *ui.Context, t *ui.Theme) {
 			return
 		}
 		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-			words := s.suggestWords
+			words := s.mergedSuggestions(s.query)
 			if len(words) > suggestWordsShown {
 				words = words[:suggestWordsShown]
 			}
@@ -436,4 +436,75 @@ func (s *Shell) suggestSection(c *ui.Context, t *ui.Theme) {
 			}
 		})
 	})
+}
+
+// mergedSuggestions 合并服务端联想、搜索历史与热搜中匹配当前输入的词，
+// 去重后按「服务端在前、历史次之、热搜最后」排列。服务端联想失败或为
+// 空时，本地的历史/热搜仍能给出可用建议。
+func (s *Shell) mergedSuggestions(keyword string) []string {
+	kw := strings.TrimSpace(keyword)
+	low := strings.ToLower(kw)
+	seen := make(map[string]bool)
+	out := make([]string, 0, suggestWordsShown)
+	add := func(w string) {
+		w = strings.TrimSpace(w)
+		if w == "" || seen[w] {
+			return
+		}
+		seen[w] = true
+		out = append(out, w)
+	}
+	for _, w := range s.suggestWords {
+		add(w)
+	}
+	for _, w := range s.history {
+		if strings.Contains(strings.ToLower(w), low) {
+			add(w)
+		}
+	}
+	for _, g := range s.hotGroups {
+		for _, it := range g.Keywords {
+			if strings.Contains(strings.ToLower(it.Keyword), low) {
+				add(it.Keyword)
+			}
+		}
+	}
+	return out
+}
+
+// sidebarSuggestions 是侧栏搜索框下方的就地建议列表；点一条即进搜索页并搜索。
+func (s *Shell) sidebarSuggestions(c *ui.Context, t *ui.Theme) {
+	words := s.mergedSuggestions(s.query)
+	if len(words) > 8 {
+		words = words[:8]
+	}
+	if len(words) == 0 {
+		if s.suggestState == stateLoading {
+			ui.Text(c, "联想中…").TextColor(t.TextMuted).FontSize(CaptionSize).Padding(0, 6)
+		}
+		return
+	}
+	ui.Column(c).FillWidth().Gap(1).Padding(4).Background(t.Surface).
+		Radius(RadiusSmall).Border(0.5, t.Border).Children(func() {
+		for _, word := range words {
+			keyword := word
+			row := ui.ButtonBase(c).FillWidth().Height(30).Padding(0, 8).
+				Radius(RadiusSmall).Label(keyword)
+			if row.Hovered() {
+				row = row.Background(t.SurfaceHover)
+			}
+			row = row.Children(func() {
+				ui.Text(c, keyword).FontSize(13).MaxLines(1).TextColor(t.Text)
+			})
+			if row.Clicked() {
+				s.sideSearchPick(keyword)
+			}
+		}
+	})
+}
+
+// sideSearchPick 在侧栏选了一条建议：进搜索页并立即搜索该词。
+func (s *Shell) sideSearchPick(keyword string) {
+	s.navigate(pageSearch)
+	s.searchKeywordClicked(keyword)
 }
