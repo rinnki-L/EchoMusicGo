@@ -27,16 +27,13 @@
 
 ## 3. 无测试文件的包：逐个结论
 
-2026-12-03 盘点时全仓有 7 个包没有 `_test.go`。处理结论：
+2026-12-03 盘点时全仓有 7 个包没有 `_test.go`；2026-12-05 移除 MV/视频后剩 4 个。处理结论：
 
 | 包 | 结论 | 理由 / 防的回归 |
 | --- | --- | --- |
 | `api/comment_album_send` | 补契约测试 | 薄 wrapper 容易误用 music 的 resource code 或 reply 路由；断言 album code、`commentsv3/add`、childrenid/name |
 | `api/comment_floor_send` | 补契约测试 | 楼层回复容易走成主评论；断言 `commentsv2/reply`、tid/pid、music code |
 | `api/comment_playlist_send` | 补契约测试 | 断言 playlist code 与歌单资源解析，避免混用 album/music |
-| `api/mv_collect` | 补契约测试 | 收藏/取消收藏共用 `videocollect`，容易把 `/v1/collect` 与 `/v1/cancel_collect` 写反；断言路径与 User-Agent |
-| `api/mv_collect_del` | 补契约测试 | 同上，断言 cancel 路径与 UnCare UA |
-| `api/user_video_collect` | 补契约测试 | convert 有真实映射（video_id 回退、provider 覆盖艺人、`{size}` 封面、清晰度、关联歌曲）；补成功/20017/业务失败/分页校验/请求装配 |
 | `tools/livecheck` | **书面豁免** | 这是对真实酷狗账号/网络的手工探测工具（设备注册、登录态、真实签名、线上响应形态），没有确定性离线断言；用假响应测试只会重复 api 层单测，无法证明 live 链路。正确性由 `go run ./tools/livecheck -smoke/-full/-write` 在登录态下人工验收，结论写进 commit/验收记录 |
 
 ## 4. 关键路径 benchmark 与内存断言

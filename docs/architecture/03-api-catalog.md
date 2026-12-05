@@ -54,7 +54,7 @@
 
 ## 3. P1 · 常用（发现 / 专辑歌手 / 评论 / 搜索完善）
 
-> 当前已实现 **45/45**（全部标 ✅，注册表 `SnakeName` 实测齐备）；其中 9 个依赖 `apiutil` 的 cloud/clear_defaults 变体与 kmrcdn origin，已于 2026-11-30 补齐。
+> 当前 P1 清单全部标 ✅（注册表 `SnakeName` 实测齐备）；其中 9 个依赖 `apiutil` 的 cloud/clear_defaults 变体与 kmrcdn origin，已于 2026-11-30 补齐。
 > 注：`ArtistSongs` 的 Go 目录是 `api/artist_songs`，上游 module 文件名为 `artist_audios_new.rs`（见 §6 ⚠）。
 
 ### 3.1 发现与推荐（15）
@@ -66,16 +66,18 @@
 `AlbumDetail`✅ `AlbumSongs`✅ `AlbumDycover`✅ `ArtistDetail`✅ `ArtistSongs`✅*(module: `artist_audios_new`)*
 `ArtistAlbums`✅ `ArtistLists`✅ `ImagesAudio`✅
 
-### 3.3 评论与收藏（12）
+### 3.3 评论与收藏（10）
 `CommentMusic`✅ `CommentAlbum`✅ `CommentPlaylist`✅ `CommentFloor`✅ `CommentMusicClassify`✅
 `CommentMusicHotword`✅ `CommentCount`✅ `FavoriteCount`✅ `SongBarrage`✅ `SongBarrageSend`✅
-`VideoBarrage`✅ `VideoBarrageSend`✅
+
+> MV/视频相关端点（`VideoBarrage`、`VideoBarrageSend`、`KmrAudioMv` 及 §5 的 6 个视频端点）
+> 已随功能整体移除，Go 版不再实现；上游清单仍保留它们在 §6 的映射表中以便对照。
 
 ### 3.4 搜索完善（4）
 `SearchHot`✅ `SearchDefault`✅ `SearchSuggest`✅ `SearchLyric`✅
 
-### 3.5 歌曲元数据（6）
-`KrmAudio`✅*(module: `krm_audio`)* `KmrAudioMv`✅ `PrivilegeLite`✅ `SongClimax`✅ `SongRanking`✅
+### 3.5 歌曲元数据（5）
+`KrmAudio`✅*(module: `krm_audio`)* `PrivilegeLite`✅ `SongClimax`✅ `SongRanking`✅
 `SongRankingFilter`✅
 
 ---
@@ -121,7 +123,7 @@
 | 类别 | Operation |
 | --- | --- |
 | 登录方式 | `LoginQq`✅ `LoginQqQrCreate`✅ `LoginQqQrCheck`✅ `LoginWxCreate`✅ `LoginWxCheck`✅ `LoginOpenplat`✅ |
-| MV / 视频 | `VideoDetail`✅ `VideoUrl`✅ `VideoPrivilege`✅ `MvCollect`✅ `MvCollectDel`✅ `UserVideoCollect`✅ |
+| MV / 视频（不做） | `VideoDetail` `VideoUrl` `VideoPrivilege` `MvCollect` `MvCollectDel` `UserVideoCollect` 已于 2026-12-05 整体移除 |
 | 音效 EQ（未做） | `EffectsArtist` `EffectsBrand` `EffectsBrandDetail` `EffectsMatch` `GetModel` |
 | 听歌识曲（未做） | `AudioMatch` |
 | 一起听（未做） | `ListenTogetherRoom` `ListenTogetherMusic` `ListenTogetherChat` |
