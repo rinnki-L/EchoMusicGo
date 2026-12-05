@@ -37,6 +37,11 @@ func (k *settingsKit) row(c *ui.Context, label, desc string, control func()) {
 	k.rowOf(c, label, desc, false, control)
 }
 
+// rowWrap 是控件较多的设置项：行尾控件自动换行，窄窗口不挤出边界。
+func (k *settingsKit) rowWrap(c *ui.Context, label, desc string, control func()) {
+	k.rowOfWrap(c, label, desc, false, true, control)
+}
+
 // stateRow 是一个只读状态：值直接显示在行尾，而非控件。
 func (k *settingsKit) stateRow(c *ui.Context, label, value string) {
 	k.rowOf(c, label, "", false, func() {
@@ -46,6 +51,10 @@ func (k *settingsKit) stateRow(c *ui.Context, label, value string) {
 }
 
 func (k *settingsKit) rowOf(c *ui.Context, label, desc string, subRow bool, control func()) {
+	k.rowOfWrap(c, label, desc, subRow, false, control)
+}
+
+func (k *settingsKit) rowOfWrap(c *ui.Context, label, desc string, subRow, wrap bool, control func()) {
 	first := k.rows == 0
 	k.rows++
 	left := float32(20)
@@ -69,7 +78,11 @@ func (k *settingsKit) rowOf(c *ui.Context, label, desc string, subRow bool, cont
 				ui.Text(c, desc).FontSize(12.5).TextColor(k.t.TextMuted).LineHeight(1.4)
 			}
 		})
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(control)
+		controls := ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0)
+		if wrap {
+			controls = controls.Shrink(1).MinWidth(0).Wrap()
+		}
+		controls.Children(control)
 	})
 }
 
@@ -109,5 +122,24 @@ func accentSwatch(c *ui.Context, color, selected ui.Color, label string) ui.Elem
 	if selected.A != 0 {
 		b = b.Border(2, selected)
 	}
+	return b
+}
+
+// accentWheelSwatch 是自定义主题色的色轮：任何颜色都从这里取。
+func accentWheelSwatch(c *ui.Context, selected ui.Color, label string) ui.Element {
+	b := ui.Box(c).Size(28, 28).Radius(999).Label(label).Tooltip(label)
+	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		var stops []ui.GradientStop
+		for i := range 7 {
+			stops = append(stops, ui.GradientStop{
+				At:    float32(i) / 6,
+				Color: ui.Oklch(0.72, 0.16, float32(i*60)),
+			})
+		}
+		p.FillConicGradient(r, ui.ConicGradient{Stops: stops, Angle: 90}, 999)
+		if selected.A != 0 {
+			p.Stroke(r, selected, 999, 2)
+		}
+	})
 	return b
 }

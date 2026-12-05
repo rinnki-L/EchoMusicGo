@@ -51,12 +51,92 @@ func TestAppearancePersists(t *testing.T) {
 	if s.themeMode != 1 || savedTheme != "light" {
 		t.Fatalf("主题未保存：mode=%d saved=%q", s.themeMode, savedTheme)
 	}
-	s.chooseAccent("#e5484d", ui.Hex("#e5484d"))
-	if s.accentHex != "#e5484d" || savedAccent != "#e5484d" || s.chosenAccent.A == 0 {
-		t.Fatalf("强调色未保存：hex=%q saved=%q color=%+v", s.accentHex, savedAccent, s.chosenAccent)
+	s.chooseAccent("#E5484D")
+	if s.accentHex != "#E5484D" || savedAccent != "#E5484D" {
+		t.Fatalf("强调色未保存：hex=%q saved=%q", s.accentHex, savedAccent)
 	}
 	if saves != 2 {
 		t.Fatalf("保存次数 = %d, want 2", saves)
+	}
+}
+
+// 首次运行（偏好为空）跟随系统，不再强制深色。
+func TestAppearanceFirstRunFollowsSystem(t *testing.T) {
+	s := newTestShell(ShellDeps{
+		LoadAppearance: func() (string, string, error) { return "", "", nil },
+	})
+	if s.themeMode != 0 || s.themePick != 0 {
+		t.Fatalf("首次运行应跟随系统：mode=%d pick=%d", s.themeMode, s.themePick)
+	}
+}
+
+// 强调色偏好：空串=网易云红、cover、system、#RRGGBB；坏值回退默认。
+func TestNormalizeAccentPref(t *testing.T) {
+	cases := map[string]string{
+		"":         "",
+		"system":   accentSystem,
+		"cover":    accentCover,
+		"#D97757":  "#D97757",
+		" #0071e3": "#0071e3",
+		"red":      "",
+		"#fff":     "",
+	}
+	for in, want := range cases {
+		if got := normalizeAccentPref(in); got != want {
+			t.Errorf("normalizeAccentPref(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Cloudy 的色板要有 8 色，再加桌面、封面、自定义。
+func TestAccentChoicesMatchCloudy(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	tt := ui.NewTester(func(c *ui.Context) {
+		choices := s.accentChoices(c)
+		if len(choices) != len(cloudyAccents)+3 {
+			t.Fatalf("色点数 = %d, want %d", len(choices), len(cloudyAccents)+3)
+		}
+		if len(cloudyAccents) != 8 {
+			t.Fatalf("固定色板 = %d 色, want 8", len(cloudyAccents))
+		}
+		last := choices[len(choices)-1]
+		if !last.custom || last.label != "自定义" {
+			t.Fatalf("最后一颗应是自定义色轮：%+v", last)
+		}
+	}, 400, 200)
+	tt.Frame()
+}
+
+// 色板外的合法 hex 算自定义；预设（含大小写差异）不算。
+func TestAccentIsCustom(t *testing.T) {
+	cases := map[string]bool{
+		"":        false,
+		"system":  false,
+		"cover":   false,
+		"#D97757": false,
+		"#d97757": false,
+		"#123456": true,
+	}
+	for in, want := range cases {
+		if got := accentIsCustom(in); got != want {
+			t.Errorf("accentIsCustom(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+// 自定义取色盘能打开并渲染；关闭后不残留。
+func TestAccentPickerOpens(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.accentOpen = true
+	s.accentDraft = ui.Hex("#D97757")
+	tt := ui.NewTester(ShellView(s), 900, 700)
+	tt.Frame()
+	if !tt.HasText("自定义主题色") {
+		t.Fatalf("取色对话框未渲染：%q", tt.Texts())
+	}
+	s.closeAccentPicker()
+	if s.accentOpen {
+		t.Fatal("取色对话框未关闭")
 	}
 }
 

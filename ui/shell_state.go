@@ -457,11 +457,15 @@ type shellSettings struct {
 	qualityPick    int
 	convertProfile string
 	convertPick    int
-	// 外观：themeMode 0=跟随系统 1=亮 2=暗；chosenAccent 非透明时覆盖封面色。
-	themeMode    int
-	themePick    int
-	accentHex    string
-	chosenAccent ui.Color
+	// 外观：themeMode 0=跟随系统 1=亮 2=暗；accentHex 空串=网易云红，
+	// cover=跟随封面，system=跟随桌面，其余为 #RRGGBB。
+	themeMode int
+	themePick int
+	accentHex string
+	// 自定义主题色的取色对话框。
+	accentOpen  bool
+	accentDraft ui.Color
+	accentDirty bool
 	// glassOff 关闭液态玻璃（Cloudy 的 settings.opaque），面板改用实色。
 	glassOff bool
 	// motionLevel 动效档位：0=完整 1=简洁 2=关闭（Cloudy docs/ui.md）。

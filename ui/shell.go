@@ -322,8 +322,8 @@ type ShellDeps struct {
 	SavePlayMode func(mode string) error
 
 	// LoadAppearance / SaveAppearance 读写「外观」：theme 取
-	// system / light / dark，accent 取 #rrggbb（空串=跟随封面或默认色）。
-	// nil 时外观选择只在本次运行生效。
+	// system / light / dark；accent 取 ""（网易云红）/ cover / system /
+	// #rrggbb。nil 时外观选择只在本次运行生效。
 	LoadAppearance func() (theme, accent string, err error)
 	SaveAppearance func(theme, accent string) error
 
@@ -561,13 +561,7 @@ func NewShell(deps ShellDeps) *Shell {
 			log.Printf("ui: 读取外观偏好失败: %v", err)
 		} else {
 			s.themeMode = normalizeThemeMode(theme)
-			// Cloudy 宣传照是深色沉浸首页；首次运行（偏好为空）按深色，
-			// 用户显式选过 light/system 则尊重其选择。
-			if strings.TrimSpace(theme) == "" {
-				s.themeMode = 2
-			}
-			s.accentHex = accent
-			s.chosenAccent = parseAccent(accent)
+			s.accentHex = normalizeAccentPref(accent)
 		}
 	}
 	s.themePick = s.themeMode

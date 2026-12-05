@@ -1,7 +1,7 @@
 package ui
 
-// 设置页：默认音质 / 音量 / 只读信息。主题固定为上游深色语义（见
-// theme.go），不做切换，页面里也不放假入口。
+// 设置页：默认音质 / 音量 / 外观 / 只读信息。外观按 Cloudy 的亮/暗/
+// 跟随系统和强调色（8 色 + 桌面 + 封面 + 自定义取色盘），页面里不放假入口。
 //
 // 音质选择立即落盘（deps.SetQuality），下一次取址生效；音量复用播放栏的
 // 链路（Slider 改动即 SetVolume，松手后 SaveVolume）。
@@ -118,15 +118,24 @@ func (s *Shell) appearanceSection(c *ui.Context, k *settingsKit) {
 				s.chooseTheme(s.themePick)
 			}
 		})
-		k.row(c, "强调色", "默认取当前封面的主色", func() {
-			for _, sw := range appearanceAccents {
+		k.rowWrap(c, "强调色", "默认网易云红；可选桌面、封面或自定义", func() {
+			for _, sw := range s.accentChoices(c) {
 				selected := ui.Color{}
-				if sw.hex == s.accentHex || (s.accentHex == "" && sw.defaultOn) {
-					selected = c.Theme().Accent
+				if sw.value == s.accentHex || (sw.custom && accentIsCustom(s.accentHex)) {
+					selected = c.Theme().Text
 				}
-				box := accentSwatch(c, sw.color, selected, sw.label)
+				var box ui.Element
+				if sw.custom {
+					box = accentWheelSwatch(c, selected, sw.label)
+				} else {
+					box = accentSwatch(c, sw.color, selected, sw.label)
+				}
 				if box.Clicked() {
-					s.chooseAccent(sw.hex, sw.color)
+					if sw.custom {
+						s.openAccentPicker(c)
+					} else {
+						s.chooseAccent(sw.value)
+					}
 				}
 			}
 		})
@@ -146,18 +155,66 @@ func (s *Shell) appearanceSection(c *ui.Context, k *settingsKit) {
 	})
 }
 
-// appearanceAccents 是固定色板；defaultOn 表示空串（跟随封面/默认）时高亮。
-var appearanceAccents = []struct {
-	hex, label string
-	color      ui.Color
-	defaultOn  bool
-}{
-	{"", "跟随封面", ui.Hex("#8e8e93"), true},
-	{"#0071e3", "蓝色", ui.Hex("#0071e3"), false},
-	{"#e5484d", "红色", ui.Hex("#e5484d"), false},
-	{"#30b0c7", "青色", ui.Hex("#30b0c7"), false},
-	{"#ff9f0a", "橙色", ui.Hex("#ff9f0a"), false},
-	{"#30d158", "绿色", ui.Hex("#30d158"), false},
+// cloudyAccents 是 Cloudy 的固定色板（ui_accent.go 的 accentColors），
+// 空 hex 是应用默认的网易云红；其余按 Cloudy 的原值。
+var cloudyAccents = []struct{ hex, label string }{
+	{"", "网易云红"},
+	{"#D97757", "陶土"},
+	{"#E0A526", "琥珀"},
+	{"#4E9E60", "青草"},
+	{"#2E9191", "湖水"},
+	{"#3D7BD9", "海蓝"},
+	{"#7C5CD6", "紫罗兰"},
+	{"#D6608E", "玫瑰"},
+}
+
+// accentChoice 是外观里的一颗色点。custom 打开取色盘，不落偏好。
+type accentChoice struct {
+	value, label string
+	color        ui.Color
+	custom       bool
+}
+
+// accentChoices 按 Cloudy 的顺序给出色板：我们的 8 色，再是桌面、
+// 封面与自定义取色盘。
+func (s *Shell) accentChoices(c *ui.Context) []accentChoice {
+	def := paletteFor(c.Theme().Dark).accent
+	out := make([]accentChoice, 0, len(cloudyAccents)+3)
+	for _, a := range cloudyAccents {
+		color := def
+		if a.hex != "" {
+			color = ui.Hex(a.hex)
+		}
+		out = append(out, accentChoice{value: a.hex, label: a.label, color: color})
+	}
+	sys := c.Preferences().Accent
+	if sys.A == 0 {
+		sys = ui.Hex("#8E8E93")
+	}
+	cover := ui.Hex("#8E8E93")
+	if s.hasPlaying && s.covers != nil {
+		if a, ok := s.covers.accent(s.nowPlaying.CoverURL); ok {
+			cover = a
+		}
+	}
+	return append(out,
+		accentChoice{value: accentSystem, label: "桌面", color: sys},
+		accentChoice{value: accentCover, label: "跟随封面", color: cover},
+		accentChoice{value: "custom", label: "自定义", custom: true},
+	)
+}
+
+// accentIsCustom 判断偏好是不是色板之外的自定义颜色。
+func accentIsCustom(v string) bool {
+	if parseAccent(v).A == 0 {
+		return false
+	}
+	for _, a := range cloudyAccents {
+		if a.hex != "" && strings.EqualFold(a.hex, v) {
+			return false
+		}
+	}
+	return true
 }
 
 // chooseTheme 立即生效并保存外观模式。
@@ -167,15 +224,92 @@ func (s *Shell) chooseTheme(mode int) {
 	s.saveAppearance()
 }
 
-// chooseAccent 立即生效并保存强调色；hex 空串表示跟随封面。
-func (s *Shell) chooseAccent(hex string, color ui.Color) {
-	s.accentHex = hex
-	if hex == "" {
-		s.chosenAccent = ui.Color{}
-	} else {
-		s.chosenAccent = color
-	}
+// chooseAccent 立即生效并保存强调色。value 为 ""（网易云红）、
+// accentCover、accentSystem 或 #RRGGBB。
+func (s *Shell) chooseAccent(value string) {
+	s.accentHex = normalizeAccentPref(value)
 	s.saveAppearance()
+	s.refresh()
+}
+
+// currentAccent 返回当前实际使用的强调色，供取色盘打开时起步。
+func (s *Shell) currentAccent(c *ui.Context) ui.Color {
+	switch s.accentHex {
+	case accentSystem:
+		if a := c.Preferences().Accent; a.A != 0 {
+			return a
+		}
+	case accentCover:
+		if s.hasPlaying && s.covers != nil {
+			if a, ok := s.covers.accent(s.nowPlaying.CoverURL); ok {
+				return a
+			}
+		}
+	}
+	if a := parseAccent(s.accentHex); a.A != 0 {
+		return a
+	}
+	return c.Theme().Accent
+}
+
+// openAccentPicker 打开 Cloudy 的自定义主题色取色盘。
+func (s *Shell) openAccentPicker(c *ui.Context) {
+	s.accentDraft = s.currentAccent(c)
+	s.accentOpen = true
+	s.accentDirty = false
+	s.refresh()
+}
+
+// closeAccentPicker 关闭取色盘；取色期间只预览，关闭时落盘一次。
+func (s *Shell) closeAccentPicker() {
+	if !s.accentOpen {
+		return
+	}
+	s.accentOpen = false
+	if s.accentDirty {
+		s.accentDirty = false
+		s.saveAppearance()
+	}
+	s.refresh()
+}
+
+// accentPicker 是自定义主题色的取色对话框，仿 Cloudy accentDialog：
+// 取色即时预览，完成后保存。
+func (s *Shell) accentPicker(c *ui.Context) {
+	if !s.accentOpen {
+		return
+	}
+	w, h := c.Size()
+	ink := s.inkOn(false)
+	ui.Overlay(c, func() {
+		ui.Box(c).Absolute().Left(0).Top(0).Width(w).Height(h).
+			Background(ui.RGBA(0, 0, 0, 0.32)).OnClick(func() { s.closeAccentPicker() })
+		pw, ph := min(float32(360), w-48), min(float32(520), h-80)
+		panel := ui.Column(c).Absolute().Left((w - pw) / 2).Top((h - ph) / 2).
+			Width(pw).Height(ph).Padding(20).Gap(12)
+		s.dialogPane(panel, DialogRadius, false).Children(func() {
+			ui.Row(c).FillWidth().Children(func() {
+				ui.Text(c, "自定义主题色").FontSize(20).FontWeight(700).Grow(1)
+				if iconButton(c, iconClose, "关闭主题色选择", "关闭").Clicked() {
+					s.closeAccentPicker()
+				}
+			})
+			picker := ui.ColorPicker(c, &s.accentDraft)
+			if picker.Changed() {
+				s.accentDraft.A = 255
+				s.accentHex = hexOf(s.accentDraft)
+				s.accentDirty = true
+				s.refresh()
+			}
+			ui.Text(c, "浅色和深色各自取合适的深浅，不会照搬这个颜色。").
+				FontSize(11.5).TextColor(ink.muted).LineHeight(1.4)
+			ui.Row(c).Justify(ui.End).Children(func() {
+				if primaryButton(c, "完成").Clicked() {
+					s.closeAccentPicker()
+				}
+			})
+		})
+	})
 }
 
 func (s *Shell) saveAppearance() {

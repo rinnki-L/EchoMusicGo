@@ -68,6 +68,43 @@ func TestPaletteCoverAccentReadable(t *testing.T) {
 	}
 }
 
+// Cloudy 的 accentFor：亮/暗各自的 Oklch 明度范围，色度封顶 0.2。
+func TestAccentForMatchesCloudy(t *testing.T) {
+	cases := []struct {
+		dark   bool
+		lo, hi float64
+	}{
+		{true, 0.63, 0.83},
+		{false, 0.44, 0.61},
+	}
+	for _, tc := range cases {
+		for _, hex := range []string{"#101010", "#D97757", "#E0A526", "#ffffff"} {
+			l, ch, _ := oklchOf(accentFor(ui.Hex(hex), tc.dark))
+			if l < tc.lo || l > tc.hi {
+				t.Errorf("dark=%v %s 的 L=%v 超出 [%v,%v]", tc.dark, hex, l, tc.lo, tc.hi)
+			}
+			if ch > 0.201 {
+				t.Errorf("dark=%v %s 的色度 %v 超过 0.2", tc.dark, hex, ch)
+			}
+		}
+	}
+}
+
+// 强调色会给窗口底与侧栏染一层淡色，并按明度选字色。
+func TestWithAccentTintsSurfaces(t *testing.T) {
+	base := paletteFor(true)
+	p := base.withAccent(ui.Hex("#D97757"))
+	if p.bg == base.bg || p.sidebar == base.sidebar {
+		t.Fatal("强调色应给窗口底与侧栏染色")
+	}
+	if p.onAccent != ui.Hex("#ffffff") {
+		t.Fatalf("深色下的陶土 accent 应配白字，得到 %v", p.onAccent)
+	}
+	if light := paletteFor(true).withAccent(ui.Hex("#ffffff")); light.onAccent == ui.Hex("#ffffff") {
+		t.Fatal("过亮的 accent 应改用深色字")
+	}
+}
+
 // 当前播放行用 accent × 0.12（Cloudy selectedTone）。
 func TestRowBackgroundUsesSelectedTone(t *testing.T) {
 	th := appTheme()

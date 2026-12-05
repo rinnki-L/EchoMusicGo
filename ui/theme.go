@@ -4,13 +4,16 @@ package ui
 // 动效尺度，替代 S12 从上游 EchoMusicNext 抄来的深色 token。
 //
 // 颜色取自 Cloudy `internal/app/ui_kit.go` 的 `palette`（AGPL-3.0，
-// https://github.com/nya-owo/cloudy）；默认 accent 是它的 Oklch 红，有
-// 当前封面主色时改跟随封面。亮/暗跟随系统，和 Cloudy 的默认行为一致。
+// https://github.com/nya-owo/cloudy）；默认 accent 是它的 Oklch 红，可选
+// 网易云红 / 陶土 / 琥珀 / 青草 / 湖水 / 海蓝 / 紫罗兰 / 玫瑰、桌面、
+// 跟随封面或自定义取色盘（ui_accent.go）。亮/暗跟随系统。
 //
 // 旧代码里的 colorShell / colorMain 等包级变量逐步替换为这里的 palette；
 // 页面只读 c.Theme()，Shell 自己保留一份 palette 给侧栏/标题栏/播放栏。
 
 import (
+	"fmt"
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -117,22 +120,85 @@ func paletteFor(dark bool) palette {
 	}
 }
 
-// withAccent 把默认红换成当前封面的主色；太暗/太亮时提亮或压暗，
-// 保证在白字/黑字下仍可读。
+// 强调色来源：空串是 Cloudy 的网易云红；cover 跟随封面；system 跟随
+// 桌面的强调色；其余存 #RRGGBB。
+const (
+	accentCover  = "cover"
+	accentSystem = "system"
+)
+
+// withAccent 换上 Cloudy 的强调色：浅色/深色各取合适的 Oklch 深浅，
+// 并给窗口底与侧栏染一层淡色（ui_accent.go 的 themeAccent）。字色按
+// 强调色明度取黑或白，保证按钮上的字读得清。
 func (p palette) withAccent(c ui.Color) palette {
 	if c.A == 0 {
 		return p
 	}
-	l := colorLuma(c)
+	p.accent = accentFor(c, p.dark)
+	p.onAccent = inkOnAccent(p.accent)
+	bgMix, sideMix := float32(0.20), float32(0.26)
 	if p.dark {
-		if l < 0.42 {
-			c = c.Mix(ui.Hex("#ffffff"), 0.45)
-		}
-	} else if l > 0.78 {
-		c = c.Mix(ui.Hex("#000000"), 0.28)
+		bgMix, sideMix = 0.14, 0.18
 	}
-	p.accent = c
+	p.bg = p.bg.Mix(c, bgMix)
+	p.sidebar = p.sidebar.Mix(c, sideMix)
+	p.card = p.hover.Over(p.bg)
 	return p
+}
+
+// accentFor 是 Cloudy 的 accentFor：亮色压深、暗色提亮，色度封顶 0.2。
+func accentFor(c ui.Color, dark bool) ui.Color {
+	l, ch, h := oklchOf(c)
+	if dark {
+		l = min(max(l, 0.64), 0.82)
+	} else {
+		l = min(max(l, 0.45), 0.60)
+	}
+	return ui.Oklch(float32(l), float32(min(ch, 0.20)), float32(h))
+}
+
+// inkOnAccent 给强调色上的字：够亮用近黑，否则白（Cloudy inkOnAccent）。
+func inkOnAccent(accent ui.Color) ui.Color {
+	if l, _, _ := oklchOf(accent); l > 0.72 {
+		return ui.Hex("#1F1E1D")
+	}
+	return ui.Hex("#ffffff")
+}
+
+// oklchOf 返回颜色的 Oklch 明度（0~1）、色度与色相（度）。
+func oklchOf(c ui.Color) (l, ch, h float64) {
+	lin := func(v uint8) float64 {
+		x := float64(v) / 255
+		if x <= 0.04045 {
+			return x / 12.92
+		}
+		return math.Pow((x+0.055)/1.055, 2.4)
+	}
+	r, g, b := lin(c.R), lin(c.G), lin(c.B)
+	lr := cbrt(0.4122214708*r + 0.5363325363*g + 0.0514459929*b)
+	lg := cbrt(0.2119034982*r + 0.6806995451*g + 0.1073969566*b)
+	lb := cbrt(0.0883024619*r + 0.2817188376*g + 0.6299787005*b)
+	l = 0.2104542553*lr + 0.7936177850*lg - 0.0040720468*lb
+	a := 1.9779984951*lr - 2.4285922050*lg + 0.4505937099*lb
+	bb := 0.0259040371*lr + 0.7827717662*lg - 0.8086757660*lb
+	ch = math.Hypot(a, bb)
+	h = math.Atan2(bb, a) * 180 / math.Pi
+	if h < 0 {
+		h += 360
+	}
+	return l, ch, h
+}
+
+func cbrt(x float64) float64 {
+	if x < 0 {
+		return -math.Cbrt(-x)
+	}
+	return math.Cbrt(x)
+}
+
+// hexOf 把颜色写成 #RRGGBB，供外观偏好落盘。
+func hexOf(c ui.Color) string {
+	return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
 }
 
 // themeFor 把 palette 映射到 MyGo 的 ui.Theme。页面只读 c.Theme()，
@@ -169,7 +235,7 @@ func themeFor(p palette) *ui.Theme {
 }
 
 // appTheme 保留给 Tester 与旧调用：Cloudy 的深色默认。新窗口用
-// Shell.applyTheme(c)（跟随系统亮/暗，并取封面 accent）。
+// Shell.applyTheme(c)（跟随系统亮/暗，并按外观选择强调色）。
 func appTheme() *ui.Theme { return themeFor(paletteFor(true)) }
 
 // applyTheme 读系统外观（MyGo 每帧构建前会重置 theme），挂上 Cloudy
@@ -190,12 +256,21 @@ func (s *Shell) applyTheme(c *ui.Context) palette {
 		dark = true
 	}
 	p := paletteFor(dark)
-	if s.chosenAccent.A != 0 {
-		// 用户选的强调色优先于封面色（Cloudy 的 chosenAccent）。
-		p = p.withAccent(s.chosenAccent)
-	} else if s.hasPlaying && s.covers != nil {
-		if accent, ok := s.covers.accent(s.nowPlaying.CoverURL); ok {
-			p = p.withAccent(accent)
+	// Cloudy 的强调色顺序：显式选的色 → 桌面/封面 → 网易云红。
+	switch s.accentHex {
+	case accentSystem:
+		if a := c.Preferences().Accent; a.A != 0 {
+			p = p.withAccent(a)
+		}
+	case accentCover:
+		if s.hasPlaying && s.covers != nil {
+			if accent, ok := s.covers.accent(s.nowPlaying.CoverURL); ok {
+				p = p.withAccent(accent)
+			}
+		}
+	default:
+		if a := parseAccent(s.accentHex); a.A != 0 {
+			p = p.withAccent(a)
 		}
 	}
 	c.SetTheme(themeFor(p))
@@ -223,6 +298,19 @@ func themeModeString(mode int) string {
 	default:
 		return "system"
 	}
+}
+
+// normalizeAccentPref 收敛外观偏好：空串、system、cover 或合法 #rrggbb，
+// 其余（坏偏好）回退空串（网易云红）。
+func normalizeAccentPref(v string) string {
+	v = strings.TrimSpace(v)
+	if v == accentSystem || v == accentCover {
+		return v
+	}
+	if parseAccent(v).A != 0 {
+		return v
+	}
+	return ""
 }
 
 // parseAccent 只接受 #rrggbb，避免坏偏好把主题色变成透明或异常值。
