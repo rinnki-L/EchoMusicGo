@@ -137,7 +137,7 @@ func (s *Shell) nowPlayingView(c *ui.Context) {
 // npDrawerW 是评论抽屉宽度。
 func npDrawerW(w float32) float32 { return min(380, w*0.34) }
 
-// npTopBar 是顶栏：收起、标题、场景胶囊、评论。
+// npTopBar 是顶栏：收起 + 右上角窗口三大控件。
 func (s *Shell) npTopBar(c *ui.Context, white ui.Color) {
 	ui.Row(c).Absolute().Left(0).Top(0).FillWidth().Height(52).Padding(10, 20).
 		AlignItems(ui.Center).Gap(10).Children(func() {
@@ -145,19 +145,7 @@ func (s *Shell) npTopBar(c *ui.Context, white ui.Color) {
 			s.closeNowPlaying()
 		}
 		ui.Spacer(c).Grow(1)
-		scene := "背景 · " + npSceneAllLabels()[s.npBackground]
-		b := pillButton(c, iconNote, scene, white.Alpha(0.14), white)
-		if b.Clicked() {
-			bd := b.Bounds()
-			s.npSceneMenu(c, bd.X, bd.Y+bd.H+4)
-		}
-		cmt := "评论"
-		if s.npCommentCnt > 0 {
-			cmt = "评论 " + strconv.FormatUint(s.npCommentCnt, 10)
-		}
-		if pillButton(c, nil, cmt, white.Alpha(0.14), white).Clicked() {
-			s.openNpComments()
-		}
+		s.windowControls(c, white)
 	})
 }
 
@@ -242,14 +230,13 @@ func (s *Shell) npTabsBar(c *ui.Context, w float32, white ui.Color) {
 			}
 		}
 	})
-	// 选歌页：页签右侧的队列搜索。
-	if s.npTab == npTabWall {
-		ui.Box(c).Absolute().Right(12).Top(58).Width(min(float32(240), w*0.2)).Height(30).
+	// 页签行左侧的页面专属控件：选歌的队列搜索、律动页的「律动效果」。
+	switch s.npTab {
+	case npTabWall:
+		ui.Box(c).Absolute().Left(20).Top(58).Width(min(float32(220), w*0.22)).Height(tabH).
 			Children(func() { s.npWallFindField(c, white) })
-	}
-	// 律动页：页签右侧「律动效果」。
-	if s.npTab == npTabStage {
-		ui.Box(c).Absolute().Left(x + total + 16).Top(58).Children(func() {
+	case npTabStage:
+		ui.Box(c).Absolute().Left(20).Top(58).Children(func() {
 			label := npStageStyles[s.npStageStyle]
 			if s.npSparks {
 				label += " · 火花"
@@ -261,6 +248,22 @@ func (s *Shell) npTabsBar(c *ui.Context, w float32, white ui.Color) {
 			}
 		})
 	}
+	// 背景与评论下移到页签行右端，与五个页签横向对齐。
+	ui.Row(c).Absolute().Right(20).Top(58).Height(tabH).Gap(8).AlignItems(ui.Center).Children(func() {
+		scene := "背景 · " + npSceneAllLabels()[s.npBackground]
+		sb := pillButton(c, iconNote, scene, white.Alpha(0.14), white)
+		if sb.Clicked() {
+			bd := sb.Bounds()
+			s.npSceneMenu(c, bd.X, bd.Y+bd.H+4)
+		}
+		cmt := "评论"
+		if s.npCommentCnt > 0 {
+			cmt = "评论 " + strconv.FormatUint(s.npCommentCnt, 10)
+		}
+		if pillButton(c, nil, cmt, white.Alpha(0.14), white).Clicked() {
+			s.openNpComments()
+		}
+	})
 }
 
 // npRhythmMenu 打开律动效果菜单：三风格 + 火花开关。

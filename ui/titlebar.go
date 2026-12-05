@@ -53,33 +53,40 @@ func (s *Shell) titleBar(c *ui.Context) {
 
 		ui.Spacer(c).Grow(1)
 
-		if iconButton(c, iconMinimize, "最小化", "最小化到任务栏").Clicked() {
-			s.minimizeWindow()
-		}
-		maxIcon := iconMaximize
-		maxLabel := "最大化"
-		if s.winMaximized {
-			maxIcon = iconRestore
-			maxLabel = "还原"
-		}
-		// MaximizeButton 让 Windows 11 的自绘最大化按钮也拿到 snap layouts
-		// （ui/element.go:2157）；其它平台该标记不做事。
-		maxBtn := iconButton(c, maxIcon, maxLabel, maxLabel+"窗口").MaximizeButton()
-		if maxBtn.Clicked() {
-			s.toggleMaximizeWindow()
-		}
-		closeBtn := ui.ButtonBase(c).Width(28).Height(28).Padding(0).
-			Radius(ControlRadius).Label("关闭窗口").Tooltip("关闭窗口（可在设置里改为关闭到托盘）")
-		if closeBtn.Hovered() {
-			closeBtn = closeBtn.Background(t.Danger)
-		}
-		closeBtn = closeBtn.Children(func() {
-			ui.Icon(c, iconClose).Size(16, 16)
-		})
-		if closeBtn.Clicked() {
-			s.closeWindow()
-		}
+		s.windowControls(c, t.Text)
 	})
+}
+
+// windowControls 画最小化 / 最大化（还原）/ 关闭三个窗口按钮；color 是按钮
+// 图标的底色（标题栏用主题文字色，Now Playing 用白色）。
+func (s *Shell) windowControls(c *ui.Context, color ui.Color) {
+	t := c.Theme()
+	if iconButtonColor(c, iconMinimize, "最小化", "最小化到任务栏", color).Clicked() {
+		s.minimizeWindow()
+	}
+	maxIcon := iconMaximize
+	maxLabel := "最大化"
+	if s.winMaximized {
+		maxIcon = iconRestore
+		maxLabel = "还原"
+	}
+	// MaximizeButton 让 Windows 11 的自绘最大化按钮也拿到 snap layouts
+	// （ui/element.go:2157）；其它平台该标记不做事。
+	maxBtn := iconButtonColor(c, maxIcon, maxLabel, maxLabel+"窗口", color).MaximizeButton()
+	if maxBtn.Clicked() {
+		s.toggleMaximizeWindow()
+	}
+	closeBtn := ui.ButtonBase(c).Width(28).Height(28).Padding(0).
+		Radius(ControlRadius).Label("关闭窗口").Tooltip("关闭窗口（可在设置里改为关闭到托盘）")
+	if closeBtn.Hovered() {
+		closeBtn = closeBtn.Background(t.Danger)
+	}
+	closeBtn = closeBtn.Children(func() {
+		ui.Icon(c, iconClose).Size(16, 16).TextColor(color)
+	})
+	if closeBtn.Clicked() {
+		s.closeWindow()
+	}
 }
 
 // SetWindowMaximized 由接线层在 OnMaximize/OnUnmaximize 里调用，
