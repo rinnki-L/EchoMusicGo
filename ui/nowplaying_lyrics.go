@@ -32,7 +32,8 @@ func (s *Shell) npLyricsPane(c *ui.Context, pos time.Duration, accent ui.Color, 
 				if s.npFavKnown {
 					favCount = countLabel(s.npFavCount)
 				}
-				s.npHeart(c, white, favCount)
+				// 红心的矢量路径左侧留白，视觉上比正文缩进一点；往左挪 3DIP 对齐。
+				s.npHeart(c, white, favCount).MarginLeft(-3)
 				if ui.ButtonBase(c).Padding(0).Label("评论").Children(func() {
 					ui.Text(c, "评论 "+countLabel(s.npCommentCnt)).FontSize(12).
 						FontWeight(500).TextColor(white.Alpha(0.72))
@@ -60,7 +61,7 @@ func (s *Shell) npLyricsPane(c *ui.Context, pos time.Duration, accent ui.Color, 
 
 // npHeart 画红心按钮；count 非空时把收藏数并进同一条标签，避免旁边再放
 // 一份「收藏 N」——同一条文字保持同字号、同字重，也避免 ♡/♥ 字形掉字体。
-func (s *Shell) npHeart(c *ui.Context, white ui.Color, count string) {
+func (s *Shell) npHeart(c *ui.Context, white ui.Color, count string) ui.Element {
 	label := "收藏"
 	icon := iconHeart
 	col := white.Alpha(0.72)
@@ -85,6 +86,7 @@ func (s *Shell) npHeart(c *ui.Context, white ui.Color, count string) {
 	if b.Clicked() {
 		s.npToggleFavorite()
 	}
+	return b
 }
 
 // npScrub 画进度条（拖动只跟手，松手才 seek）。
