@@ -45,7 +45,7 @@ func TestPlaylistPageShowsCloudyDetailHeader(t *testing.T) {
 	s.detailRow.CoverURL = ""
 	tt := ui.NewTester(ShellView(s), 1100, 720)
 	tt.Frame()
-	for _, want := range []string{"自建歌单", "我的歌单", "共 2 首", "播放全部", "随机播放", "重命名", "移出", "排序 · 默认顺序"} {
+	for _, want := range []string{"自建歌单", "我的歌单", "共 2 首", "播放全部", "重命名", "移出", "排序 · 默认顺序"} {
 		if !tt.HasText(want) {
 			t.Errorf("歌单详情页缺少 %q", want)
 		}

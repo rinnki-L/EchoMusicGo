@@ -172,12 +172,6 @@ func (s *Shell) playlistPage(c *ui.Context) {
 	}
 
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		ui.Row(c).FillWidth().Children(func() {
-			if iconButton(c, iconBack, s.backLabel(), "返回上一页").Clicked() {
-				s.goBack()
-			}
-		})
-
 		if s.detailState == stateLoading {
 			s.detailPageHeader(c, t, row.CoverURL, kind, title, meta, nil)
 			cloudySkeletonRows(c, pageShimmer(c), 8)
@@ -206,9 +200,6 @@ func (s *Shell) playlistDetailHeader(c *ui.Context, t *ui.Theme, row PlaylistRow
 		if s.detailState == stateLoaded && len(s.detailTracks) > 0 {
 			if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
 				s.playRows(s.detailTracks, 0)
-			}
-			if pillButton(c, iconModeShuffle, "随机播放", t.SurfaceHover, t.Text).Clicked() {
-				s.playRows(shuffleRows(s.detailTracks), 0)
 			}
 		}
 		if s.detailState == stateLoaded && len(s.detailTracks) > 0 &&

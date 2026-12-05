@@ -306,7 +306,7 @@ func (s *Shell) sidebarAccount(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, name).FontSize(BodySize).MaxLines(1)
 			ui.Text(c, "已登录").TextColor(t.TextMuted).FontSize(CaptionSize)
 		})
-		ui.Icon(c, iconChevronDown).Size(14, 14).TextColor(t.TextMuted)
+		ui.Icon(c, iconChevronUp).Size(14, 14).TextColor(t.TextMuted)
 	})
 	if btn.Clicked() {
 		b := btn.Bounds()
