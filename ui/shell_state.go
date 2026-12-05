@@ -477,6 +477,9 @@ type shellSidebar struct {
 	sidebarWidth     float32
 	sidebarCollapsed bool
 	sideDragging     bool
+	// focusSidebarSearch 是折叠态点搜索图标后的一次性焦点请求：展开后
+	// 把键盘焦点交给侧栏搜索框，用完即清。
+	focusSidebarSearch bool
 	// 新版侧栏下半「我的歌单」「收藏的歌单」两组的折叠态（对照 Cloudy
 	// side_custom.go 的 mineCollapsed / savedCollapsed）。
 	mineCollapsed  bool

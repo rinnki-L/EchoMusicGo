@@ -105,9 +105,23 @@ func (s *Shell) splitPlaylists() (owned, collected []PlaylistRow) {
 }
 
 // sidebarPlaylistGroups 画「我的歌单」「收藏的歌单」两组（登录后）。
-// 折叠态宽度只够图标，不渲染歌单分组，避免歌名被挤成竖排。
+// 折叠态宽度只够图标：给搜索与两个歌单组各留一个图标入口，点它展开侧栏，
+// 既不把歌名挤成竖排，也不把入口藏起来。
 func (s *Shell) sidebarPlaylistGroups(c *ui.Context, t *ui.Theme) {
-	if s.sidebarCollapsed || !s.loggedIn || s.deps.MyPlaylists == nil {
+	if !s.loggedIn || s.deps.MyPlaylists == nil {
+		return
+	}
+	if s.sidebarCollapsed {
+		ui.Column(c).FillWidth().Gap(4).MarginTop(8).Children(func() {
+			if iconButton(c, iconNote, "我的歌单", "展开侧栏查看我的歌单").Clicked() {
+				s.sidebarCollapsed = false
+				s.mineCollapsed = false
+			}
+			if iconButton(c, iconLibrary, "收藏的歌单", "展开侧栏查看收藏的歌单").Clicked() {
+				s.sidebarCollapsed = false
+				s.savedCollapsed = false
+			}
+		})
 		return
 	}
 	owned, collected := s.splitPlaylists()
@@ -115,10 +129,23 @@ func (s *Shell) sidebarPlaylistGroups(c *ui.Context, t *ui.Theme) {
 	s.sidebarGroup(c, t, "收藏的歌单", collected, &s.savedCollapsed, false)
 }
 
+// sidebarToolButton 是歌单组标题右侧的小图标按钮：24 命中区、14 图标。
+// 比导航区的图标按钮小一号，200 宽时不会把组标题挤成两行。
+func (s *Shell) sidebarToolButton(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element {
+	b := ui.ButtonBase(c).Size(24, 24).Center().Radius(999).Label(label)
+	if b.Hovered() {
+		b = b.Background(s.pal.hover)
+	}
+	b = b.Tooltip(tip)
+	return b.Children(func() {
+		ui.Icon(c, icon).Size(14, 14).TextColor(c.Theme().TextMuted)
+	})
+}
+
 // sidebarGroup 画一组可折叠歌单：标题行（点击折叠/展开）+ 自建组的
 // 刷新/导入/新建工具栏 + 歌单行。加载/失败/空各给一句提示。
 func (s *Shell) sidebarGroup(c *ui.Context, t *ui.Theme, title string, rows []PlaylistRow, collapsed *bool, mine bool) {
-	ui.Column(c).FillWidth().Gap(2).MarginTop(8).Children(func() {
+	ui.Column(c).FillWidth().Gap(2).MarginTop(10).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(2).Children(func() {
 			toggle := ui.ButtonBase(c).Grow(1).Height(28).Padding(0, 8).Gap(6).
 				Radius(RadiusSmall).AlignItems(ui.Center).Label(title)
@@ -126,7 +153,8 @@ func (s *Shell) sidebarGroup(c *ui.Context, t *ui.Theme, title string, rows []Pl
 				toggle = toggle.Background(t.Surface)
 			}
 			toggle = toggle.Children(func() {
-				ui.Text(c, title).TextColor(t.TextMuted).FontSize(CaptionSize).Bold()
+				ui.Text(c, title).TextColor(t.TextMuted).FontSize(11.5).FontWeight(600).
+					SingleLine()
 				ui.Spacer(c).Grow(1)
 				turn := float32(0)
 				if *collapsed {
@@ -140,13 +168,13 @@ func (s *Shell) sidebarGroup(c *ui.Context, t *ui.Theme, title string, rows []Pl
 				return
 			}
 			if mine {
-				if iconButton(c, iconRefresh, "刷新歌单", "刷新歌单").Clicked() {
+				if s.sidebarToolButton(c, iconRefresh, "刷新歌单", "刷新歌单").Clicked() {
 					s.loadLibrary()
 				}
-				if iconButton(c, iconImport, "导入外部歌单", "导入外部歌单").Clicked() {
+				if s.sidebarToolButton(c, iconImport, "导入外部歌单", "导入外部歌单").Clicked() {
 					s.importDialogOpen = true
 				}
-				if iconButton(c, iconPlus, "新建空歌单", "新建空歌单").Clicked() {
+				if s.sidebarToolButton(c, iconPlus, "新建空歌单", "新建空歌单").Clicked() {
 					s.beginCreatePlaylist()
 				}
 			}
@@ -180,22 +208,26 @@ func (s *Shell) sidebarGroup(c *ui.Context, t *ui.Theme, title string, rows []Pl
 }
 
 // sidebarPlaylistRow 画一条侧栏歌单行；当前打开的详情页对应行高亮。
+// 与上方导航行同一套尺寸/圆角/选中态（36 高、10 内距、8 圆角、17 图标、
+// 13.5/500 文字、hover 底色 + accent 文字），视觉上是导航区的一部分。
 func (s *Shell) sidebarPlaylistRow(c *ui.Context, t *ui.Theme, row PlaylistRow) {
 	active := s.page == pagePlaylist && s.detailRow.CloudListID == row.CloudListID
-	btn := ui.ButtonBase(c).FillWidth().Height(24).Padding(0, 8).
-		Radius(ControlRadius).Label(row.Title)
+	btn := ui.ButtonBase(c).FillWidth().Height(36).Padding(0, 10).Gap(10).
+		Radius(RadiusSmall).Label(row.Title)
 	if active {
-		btn = btn.Background(selectedTone(t.Accent))
+		btn = btn.Background(s.pal.hover)
 	} else if btn.Hovered() {
-		btn = btn.Background(t.Surface)
+		btn = btn.Background(s.pal.hover)
 	}
+	iconColor := t.TextMuted
 	textColor := t.Text
 	if active {
-		textColor = t.AccentText
+		iconColor = t.Accent
+		textColor = t.Accent
 	}
 	btn = btn.Children(func() {
-		ui.Icon(c, iconLibrary).Size(13, 13).TextColor(t.TextMuted)
-		ui.Text(c, row.Title).FontSize(CaptionSize).TextColor(textColor).MaxLines(1)
+		ui.Icon(c, iconNote).Size(17, 17).TextColor(iconColor)
+		ui.Text(c, row.Title).FontSize(13.5).FontWeight(500).TextColor(textColor).MaxLines(1)
 		ui.Spacer(c).Grow(1)
 	})
 	if btn.Clicked() {

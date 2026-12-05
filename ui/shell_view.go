@@ -211,7 +211,12 @@ func (s *Shell) sidebar(c *ui.Context) {
 		// 顶部不设品牌区：搜索框与折叠按钮同一行，和下方导航行共用
 		// 14px 侧边距与 6px 行距，视觉起点与内容区标题栏对齐。
 		if s.sidebarCollapsed {
-			ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
+			ui.Column(c).FillWidth().Gap(4).Children(func() {
+				// 折叠态保留搜索入口：点放大镜展开侧栏并把焦点交给搜索框。
+				if iconButton(c, iconSearch, "搜索", "展开并搜索").Clicked() {
+					s.sidebarCollapsed = false
+					s.focusSidebarSearch = true
+				}
 				if iconButton(c, iconForward, "展开侧栏", "展开侧栏").Clicked() {
 					s.sidebarCollapsed = false
 				}
@@ -222,6 +227,10 @@ func (s *Shell) sidebar(c *ui.Context) {
 				// 搜索/历史/联想逻辑。提交后侧栏会出现动态「搜索结果」项。
 				field := ui.SearchField(c.Key("sidebarSearch"), &s.query).
 					Label("全局搜索").Placeholder("搜索歌曲").Grow(1)
+				if s.focusSidebarSearch {
+					field = field.AutoFocus()
+					s.focusSidebarSearch = false
+				}
 				if field.Submitted() {
 					s.navigate(pageSearch)
 					s.doSearch()
