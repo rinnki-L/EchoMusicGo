@@ -66,7 +66,7 @@ func TestSettingsChooseQualitySaves(t *testing.T) {
 	if s.quality != "higher" || s.qualityPick != 1 {
 		t.Fatalf("选择后状态：quality=%q pick=%d", s.quality, s.qualityPick)
 	}
-	if !strings.Contains(s.notice, "较高") || !strings.Contains(s.notice, "下一次取址") {
+	if !strings.Contains(s.notice, "高品") || !strings.Contains(s.notice, "下一次取址") {
 		t.Fatalf("缺少保存提示：%q", s.notice)
 	}
 
@@ -133,7 +133,7 @@ func TestSettingsPageRender(t *testing.T) {
 	tt.Frame()
 
 	for _, want := range []string{
-		"设置", "默认音质", "标准", "较高", "无损", "当前：标准",
+		"设置", "默认音质", "标准", "当前：标准",
 		"音量", "存储目录", "/tmp/echo-store", "资料库文件",
 		"/tmp/echo-store/library.db", "当前账号", "阿林",
 		"版本", "echo-music-go test-build",
@@ -149,8 +149,12 @@ func TestSettingsPageRender(t *testing.T) {
 		}
 	}
 
-	if err := tt.Click("较高"); err != nil {
-		t.Fatalf("点击「较高」失败: %v", err)
+	if err := tt.Click("标准"); err != nil {
+		t.Fatalf("点击音质下拉失败: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("高品"); err != nil {
+		t.Fatalf("选择「高品」失败: %v", err)
 	}
 	tt.Frame()
 	select {
@@ -159,9 +163,9 @@ func TestSettingsPageRender(t *testing.T) {
 			t.Fatalf("点击后 SetQuality 参数 = %q, want higher", got)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("点击「较高」后未调用 SetQuality")
+		t.Fatal("点击「高品」后未调用 SetQuality")
 	}
-	if !strings.Contains(s.notice, "较高") {
+	if !strings.Contains(s.notice, "高品") {
 		t.Fatalf("点击后缺少提示：%q", s.notice)
 	}
 }

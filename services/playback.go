@@ -8,6 +8,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"math/rand/v2"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"probe/api/playback"
+	"probe/apierr"
 	"probe/apiutil"
 	"probe/domain"
 	"probe/player"
@@ -751,22 +753,54 @@ func SongFromSummary(s domain.SongSummary) domain.SearchSong {
 	return domain.SearchSong{SongSummary: s}
 }
 
-// QualityFromPreference 把偏好字符串映射成协议音质。
-// 偏好面只有 standard/higher/flac 三档；未知值或空值一律回落到 standard，
-// 绝不根据用户名/头像等现象猜测会员能力。
-//
-// TODO(S2): 登录态下可先调 user_vip_detail 判断会员有效期，再决定请求的
-// 音质是否降级（上游 services/playback/PlaybackSourcePlan.cpp 的
-// qualityAccessReason 承担同一职责）。当前不伪造会员态，也不自动降级。
+// QualityFromPreference 把偏好字符串映射成协议音质（对齐酷狗官方档位）。
+// 未知值或空值一律回落到 standard，绝不根据用户名/头像等现象猜测会员能力。
+// 会员/曲目是否支持某档由取址接口决定；不支持时 ResolveQuality 会自动降级。
 func QualityFromPreference(prefs store.Preferences) domain.Quality {
 	switch strings.ToLower(strings.TrimSpace(prefs.Quality)) {
 	case "higher":
 		return domain.QualityHigher
 	case "flac":
 		return domain.QualityFlac
+	case "high", "hires", "hi-res":
+		return domain.QualityHiRes
+	case "viper_tape":
+		return domain.QualityViperTape
+	case "viper_clear":
+		return domain.QualityViperClear
+	case "viper_atmos":
+		return domain.QualityViperAtmos
+	case "automatic":
+		return domain.QualityAutomatic
 	default:
 		return domain.QualityStandard
 	}
+}
+
+// qualityFallbackChain 返回从 want 依次向下的音质降级链，最后一定是
+// standard。酷狗各档的数值越大越高，某首曲目没有某档时按此顺序降级。
+func qualityFallbackChain(want domain.Quality) []domain.Quality {
+	if want < domain.QualityStandard || want > domain.QualityViperAtmos {
+		want = domain.QualityStandard
+	}
+	chain := make([]domain.Quality, 0, int(want)+1)
+	for q := want; q >= domain.QualityStandard; q-- {
+		chain = append(chain, q)
+	}
+	return chain
+}
+
+// qualityDegradable 判断取址失败是否值得降一档重试：认证、取消、输入类
+// 错误换档也解决不了，直接返回；其余（无该音质/无版权 URL 等）继续降级。
+func qualityDegradable(err error) bool {
+	var ae *apierr.ApiError
+	if errors.As(err, &ae) {
+		switch ae.Kind {
+		case apierr.KindAuthentication, apierr.KindCancelled, apierr.KindInput:
+			return false
+		}
+	}
+	return true
 }
 
 // Player 是播放编排对播放内核的最小依赖；*player.Player 满足它。
@@ -840,8 +874,8 @@ func (s *PlaybackService) Resolve(ctx context.Context, song domain.SearchSong) (
 	return s.ResolveQuality(ctx, song, quality)
 }
 
-// ResolveQuality 用显式音质取址。其余映射语义与 bridge.ResolveFunc 一致：
-// 主 URL 为空时可只走 Backup；两者都空才算失败。
+// ResolveQuality 用显式音质取址；若该曲目没有所选音质，自动按档位逐级降级，
+// 直到 standard。认证/取消/输入类错误不降级，直接返回。
 func (s *PlaybackService) ResolveQuality(ctx context.Context, song domain.SearchSong, quality domain.Quality) (player.Source, error) {
 	if s == nil || s.client == nil {
 		return player.Source{}, fmt.Errorf("services: 缺少传输客户端")
@@ -850,7 +884,27 @@ func (s *PlaybackService) ResolveQuality(ctx context.Context, song domain.Search
 	if err != nil {
 		return player.Source{}, err
 	}
-	return resolveSource(ctx, s.client, id, song, quality)
+	var lastErr error
+	for _, q := range qualityFallbackChain(quality) {
+		if err := ctx.Err(); err != nil {
+			return player.Source{}, apierr.New(apierr.KindCancelled, "操作已取消")
+		}
+		src, err := resolveSource(ctx, s.client, id, song, q)
+		if err == nil {
+			if q != quality {
+				log.Printf("services: 所选音质 %v 不可用，已自动降级到 %v", quality, q)
+			}
+			return src, nil
+		}
+		lastErr = err
+		if !qualityDegradable(err) {
+			return player.Source{}, err
+		}
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("音源为空")
+	}
+	return player.Source{}, lastErr
 }
 
 // Play 取址 → 打开 → 播放 → 记录历史。

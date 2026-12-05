@@ -18,19 +18,26 @@ import (
 	"probe/internal/version"
 )
 
-// 音质取值必须与 store.Preferences.Quality / services.QualityFromPreference 一致。
+// 音质取值对齐酷狗官方档位，必须与 store.Preferences.Quality /
+// services.QualityFromPreference 一致。曲目缺某档时服务层自动降级。
 var (
-	qualityValues = []string{"standard", "higher", "flac"}
-	qualityLabels = []string{"标准", "较高", "无损"}
+	qualityValues = []string{"standard", "higher", "flac", "high", "viper_tape", "viper_atmos"}
+	qualityLabels = []string{"标准", "高品", "无损", "Hi-Res", "蝰蛇母带", "蝰蛇全景声"}
 )
 
-// normalizeQuality 收敛到三档；空串、未知值都回退 standard。
+// normalizeQuality 收敛到支持的档位；空串、未知值都回退 standard。
 func normalizeQuality(q string) string {
 	switch strings.ToLower(strings.TrimSpace(q)) {
 	case "higher":
 		return "higher"
 	case "flac":
 		return "flac"
+	case "high", "hires", "hi-res":
+		return "high"
+	case "viper_tape":
+		return "viper_tape"
+	case "viper_atmos":
+		return "viper_atmos"
 	default:
 		return "standard"
 	}
@@ -375,16 +382,32 @@ func (s *Shell) desktopLyricSection(c *ui.Context, k *settingsKit) {
 }
 
 func (s *Shell) qualitySection(c *ui.Context, k *settingsKit) {
-	k.row(c, "默认音质", "选中即保存，下一次取址生效；正在播放的曲目不会重新加载。", func() {
-		// qualityPick 由 Segmented 在点击时写回，chooseQuality 再对齐；
-		// 不要每帧用 s.quality 覆盖，否则会抹掉刚点下的选择。
-		if k.pick(c, "默认音质", &s.qualityPick, qualityLabels...) {
-			if s.qualityPick >= 0 && s.qualityPick < len(qualityValues) {
-				s.chooseQuality(qualityValues[s.qualityPick])
-			}
-		}
+	k.row(c, "默认音质", "选中即保存，下一次取址生效；该曲目没有此档时自动降级。", func() {
+		// 档位较多（酷狗官方 6 档），用下拉而不是分段控件，避免挤爆行宽。
+		var btn ui.Element
+		btn = settingChoose(c, qualityLabel(s.quality), func() {
+			bd := btn.Bounds()
+			s.openQualityMenu(bd.X, bd.Y+bd.H+4)
+		})
 	})
 	k.stateRow(c, "当前状态", "当前："+qualityLabel(s.quality))
+}
+
+// openQualityMenu 打开音质档位菜单。
+func (s *Shell) openQualityMenu(x, y float32) {
+	items := make([]cloudyMenuItem, 0, len(qualityValues))
+	for i, label := range qualityLabels {
+		idx, text := i, label
+		if i == s.qualityPick {
+			text = "✓ " + label
+		}
+		items = append(items, cloudyMenuItem{Label: text, Do: func() {
+			if idx >= 0 && idx < len(qualityValues) {
+				s.chooseQuality(qualityValues[idx])
+			}
+		}})
+	}
+	s.openCloudyMenu(x, y, items)
 }
 
 func (s *Shell) volumeSection(c *ui.Context, k *settingsKit) {
