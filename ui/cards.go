@@ -129,9 +129,10 @@ func (s *Shell) songCard(c *ui.Context, t *ui.Theme, row SearchRow, width float3
 
 // horizontalCards 画一条横向卡片带：卡片定宽、可横滚，高度按卡片算。
 func horizontalCards(c *ui.Context, count int, width float32, build func(i int)) {
-	// +14 给悬浮滚动条留一条不压卡片文字的通道（卡片本身高度另算）。
-	ui.ScrollHorizontal(c).FillWidth().
-		Height(contentCardHeight(width, CoverCard) + 14).
+	// +10 给横向滚动条留一条不压卡片文字的通道；滚动条用区块细样式
+	// （track 6 / thumb 3），不再和整页滚动条一样粗。
+	ui.ScrollHorizontal(c).FillWidth().ScrollbarStyle(sectionScrollbarStyle).
+		Height(contentCardHeight(width, CoverCard) + 10).
 		Gap(8).Children(func() {
 		for i := 0; i < count; i++ {
 			build(i)

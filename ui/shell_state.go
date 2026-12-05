@@ -110,8 +110,6 @@ type shellDiscovery struct {
 	newAlbumErr     string
 	newAlbumGen     uint64
 	newAlbumRegion  int // 地区选择器下标，0 = 全部
-	newAlbumGrid    ui.GridState
-	newAlbumPick    int
 
 	// 为你推荐（home_discover）：一次 4 首，可「换一批」追加。
 	homeRows      []SearchRow
@@ -135,8 +133,6 @@ type shellDiscovery struct {
 	editorState searchState
 	editorErr   string
 	editorGen   uint64
-	editorGrid  ui.GridState
-	editorPick  int
 }
 
 // shellLibrary 收纳 Shell 中「我的歌单」领域的字段（匿名嵌入，s.field 访问不变）。

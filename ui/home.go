@@ -24,12 +24,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// gridCardWidth 返回 cols 列卡片在当前内容宽下每张的宽度（与 cloudyCardGrid 同口径）。
-func gridCardWidth(c *ui.Context, cols int) float32 {
-	w, _ := c.Size()
-	return (w - 2*PageInset - cloudySectionTrack*float32(cols-1)) / float32(cols)
-}
-
 // homeContentWidth 是「为你推荐」页的实际内容宽度：c.Size() 给的是窗口宽，
 // 内容区还要去掉侧栏与两侧页边距（Cloudy a.pageWidth）。
 func (s *Shell) homeContentWidth(c *ui.Context) float32 {
@@ -173,9 +167,17 @@ func shuffleRows(rows []SearchRow) []SearchRow {
 	return out
 }
 
-// chartsPage 是独立的「排行榜」页：官方榜单 + 全部榜单。
+// chartsPage 是独立的「排行榜」页，逐项对齐 Cloudy 1.4.2
+// ui_pages.go:96-126 chartsPage：
+//   - 官方榜单：前 4 个榜单用 chartCard（84×84 封面 + 榜单名/更新频率 +
+//     前 3 首真实试听），与首页「官方榜单」同一张卡；
+//   - 全部榜单：剩下的榜单用封面卡网格（GapX 20 / GapY 28），随整页滚动。
+//
+// 卡片宽度用首页同一条内容宽口径（homeContentWidth），不能拿窗口宽算：
+// 侧栏与页边距会让最后一列越出内容区。
 func (s *Shell) chartsPage(c *ui.Context) {
 	t := c.Theme()
+	s.ensureRankPreviews()
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
 		pageHeader(c, "排行榜", "每日更新", func() {
 			if iconButton(c, iconRefresh, "刷新", "刷新排行榜").Clicked() {
@@ -191,31 +193,18 @@ func (s *Shell) chartsPage(c *ui.Context) {
 			if len(official) > 4 {
 				official = official[:4]
 			}
-			cols := min(4, max(2, cloudyColumns(c, 260)))
-			width := gridCardWidth(c, cols)
+			cols := min(4, max(2, s.homeColumns(c, 260)))
+			width := s.homeCardWidth(c, cols)
 			ui.Grid(c).Columns(cols).GapX(20).GapY(20).Children(func() {
 				for i := range official {
-					rank := official[i]
-					freq := rank.UpdateFrequency
-					if freq == "" {
-						freq = "更新频率未知"
-					}
-					s.contentCard(c, t, ContentCard{
-						Title:    rank.Title,
-						Subtitle: freq,
-						Hint:     rank.Description,
-						CoverURL: rank.CoverURL,
-						Width:    width,
-						Cover:    CoverCard,
-						OnClick:  func() { s.openRank(rank) },
-					})
+					s.chartCard(c, t, official[i], width, i)
 				}
 			})
 			if len(s.ranks) > 4 {
 				cloudySection(c, "全部榜单")
 				rest := s.ranks[4:]
-				rc := cloudyColumns(c, 150)
-				rw := gridCardWidth(c, rc)
+				rc := s.homeColumns(c, 150)
+				rw := s.homeCardWidth(c, rc)
 				ui.Grid(c).Columns(rc).GapX(20).GapY(28).Children(func() {
 					for i := range rest {
 						rank := rest[i]
@@ -285,8 +274,8 @@ func (s *Shell) profilePlaylistSection(c *ui.Context, t *ui.Theme, title string,
 		return
 	}
 	cloudySection(c, title)
-	cols := cloudyColumns(c, 168)
-	width := gridCardWidth(c, cols)
+	cols := s.homeColumns(c, 168)
+	width := s.homeCardWidth(c, cols)
 	ui.Grid(c).Columns(cols).GapX(20).GapY(28).Children(func() {
 		for i := range rows {
 			row := rows[i]

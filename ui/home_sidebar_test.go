@@ -390,8 +390,18 @@ func TestChartsPageLoadedAll(t *testing.T) {
 	if !tt.HasText("全部榜单") {
 		t.Fatalf("超过 4 个榜单应显示「全部榜单」：%v", tt.Texts())
 	}
+	// 官方榜单沿用首页 chartCard：带前三首试听区。
+	if !tt.HasText("暂无试听") {
+		t.Fatalf("官方榜单卡应渲染试听区：%v", tt.Texts())
+	}
 	if !tt.HasText("榜单G") {
 		t.Fatalf("全部榜单应渲染剩余榜单：%v", tt.Texts())
+	}
+	// 网格宽度按内容宽（去掉侧栏与页边距）算，最后一列不能越到窗口右缘外。
+	if last, ok := tt.Find("榜单G"); ok {
+		if right := last.X + last.W; right > 1200-PageInset+0.5 {
+			t.Fatalf("全部榜单越出内容区：最后一列右缘 %v > %v", right, 1200-PageInset)
+		}
 	}
 }
 

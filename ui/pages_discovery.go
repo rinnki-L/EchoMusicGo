@@ -218,8 +218,6 @@ func (s *Shell) applyNewAlbums(gen uint64, regions []NewAlbumRegionRow, err erro
 	}
 	s.newAlbumRegions = regions
 	s.newAlbumState = stateLoaded
-	s.newAlbumPick = -1
-	s.newAlbumGrid = ui.GridState{}
 }
 
 // newAlbumVisibleCards 返回当前地区选择下的卡片：0 = 全部（按 chn/eur/jpn/kor
@@ -301,20 +299,18 @@ func (s *Shell) newAlbumsSection(c *ui.Context, t *ui.Theme) {
 		if s.newAlbumRegion >= len(labels) {
 			s.newAlbumRegion = 0
 		}
-		if cloudySegmented(c, &s.newAlbumRegion, labels...) {
-			s.newAlbumPick = -1
-			s.newAlbumGrid = ui.GridState{}
-		}
+		cloudySegmented(c, &s.newAlbumRegion, labels...)
 		cards := s.newAlbumVisibleCards()
 		if len(cards) == 0 {
 			ui.Text(c, "这个地区暂时没有新碟：换个地区看看").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
-		s.newAlbumGrid.Selected = &s.newAlbumPick
-		grid := ui.GridView(c, &s.newAlbumGrid, len(cards), 150,
-			contentCardHeight(150, CoverCard), func(i int) {
+		// 与「编辑精选」同一套响应式网格：整页滚动，不套内层 Scroll。
+		cols := s.homeColumns(c, 150)
+		width := s.homeCardWidth(c, cols)
+		ui.Grid(c).Columns(cols).GapX(20).GapY(28).Children(func() {
+			for i := range cards {
 				card := cards[i]
-				idx := i
 				title := card.Title
 				if title == "" {
 					title = "未知专辑"
@@ -333,14 +329,12 @@ func (s *Shell) newAlbumsSection(c *ui.Context, t *ui.Theme) {
 					Title:    title,
 					Subtitle: meta,
 					CoverURL: card.CoverURL,
-					Width:    150,
+					Width:    width,
 					Cover:    CoverCard,
-					Selected: idx == s.newAlbumPick,
+					OnClick:  func() { s.openNewAlbum(card) },
 				})
-			}).ScrollbarStyle(sectionScrollbarStyle).FillWidth().Height(440)
-		if grid.Changed() && s.newAlbumPick >= 0 && s.newAlbumPick < len(cards) {
-			s.openNewAlbum(cards[s.newAlbumPick])
-		}
+			}
+		})
 	})
 }
 

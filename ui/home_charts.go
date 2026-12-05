@@ -153,22 +153,26 @@ func (s *Shell) chartCard(c *ui.Context, t *ui.Theme, rank rankcatalog.Rank, wid
 
 	freq := rank.UpdateFrequency
 	if freq == "" {
-		freq = "更新频率未知"
+		freq = "更新未知"
 	}
 	card.Children(func() {
 		cover := ui.Box(c).Size(84, 84).Shrink(0).Radius(8).
 			Shadow(0, 3, 10, -2, s.pal.cardShade)
 		cover.Children(func() {
 			if rank.CoverURL == "" {
-				ui.Box(c).Fill().Radius(8).Background(t.SurfaceHover)
+				ui.Box(c).Fill().Radius(8).Background(t.SurfaceHover).Center().Children(func() {
+					ui.Icon(c, iconNote).Size(30, 30).TextColor(t.TextMuted).Opacity(0.5)
+				})
 			} else {
 				s.coverElem(c, rank.CoverURL, 84, 84, CoverMedia)
 			}
 		})
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(5).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Baseline).Children(func() {
-				ui.Text(c, rank.Title).FontSize(14).FontWeight(700).SingleLine()
-				ui.Text(c, freq).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				// 卡窄时只让榜单名省略，更新频率保持完整（Cloudy 同排布）。
+				ui.Text(c, rank.Title).FontSize(14).FontWeight(700).SingleLine().
+					Shrink(1).MinWidth(0)
+				ui.Text(c, freq).FontSize(11).TextColor(t.TextMuted).SingleLine().Shrink(0)
 			})
 			s.rankPreviewLines(c, t, rank, at)
 		})

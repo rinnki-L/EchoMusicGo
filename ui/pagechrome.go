@@ -49,9 +49,10 @@ func pageHeader(c *ui.Context, title, subtitle string, actions ...func()) ui.Ele
 	})
 }
 
-// sectionScrollbarStyle 是区块内滚动条（编辑精选/新碟的网格）的样式：
-// 比整页滚动条（track 12 / thumb 6）更细更短，避免和主滑杆抢视觉层级。
-var sectionScrollbarStyle = ui.ScrollbarStyle{TrackWidth: 8, ThumbWidth: 4, MinLength: 16}
+// sectionScrollbarStyle 是区块内横向卡片带（新歌）的滚动条样式：
+// 整页滚动条是 track 12 / thumb 6 / 最短 24，这里取它的一半，
+// 让主页面滑杆始终是唯一显眼的滚动条。
+var sectionScrollbarStyle = ui.ScrollbarStyle{TrackWidth: 6, ThumbWidth: 3, MinLength: 12}
 
 // pageScroll 是内容页统一的滚动容器：占满剩余高度，内部是一列；
 // gap 是正文区块之间的间距，由各页按上游区块密度选择。

@@ -277,8 +277,6 @@ func (s *Shell) applyEditorPlaylists(gen uint64, cards []playlistcard.PlaylistCa
 	}
 	s.editorCards = cards
 	s.editorState = stateLoaded
-	s.editorPick = -1
-	s.editorGrid = ui.GridState{}
 }
 
 func (s *Shell) editorSection(c *ui.Context, t *ui.Theme) {
@@ -288,11 +286,13 @@ func (s *Shell) editorSection(c *ui.Context, t *ui.Theme) {
 			"编辑精选为空：服务端没有返回歌单。可点「刷新」重试") {
 			return
 		}
-		s.editorGrid.Selected = &s.editorPick
-		grid := ui.GridView(c, &s.editorGrid, len(s.editorCards), 150,
-			contentCardHeight(150, CoverCard), func(i int) {
+		// 与「今日为你推荐」同一套响应式网格：区块跟随整页滚动，
+		// 不再套固定高度的内层 Scroll（两层竖向滑杆会抢主次）。
+		cols := s.homeColumns(c, 150)
+		width := s.homeCardWidth(c, cols)
+		ui.Grid(c).Columns(cols).GapX(20).GapY(28).Children(func() {
+			for i := range s.editorCards {
 				card := s.editorCards[i]
-				idx := i
 				meta := card.Creator
 				if meta == "" {
 					meta = "歌单"
@@ -301,14 +301,12 @@ func (s *Shell) editorSection(c *ui.Context, t *ui.Theme) {
 					Title:    card.Title,
 					Subtitle: meta,
 					CoverURL: card.CoverURL,
-					Width:    150,
+					Width:    width,
 					Cover:    CoverCard,
-					Selected: idx == s.editorPick,
+					// 与「推荐歌单」共用打开的路径：卡片 ID 走公开歌单两跳链。
+					OnClick: func() { s.openTopPlaylist(card) },
 				})
-			}).ScrollbarStyle(sectionScrollbarStyle).FillWidth().Height(440)
-		// 与「推荐歌单」共用打开的路径：卡片 ID 走公开歌单两跳链。
-		if grid.Changed() && s.editorPick >= 0 && s.editorPick < len(s.editorCards) {
-			s.openTopPlaylist(s.editorCards[s.editorPick])
-		}
+			}
+		})
 	})
 }

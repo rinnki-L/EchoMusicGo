@@ -492,7 +492,6 @@ func NewShell(deps ShellDeps) *Shell {
 	s.volume = 1
 	s.login = loginClosed
 	s.topPick = -1
-	s.newAlbumPick = -1
 	s.artistDirSex = -1
 	s.artistDirType = -1
 	s.searchStatus = "输入歌名，回车或点「搜索歌曲」开始"
