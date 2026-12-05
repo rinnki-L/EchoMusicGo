@@ -73,9 +73,11 @@ type AddTrack struct {
 
 // PlaylistTrackEntry 是一条歌单曲目：歌曲摘要 + 写操作需要的 file_id。
 // FileID 为 0 表示该曲目没有可用的 file_id（服务端未下发），界面据此禁用写操作。
+// CollectedAt 是服务端下发的收藏时间（Unix 秒，0 表示未给），供「按收藏时间」排序。
 type PlaylistTrackEntry struct {
-	Song   domain.SongSummary
-	FileID uint64
+	Song        domain.SongSummary
+	FileID      uint64
+	CollectedAt uint64
 }
 
 // PlaylistTrackSnapshot 是一次新鲜曲目读取的结果：曲目列表 + 歌单 revision。
@@ -317,6 +319,9 @@ func (s *PlaylistWriteService) Tracks(ctx context.Context, cloudListID uint64) (
 			entry := PlaylistTrackEntry{Song: track.Song}
 			if track.FileID != nil {
 				entry.FileID = *track.FileID
+			}
+			if track.CollectedAtSeconds != nil {
+				entry.CollectedAt = *track.CollectedAtSeconds
 			}
 			snapshot.Tracks = append(snapshot.Tracks, entry)
 		}

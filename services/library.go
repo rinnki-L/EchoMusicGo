@@ -12,21 +12,26 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"probe/api/comment_count"
 	"probe/api/favorite_count"
+	"probe/api/playlist_track_all"
 	"probe/api/playlist_track_all_new"
 	"probe/api/user_playlist"
+	"probe/apierr"
 	"probe/domain"
 	"probe/store"
 )
 
-// 云歌单分页参数。曲目端点 PageSize 上限 300（playlist_track_all_new.rs:218-251）。
+// 云歌单分页参数。曲目端点 PageSize 上限 300（playlist_track_all_new.rs:218-251）；
+// 公开歌单端点上限 200（playlist_track_all.rs:134-140）。
 const (
-	libraryPlaylistPageSize = 100
-	libraryPlaylistMaxPages = 50
-	libraryTrackPageSize    = 300
-	libraryTrackMaxPages    = 50
+	libraryPlaylistPageSize    = 100
+	libraryPlaylistMaxPages    = 50
+	libraryTrackPageSize       = 300
+	libraryTrackMaxPages       = 50
+	libraryPublicTrackPageSize = 200
 )
 
 // LibraryService 是歌单/曲目/计数的编排入口。零值不可用，必须用 NewLibrary。
@@ -156,6 +161,61 @@ func (s *LibraryService) CachedPlaylistTracks(playlistID string) ([]domain.SongS
 	return s.lib.PlaylistTracks(playlistID)
 }
 
+// CollectedPlaylistTracks 拉收藏歌单曲目。
+//
+// 云歌单端点 `v4/get_list_all_file_v3` 对 kind=collected 返回 count=0
+// （LESSON.md §三，2026-11-30 实测），所以收藏歌单要走公开端点：
+// `pubsongs/v2/get_other_list_file_nofilt` 认 global_collection_id。
+// 入参必须是公开标识（PlaylistRow.PublicGlobalID：优先 creator_global_id），
+// 直接喂自己的 global_collection_id 在部分歌单上会被服务端当成「自己的歌单」
+// 而返回空。这里只读，不写 SQLite 曲目索引（收藏歌单的云端顺序与自建不同源）；
+// 带回收藏时间供「按收藏时间」排序。
+func (s *LibraryService) CollectedPlaylistTracks(ctx context.Context, globalID string) ([]PlaylistTrackEntry, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	globalID = strings.TrimSpace(globalID)
+	if globalID == "" {
+		return nil, apierr.New(apierr.KindInput, "收藏歌单缺少公开标识")
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+
+	var entries []PlaylistTrackEntry
+	var total *uint64
+	for page := uint32(1); page <= libraryTrackMaxPages; page++ {
+		res, apiErr := playlist_track_all.Execute(ctx, s.client, id, playlist_track_all.Query{
+			GlobalID: globalID, Page: page, PageSize: libraryPublicTrackPageSize,
+		})
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		if res == nil {
+			break
+		}
+		total = res.Total
+		for _, track := range res.Items {
+			entry := PlaylistTrackEntry{Song: track.Song}
+			if track.FileID != nil {
+				entry.FileID = *track.FileID
+			}
+			if track.CollectedAtSeconds != nil {
+				entry.CollectedAt = *track.CollectedAtSeconds
+			}
+			entries = append(entries, entry)
+		}
+		if len(res.Items) == 0 {
+			break
+		}
+		if total != nil && uint64(len(entries)) >= *total {
+			break
+		}
+	}
+	return dedupeEntries(entries), nil
+}
+
 // FavoriteCount 查询歌曲收藏数。端点按 mixsongid（album_audio_id）批量取，
 // 不接受 hash；调用方需先拿到 mix song id。
 func (s *LibraryService) FavoriteCount(ctx context.Context, mixSongIDs ...uint64) ([]favorite_count.Count, error) {
@@ -195,6 +255,23 @@ func dedupeSongs(in []domain.SongSummary) []domain.SongSummary {
 		}
 		seen[s.ID] = struct{}{}
 		out = append(out, s)
+	}
+	return out
+}
+
+// dedupeEntries 与 dedupeSongs 同口径，保留首次出现的收藏时间。
+func dedupeEntries(in []PlaylistTrackEntry) []PlaylistTrackEntry {
+	out := make([]PlaylistTrackEntry, 0, len(in))
+	seen := make(map[string]struct{}, len(in))
+	for _, e := range in {
+		if e.Song.ID == "" {
+			continue
+		}
+		if _, ok := seen[e.Song.ID]; ok {
+			continue
+		}
+		seen[e.Song.ID] = struct{}{}
+		out = append(out, e)
 	}
 	return out
 }
