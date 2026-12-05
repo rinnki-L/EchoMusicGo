@@ -83,6 +83,10 @@ type Player struct {
 	// startPlayback 在自动续播打开新音源后调用；默认 p.Play，
 	// 测试替换为 no-op 以避开声卡。
 	startPlayback func()
+
+	// fade 为切歌淡入淡出开关；fadeGen 让在途的音量渐变失效（改音量/再次切歌）。
+	fade    bool
+	fadeGen uint64
 }
 
 // New 返回一个未打开音源的 Player。
@@ -533,17 +537,80 @@ func download(ctx context.Context, rawURL string, headers map[string]string) ([]
 
 func (p *Player) Play() {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.inner != nil {
-		p.inner.Play()
+	inner := p.inner
+	if inner == nil {
+		p.mu.Unlock()
+		return
 	}
+	if !p.fade {
+		p.mu.Unlock()
+		inner.Play()
+		return
+	}
+	p.fadeGen++
+	gen := p.fadeGen
+	target := p.volume
+	p.mu.Unlock()
+	inner.SetVolume(0)
+	inner.Play()
+	go p.rampVolume(inner, gen, 0, target, 20, 15*time.Millisecond)
 }
 
 func (p *Player) Pause() {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.inner != nil {
-		p.inner.Pause()
+	inner := p.inner
+	if inner == nil {
+		p.mu.Unlock()
+		return
+	}
+	if !p.fade {
+		p.mu.Unlock()
+		inner.Pause()
+		return
+	}
+	p.fadeGen++
+	gen := p.fadeGen
+	from := p.volume
+	p.mu.Unlock()
+	go func() {
+		p.rampVolume(inner, gen, from, 0, 10, 12*time.Millisecond)
+		p.mu.Lock()
+		still := p.fadeGen == gen && p.inner == inner
+		p.mu.Unlock()
+		if still {
+			inner.Pause()
+		}
+	}()
+}
+
+// rampVolume 把 inner 的音量从 from 渐变到 to；被 SetVolume/切歌/再次开关
+// 打断（fadeGen 变了）就停下。
+func (p *Player) rampVolume(inner *mygoaudio.Player, gen uint64, from, to float64, steps int, step time.Duration) {
+	if steps <= 0 {
+		return
+	}
+	for i := 1; i <= steps; i++ {
+		p.mu.Lock()
+		ok := p.fadeGen == gen && p.inner == inner
+		p.mu.Unlock()
+		if !ok {
+			return
+		}
+		inner.SetVolume(from + (to-from)*float64(i)/float64(steps))
+		time.Sleep(step)
+	}
+}
+
+// SetFade 开关切歌淡入淡出；关闭时把音量恢复为当前设定值。
+func (p *Player) SetFade(on bool) {
+	p.mu.Lock()
+	p.fade = on
+	p.fadeGen++
+	inner := p.inner
+	vol := p.volume
+	p.mu.Unlock()
+	if inner != nil {
+		inner.SetVolume(vol)
 	}
 }
 
@@ -564,6 +631,7 @@ func (p *Player) Playing() bool {
 func (p *Player) SetVolume(v float64) {
 	p.mu.Lock()
 	p.volume = v
+	p.fadeGen++ // 用户改音量时取消在途淡入淡出，避免被渐变覆盖
 	inner := p.inner
 	p.mu.Unlock()
 	if inner != nil {

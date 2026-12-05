@@ -477,6 +477,9 @@ type shellSettings struct {
 	fontOpen   bool
 	// desktopLyricSize 是桌面歌词主行字号（0=默认 30）。
 	desktopLyricSize int
+	// 播放行为：启动恢复上次播放（默认开）/ 切歌淡入淡出（默认关）。
+	playbackResume bool
+	playbackFade   bool
 }
 
 // shellSidebar 收纳 Shell 中「侧栏：0 宽表示默认 232；collapsed 时退成 64 的图标条。」领域的字段（匿名嵌入，s.field 访问不变）。

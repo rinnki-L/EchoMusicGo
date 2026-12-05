@@ -167,6 +167,7 @@ func (p *fakePlayer) Playing() bool           { return p.playCalls > 0 }
 func (p *fakePlayer) SetVolume(v float64)     { p.volume = v }
 func (p *fakePlayer) Position() time.Duration { return 0 }
 func (p *fakePlayer) Duration() time.Duration { return 0 }
+func (p *fakePlayer) Seek(_ time.Duration)    {}
 
 func TestPlaybackResolveUsesPreferencesAndMapsSource(t *testing.T) {
 	st := loggedInStore(t)

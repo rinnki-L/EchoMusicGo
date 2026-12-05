@@ -73,6 +73,8 @@ func newAppServices() (*appServices, func()) {
 	s.library = services.NewLibrary(st, lib, client)
 	s.discovery = services.NewDiscovery(st, client, nil)
 	s.playback = services.NewPlayback(st, lib, client, p)
+	// 启动恢复上次播放的队列/当前曲（进度在首次播放时 Seek 过去）。
+	s.playback.Restore()
 	s.lyrics = services.NewLyrics(st, client)
 	s.searchSvc = services.NewSearch(st, client)
 	s.history = services.NewHistory(lib)
@@ -111,6 +113,15 @@ func newAppServices() (*appServices, func()) {
 			} else {
 				s.reporter.Tick(false, false, 0, 1)
 			}
+		}
+	}()
+
+	// 每 5 秒把播放现场（队列/下标/进度/模式）写盘，供下次启动恢复。
+	go func() {
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			s.playback.SaveState()
 		}
 	}()
 

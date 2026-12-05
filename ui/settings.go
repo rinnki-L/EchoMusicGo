@@ -90,6 +90,7 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			k.group(c, "播放", func() {
 				s.qualitySection(c, k)
 				s.volumeSection(c, k)
+				s.playbackBehaviorSection(c, k)
 			})
 			k.group(c, "歌词", func() {
 				s.convertSection(c, k)
@@ -410,6 +411,36 @@ func (s *Shell) openQualityMenu(x, y float32) {
 	s.openCloudyMenu(x, y, items)
 }
 
+// playbackBehaviorSection 是「启动恢复上次播放 / 切歌淡入淡出」两个开关。
+func (s *Shell) playbackBehaviorSection(c *ui.Context, k *settingsKit) {
+	k.row(c, "启动恢复上次播放", "重新打开应用时恢复上次的播放队列与进度。", func() {
+		if settingSwitch(c, &s.playbackResume).Changed() {
+			s.savePlaybackBehavior()
+			s.refresh()
+		}
+	})
+	k.row(c, "切歌淡入淡出", "切歌与暂停时音量平滑淡入淡出。", func() {
+		if settingSwitch(c, &s.playbackFade).Changed() {
+			if s.deps.SetPlaybackFade != nil {
+				s.deps.SetPlaybackFade(s.playbackFade)
+			}
+			s.savePlaybackBehavior()
+			s.refresh()
+		}
+	})
+}
+
+func (s *Shell) savePlaybackBehavior() {
+	save := s.deps.SavePlaybackBehavior
+	if save == nil {
+		return
+	}
+	if err := save(s.playbackResume, s.playbackFade); err != nil {
+		log.Printf("ui: 保存播放行为失败: %v", err)
+		s.notice = "保存播放行为失败：" + briefReason(err)
+	}
+}
+
 func (s *Shell) volumeSection(c *ui.Context, k *settingsKit) {
 	k.row(c, "音量", "拖动立即生效，松手后保存。", func() {
 		vol := ui.Slider(c, &s.volume, 0, 1).Width(180).Label("音量")
@@ -691,11 +722,19 @@ func (s *Shell) privacySection(c *ui.Context, k *settingsKit) {
 func (s *Shell) shortcutSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
 		ui.Text(c, "快捷键").FontSize(SectionSize).Bold()
-		ui.Text(c, "窗口内快捷键（输入框聚焦时不触发）：").
+		ui.Text(c, "窗口内快捷键（输入框聚焦时不触发），点右侧可自定义：").
 			TextColor(t.TextMuted).FontSize(CaptionSize)
-		for _, b := range shortcutBindings {
-			ui.Text(c, b.label+"    "+shortcutActionLabel(b.action)).
-				TextColor(t.TextMuted).FontSize(CaptionSize)
+		for i := range shortcutBindings {
+			i := i
+			b := shortcutBindings[i]
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, shortcutActionLabel(b.action)).FontSize(13).TextColor(t.TextMuted).Grow(1)
+				var btn ui.Element
+				btn = settingChoose(c, b.label, func() {
+					bd := btn.Bounds()
+					s.openShortcutMenu(i, bd.X, bd.Y+bd.H+4)
+				})
+			})
 		}
 		if s.deps.GlobalShortcuts == nil {
 			return
@@ -716,4 +755,37 @@ func (s *Shell) shortcutSection(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, line).TextColor(col).FontSize(CaptionSize).Wrap()
 		}
 	})
+}
+
+// openShortcutMenu 打开某条窗口快捷键的可选按键菜单。
+func (s *Shell) openShortcutMenu(idx int, x, y float32) {
+	if idx < 0 || idx >= len(shortcutBindings) {
+		return
+	}
+	action := shortcutBindings[idx].action
+	current := shortcutBindings[idx].label
+	items := make([]cloudyMenuItem, 0, len(shortcutChoices[action]))
+	for _, ch := range shortcutChoices[action] {
+		ch := ch
+		label := ch.label
+		if label == current {
+			label = "✓ " + label
+		}
+		items = append(items, cloudyMenuItem{Label: label, Do: func() {
+			s.saveShortcutOverrides(setShortcutBinding(idx, ch))
+			s.refresh()
+		}})
+	}
+	s.openCloudyMenu(x, y, items)
+}
+
+func (s *Shell) saveShortcutOverrides(m map[string]string) {
+	save := s.deps.SaveShortcutOverrides
+	if save == nil {
+		return
+	}
+	if err := save(m); err != nil {
+		log.Printf("ui: 保存快捷键自定义失败: %v", err)
+		s.notice = "保存快捷键失败：" + briefReason(err)
+	}
 }

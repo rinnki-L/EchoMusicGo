@@ -373,6 +373,16 @@ type ShellDeps struct {
 	LoadDesktopLyricSize func() (int, error)
 	SaveDesktopLyricSize func(int) error
 
+	// 播放行为：启动恢复上次播放 / 切歌淡入淡出。
+	LoadPlaybackBehavior func() (resume, fade bool, err error)
+	SavePlaybackBehavior func(resume, fade bool) error
+	// SetPlaybackFade 把淡入淡出开关应用到播放内核；nil 时不生效。
+	SetPlaybackFade func(bool)
+
+	// 窗口快捷键自定义：动作名 → 按键标签。
+	LoadShortcutOverrides func() (map[string]string, error)
+	SaveShortcutOverrides func(map[string]string) error
+
 	// --- 设置：账号与安全（services.AccountSecurityService 适配）---
 	// DeviceSessions 拉登录设备列表；nil 时区块显示「未接入登录设备服务」。
 	DeviceSessions func(ctx context.Context) ([]DeviceSession, error)
@@ -629,6 +639,23 @@ func NewShell(deps ShellDeps) *Shell {
 	if deps.LoadDesktopLyricSize != nil {
 		if v, err := deps.LoadDesktopLyricSize(); err == nil && v >= 16 && v <= 72 {
 			s.desktopLyricSize = v
+		}
+	}
+	s.playbackResume = true
+	if deps.LoadPlaybackBehavior != nil {
+		if resume, fade, err := deps.LoadPlaybackBehavior(); err == nil {
+			s.playbackResume = resume
+			s.playbackFade = fade
+		}
+	}
+	if deps.SetPlaybackFade != nil {
+		deps.SetPlaybackFade(s.playbackFade)
+	}
+	if deps.LoadShortcutOverrides != nil {
+		if m, err := deps.LoadShortcutOverrides(); err == nil {
+			applyShortcutOverrides(m)
+		} else {
+			log.Printf("ui: 读取快捷键自定义失败: %v", err)
 		}
 	}
 	// 关闭到托盘默认开启：读取失败也按开启显示，与实际关闭行为一致

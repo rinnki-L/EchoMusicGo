@@ -57,6 +57,100 @@ type ShortcutInfo struct {
 	Conflict    string
 }
 
+// shortcutChoice 是一个可选按键。
+type shortcutChoice struct {
+	mods  ui.Modifiers
+	key   ui.Key
+	label string
+}
+
+// shortcutChoices 是每个动作可选的按键（第一项是默认值）。窗口内快捷键的
+// 「自定义」就在这些预设里切换，避免自由捕获按键与输入法/系统冲突。
+var shortcutChoices = map[shortcutAction][]shortcutChoice{
+	shortcutTogglePlay:     {{0, ui.KeySpace, "空格"}, {ui.Ctrl, ui.KeySpace, "Ctrl+空格"}},
+	shortcutSeekBack:       {{0, ui.KeyLeft, "←"}, {0, ui.KeyJ, "J"}},
+	shortcutSeekForward:    {{0, ui.KeyRight, "→"}, {0, ui.KeyL, "L"}},
+	shortcutPrev:           {{ui.Ctrl, ui.KeyLeft, "Ctrl+←"}, {ui.Ctrl, ui.KeyB, "Ctrl+B"}},
+	shortcutNext:           {{ui.Ctrl, ui.KeyRight, "Ctrl+→"}, {ui.Ctrl, ui.KeyN, "Ctrl+N"}},
+	shortcutToggleLyrics:   {{ui.Ctrl, ui.KeyL, "Ctrl+L"}, {ui.Ctrl, ui.KeySlash, "Ctrl+/"}},
+	shortcutOpenSettings:   {{ui.Ctrl, ui.KeyComma, "Ctrl+,"}, {ui.Ctrl, ui.KeyS, "Ctrl+S"}},
+	shortcutCyclePlayMode:  {{ui.Ctrl, ui.KeyM, "Ctrl+M"}, {ui.Ctrl, ui.KeyO, "Ctrl+O"}},
+	shortcutCommandPalette: {{ui.Ctrl, ui.KeyK, "Ctrl+K"}, {ui.Ctrl, ui.KeyJ, "Ctrl+J"}},
+	shortcutQuit:           {{ui.Ctrl, ui.KeyQ, "Ctrl+Q"}, {ui.Ctrl, ui.KeyW, "Ctrl+W"}},
+}
+
+// shortcutActionName 返回动作的稳定键（持久化用），与枚举值解耦。
+func shortcutActionName(a shortcutAction) string {
+	switch a {
+	case shortcutTogglePlay:
+		return "toggle_play"
+	case shortcutSeekBack:
+		return "seek_back"
+	case shortcutSeekForward:
+		return "seek_forward"
+	case shortcutPrev:
+		return "prev"
+	case shortcutNext:
+		return "next"
+	case shortcutToggleLyrics:
+		return "toggle_lyrics"
+	case shortcutOpenSettings:
+		return "open_settings"
+	case shortcutCyclePlayMode:
+		return "cycle_play_mode"
+	case shortcutCommandPalette:
+		return "command_palette"
+	case shortcutQuit:
+		return "quit"
+	}
+	return ""
+}
+
+// applyShortcutOverrides 把持久化的「动作→按键标签」应用到默认绑定；找不到
+// 对应选项的忽略，保持默认。
+func applyShortcutOverrides(overrides map[string]string) {
+	if len(overrides) == 0 {
+		return
+	}
+	for i := range shortcutBindings {
+		name := shortcutActionName(shortcutBindings[i].action)
+		label, ok := overrides[name]
+		if !ok {
+			continue
+		}
+		for _, ch := range shortcutChoices[shortcutBindings[i].action] {
+			if ch.label == label {
+				shortcutBindings[i].mods = ch.mods
+				shortcutBindings[i].key = ch.key
+				shortcutBindings[i].label = ch.label
+				break
+			}
+		}
+	}
+}
+
+// shortcutOverrideMap 把当前绑定收成「动作→按键标签」，用于持久化。
+func shortcutOverrideMap() map[string]string {
+	out := make(map[string]string, len(shortcutBindings))
+	for _, b := range shortcutBindings {
+		if name := shortcutActionName(b.action); name != "" {
+			out[name] = b.label
+		}
+	}
+	return out
+}
+
+// setShortcutBinding 把第 idx 条窗口快捷键改为 ch，并返回最新覆盖表。
+func setShortcutBinding(idx int, ch shortcutChoice) map[string]string {
+	if idx < 0 || idx >= len(shortcutBindings) {
+		return shortcutOverrideMap()
+	}
+	shortcutBindings[idx].mods = ch.mods
+	shortcutBindings[idx].key = ch.key
+	shortcutBindings[idx].label = ch.label
+	return shortcutOverrideMap()
+}
+
 // shortcutActionLabel 把动作翻成中文说明（设置页快捷键列表用）。
 func shortcutActionLabel(a shortcutAction) string {
 	switch a {

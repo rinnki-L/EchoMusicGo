@@ -924,6 +924,36 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			prefs.DesktopLyricSize = size
 			return store.SavePreferences(st, prefs)
 		},
+		LoadPlaybackBehavior: func() (bool, bool, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.PlaybackResume, prefs.PlaybackFade, err
+		},
+		SavePlaybackBehavior: func(resume, fade bool) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.PlaybackResume = resume
+			prefs.PlaybackFade = fade
+			return store.SavePreferences(st, prefs)
+		},
+		SetPlaybackFade: func(on bool) {
+			if p != nil {
+				p.SetFade(on)
+			}
+		},
+		LoadShortcutOverrides: func() (map[string]string, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.ShortcutOverrides, err
+		},
+		SaveShortcutOverrides: func(m map[string]string) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.ShortcutOverrides = m
+			return store.SavePreferences(st, prefs)
+		},
 		Quality: func() (string, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.Quality, err

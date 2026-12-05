@@ -814,6 +814,7 @@ type Player interface {
 	SetVolume(v float64)
 	Position() time.Duration
 	Duration() time.Duration
+	Seek(t time.Duration)
 }
 
 // PlaybackService 是播放编排入口。零值不可用，必须用 NewPlayback。
@@ -824,6 +825,9 @@ type PlaybackService struct {
 	player Player
 	queue  *Queue
 	now    func() time.Time
+	// 启动恢复：上次播放的当前曲目与进度；首次 Play 到这首时 Seek 过去后清空。
+	resumeSongID string
+	resumePos    time.Duration
 }
 
 // NewPlayback 构造播放服务；client 用于取址，player 可为 nil（只做取址时）。
@@ -874,6 +878,62 @@ func (s *PlaybackService) Resolve(ctx context.Context, song domain.SearchSong) (
 	return s.ResolveQuality(ctx, song, quality)
 }
 
+// Restore 从上次播放状态恢复队列、下标、模式与进度（暂停态）。偏好关闭
+// 「启动恢复上次播放」时直接返回，不动队列。
+func (s *PlaybackService) Restore() {
+	if s == nil || s.st == nil {
+		return
+	}
+	if prefs, err := store.LoadPreferences(s.st); err == nil && !prefs.PlaybackResume {
+		return
+	}
+	state, found, err := store.LoadPlaybackState(s.st)
+	if err != nil {
+		log.Printf("services: 读取上次播放状态失败: %v", err)
+		return
+	}
+	if !found || len(state.Items) == 0 {
+		return
+	}
+	items := make([]domain.SearchSong, len(state.Items))
+	for i, sum := range state.Items {
+		items[i] = SongFromSummary(sum)
+	}
+	q := s.Queue()
+	q.Replace(items)
+	q.SetMode(state.PlayMode)
+	if state.Index >= 0 && state.Index < len(items) {
+		q.SetIndex(state.Index)
+		if state.PositionMs > 0 {
+			s.resumeSongID = items[state.Index].ID
+			s.resumePos = time.Duration(state.PositionMs) * time.Millisecond
+		}
+	}
+}
+
+// SaveState 把队列、下标、模式与当前进度写盘。辅助数据，失败只记日志。
+func (s *PlaybackService) SaveState() {
+	if s == nil || s.st == nil {
+		return
+	}
+	items := s.Queue().Items()
+	sums := make([]domain.SongSummary, len(items))
+	for i := range items {
+		sums[i] = items[i].SongSummary
+	}
+	state := store.PlaybackState{
+		Items:    sums,
+		Index:    s.Queue().Index(),
+		PlayMode: s.Queue().Mode(),
+	}
+	if s.player != nil {
+		state.PositionMs = s.player.Position().Milliseconds()
+	}
+	if err := store.SavePlaybackState(s.st, state); err != nil {
+		log.Printf("services: 保存上次播放状态失败: %v", err)
+	}
+}
+
 // ResolveQuality 用显式音质取址；若该曲目没有所选音质，自动按档位逐级降级，
 // 直到 standard。认证/取消/输入类错误不降级，直接返回。
 func (s *PlaybackService) ResolveQuality(ctx context.Context, song domain.SearchSong, quality domain.Quality) (player.Source, error) {
@@ -922,6 +982,11 @@ func (s *PlaybackService) Play(ctx context.Context, song domain.SearchSong) erro
 	if err := s.player.Open(ctx, src); err != nil {
 		return err
 	}
+	// 启动恢复：首次播放恢复到的当前曲目时，跳到上次的进度。
+	if s.resumeSongID != "" && song.ID == s.resumeSongID && s.resumePos > 0 {
+		s.player.Seek(s.resumePos)
+	}
+	s.resumeSongID, s.resumePos = "", 0
 	s.player.Play()
 	// 播放历史是辅助数据：写不进去不该让已开始的播放显示为失败。
 	if err := s.RecordPlay(song.ID); err != nil {
