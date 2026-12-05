@@ -386,11 +386,14 @@ func subPoint(p, q ui.Point) ui.Point { return ui.Point{X: p.X - q.X, Y: p.Y - q
 // npWallFindField 是页签栏右侧的队列搜索框。
 func (s *Shell) npWallFindField(c *ui.Context, white ui.Color) {
 	f := &s.npWall.find
-	ui.Row(c).Fill().Radius(999).Padding(0, 6).Gap(4).AlignItems(ui.Center).
+	ui.Row(c).Fill().Radius(999).Padding(12, 6).Gap(6).AlignItems(ui.Center).
 		Background(white.Alpha(0.1)).Clip().Children(func() {
 		ui.Icon(c, iconSearch).Size(14, 14).TextColor(white.Alpha(0.65)).Shrink(0)
-		in := ui.TextInput(c, &f.query).Placeholder("搜索队列").Label("搜索这里的歌").
-			FontSize(12).Grow(1).MinWidth(0)
+		// TextInputBase：不再自带主题底色、边框和圆角，玻璃药丸由外层 Row 负责，
+		// 文字颜色按深色页面对齐，避免在深色面板里出现一块突兀的实心底。
+		in := ui.TextInputBase(c, &f.query).Placeholder("搜索队列").Label("搜索这里的歌").
+			FontSize(12).Grow(1).MinWidth(0).Padding(0, 2).
+			TextColor(white.Alpha(0.92)).PlaceholderColor(white.Alpha(0.5))
 		if f.finding() {
 			txt := "没有找到"
 			if n := len(f.found); n > 0 {
