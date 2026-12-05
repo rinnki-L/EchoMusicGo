@@ -136,12 +136,19 @@ func (s *Shell) tracksPage(c *ui.Context) {
 			if pillButton(c, iconModeShuffle, "随机播放", t.SurfaceHover, t.Text).Clicked() {
 				s.playRows(shuffleRows(s.tracksRows), 0)
 			}
+			if !s.selectionActiveFor(selectionScopeTracks) {
+				if pillButton(c, nil, "多选", t.SurfaceHover, t.Text).Clicked() {
+					s.beginSelection(selectionScopeTracks)
+				}
+			}
 		})
 
 		if s.tracksState == stateLoading {
+			s.selectionToolbar(c, t, selectionScopeTracks, len(s.tracksRows), false)
 			cloudySkeletonRows(c, pageShimmer(c), 8)
 			return
 		}
+		s.selectionToolbar(c, t, selectionScopeTracks, len(s.tracksRows), false)
 		if stateView(c, s.tracksState, s.tracksErr,
 			"这个"+s.tracksKind+"没有曲目：可以返回换一个，或稍后再看", stateViewText{
 				errorMsg:    "曲目加载失败：" + s.tracksErr + "。可返回上一页重进，或检查网络",
@@ -154,17 +161,25 @@ func (s *Shell) tracksPage(c *ui.Context) {
 	})
 }
 
-// detailTrackList 是详情页的只读曲目列表：54 高行 + 序号 + 时长，整行点播。
+// detailTrackList 是详情页的只读曲目列表：54 高行 + 序号 + 时长，整行点播；
+// 多选模式下点行切换选中，不再播放。
 func (s *Shell) detailTrackList(c *ui.Context, t *ui.Theme, list *ui.ListState, rows []SearchRow) {
 	playingID := s.currentSongID()
 	wide := s.homeContentWidth(c) > 820
+	selecting := s.selectionActiveFor(selectionScopeTracks)
 	ui.List(c, list, len(rows), func(i int) {
 		row := rows[i]
 		idx := i
-		s.detailTrackRow(c, t, row, idx, detailRowOpts{
-			playing: row.Song.ID == playingID,
-			onPlay:  func() { s.playRows(rows, idx) },
-			album:   wide,
-		})
+		opts := detailRowOpts{
+			playing:   row.Song.ID == playingID,
+			selecting: selecting,
+			selected:  selecting && s.isSelected(idx),
+			onPlay:    func() { s.playRows(rows, idx) },
+			album:     wide,
+		}
+		if selecting {
+			opts.onToggle = func() { s.toggleSelection(idx, len(rows)) }
+		}
+		s.detailTrackRow(c, t, row, idx, opts)
 	}).Grow(1)
 }

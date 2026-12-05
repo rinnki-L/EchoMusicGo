@@ -35,6 +35,7 @@ func (s *Shell) loadRecent() {
 	gen := s.recentGen
 	s.recentErr = ""
 	s.recentClearConfirm = false
+	s.sel = shellSelection{}
 	if s.deps.RecentPlays == nil {
 		s.recentState = stateUnavailable
 		s.recentErr = "未接入最近播放服务"
@@ -124,6 +125,15 @@ func (s *Shell) recentPage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
 		pageHeader(c, "最近播放", "本机与云端播放记录", func() {
+			rows := len(s.recentRows)
+			if s.recentTab == 1 {
+				rows = len(s.cloudHistoryRows)
+			}
+			if rows > 0 && !s.selectionActiveFor(selectionScopeRecent) {
+				if pillButton(c, nil, "多选", t.SurfaceHover, t.Text).Clicked() {
+					s.beginSelection(selectionScopeRecent)
+				}
+			}
 			// 「清空历史」只清本机 SQLite；云端历史是账号数据，不提供清空入口。
 			if s.recentTab == 0 && s.recentState == stateLoaded && !s.recentClearConfirm {
 				if iconButton(c, iconTrash, "清空历史", "清空本机播放历史").Clicked() {
@@ -136,6 +146,9 @@ func (s *Shell) recentPage(c *ui.Context) {
 		}
 
 		if cloudySegmented(c, &s.recentTab, "本机", "云端") {
+			// 两个页签共用 selectionScopeRecent：切页签时清空，避免把本机
+			// 历史的下标映射到云端列表（反之亦然）。
+			s.sel = shellSelection{}
 			if s.recentTab == 1 {
 				s.ensureCloudHistory()
 			}
@@ -155,7 +168,8 @@ func (s *Shell) recentPage(c *ui.Context) {
 		for i, rp := range s.recentRows {
 			rows[i] = recentSearchRow(rp, now)
 		}
-		s.trackRows(c, t, &s.recentList, rows, false, selectionScopeNone)
+		s.selectionToolbar(c, t, selectionScopeRecent, len(rows), false)
+		s.trackRows(c, t, &s.recentList, rows, false, selectionScopeRecent)
 	})
 }
 

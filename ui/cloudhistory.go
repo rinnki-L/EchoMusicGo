@@ -58,6 +58,7 @@ func (s *Shell) loadCloudHistory(cursor string, appendRows bool) {
 		s.cloudHistoryState = stateLoading
 		s.cloudHistoryMore = false
 		s.cloudHistoryRows = nil
+		s.sel = shellSelection{}
 		s.cloudHistoryList = ui.ListState{}
 	}
 	fetch := s.deps.CloudHistory
@@ -130,7 +131,8 @@ func (s *Shell) cloudHistorySection(c *ui.Context, t *ui.Theme) {
 	for i, item := range s.cloudHistoryRows {
 		rows[i] = cloudHistoryRow(item, now)
 	}
-	s.trackRows(c, t, &s.cloudHistoryList, rows, false, selectionScopeNone)
+	s.selectionToolbar(c, t, selectionScopeRecent, len(rows), false)
+	s.trackRows(c, t, &s.cloudHistoryList, rows, false, selectionScopeRecent)
 
 	ui.Row(c).FillWidth().Gap(8).Children(func() {
 		if s.cloudHistoryMoreErr != "" {

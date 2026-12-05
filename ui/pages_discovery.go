@@ -54,6 +54,7 @@ func (s *Shell) loadDaily() {
 	s.dailyGen++
 	gen := s.dailyGen
 	s.dailyErr = ""
+	s.sel = shellSelection{}
 	if !s.loggedIn {
 		// 每日推荐需要登录；先给可执行的下一步，不拿预期中的认证错误恶心用户。
 		s.dailyState = stateEmpty

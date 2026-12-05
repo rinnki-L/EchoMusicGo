@@ -129,9 +129,15 @@ func (s *Shell) dailyPage(c *ui.Context) {
 						if pillButton(c, iconModeShuffle, "随机播放", t.SurfaceHover, t.Text).Clicked() {
 							s.playRows(shuffleRows(s.daily), 0)
 						}
+						if !s.selectionActiveFor(selectionScopeDaily) {
+							if pillButton(c, nil, "多选", t.SurfaceHover, t.Text).Clicked() {
+								s.beginSelection(selectionScopeDaily)
+							}
+						}
 					})
 				})
 			})
+			s.selectionToolbar(c, t, selectionScopeDaily, len(s.daily), false)
 			if loading {
 				cloudySkeletonRows(c, pageShimmer(c), 8)
 				return
@@ -140,12 +146,20 @@ func (s *Shell) dailyPage(c *ui.Context) {
 				return
 			}
 			playingID := s.currentSongID()
+			selecting := s.selectionActiveFor(selectionScopeDaily)
 			ui.Column(c).FillWidth().Gap(2).Children(func() {
 				for i := range s.daily {
 					idx := i
+					var pick *rowSelection
+					if selecting {
+						pick = &rowSelection{
+							selected: s.isSelected(idx),
+							onToggle: func() { s.toggleSelection(idx, len(s.daily)) },
+						}
+					}
 					s.songRow(c, t, s.daily[i], idx, true, s.daily[i].Song.ID == playingID, func() {
 						s.playRows(s.daily, idx)
-					}, nil)
+					}, pick)
 				}
 			})
 		})

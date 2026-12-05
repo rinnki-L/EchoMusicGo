@@ -14,6 +14,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -28,6 +29,10 @@ const (
 	selectionScopePlaylist
 	selectionScopeAlbum
 	selectionScopeSearch
+	selectionScopeTracks
+	selectionScopeDaily
+	selectionScopeRecent
+	selectionScopeArtistSongs
 )
 
 // selectionDialog 是需要二次确认的批量动作（账号写操作）。
@@ -50,6 +55,14 @@ func selectionPage(scope selectionScope) page {
 		return pageAlbum
 	case selectionScopeSearch:
 		return pageSearch
+	case selectionScopeTracks:
+		return pageTracks
+	case selectionScopeDaily:
+		return pageDaily
+	case selectionScopeRecent:
+		return pageRecent
+	case selectionScopeArtistSongs:
+		return pageArtist
 	default:
 		return -1
 	}
@@ -80,9 +93,36 @@ func (s *Shell) selectionRows(scope selectionScope) []SearchRow {
 		return s.albumSongs.rows
 	case selectionScopeSearch:
 		return s.results
+	case selectionScopeTracks:
+		return s.tracksRows
+	case selectionScopeDaily:
+		return s.daily
+	case selectionScopeRecent:
+		return s.recentSelectionRows()
+	case selectionScopeArtistSongs:
+		return s.artistSongs.rows
 	default:
 		return nil
 	}
+}
+
+// recentSelectionRows 返回「最近播放」当前页签的行：本机历史与云端历史共用
+// 一个多选范围，切页签时由 recentPage 清空选择，避免下标落到另一份列表上。
+// 映射与页面渲染同源，保证批量操作的歌曲集合与用户看到的一致。
+func (s *Shell) recentSelectionRows() []SearchRow {
+	now := time.Now()
+	if s.recentTab == 1 {
+		rows := make([]SearchRow, len(s.cloudHistoryRows))
+		for i, item := range s.cloudHistoryRows {
+			rows[i] = cloudHistoryRow(item, now)
+		}
+		return rows
+	}
+	rows := make([]SearchRow, len(s.recentRows))
+	for i, rp := range s.recentRows {
+		rows[i] = recentSearchRow(rp, now)
+	}
+	return rows
 }
 
 // beginSelection 进入多选模式；列表为空时不进入（返回 false）。

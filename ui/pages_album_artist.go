@@ -503,6 +503,7 @@ func (s *Shell) showArtist(artistID uint64, name string) {
 	s.artistTab = 0
 	s.artistSongs.reset(stateLoading)
 	s.artistAlbums.reset(stateIdle)
+	s.sel = shellSelection{}
 	s.artistGen++
 	s.artistSongGen++
 	s.artistAlbumGen++
@@ -550,6 +551,9 @@ func (s *Shell) applyArtistInfo(gen uint64, info *ArtistInfo, err error) {
 
 // loadArtistSongs 拉取一页歌手歌曲；pageSize 传 0 用服务层默认值（artist.go:26-30）。
 func (s *Shell) loadArtistSongs(page uint32, gen uint64) {
+	if page <= 1 {
+		s.sel = shellSelection{}
+	}
 	if s.deps.ArtistSongs == nil {
 		if page <= 1 {
 			s.artistSongs.reset(stateUnavailable)
@@ -681,8 +685,12 @@ func (s *Shell) artistPage(c *ui.Context) {
 			})
 		})
 		ui.Divider(c)
-		if cloudySegmentedNamed(c, "歌手内容", &s.artistTab, "热门歌曲", "专辑") && s.artistTab == 1 {
-			s.ensureArtistAlbums()
+		if cloudySegmentedNamed(c, "歌手内容", &s.artistTab, "热门歌曲", "专辑") {
+			// 切换页签时清空多选：歌曲下标不能带到专辑列表上。
+			s.sel = shellSelection{}
+			if s.artistTab == 1 {
+				s.ensureArtistAlbums()
+			}
 		}
 		if s.artistTab == 1 {
 			s.ensureArtistAlbums()
@@ -728,7 +736,13 @@ func (s *Shell) artistSongsSection(c *ui.Context, t *ui.Theme) {
 			}) {
 			return
 		}
-		s.trackRows(c, t, &p.list, p.rows, true, selectionScopeNone)
+		if !s.selectionActiveFor(selectionScopeArtistSongs) {
+			if pillButton(c, nil, "多选", t.SurfaceHover, t.Text).Clicked() {
+				s.beginSelection(selectionScopeArtistSongs)
+			}
+		}
+		s.selectionToolbar(c, t, selectionScopeArtistSongs, len(p.rows), false)
+		s.trackRows(c, t, &p.list, p.rows, true, selectionScopeArtistSongs)
 		if p.moreErr != "" {
 			ui.Text(c, "加载更多失败："+p.moreErr+"。可再点一次重试").
 				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
