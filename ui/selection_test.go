@@ -106,8 +106,8 @@ func TestPlaylistSelectionHidesRowButtons(t *testing.T) {
 	ownedDetail(s, 101, 102, 103)
 	tt := ui.NewTester(ShellView(s), 960, 720)
 	tt.Frame()
-	if !tt.HasText("移出") || !tt.HasText("下移") {
-		t.Fatal("非多选时应保留行级「移出/下移」按钮")
+	if !tt.HasText("移出") {
+		t.Fatal("非多选时应保留行级「移出」按钮")
 	}
 	if err := tt.Click("多选"); err != nil {
 		t.Fatalf("点击多选失败: %v", err)
@@ -116,8 +116,8 @@ func TestPlaylistSelectionHidesRowButtons(t *testing.T) {
 	if s.sel.scope != selectionScopePlaylist {
 		t.Fatalf("应在歌单列表多选，scope=%v", s.sel.scope)
 	}
-	if tt.HasText("移出") || tt.HasText("下移") {
-		t.Fatal("多选时行级按钮应让位给批量操作条")
+	if tt.HasText("移出") || tt.HasText("排序 · ") {
+		t.Fatal("多选时行级按钮与排序应让位给批量操作条")
 	}
 	line := "1. 第1首  ·  歌手"
 	if err := tt.Click(line); err != nil {

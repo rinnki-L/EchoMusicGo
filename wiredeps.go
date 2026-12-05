@@ -245,10 +245,12 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 					continue
 				}
 				row := appui.PlaylistRow{
-					CloudListID: *item.CloudListID,
-					Title:       item.Title,
-					CoverURL:    item.CoverURL,
-					Kind:        string(item.Kind),
+					CloudListID:     *item.CloudListID,
+					Title:           item.Title,
+					CoverURL:        item.CoverURL,
+					Kind:            string(item.Kind),
+					GlobalID:        item.GlobalID,
+					CreatorGlobalID: item.CreatorGlobalID,
 				}
 				if item.SongCount != nil {
 					row.SongCount = int(*item.SongCount)
@@ -283,9 +285,21 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			rows := make([]appui.PlaylistTrackRow, 0, len(snap.Tracks))
 			for _, entry := range snap.Tracks {
-				rows = append(rows, appui.NewPlaylistTrackRow(entry.Song, entry.FileID))
+				rows = append(rows, appui.NewPlaylistTrackRowAt(entry.Song, entry.FileID, entry.CollectedAt))
 			}
 			return rows, snap.Revision, nil
+		},
+		// 收藏歌单曲目走公开端点（云歌单端点对 kind=collected 返回 count=0）。
+		CollectedPlaylistTracks: func(ctx context.Context, globalID string) ([]appui.PlaylistTrackRow, error) {
+			entries, err := library.CollectedPlaylistTracks(ctx, globalID)
+			if err != nil {
+				return nil, err
+			}
+			rows := make([]appui.PlaylistTrackRow, 0, len(entries))
+			for _, entry := range entries {
+				rows = append(rows, appui.NewPlaylistTrackRowAt(entry.Song, 0, entry.CollectedAt))
+			}
+			return rows, nil
 		},
 		CreatePlaylist: func(ctx context.Context, title string, private bool) (uint64, error) {
 			change, err := playlistWrite.Create(ctx, title, private)

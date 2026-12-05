@@ -169,8 +169,14 @@ func TestPlaylistManageButtonsOnlyForOwned(t *testing.T) {
 	if !tt.HasText("重命名") || !tt.HasText("删除歌单") {
 		t.Fatal("自建歌单应显示「重命名」「删除歌单」")
 	}
-	if !tt.HasText("移出") || !tt.HasText("下移") || !tt.HasText("上移") {
-		t.Fatal("自建歌单曲目行应显示「移出/上移/下移」")
+	if !tt.HasText("移出") {
+		t.Fatal("自建歌单曲目行应显示「移出」")
+	}
+	if tt.HasText("上移") || tt.HasText("下移") {
+		t.Fatal("上移/下移已由头部三种排序取代，不应再出现在行尾")
+	}
+	if !tt.HasText("排序 · 默认顺序") {
+		t.Fatal("自建歌单应显示排序胶囊")
 	}
 
 	collected := newTestShell(deps)
@@ -403,7 +409,8 @@ func TestPlaylistRemoveTrackExecutes(t *testing.T) {
 	}
 }
 
-func TestPlaylistMoveTrackSortsWholeList(t *testing.T) {
+// 拖动排序提交整份 file_id 顺序（上移/下移按钮已由页头「排序」胶囊取代）。
+func TestPlaylistSortSubmitsWholeList(t *testing.T) {
 	updates := make(chan func(), 16)
 	var calls int32
 	var gotFiles []uint64
@@ -426,7 +433,7 @@ func TestPlaylistMoveTrackSortsWholeList(t *testing.T) {
 	})
 	ownedDetail(s, 101, 102, 103)
 
-	s.moveTrack(1, -1) // 把第 2 首上移
+	s.sortTracks([]uint64{102, 101, 103}) // 把第 2 首挪到最前
 	pumpUpdates(t, updates, func() bool {
 		return atomic.LoadInt32(&calls) == 1 && !s.detailBusy && s.detailState == stateLoaded && strings.Contains(s.notice, "调整曲序")
 	})

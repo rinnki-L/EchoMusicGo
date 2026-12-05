@@ -18,6 +18,8 @@ func (s *Shell) beginPlaylist(row PlaylistRow) uint64 {
 	s.detailRow = row
 	s.detailTracks = nil
 	s.detailFiles = nil
+	s.detailBase = nil
+	s.detailSort = detailSortDefault
 	s.detailRevision = 0
 	s.detailState = stateLoading
 	s.detailErr = ""
@@ -38,9 +40,10 @@ func (s *Shell) openPlaylist(row PlaylistRow) {
 	s.loadPlaylistTracks(gen, row)
 }
 
-// loadPlaylistTracks 选一条读取路径：自建歌单且有带 file_id 的读取依赖时走
-// PlaylistTracksDetailed（写操作需要 file_id/revision），否则退回只读的
-// PlaylistTracks（收藏歌单不提供写操作，详情页照旧只读展示）。
+// loadPlaylistTracks 选一条读取路径：
+//   - 自建歌单且接入 PlaylistTracksDetailed：带 file_id/revision 读（写操作要用）；
+//   - 收藏歌单：云歌单端点对它返回 count=0，改走公开端点（CreatorGlobalID）；
+//   - 其余：只读的 PlaylistTracks。
 func (s *Shell) loadPlaylistTracks(gen uint64, row PlaylistRow) {
 	if !row.Collected() && s.deps.PlaylistTracksDetailed != nil {
 		load := s.deps.PlaylistTracksDetailed
@@ -49,6 +52,21 @@ func (s *Shell) loadPlaylistTracks(gen uint64, row PlaylistRow) {
 			s.update(func() { s.applyPlaylistDetailed(gen, rows, rev, err) })
 		}()
 		return
+	}
+	if row.Collected() {
+		gid := row.PublicGlobalID()
+		if s.deps.CollectedPlaylistTracks != nil && gid != "" {
+			load := s.deps.CollectedPlaylistTracks
+			go func() {
+				rows, err := load(context.Background(), gid)
+				s.update(func() { s.applyPlaylistDetailed(gen, rows, 0, err) })
+			}()
+			return
+		}
+		if gid == "" {
+			s.applyPlaylist(gen, nil, fmt.Errorf("收藏歌单缺少公开标识"))
+			return
+		}
 	}
 	if s.deps.PlaylistTracks == nil {
 		s.applyPlaylist(gen, nil, fmt.Errorf("未接入歌单曲目服务"))
@@ -66,6 +84,7 @@ func (s *Shell) applyPlaylist(gen uint64, songs []domain.SearchSong, err error) 
 		return
 	}
 	s.detailFiles = nil
+	s.detailBase = nil
 	if err != nil {
 		log.Printf("ui: 歌单曲目加载失败: %v", err)
 		s.detailState = stateError
@@ -77,7 +96,12 @@ func (s *Shell) applyPlaylist(gen uint64, songs []domain.SearchSong, err error) 
 		s.detailErr = ""
 		return
 	}
-	s.detailTracks = mapRows(songs)
+	rows := make([]PlaylistTrackRow, len(songs))
+	for i, song := range songs {
+		rows[i] = NewPlaylistTrackRow(song.SongSummary, 0)
+	}
+	s.detailBase = rows
+	s.rebuildDetailRows()
 	s.detailState = stateLoaded
 	s.detailList = ui.ListState{}
 }
@@ -94,21 +118,14 @@ func (s *Shell) applyPlaylistDetailed(gen uint64, rows []PlaylistTrackRow, revis
 		return
 	}
 	s.detailRevision = revision
+	s.detailBase = append([]PlaylistTrackRow(nil), rows...)
 	if len(rows) == 0 {
 		s.detailState = stateEmpty
 		s.detailErr = ""
-		s.detailTracks = nil
-		s.detailFiles = nil
+		s.rebuildDetailRows()
 		return
 	}
-	tracks := make([]SearchRow, len(rows))
-	files := make([]uint64, len(rows))
-	for i, r := range rows {
-		tracks[i] = r.Row
-		files[i] = r.FileID
-	}
-	s.detailTracks = tracks
-	s.detailFiles = files
+	s.rebuildDetailRows()
 	s.detailState = stateLoaded
 	s.detailList = ui.ListState{}
 }
@@ -125,6 +142,7 @@ func (s *Shell) reloadPlaylistTracks() {
 	s.detailErr = ""
 	s.detailTracks = nil
 	s.detailFiles = nil
+	s.detailBase = nil
 	s.detailList = ui.ListState{}
 	s.sel = shellSelection{}
 	s.loadPlaylistTracks(gen, s.detailRow)
@@ -141,6 +159,17 @@ func (s *Shell) playlistPage(c *ui.Context) {
 	if s.detailState == stateLoaded {
 		count = len(s.detailTracks)
 	}
+	title := row.Title
+	if title == "" {
+		title = "歌单"
+	}
+	meta := fmt.Sprintf("%d 首歌曲", count)
+	// 只有「默认顺序」才提示拖动排序：其它排序是视图重排，拖动提交的顺序
+	// 与屏幕顺序不一致，会让人误以为拖错了。
+	if s.canManagePlaylist() && s.canEditTracks() && s.deps.SortPlaylistTracks != nil &&
+		s.detailSort == detailSortDefault {
+		meta += " · 按住曲目行可拖动排序"
+	}
 
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
 		ui.Row(c).FillWidth().Children(func() {
@@ -148,77 +177,158 @@ func (s *Shell) playlistPage(c *ui.Context) {
 				s.goBack()
 			}
 		})
-		title := row.Title
-		if title == "" {
-			title = "歌单"
-		}
-		meta := fmt.Sprintf("%d 首歌曲", count)
-		if s.canManagePlaylist() && s.canEditTracks() && s.deps.SortPlaylistTracks != nil {
-			meta += " · 按住曲目行可拖动排序"
-		}
-		s.detailPageHeader(c, t, row.CoverURL, kind, title, meta, func() {
-			if s.detailState == stateLoaded && len(s.detailTracks) > 0 {
-				if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
-					s.playRows(s.detailTracks, 0)
-				}
-				if pillButton(c, iconModeShuffle, "随机播放", t.SurfaceHover, t.Text).Clicked() {
-					s.playRows(shuffleRows(s.detailTracks), 0)
-				}
-			}
-			if s.detailState == stateLoaded && len(s.detailTracks) > 0 &&
-				!s.detailBusy && !s.selectionActiveFor(selectionScopePlaylist) {
-				if pillButton(c, nil, "多选", t.SurfaceHover, t.Text).Clicked() {
-					s.beginSelection(selectionScopePlaylist)
-				}
-			}
-			if s.canManagePlaylist() && !s.detailBusy {
-				if s.deps.RenamePlaylist != nil {
-					if iconButton(c, iconPencil, "重命名", "重命名歌单").Clicked() {
-						s.beginRename()
-					}
-				}
-				if s.deps.UploadPlaylistCover != nil && s.deps.PickImageFile != nil {
-					if pillButton(c, nil, "更换封面", t.SurfaceHover, t.Text).Clicked() {
-						s.beginUploadCover()
-					}
-				}
-				if s.deps.DeletePlaylist != nil {
-					if iconButton(c, iconTrash, "删除歌单", "删除歌单").Clicked() {
-						s.requestDeletePlaylist()
-					}
-				}
-			}
-		})
 
 		if s.detailState == stateLoading {
-			s.selectionToolbar(c, t, selectionScopePlaylist, len(s.detailTracks),
-				s.canManagePlaylist() && s.canEditTracks())
+			s.detailPageHeader(c, t, row.CoverURL, kind, title, meta, nil)
 			cloudySkeletonRows(c, pageShimmer(c), 8)
 			return
 		}
-		s.selectionToolbar(c, t, selectionScopePlaylist, len(s.detailTracks),
-			s.canManagePlaylist() && s.canEditTracks())
-		if s.detailState == stateLoaded {
-			s.detailListTools(c, t, s.detailTracks)
-		}
 
-		empty := "这个歌单没有曲目：可以返回换一个歌单。"
-		if row.Collected() {
-			empty = "收藏歌单没有返回曲目：服务端对该类歌单只返回 0 首（已知行为）。请换一个自建歌单。"
+		// 头部（大封面/标题/动作）与曲目列表同处一个虚拟列表：头部是第 0 行，
+		// 往下滚就自然离开视口，不再固定占掉半屏（此前封面常驻，一屏只看得到
+		// 七八首）。多选时第 1 行是批量操作条，曲目从 chrome 行之后开始。
+		chrome := 1
+		if s.selectionActiveFor(selectionScopePlaylist) {
+			chrome++
 		}
-		if stateView(c, s.detailState, s.detailErr, empty, stateViewText{
-			loading:     "曲目加载中…",
-			errorMsg:    "曲目加载失败：" + s.detailErr + "。可返回后重进，或检查网络",
-			unavailable: "未接入歌单曲目服务",
-		}) {
-			return
+		extra := 0
+		if s.detailState != stateLoaded {
+			extra = 1 // 空/错误/未接入的状态行
 		}
-		if s.canEditTracks() {
-			s.editableTrackRows(c, t, &s.detailList, s.detailTracks, s.detailFiles)
-			return
-		}
-		s.detailPlaylistTrackRows(c, t, &s.detailList, s.detailTracks)
+		s.playlistDetailList(c, t, row, kind, title, meta, chrome, extra)
 	})
+}
+
+// playlistDetailHeader 画详情页头部：Cloudy 版头（封面/类型/标题/统计/动作）
+// 与「共 N 首」计数行。它作为详情虚拟列表的第 0 行，随滚动离开视口。
+func (s *Shell) playlistDetailHeader(c *ui.Context, t *ui.Theme, row PlaylistRow, kind, title, meta string) {
+	s.detailPageHeader(c, t, row.CoverURL, kind, title, meta, func() {
+		if s.detailState == stateLoaded && len(s.detailTracks) > 0 {
+			if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
+				s.playRows(s.detailTracks, 0)
+			}
+			if pillButton(c, iconModeShuffle, "随机播放", t.SurfaceHover, t.Text).Clicked() {
+				s.playRows(shuffleRows(s.detailTracks), 0)
+			}
+		}
+		if s.detailState == stateLoaded && len(s.detailTracks) > 0 &&
+			!s.detailBusy && !s.selectionActiveFor(selectionScopePlaylist) {
+			if pillButton(c, nil, "多选", t.SurfaceHover, t.Text).Clicked() {
+				s.beginSelection(selectionScopePlaylist)
+			}
+		}
+		if s.detailState == stateLoaded && len(s.detailTracks) > 1 &&
+			!s.selectionActiveFor(selectionScopePlaylist) {
+			s.playlistSortButton(c, t)
+		}
+		if s.canManagePlaylist() && !s.detailBusy {
+			if s.deps.RenamePlaylist != nil {
+				if iconButton(c, iconPencil, "重命名", "重命名歌单").Clicked() {
+					s.beginRename()
+				}
+			}
+			if s.deps.UploadPlaylistCover != nil && s.deps.PickImageFile != nil {
+				if pillButton(c, nil, "更换封面", t.SurfaceHover, t.Text).Clicked() {
+					s.beginUploadCover()
+				}
+			}
+			if s.deps.DeletePlaylist != nil {
+				if iconButton(c, iconTrash, "删除歌单", "删除歌单").Clicked() {
+					s.requestDeletePlaylist()
+				}
+			}
+		}
+	})
+	if s.detailState == stateLoaded && len(s.detailTracks) > 0 {
+		s.detailListTools(c, t, s.detailTracks)
+	}
+}
+
+// playlistSortButton 是「排序」胶囊：点开菜单选 默认顺序 / 按收藏时间 /
+// 按歌名 / 按歌手。排序只重排视图，不写回云端。
+func (s *Shell) playlistSortButton(c *ui.Context, t *ui.Theme) {
+	b := pillButton(c, nil, "排序 · "+playlistSortLabel(s.detailSort), t.SurfaceHover, t.Text)
+	if !b.Clicked() {
+		return
+	}
+	bd := b.Bounds()
+	items := make([]cloudyMenuItem, 0, len(playlistSortLabels))
+	for i, label := range playlistSortLabels {
+		idx, text := i, label
+		if i == s.detailSort {
+			text = "✓ " + label
+		}
+		items = append(items, cloudyMenuItem{Label: text, Do: func() { s.setDetailSort(idx) }})
+	}
+	s.openCloudyMenu(bd.X, bd.Y+bd.H+4, items)
+}
+
+// playlistDetailList 是详情页的虚拟列表：第 0 行头部，多选时第 1 行是批量
+// 操作条，随后可选一行空/错误状态，其余是曲目。曲目行下标统一减 chrome，
+// 选择与拖拽都按曲目下标算。
+func (s *Shell) playlistDetailList(c *ui.Context, t *ui.Theme, row PlaylistRow, kind, title, meta string, chrome, extra int) {
+	playingID := s.currentSongID()
+	selecting := s.selectionActiveFor(selectionScopePlaylist)
+	wide := s.homeContentWidth(c) > 820
+	editable := s.canEditTracks()
+	n := chrome + extra + len(s.detailTracks)
+	// 只有可写歌单才挂拖动排序与行键；收藏歌单是只读列表。
+	if editable && !selecting {
+		s.prepareDetailReorder(&s.detailList, chrome, s.detailFiles, s.detailTracks)
+	} else {
+		s.detailList.Reorder = nil
+		s.detailList.Key = nil
+	}
+	ui.List(c, &s.detailList, n, func(i int) {
+		switch {
+		case i == 0:
+			s.playlistDetailHeader(c, t, row, kind, title, meta)
+			return
+		case selecting && i == 1:
+			s.selectionToolbar(c, t, selectionScopePlaylist, len(s.detailTracks),
+				s.canManagePlaylist() && editable)
+			return
+		case extra > 0 && i == chrome:
+			empty := "这个歌单没有曲目：可以返回换一个歌单。"
+			if row.Collected() {
+				empty = "这个收藏歌单没有返回曲目：可能已被作者删除或设为私密。"
+			}
+			stateView(c, s.detailState, s.detailErr, empty, stateViewText{
+				errorMsg:    "曲目加载失败：" + s.detailErr + "。可返回后重进，或检查网络",
+				unavailable: "未接入歌单曲目服务",
+			})
+			return
+		}
+		idx := i - chrome
+		if idx < 0 || idx >= len(s.detailTracks) {
+			return
+		}
+		track := s.detailTracks[idx]
+		opts := detailRowOpts{
+			playing:   track.Song.ID == playingID,
+			selecting: selecting,
+			selected:  selecting && s.isSelected(idx),
+			onToggle:  func() { s.toggleSelection(idx, len(s.detailTracks)) },
+			onPlay:    func() { s.playRows(s.detailTracks, idx) },
+			album:     wide,
+		}
+		// 行尾只留「移出」；上移/下移已由头部的三种排序取代。移出按屏幕
+		// 行下标取 file_id（detailFiles 已与显示顺序对齐），任何排序下都可用；
+		// 拖动排序只在默认顺序下挂（见 prepareDetailReorder）。
+		if editable && !selecting &&
+			s.deps.RemovePlaylistTracks != nil && idx < len(s.detailFiles) && s.detailFiles[idx] != 0 {
+			opts.actions = func(c *ui.Context) {
+				if s.detailBusy {
+					ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
+					return
+				}
+				if iconButton(c, iconMinus, "移出", "从歌单移出").Clicked() {
+					s.removeTrack(idx)
+				}
+			}
+		}
+		s.detailTrackRow(c, t, track, idx, opts)
+	}).Grow(1)
 }
 
 // canManagePlaylist 报告当前详情页是否可做歌单级写操作（改名/删除）：
@@ -227,7 +337,7 @@ func (s *Shell) canManagePlaylist() bool {
 	return !s.detailRow.Collected()
 }
 
-// canEditTracks 报告曲目行是否可做行级写操作（移出/上移下移）：
+// canEditTracks 报告曲目行是否可做行级写操作（移出/拖动排序）：
 // 需要 file_id 与曲目数量对齐，且至少接入一个行级写依赖。
 func (s *Shell) canEditTracks() bool {
 	if !s.canManagePlaylist() {
@@ -239,93 +349,22 @@ func (s *Shell) canEditTracks() bool {
 	return s.deps.RemovePlaylistTracks != nil || s.deps.SortPlaylistTracks != nil
 }
 
-// editableTrackRows 渲染可写歌单的曲目行：非多选时整行点击播放、右侧
-// 「上移/下移/移出」，并支持按住行拖动排序（松手后提交整份顺序）；多选时
-// 行首显示勾选框，点行切换选中，行级按钮让位给批量操作条。
-// 与 trackRows 共用播放路径（s.playRows）；写操作期间禁用按钮并显示「处理中…」。
-func (s *Shell) editableTrackRows(c *ui.Context, t *ui.Theme, list *ui.ListState, rows []SearchRow, files []uint64) {
-	playingID := s.currentSongID()
-	selecting := s.selectionActiveFor(selectionScopePlaylist)
-	if !selecting {
-		s.prepareDetailReorder(list, files)
-	} else {
-		list.Reorder = nil
-		list.Key = nil
-	}
-	wide := s.homeContentWidth(c) > 820
-	ui.List(c, list, len(rows), func(i int) {
-		row := rows[i]
-		idx := i
-		selected := selecting && s.isSelected(idx)
-		s.detailTrackRow(c, t, row, idx, detailRowOpts{
-			playing:   row.Song.ID == playingID,
-			selecting: selecting,
-			selected:  selected,
-			onToggle:  func() { s.toggleSelection(idx, len(rows)) },
-			onPlay:    func() { s.playRows(rows, idx) },
-			album:     wide,
-			actions: func(c *ui.Context) {
-				if s.detailBusy {
-					ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-					return
-				}
-				ui.Box(c).Width(110).Children(func() {
-					if s.deps.SortPlaylistTracks != nil {
-						if i > 0 {
-							if iconButton(c, iconArrowUp, "上移", "上移一首").Clicked() {
-								s.moveTrack(idx, -1)
-							}
-						}
-						if i < len(rows)-1 {
-							if iconButton(c, iconArrowDown, "下移", "下移一首").Clicked() {
-								s.moveTrack(idx, 1)
-							}
-						}
-					}
-					if s.deps.RemovePlaylistTracks != nil && files[idx] != 0 {
-						if iconButton(c, iconMinus, "移出", "从歌单移出").Clicked() {
-							s.removeTrack(idx)
-						}
-					}
-				})
-			},
-		})
-	}).Grow(1)
-}
-
-// detailPlaylistTrackRows 是歌单详情/收藏歌单的只读曲目列表：与可写列表
-// 共用 Cloudy 行，多选时行首换成勾选框、点行切换选中而不是播放。
-func (s *Shell) detailPlaylistTrackRows(c *ui.Context, t *ui.Theme, list *ui.ListState, rows []SearchRow) {
-	playingID := s.currentSongID()
-	selecting := s.selectionActiveFor(selectionScopePlaylist)
-	wide := s.homeContentWidth(c) > 820
-	ui.List(c, list, len(rows), func(i int) {
-		row := rows[i]
-		idx := i
-		s.detailTrackRow(c, t, row, idx, detailRowOpts{
-			playing:   row.Song.ID == playingID,
-			selecting: selecting,
-			selected:  selecting && s.isSelected(idx),
-			onToggle:  func() { s.toggleSelection(idx, len(rows)) },
-			onPlay:    func() { s.playRows(rows, idx) },
-			album:     wide,
-		})
-	}).Grow(1)
-}
-
 // prepareDetailReorder 给自建歌单列表挂上 ListState.Reorder：MyGo 在滚动
 // 列表内部处理按住行拖动、边缘滚动与插入位置，松手时回调一次。多选/写操作
-// 进行中不挂，避免拖拽与选择冲突。
-func (s *Shell) prepareDetailReorder(list *ui.ListState, files []uint64) {
+// 进行中、或当前是视图排序（屏幕顺序 ≠ 云端顺序）时不挂，避免拖拽与选择冲突
+// 或提交出与所见不符的曲序。
+//
+// offset 是曲目行之前的固定行数（头部、批量操作条），列表下标减它才是曲目下标。
+// Key 用歌曲 ID：收藏歌单没有 file_id（全 0），拿 file_id 当键会撞键。
+func (s *Shell) prepareDetailReorder(list *ui.ListState, offset int, files []uint64, rows []SearchRow) {
 	list.Reorder = nil
-	if len(files) == 0 {
-		list.Key = nil
+	list.Key = nil
+	if len(files) == 0 || s.detailSort != detailSortDefault {
 		return
 	}
-	snapshot := append([]uint64(nil), files...)
 	list.Key = func(i int) any {
-		if i >= 0 && i < len(snapshot) {
-			return snapshot[i]
+		if j := i - offset; j >= 0 && j < len(rows) {
+			return "track:" + rows[j].Song.ID
 		}
 		return i
 	}
@@ -333,7 +372,10 @@ func (s *Shell) prepareDetailReorder(list *ui.ListState, files []uint64) {
 		return
 	}
 	list.Reorder = func(rows []int, to int) {
-		s.reorderDetailTracks(rows, to)
+		for i := range rows {
+			rows[i] -= offset
+		}
+		s.reorderDetailTracks(rows, to-offset)
 	}
 }
 
@@ -619,25 +661,6 @@ func (s *Shell) removeTrack(idx int) {
 		err := remove(context.Background(), cloudListID, []uint64{fileID})
 		s.update(func() { s.applyTrackWrite(cloudListID, "移出《"+title+"》", err) })
 	}()
-}
-
-// moveTrack 把第 idx 首上移(delta=-1)/下移(delta=+1)一格，然后按新顺序提交排序。
-func (s *Shell) moveTrack(idx, delta int) {
-	if s.detailBusy {
-		return
-	}
-	j := idx + delta
-	if idx < 0 || idx >= len(s.detailFiles) || j < 0 || j >= len(s.detailFiles) {
-		return
-	}
-	if s.deps.SortPlaylistTracks == nil {
-		s.notice = "未接入歌单服务"
-		s.refresh()
-		return
-	}
-	files := append([]uint64(nil), s.detailFiles...)
-	files[idx], files[j] = files[j], files[idx]
-	s.sortTracks(files)
 }
 
 // sortTracks 按 files 的给定顺序提交一次完整排序（position 由下标决定）。

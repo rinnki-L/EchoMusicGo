@@ -66,6 +66,20 @@ type PlaylistRow struct {
 	Revision uint64
 	// SortIndex 是歌单在用户列表里的排序值，改名时原样带回。
 	SortIndex int64
+	// GlobalID / CreatorGlobalID 是公开歌单标识。收藏歌单的曲目只有公开
+	// 端点能取到（云歌单端点对 kind=collected 返回 count=0），走
+	// CreatorGlobalID（空则 GlobalID），与发现页推荐歌单同一条两跳链路。
+	GlobalID        string
+	CreatorGlobalID string
+}
+
+// PublicGlobalID 返回收藏歌单可用的公开标识：优先 CreatorGlobalID，
+// 空则 GlobalID（对齐上游 playlist_detail.rs:120 的优先次序）。
+func (r PlaylistRow) PublicGlobalID() string {
+	if gid := strings.TrimSpace(r.CreatorGlobalID); gid != "" {
+		return gid
+	}
+	return strings.TrimSpace(r.GlobalID)
 }
 
 // Collected 报告这是否是收藏歌单（服务端对该类歌单常返回 0 曲目）。
@@ -78,6 +92,9 @@ func (r PlaylistRow) Collected() bool {
 type PlaylistTrackRow struct {
 	Row    SearchRow
 	FileID uint64
+	// CollectedAt 是收藏时间（Unix 秒，0 表示服务端没给），「按收藏时间」
+	// 排序用它；自建歌单也带，缺省时回落到 0（排在最后）。
+	CollectedAt uint64
 }
 
 // NewPlaylistTrackRow 把一条歌曲摘要映射成歌单详情行，供接线层构造
@@ -85,6 +102,13 @@ type PlaylistTrackRow struct {
 func NewPlaylistTrackRow(song domain.SongSummary, fileID uint64) PlaylistTrackRow {
 	row := mapRows([]domain.SearchSong{{SongSummary: song}})[0]
 	return PlaylistTrackRow{Row: row, FileID: fileID}
+}
+
+// NewPlaylistTrackRowAt 是 NewPlaylistTrackRow 加上收藏时间。
+func NewPlaylistTrackRowAt(song domain.SongSummary, fileID, collectedAt uint64) PlaylistTrackRow {
+	row := NewPlaylistTrackRow(song, fileID)
+	row.CollectedAt = collectedAt
+	return row
 }
 
 // RecentPlayRow 是「最近播放」的界面 view model：歌曲元数据 + 播放时间。
@@ -176,6 +200,9 @@ type ShellDeps struct {
 	// PlaylistTracksDetailed 读取曲目并附带 file_id 与 revision，供自建歌单的
 	// 移出/排序写操作使用；nil 时详情页退回 PlaylistTracks（只读）。
 	PlaylistTracksDetailed func(ctx context.Context, cloudListID uint64) ([]PlaylistTrackRow, uint64, error)
+	// CollectedPlaylistTracks 读取收藏歌单曲目（公开端点两跳，只读、无 file_id）。
+	// 入参是 PlaylistRow.PublicGlobalID()；nil 时收藏歌单只显示「未接入」。
+	CollectedPlaylistTracks func(ctx context.Context, globalID string) ([]PlaylistTrackRow, error)
 	// CreatePlaylist 新建歌单，返回新歌单 cloud_list_id（0 表示服务端未返回 ID）。
 	CreatePlaylist func(ctx context.Context, title string, private bool) (uint64, error)
 	// RenamePlaylist 改名；revision 是乐观锁，sortIndex 原样带回。

@@ -160,10 +160,16 @@ type shellDetail struct {
 	detailRow    PlaylistRow
 	detailTracks []SearchRow
 	detailFiles  []uint64 // 与 detailTracks 对齐的 file_id；nil 表示未知（只读）
-	detailState  searchState
-	detailErr    string
-	detailGen    uint64
-	detailList   ui.ListState
+	// detailBase 是云端顺序的原始读取结果（detailTracks/files/collectedAt 由
+	// 它按 detailSort 派生），切回「默认顺序」时靠它还原。
+	detailBase []PlaylistTrackRow
+	// detailSort 是详情页当前排序（detailSortDefault / Collected / Title /
+	// Artist）。排序是纯视图重排，不写回云端。
+	detailSort  int
+	detailState searchState
+	detailErr   string
+	detailGen   uint64
+	detailList  ui.ListState
 	// detailRevision 来自曲目读取的 list_ver，供排序乐观锁；0 时回落 detailRow.Revision。
 	detailRevision uint64
 	// detailBusy 表示一次写操作（改名/删除/移出/排序）正在进行，禁用按钮防重复提交。
