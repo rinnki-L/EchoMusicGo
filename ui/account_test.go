@@ -34,7 +34,7 @@ func TestAccountSectionRendersInfo(t *testing.T) {
 
 	tt := ui.NewTester(ShellView(s), 900, 600)
 	tt.Frame()
-	for _, want := range []string{"听歌的人", "超级会员 · 至 2028-03-04", "随便写点", "粉丝 34", "听歌时长 2 小时 15 分", "部分资料不可用"} {
+	for _, want := range []string{"听歌的人", "超级会员 · 至 2028-03-04", "随便写点", "粉丝", "34", "听歌时长", "2 小时 15 分", "部分资料不可用"} {
 		if !tt.HasText(want) {
 			t.Fatalf("账号卡片缺少 %q：%q", want, tt.Texts())
 		}

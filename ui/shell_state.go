@@ -475,6 +475,8 @@ type shellSettings struct {
 	// 字体族（空串=跟随系统）与字体选择对话框。
 	fontFamily string
 	fontOpen   bool
+	// desktopLyricSize 是桌面歌词主行字号（0=默认 30）。
+	desktopLyricSize int
 }
 
 // shellSidebar 收纳 Shell 中「侧栏：0 宽表示默认 232；collapsed 时退成 64 的图标条。」领域的字段（匿名嵌入，s.field 访问不变）。

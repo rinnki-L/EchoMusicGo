@@ -64,6 +64,8 @@ type Preferences struct {
 	FontFamily  string `json:"font_family,omitempty"`
 	// PlaylistSort 是歌单详情的排序模式（0 默认 / 1 收藏时间 / 2 歌名 / 3 歌手）。
 	PlaylistSort int `json:"playlist_sort,omitempty"`
+	// DesktopLyricSize 是桌面歌词主行字号（0=默认 30）。
+	DesktopLyricSize int `json:"desktop_lyric_size,omitempty"`
 }
 
 // DefaultPreferences 返回缺省偏好。
@@ -79,22 +81,23 @@ func DefaultPreferences() Preferences {
 // preferencesWire 用指针区分「文件里没有这个字段」与「显式写成 0/空串/false」：
 // 前者套缺省值，后者尊重用户选择（例如静音 volume=0、关掉关闭到托盘）。
 type preferencesWire struct {
-	Volume         *float64 `json:"volume"`
-	Quality        *string  `json:"quality"`
-	Theme          *string  `json:"theme,omitempty"`
-	LastPage       *string  `json:"last_page,omitempty"`
-	PlayMode       *string  `json:"play_mode,omitempty"`
-	CloseToTray    *bool    `json:"close_to_tray,omitempty"`
-	ConvertProfile *string  `json:"convert_profile,omitempty"`
-	ThemeAccent    *string  `json:"theme_accent,omitempty"`
-	SidebarWidth   *int     `json:"sidebar_width,omitempty"`
-	NpScene        *int     `json:"np_scene,omitempty"`
-	NpStageStyle   *int     `json:"np_stage_style,omitempty"`
-	NpSparks       *bool    `json:"np_sparks,omitempty"`
-	GlassOff       *bool    `json:"glass_off,omitempty"`
-	MotionLevel    *int     `json:"motion_level,omitempty"`
-	FontFamily     *string  `json:"font_family,omitempty"`
-	PlaylistSort   *int     `json:"playlist_sort,omitempty"`
+	Volume           *float64 `json:"volume"`
+	Quality          *string  `json:"quality"`
+	Theme            *string  `json:"theme,omitempty"`
+	LastPage         *string  `json:"last_page,omitempty"`
+	PlayMode         *string  `json:"play_mode,omitempty"`
+	CloseToTray      *bool    `json:"close_to_tray,omitempty"`
+	ConvertProfile   *string  `json:"convert_profile,omitempty"`
+	ThemeAccent      *string  `json:"theme_accent,omitempty"`
+	SidebarWidth     *int     `json:"sidebar_width,omitempty"`
+	NpScene          *int     `json:"np_scene,omitempty"`
+	NpStageStyle     *int     `json:"np_stage_style,omitempty"`
+	NpSparks         *bool    `json:"np_sparks,omitempty"`
+	GlassOff         *bool    `json:"glass_off,omitempty"`
+	MotionLevel      *int     `json:"motion_level,omitempty"`
+	FontFamily       *string  `json:"font_family,omitempty"`
+	PlaylistSort     *int     `json:"playlist_sort,omitempty"`
+	DesktopLyricSize *int     `json:"desktop_lyric_size,omitempty"`
 }
 
 // NormalizePlayMode 收敛到四种取值；空串与未知值回落顺序播放。
@@ -177,6 +180,9 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.PlaylistSort != nil {
 		prefs.PlaylistSort = *wire.PlaylistSort
+	}
+	if wire.DesktopLyricSize != nil {
+		prefs.DesktopLyricSize = *wire.DesktopLyricSize
 	}
 	return prefs, nil
 }

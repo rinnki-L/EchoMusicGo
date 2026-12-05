@@ -86,6 +86,9 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			})
 			k.group(c, "歌词", func() {
 				s.convertSection(c, k)
+				if s.deps.ToggleDesktopLyrics != nil {
+					s.desktopLyricSection(c, k)
+				}
 			})
 			s.infoSection(c, k)
 			if s.hasAccountSecurityDeps() {
@@ -101,6 +104,7 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			}
 			// 关于与诊断放在最后：既有测试的点击坐标依赖前面区块的位置，
 			// 追加在末尾不会把托盘/窗口开关挤出可视区。
+			s.privacySection(c, k)
 			k.group(c, "关于", func() { s.aboutSection(c, k) })
 			s.diagnosticsSection(c, c.Theme())
 			s.updateSection(c, c.Theme())
@@ -347,6 +351,27 @@ func (s *Shell) convertSection(c *ui.Context, k *settingsKit) {
 		}
 	})
 	k.stateRow(c, "当前状态", "当前："+convertLabel(s.convertProfile))
+}
+
+// desktopLyricSection 是桌面歌词字号设置，调整后立即生效并落盘。
+func (s *Shell) desktopLyricSection(c *ui.Context, k *settingsKit) {
+	k.row(c, "桌面歌词字号", "调整独立桌面歌词窗口的主行大小。", func() {
+		v := float64(s.desktopLyricSize)
+		sl := ui.Slider(c, &v, 16, 72).Width(180).Label("桌面歌词字号")
+		if sl.Changed() {
+			size := int(v + 0.5)
+			if size != s.desktopLyricSize {
+				s.desktopLyricSize = size
+				if s.deps.SaveDesktopLyricSize != nil {
+					if err := s.deps.SaveDesktopLyricSize(size); err != nil {
+						log.Printf("ui: 保存桌面歌词字号失败: %v", err)
+					}
+				}
+				s.refresh()
+			}
+		}
+		ui.Text(c, strconv.Itoa(s.desktopLyricSize)).TextColor(c.Theme().TextMuted).FontSize(CaptionSize)
+	})
 }
 
 func (s *Shell) qualitySection(c *ui.Context, k *settingsKit) {
@@ -596,6 +621,50 @@ func percentText(v float64) string {
 }
 
 // shortcutSection 列出窗口快捷键 + 已注册的全局快捷键（含冲突/未绑定提示）。
+// privacySection 是「隐私与数据」：清空本机搜索历史 / 播放历史。
+func (s *Shell) privacySection(c *ui.Context, k *settingsKit) {
+	if s.deps.ClearSearchHistory == nil && s.deps.ClearPlayHistory == nil {
+		return
+	}
+	k.group(c, "隐私与数据", func() {
+		if s.deps.ClearSearchHistory != nil {
+			k.row(c, "搜索历史", "清除本机保存的搜索关键词", func() {
+				if pillButton(c, nil, "清空", k.t.SurfaceHover, k.t.Text).Clicked() {
+					if err := s.deps.ClearSearchHistory(); err != nil {
+						s.notice = "清空搜索历史失败：" + briefReason(err)
+					} else {
+						s.history = nil
+						s.historyState = stateEmpty
+						s.notice = "已清空搜索历史"
+					}
+					s.refresh()
+				}
+			})
+		}
+		if s.deps.ClearPlayHistory != nil {
+			k.row(c, "播放历史", "清除本机记录的播放历史", func() {
+				if pillButton(c, nil, "清空", k.t.SurfaceHover, k.t.Text).Clicked() {
+					clear := s.deps.ClearPlayHistory
+					go func() {
+						err := clear()
+						s.update(func() {
+							if err != nil {
+								s.notice = "清空播放历史失败：" + briefReason(err)
+							} else {
+								s.recentGen++
+								s.recentRows = nil
+								s.recentState = stateEmpty
+								s.notice = "已清空播放历史"
+							}
+							s.refresh()
+						})
+					}()
+				}
+			})
+		}
+	})
+}
+
 func (s *Shell) shortcutSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
 		ui.Text(c, "快捷键").FontSize(SectionSize).Bold()

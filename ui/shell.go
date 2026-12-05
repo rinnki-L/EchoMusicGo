@@ -369,6 +369,10 @@ type ShellDeps struct {
 	LoadUiPrefs func() (glassOff bool, motionLevel int, fontFamily string, playlistSort int, err error)
 	SaveUiPrefs func(glassOff bool, motionLevel int, fontFamily string, playlistSort int) error
 
+	// LoadDesktopLyricSize / SaveDesktopLyricSize 读写桌面歌词主行字号。
+	LoadDesktopLyricSize func() (int, error)
+	SaveDesktopLyricSize func(int) error
+
 	// --- 设置：账号与安全（services.AccountSecurityService 适配）---
 	// DeviceSessions 拉登录设备列表；nil 时区块显示「未接入登录设备服务」。
 	DeviceSessions func(ctx context.Context) ([]DeviceSession, error)
@@ -619,6 +623,12 @@ func NewShell(deps ShellDeps) *Shell {
 				sort = detailSortDefault
 			}
 			s.detailSort = sort
+		}
+	}
+	s.desktopLyricSize = 30
+	if deps.LoadDesktopLyricSize != nil {
+		if v, err := deps.LoadDesktopLyricSize(); err == nil && v >= 16 && v <= 72 {
+			s.desktopLyricSize = v
 		}
 	}
 	// 关闭到托盘默认开启：读取失败也按开启显示，与实际关闭行为一致

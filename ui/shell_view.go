@@ -35,6 +35,7 @@ func (s *Shell) View(c *ui.Context) {
 	}
 	if s.page == pageProfile {
 		s.ensureLibrary()
+		s.ensureRecent()
 	}
 	if s.page == pageLibrary {
 		s.ensureLibrary()

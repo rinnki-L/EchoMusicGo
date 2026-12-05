@@ -104,7 +104,7 @@ func (s *Shell) accountSection(c *ui.Context, t *ui.Theme) {
 				ui.Text(c, s.accountInfo.Biography).TextColor(t.TextMuted).
 					FontSize(CaptionSize).MaxLines(2).Wrap()
 			}
-			s.accountFactsLine(c, t)
+			s.accountStats(c, t)
 			s.accountStatusLine(c, t)
 		})
 	})
@@ -136,16 +136,33 @@ func (s *Shell) accountBadge() string {
 	return strings.TrimSpace(s.accountInfo.Badge)
 }
 
-// accountFactsLine 画资料事实行；没有可显示的事实就不占空间。
-func (s *Shell) accountFactsLine(c *ui.Context, t *ui.Theme) {
+// accountStats 把账号资料事实渲染成一组统计小卡片（关注/粉丝/听歌时长/等级等）。
+func (s *Shell) accountStats(c *ui.Context, t *ui.Theme) {
 	if s.accountInfo == nil {
 		return
 	}
-	text := accountFactsText(s.accountInfo.Facts)
-	if text == "" {
+	facts := make([]AccountFact, 0, len(s.accountInfo.Facts))
+	for _, f := range s.accountInfo.Facts {
+		if strings.TrimSpace(f.Value) != "" {
+			facts = append(facts, f)
+		}
+	}
+	if len(facts) == 0 {
 		return
 	}
-	ui.Text(c, text).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+	ui.Row(c).FillWidth().Wrap().Gap(8).Margin(4, 0, 0, 0).Children(func() {
+		for _, f := range facts {
+			label := strings.TrimSpace(f.Label)
+			value := strings.TrimSpace(f.Value)
+			ui.Column(c).Gap(1).Padding(8, 10).Radius(ControlRadius).
+				Background(t.SurfaceHover).Children(func() {
+				if label != "" {
+					ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
+				}
+				ui.Text(c, value).FontSize(13.5).FontWeight(600)
+			})
+		}
+	})
 }
 
 // accountFactsText 把事实拼成「标签 值  ·  …」；空值/空事实返回空串。

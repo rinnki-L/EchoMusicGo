@@ -234,6 +234,9 @@ func (s *Shell) profilePage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
 		cloudyHeadingActions(c, "我的主页", "账号资料与我的歌单", func() {
+			if iconButton(c, iconPencil, "编辑资料", "编辑账号资料").Clicked() {
+				s.navigate(pageSettings)
+			}
 			if iconButton(c, iconRefresh, "刷新", "刷新我的主页").Clicked() {
 				s.loadAccount()
 				s.loadLibrary()
@@ -246,6 +249,8 @@ func (s *Shell) profilePage(c *ui.Context) {
 			}
 			// 头像 / 昵称 / 简介 / 会员徽标 / 资料事实（AccountService.Overview）。
 			s.accountSection(c, t)
+			// 最近播放（本机历史，复用「最近播放」页的数据）。
+			s.profileRecentSection(c, t)
 			// 创建 / 收藏歌单（MyPlaylists，按 Kind 拆分）。
 			switch s.libraryState {
 			case stateLoading:
@@ -262,10 +267,56 @@ func (s *Shell) profilePage(c *ui.Context) {
 				cloudyEmpty(c, "还没有创建或收藏歌单")
 				return
 			}
+			// 歌单概览：总数 + 分类计数 + 直达全部歌单。
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Text(c, fmt.Sprintf("共 %d 个歌单 · 创建 %d · 收藏 %d",
+					len(owned)+len(collected), len(owned), len(collected))).
+					TextColor(t.TextMuted).FontSize(12.5).Grow(1)
+				if pillButton(c, nil, "查看全部", t.SurfaceHover, t.Text).Clicked() {
+					s.navigate(pageLibrary)
+				}
+			})
 			s.profilePlaylistSection(c, t, "创建的歌单", owned)
 			s.profilePlaylistSection(c, t, "收藏的歌单", collected)
 		})
 	})
+}
+
+// profileRecentSection 画个人页的最近播放（最多 6 首，点封面播放）。
+func (s *Shell) profileRecentSection(c *ui.Context, t *ui.Theme) {
+	if s.recentState != stateLoaded || len(s.recentRows) == 0 {
+		return
+	}
+	rows := s.recentRows
+	if len(rows) > 6 {
+		rows = rows[:6]
+	}
+	cloudySection(c, "最近播放")
+	cols := s.homeColumns(c, 150)
+	width := s.homeCardWidth(c, cols)
+	ui.Grid(c).Columns(cols).GapX(20).GapY(24).Children(func() {
+		for i := range rows {
+			i := i
+			r := rows[i]
+			s.contentCard(c, t, ContentCard{
+				Title:    songTitle(r.Song),
+				Subtitle: joinArtists(r.Song.Artists),
+				CoverURL: r.Song.CoverURL,
+				Width:    width,
+				Cover:    CoverCard,
+				OnClick:  func() { s.playRecentAt(i) },
+			})
+		}
+	})
+}
+
+// playRecentAt 从个人页的最近播放卡片播放第 i 首。
+func (s *Shell) playRecentAt(i int) {
+	rows := make([]SearchRow, len(s.recentRows))
+	for j, r := range s.recentRows {
+		rows[j] = SearchRow{Title: songTitle(r.Song), Artists: joinArtists(r.Song.Artists), Song: r.Song}
+	}
+	s.playRows(rows, i)
 }
 
 // profilePlaylistSection 画个人页的一组歌单卡片。

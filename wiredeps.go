@@ -912,6 +912,18 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			prefs.PlaylistSort = playlistSort
 			return store.SavePreferences(st, prefs)
 		},
+		LoadDesktopLyricSize: func() (int, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.DesktopLyricSize, err
+		},
+		SaveDesktopLyricSize: func(size int) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.DesktopLyricSize = size
+			return store.SavePreferences(st, prefs)
+		},
 		Quality: func() (string, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.Quality, err
