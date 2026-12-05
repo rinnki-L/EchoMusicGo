@@ -38,8 +38,6 @@ import (
 	_ "probe/api/images_audio"
 	_ "probe/api/song_barrage"
 	_ "probe/api/song_barrage_send"
-	_ "probe/api/video_barrage"
-	_ "probe/api/video_barrage_send"
 
 	// S4 第二批：P2 写操作与历史/偏好（2026-11-30）
 	_ "probe/api/album_songs"
@@ -47,7 +45,6 @@ import (
 	_ "probe/api/artist_lists"
 	_ "probe/api/artist_songs"
 	_ "probe/api/home_discover"
-	_ "probe/api/kmr_audio_mv"
 	_ "probe/api/krm_audio"
 	_ "probe/api/personal_fm"
 	_ "probe/api/playlist_add"
@@ -113,14 +110,6 @@ import (
 	_ "probe/api/comment_music_del"
 	_ "probe/api/comment_music_send"
 	_ "probe/api/comment_playlist_send"
-
-	// D（可分发版）：MV/视频 6 端点
-	_ "probe/api/mv_collect"
-	_ "probe/api/mv_collect_del"
-	_ "probe/api/user_video_collect"
-	_ "probe/api/video_detail"
-	_ "probe/api/video_privilege"
-	_ "probe/api/video_url"
 
 	// 补齐：歌单封面上传 / 听歌上报（CSCC）
 	_ "probe/api/playlist_pic_upload"
@@ -214,11 +203,11 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpRegisterDev,
 		api.OpAlbumSongs, api.OpArtistSongs, api.OpArtistAlbums, api.OpRankAudio,
 		api.OpHomeDiscover, api.OpTopSong, api.OpTopAlbum, api.OpPersonalFm,
-		api.OpKrmAudio, api.OpPrivilegeLite, api.OpArtistLists, api.OpKmrAudioMv,
+		api.OpKrmAudio, api.OpPrivilegeLite, api.OpArtistLists,
 		api.OpAiRecommendSong,
 		api.OpAlbumDycover, api.OpImagesAudio,
 		api.OpDiscoveryCardRecommend, api.OpDiscoveryCardSingle, api.OpDiscoveryCardTag,
-		api.OpSongBarrage, api.OpSongBarrageSend, api.OpVideoBarrage, api.OpVideoBarrageSend,
+		api.OpSongBarrage, api.OpSongBarrageSend,
 		api.OpPlaylistAdd, api.OpPlaylistDel, api.OpPlaylistUpdate,
 		api.OpPlaylistTracksAdd, api.OpPlaylistTracksDel, api.OpPlaylistTracksSort,
 		api.OpUserHistory, api.OpUserPreference, api.OpUserPreferenceUpdate,
@@ -232,8 +221,6 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpLoginWxCreate, api.OpLoginWxCheck,
 		api.OpCommentMusicSend, api.OpCommentAlbumSend, api.OpCommentPlaylistSend,
 		api.OpCommentFloorSend, api.OpCommentMusicDel,
-		api.OpVideoDetail, api.OpVideoPrivilege, api.OpVideoUrl,
-		api.OpUserVideoCollect, api.OpMvCollect, api.OpMvCollectDel,
 		api.OpPlaylistPicUpload, api.OpUserListenReport,
 	} {
 		if _, ok := api.Lookup(op); !ok {

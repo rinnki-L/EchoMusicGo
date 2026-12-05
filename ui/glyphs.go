@@ -149,8 +149,6 @@ func navIcon(p page) *ui.SVG {
 		return iconTag
 	case pageImportPlaylist:
 		return iconImport
-	case pageMV:
-		return iconPictureInPicture
 	case pageRecent:
 		return iconRecent
 	case pageCloud:

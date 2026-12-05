@@ -31,7 +31,6 @@ func (s *Shell) commands() []commandItem {
 		{label: "导入歌单", hint: "从分享链接导入", icon: iconImport, run: func() { s.navigate(pageImportPlaylist) }},
 		{label: "最近播放", hint: "本机与云端历史", icon: iconRecent, run: func() { s.navigate(pageRecent) }},
 		{label: "云盘", hint: "音乐云盘", icon: iconCloud, run: func() { s.navigate(pageCloud) }},
-		{label: "MV", hint: "收藏的视频", icon: iconPlay, run: func() { s.navigate(pageMV) }},
 		{label: "设置", hint: "外观、播放与账号", icon: iconSettings, run: func() { s.navigate(pageSettings) }},
 		{label: "播放 / 暂停", hint: "控制当前播放", icon: iconPlay, run: s.togglePlay},
 		{label: "下一首", hint: "队列切歌", icon: iconNext, run: s.nextSong},

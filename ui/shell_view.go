@@ -97,6 +97,7 @@ func (s *Shell) View(c *ui.Context) {
 	// 多选批量动作的二次确认/歌单选择弹窗。
 	s.selectionDialogs(c)
 	s.fontPicker(c)
+	s.accentPicker(c)
 	s.commandPalette(c)
 	s.cloudyToasts(c)
 }
@@ -139,8 +140,6 @@ func (s *Shell) switchPage(p page) {
 		s.ensureAccountSecurity()
 	case pagePlaylistTags:
 		s.ensurePlaylistTags()
-	case pageMV:
-		s.loadMV()
 	}
 }
 
@@ -335,8 +334,6 @@ func (s *Shell) contentArea(c *ui.Context) {
 			s.playlistTagsPage(c)
 		case pageImportPlaylist:
 			s.importPlaylistPage(c)
-		case pageMV:
-			s.mvPage(c)
 		}
 	})
 }

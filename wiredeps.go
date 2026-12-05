@@ -2,15 +2,12 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
 	"strconv"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
-	mygoui "github.com/egoist/mygo/ui"
-	mygovideo "github.com/egoist/mygo/ui/video"
 
 	"probe/api/playlist_sort"
 	"probe/api/playlist_update"
@@ -56,7 +53,6 @@ type appServices struct {
 	songInfo        *services.SongInfoService
 	commentWrite    *services.CommentWriteService
 	favorite        *services.FavoriteService
-	videoSvc        *services.VideoService
 	album           *services.AlbumService
 	artist          *services.ArtistService
 	lyrics          *services.LyricsService
@@ -88,7 +84,6 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	account, asset := s.account, s.asset
 	cloudHistory, artistDirectory, songInfo := s.cloudHistory, s.artistDirectory, s.songInfo
 	commentWrite, favorite := s.commentWrite, s.favorite
-	videoSvc := s.videoSvc
 	album, artist, lyrics, cloud, updateSvc := s.album, s.artist, s.lyrics, s.cloud, s.updateSvc
 	auth, loginMethods, accountSecurity := s.auth, s.loginMethods, s.accountSecurity
 	toggleMini, toggleDesktopLyrics := h.toggleMini, h.toggleDesktopLyrics
@@ -629,50 +624,6 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return *v, nil
 		},
-		// ---- D：MV/视频 ----
-		MVCollected: func(ctx context.Context, page, pageSize uint32) ([]appui.MVRow, error) {
-			pg, err := videoSvc.Collected(ctx, page, pageSize)
-			if err != nil {
-				return nil, err
-			}
-			if pg == nil {
-				return nil, nil
-			}
-			rows := make([]appui.MVRow, 0, len(pg.Page.Items))
-			for _, it := range pg.Page.Items {
-				var id uint64
-				if it.ID != nil {
-					id = *it.ID
-				}
-				rows = append(rows, appui.MVRow{
-					ID: id, Title: it.Title, Artist: it.Artist, CoverURL: it.CoverURL,
-					Hash: pickMVHash(it.Variants), DurationMS: it.DurationMS,
-				})
-			}
-			return rows, nil
-		},
-		MVOpenURL: func(ctx context.Context, hash string) (string, error) {
-			v, err := videoSvc.URL(ctx, hash)
-			if err != nil {
-				return "", err
-			}
-			if v == nil || v.URL == "" {
-				return "", fmt.Errorf("该视频没有可用的播放地址")
-			}
-			return v.URL, nil
-		},
-		MVOpenPlayer: func(url string) (*mygoui.VideoPlayer, error) {
-			return mygovideo.OpenURL(url)
-		},
-		MVCollect: func(ctx context.Context, videoID uint64) error {
-			_, err := videoSvc.Collect(ctx, videoID)
-			return err
-		},
-		MVUncollect: func(ctx context.Context, videoID uint64) error {
-			_, err := videoSvc.Uncollect(ctx, videoID)
-			return err
-		},
-		MVFullscreen: wins.toggleFullscreen,
 		// 搜索页默认词（推荐搜索区 + 输入框占位）。
 		DefaultSearch: func(ctx context.Context) (*appui.DefaultSearchWords, error) {
 			words, err := searchSvc.DefaultWords(ctx)

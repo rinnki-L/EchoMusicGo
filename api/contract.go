@@ -66,7 +66,6 @@ const (
 	OpArtistAlbums           Operation = "artist_albums"
 	OpArtistLists            Operation = "artist_lists"
 	OpImagesAudio            Operation = "images_audio"
-	OpKmrAudioMv             Operation = "kmr_audio_mv"
 	OpCommentMusic           Operation = "comment_music"
 	OpCommentAlbum           Operation = "comment_album"
 	OpCommentPlaylist        Operation = "comment_playlist"
@@ -77,8 +76,6 @@ const (
 	OpFavoriteCount          Operation = "favorite_count"
 	OpSongBarrage            Operation = "song_barrage"
 	OpSongBarrageSend        Operation = "song_barrage_send"
-	OpVideoBarrage           Operation = "video_barrage"
-	OpVideoBarrageSend       Operation = "video_barrage_send"
 	OpSearchHot              Operation = "search_hot"
 	OpSearchDefault          Operation = "search_default"
 	OpSearchSuggest          Operation = "search_suggest"
@@ -146,14 +143,6 @@ const (
 	OpCommentPlaylistSend Operation = "comment_playlist_send"
 	OpCommentFloorSend    Operation = "comment_floor_send"
 	OpCommentMusicDel     Operation = "comment_music_del"
-
-	// D（可分发版）：MV/视频 6 端点。
-	OpVideoDetail      Operation = "video_detail"
-	OpVideoPrivilege   Operation = "video_privilege"
-	OpVideoUrl         Operation = "video_url"
-	OpUserVideoCollect Operation = "user_video_collect"
-	OpMvCollect        Operation = "mv_collect"
-	OpMvCollectDel     Operation = "mv_collect_del"
 
 	// 补齐：歌单封面上传 / 听歌上报（CSCC）。
 	OpPlaylistPicUpload Operation = "playlist_pic_upload"

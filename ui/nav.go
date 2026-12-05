@@ -110,7 +110,5 @@ func (s *Shell) refreshPage() {
 		}
 	case pagePlaylistTags:
 		s.loadPlaylistTags()
-	case pageMV:
-		s.loadMV()
 	}
 }

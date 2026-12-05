@@ -326,7 +326,7 @@ func TestCommandPaletteHasMovedEntries(t *testing.T) {
 		labels[it.label] = true
 	}
 	for _, want := range []string{
-		"歌手分类", "歌单分类", "导入歌单", "MV", "最近播放", "云盘", "设置",
+		"歌手分类", "歌单分类", "导入歌单", "最近播放", "云盘", "设置",
 	} {
 		if !labels[want] {
 			t.Fatalf("命令面板缺少已移出侧栏的入口 %q", want)

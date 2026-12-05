@@ -18,7 +18,6 @@ import (
 	"probe/api/artist_songs"
 	"probe/api/home_discover"
 	"probe/api/images_audio"
-	"probe/api/kmr_audio_mv"
 	"probe/api/krm_audio"
 	"probe/api/personal_fm"
 	"probe/api/privilege_lite"
@@ -177,20 +176,6 @@ func runS4(run stepRunner, client *apiutil.Client, id apiutil.Identity, s s4Samp
 				return "", err
 			}
 			return fmt.Sprintf("%d 条权益", len(res)), nil
-		})
-	})
-
-	run("kmr_audio_mv", func(ctx context.Context) (string, error) {
-		mixID, ok := songMixID(s.song)
-		if !ok {
-			return "", skipError("搜索样本缺 mixsongid")
-		}
-		return withTimeout(ctx, func(ctx context.Context) (string, error) {
-			res, err := kmr_audio_mv.Execute(ctx, client, id, kmr_audio_mv.Query{AlbumAudioID: mixID})
-			if err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("%d 个 MV", len(res)), nil
 		})
 	})
 
@@ -359,7 +344,7 @@ func songAlbumID(song *domain.SearchSong) (uint64, bool) {
 	return id, err == nil && id != 0
 }
 
-// songMixID 是 album_audio_id（mixsongid）；krm_audio / kmr_audio_mv /
+// songMixID 是 album_audio_id（mixsongid）；krm_audio /
 // album_dycover 都用它，而不是 audio_id。
 func songMixID(song *domain.SearchSong) (uint64, bool) {
 	if song == nil {

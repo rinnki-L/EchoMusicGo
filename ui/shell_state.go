@@ -315,22 +315,6 @@ type shellSongInfo struct {
 	commentDeleteID    string // 非空表示等待二次确认删除该评论
 }
 
-// shellMV 收纳 Shell 中「MV/视频（D 批）」领域的字段（匿名嵌入，s.field 访问不变）。
-type shellMV struct {
-	// --- MV/视频（D 批）---
-	mvRows      []MVRow
-	mvState     searchState
-	mvErr       string
-	mvGen       uint64
-	mvCurrent   *MVRow
-	mvPlayer    *ui.VideoPlayer
-	mvURL       string
-	mvBusy      bool
-	mvCollected bool
-	mvPlaying   bool
-	mvSeek      float64
-}
-
 // shellNav 收纳 Shell 中「返回 / 前进栈（详情页互跳；标题栏按钮驱动）」领域的字段（匿名嵌入，s.field 访问不变）。
 type shellNav struct {
 	// --- 返回 / 前进栈（详情页互跳；标题栏按钮驱动）---

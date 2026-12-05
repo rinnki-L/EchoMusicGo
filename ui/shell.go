@@ -259,19 +259,6 @@ type ShellDeps struct {
 	// CommentCount 查评论数（按 hash）；nil 时不显示。
 	CommentCount func(ctx context.Context, hash string) (uint64, error)
 
-	// --- MV/视频（D 批，services.VideoService 适配）---
-	// MVCollected 列出收藏的 MV（user_video_collect）。
-	MVCollected func(ctx context.Context, page, pageSize uint32) ([]MVRow, error)
-	// MVOpenURL 按可播 hash 取直链（video_url，MP4）。
-	MVOpenURL func(ctx context.Context, hash string) (string, error)
-	// MVOpenPlayer 用直链创建 ui/video 播放器（main 用 video.OpenURL）。
-	MVOpenPlayer func(url string) (*ui.VideoPlayer, error)
-	// MVCollect / MVUncollect 收藏/取消收藏（mv_collect / mv_collect_del）。
-	MVCollect   func(ctx context.Context, videoID uint64) error
-	MVUncollect func(ctx context.Context, videoID uint64) error
-	// MVFullscreen 切换全屏（窗口级，可选）。
-	MVFullscreen func()
-
 	// --- 云盘（services.CloudService 适配）---
 	// CloudList 拉一页云盘文件（pageSize 传 0 由服务层归一化成默认值）。
 	CloudList func(ctx context.Context, page, pageSize uint32) (*CloudPage, error)
@@ -399,8 +386,6 @@ const (
 	pagePlaylistTags
 	// pageImportPlaylist 是「导入歌单」页（import_playlist 分享链接导入）。
 	pageImportPlaylist
-	// pageMV 是「MV」页（收藏 MV 列表 + ui/video 播放）。
-	pageMV
 	// pageHome 是新的 Cloudy 首页「为你推荐」：问候语+日期、台历 deck
 	// （每日推荐/为你推荐/官方榜单/私人 FM）、今日为你推荐歌单网格、官方榜单
 	// 试听卡，以及本项目有端点的首页区块。应用默认落在这一页
@@ -462,8 +447,6 @@ type Shell struct {
 	shellArtistDir
 
 	shellSongInfo
-
-	shellMV
 
 	shellNav
 

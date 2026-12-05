@@ -41,7 +41,6 @@ probe/api/get_verify_info 78.7
 probe/api/home_discover 83.9
 probe/api/images_audio 82.7
 probe/api/import_playlist 81.1
-probe/api/kmr_audio_mv 84.5
 probe/api/krm_audio 84.1
 probe/api/login 80.1
 probe/api/login_cellphone 79.0
@@ -58,8 +57,6 @@ probe/api/login_wx_check 70.2
 probe/api/login_wx_create 71.5
 probe/api/loginkit 62.8
 probe/api/lyric 84.2
-probe/api/mv_collect 18.0
-probe/api/mv_collect_del 18.0
 probe/api/personal_fm 86.8
 probe/api/playback 84.8
 probe/api/playlist_add 82.3
@@ -119,16 +116,9 @@ probe/api/user_purchased_songs 84.5
 probe/api/user_update 75.4
 probe/api/user_update_avatar 66.6
 probe/api/user_verify 59.0
-probe/api/user_video_collect 80.8
 probe/api/user_vip_detail 79.2
 probe/api/userkit 98.0
 probe/api/verify_user_info 78.3
-probe/api/video_barrage 40.9
-probe/api/video_barrage_send 63.4
-probe/api/video_detail 64.7
-probe/api/video_privilege 55.1
-probe/api/video_url 62.9
-probe/api/videocollect 21.3
 probe/api/youth_listen_level_rank 73.6
 probe/apierr 82.2
 probe/apiutil 75.2

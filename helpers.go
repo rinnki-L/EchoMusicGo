@@ -1,7 +1,7 @@
 package main
 
 // main.go 的独立小工具：ID 解析、版本串、云盘大小、辅助窗落位、Wayland
-// overlay 提示、开发期开窗、导入任务/评论资源/MV hash 的映射。都不依赖
+// overlay 提示、开发期开窗、导入任务/评论资源的映射。都不依赖
 // 应用状态，从 main.go 单独拆出来保持入口文件干净。
 
 import (
@@ -15,7 +15,6 @@ import (
 
 	"probe/api/comment"
 	"probe/api/import_playlist"
-	"probe/api/user_video_collect"
 	"probe/internal/version"
 	appui "probe/ui"
 )
@@ -176,16 +175,4 @@ func commentResource(resource string) comment.Resource {
 	default:
 		return comment.ResourceMusic
 	}
-}
-
-// pickMVHash 从收藏视频的 variants 里挑一个可播 hash（优先 fhd/hd/qhd/sd/ld，再 mv）。
-func pickMVHash(variants []user_video_collect.VideoVariant) string {
-	for _, q := range []string{"fhd", "hd", "qhd", "sd", "ld", "mv"} {
-		for _, v := range variants {
-			if v.Quality == q && v.Hash != nil && *v.Hash != "" {
-				return *v.Hash
-			}
-		}
-	}
-	return ""
 }

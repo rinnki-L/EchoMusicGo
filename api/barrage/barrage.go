@@ -1,9 +1,9 @@
-// Package barrage 提供歌曲/MV 弹幕端点共享的请求配方与响应转换
-// （上游 util/comment.rs 的 Page、module/song_barrage.rs / video_barrage.rs、
+// Package barrage 提供歌曲弹幕端点共享的请求配方与响应转换
+// （上游 util/comment.rs 的 Page、module/song_barrage.rs、
 // util/comment_write.rs:157-266 的 commentsv3/add）。
 //
-// 本包不注册 operation；两个 list 端点只差 code 与错误文案，两个 send 端点
-// 分别复用 commentsv3/add（歌曲）与自带 comments/addcomment 参数（MV）。
+// 本包不注册 operation；list/send 两端点复用同一套弹幕 code 与错误文案，
+// send 走 commentsv3/add。
 package barrage
 
 import (
