@@ -285,7 +285,7 @@ func TestNowPlayingHeartToggle(t *testing.T) {
 	s, _ := npTestShell(t, deps)
 	s.loggedIn = true
 	tt := openNP(t, s)
-	if err := tt.Click("♡ 收藏"); err != nil {
+	if err := tt.Click("收藏"); err != nil {
 		t.Fatalf("点击红心失败：%v", err)
 	}
 	deadline := time.Now().Add(2 * time.Second)

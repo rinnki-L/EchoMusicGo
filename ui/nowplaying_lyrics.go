@@ -26,12 +26,16 @@ func (s *Shell) npLyricsPane(c *ui.Context, pos time.Duration, accent ui.Color, 
 			s.coverElem(c, song.CoverURL, cover, cover, CoverCard)
 			ui.Text(c, songTitle(song)).FontSize(22).FontWeight(700).SingleLine().MaxLines(2).Wrap()
 			ui.Text(c, joinArtists(song.Artists)).FontSize(14).TextColor(white.Alpha(0.62)).SingleLine()
-			// 计数与操作。
+			// 计数与操作：收藏数并进红心按钮，同一条文字同一字重。
 			ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
-				s.npHeart(c, white)
-				ui.Text(c, "收藏 "+countLabel(s.npFavCount)).FontSize(12).TextColor(white.Alpha(0.66))
+				favCount := ""
+				if s.npFavKnown {
+					favCount = countLabel(s.npFavCount)
+				}
+				s.npHeart(c, white, favCount)
 				if ui.ButtonBase(c).Padding(0).Label("评论").Children(func() {
-					ui.Text(c, "评论 "+countLabel(s.npCommentCnt)).FontSize(12).TextColor(white.Alpha(0.66))
+					ui.Text(c, "评论 "+countLabel(s.npCommentCnt)).FontSize(12).
+						FontWeight(500).TextColor(white.Alpha(0.72))
 				}).Clicked() {
 					s.openNpComments()
 				}
@@ -54,19 +58,26 @@ func (s *Shell) npLyricsPane(c *ui.Context, pos time.Duration, accent ui.Color, 
 	})
 }
 
-// npHeart 画红心按钮。
-func (s *Shell) npHeart(c *ui.Context, white ui.Color) {
-	label := "♡ 收藏"
-	col := white.Alpha(0.75)
+// npHeart 画红心按钮；count 非空时把收藏数并进同一条标签，避免旁边再放
+// 一份「收藏 N」——同一条文字保持同字号、同字重，也避免 ♡/♥ 字形掉字体。
+func (s *Shell) npHeart(c *ui.Context, white ui.Color, count string) {
+	label := "收藏"
+	icon := iconHeart
+	col := white.Alpha(0.72)
 	if s.npLiked {
-		label = "♥ 已收藏"
+		label = "已收藏"
+		icon = iconHeartFilled
 		col = ui.Hex("#ff5b6e")
 	}
 	if s.npFavBusy {
 		label = "收藏中…"
 	}
+	if count != "" {
+		label += " " + count
+	}
 	b := ui.ButtonBase(c).Padding(0, 4).Radius(8).Label("收藏").Children(func() {
-		ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(col)
+		ui.Icon(c, icon).Size(14, 14).TextColor(col)
+		ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(col)
 	})
 	if b.Hovered() {
 		b = b.Background(white.Alpha(0.08))
@@ -89,7 +100,7 @@ func (s *Shell) npScrub(c *ui.Context, pos time.Duration, accent, white ui.Color
 // npTransport 画播放控件。
 func (s *Shell) npTransport(c *ui.Context, white ui.Color) {
 	ui.Row(c).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Gap(18).Children(func() {
-		if iconButtonColor(c, iconModeLoop, s.currentPlayMode(), "切换播放模式", white).Clicked() {
+		if iconButtonColor(c, playModeIcon(s.currentPlayMode()), playModeLabel(s.currentPlayMode()), "切换播放模式", white).Clicked() {
 			s.cyclePlayMode()
 		}
 		if iconButtonColor(c, iconPrev, "上一首", "上一首", white).Clicked() {

@@ -78,6 +78,10 @@ var (
 	iconMore = iconSVG(`<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/>` +
 		`<circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/>` +
 		`<circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>`)
+	// 红心用矢量图标，不再用 ♡/♥ 字形：符号字形会掉到回退字体，和正文的
+	// 字重/字面不一致；已收藏时用实心红心区分状态。
+	iconHeart       = iconSVG(`<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/>`)
+	iconHeartFilled = iconSVG(`<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z" fill="currentColor" stroke="none"/>`)
 	iconPlus        = iconSVG(`<path d="M12 5v14M5 12h14"/>`)
 	iconCheck       = iconSVG(`<path d="m5 12 5 5L20 7"/>`)
 	iconChevronDown = iconSVG(`<path d="m6 9 6 6 6-6"/>`)

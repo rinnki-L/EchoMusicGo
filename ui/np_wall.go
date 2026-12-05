@@ -305,7 +305,7 @@ func (s *Shell) npWallSong(c *ui.Context, songH float32, white ui.Color) {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, songTitle(song)).FontSize(26).FontWeight(800).LetterSpacing(-0.4).
 					SingleLine().Shrink(1).MinWidth(0)
-				s.npHeart(c, white)
+				s.npHeart(c, white, "")
 				if iconButtonColor(c, iconMore, "更多", "歌曲资料", white.Alpha(0.7)).Clicked() {
 					s.openSongInfo(song)
 				}

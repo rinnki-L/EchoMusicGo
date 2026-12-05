@@ -83,7 +83,7 @@ func (s *Shell) npAnalysisPane(c *ui.Context, pos time.Duration, accent ui.Color
 		icon := min(max(25*fl, S(25)), S(150)/3.6)
 		ui.Row(c.Key("an-transport")).Absolute().Left(S(anTextX - 8)).Top(S(anInfoY+236) - icon).
 			Height(2 * icon).Gap(S(6)).AlignItems(ui.Center).Children(func() {
-			if iconButtonColor(c, iconModeLoop, s.currentPlayMode(), "切换播放模式", white.Alpha(0.8)).Clicked() {
+			if iconButtonColor(c, playModeIcon(s.currentPlayMode()), playModeLabel(s.currentPlayMode()), "切换播放模式", white.Alpha(0.8)).Clicked() {
 				s.cyclePlayMode()
 			}
 			if iconButtonColor(c, iconPrev, "上一首", "上一首", white.Alpha(0.85)).Clicked() {
