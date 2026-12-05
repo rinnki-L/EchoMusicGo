@@ -233,7 +233,7 @@ func (s *Shell) chartsPage(c *ui.Context) {
 func (s *Shell) profilePage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		pageHeader(c, "我的主页", "账号资料与我的歌单", func() {
+		cloudyHeadingActions(c, "我的主页", "账号资料与我的歌单", func() {
 			if iconButton(c, iconRefresh, "刷新", "刷新我的主页").Clicked() {
 				s.loadAccount()
 				s.loadLibrary()

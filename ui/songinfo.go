@@ -121,15 +121,12 @@ func (s *Shell) applySongInfo(gen uint64, info *SongInfo, err error) {
 func (s *Shell) songInfoPage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		pageHeader(c, "歌曲资料", "当前播放曲目的资料", func() {
+		cloudyHeadingActions(c, "歌曲资料", "当前播放曲目的资料", func() {
 			if iconButton(c, iconRefresh, "刷新", "重新加载歌曲资料").Clicked() {
 				if s.songInfoSongID != 0 {
 					s.loadSongInfo(s.songInfoSongID)
 					s.loadComments(s.songInfoSongID)
 				}
-			}
-			if iconButton(c, iconBack, s.backLabel(), s.backLabel()).Clicked() {
-				s.goBack()
 			}
 		})
 
@@ -152,36 +149,38 @@ func (s *Shell) songInfoPage(c *ui.Context) {
 	})
 }
 
-// songInfoHeader 画封面 + 标题/歌手/专辑。
+// songInfoHeader 画封面 + 标题/歌手/专辑（Cloudy 表面卡片）。
 func (s *Shell) songInfoHeader(c *ui.Context, t *ui.Theme, info *SongInfo) {
 	facts := info.Facts
-	ui.Row(c).FillWidth().Gap(12).Children(func() {
-		cover := ""
-		title := songTitle(s.nowPlaying)
-		artists := artistsOf(s.nowPlaying)
-		album := ""
-		if facts != nil {
-			if strings.TrimSpace(facts.CoverURL) != "" {
-				cover = facts.CoverURL
-			}
-			if strings.TrimSpace(facts.Title) != "" {
-				title = facts.Title
-			}
-			if len(facts.Artists) > 0 {
-				artists = strings.Join(facts.Artists, "、")
-			}
-			album = strings.TrimSpace(facts.AlbumTitle)
+	cover := ""
+	title := songTitle(s.nowPlaying)
+	artists := artistsOf(s.nowPlaying)
+	album := ""
+	if facts != nil {
+		if strings.TrimSpace(facts.CoverURL) != "" {
+			cover = facts.CoverURL
 		}
-		s.coverElem(c, cover, 120, 120, CoverMedia)
-		ui.Column(c).Gap(4).Grow(1).Children(func() {
-			ui.Text(c, title).FontSize(cloudySectionLargeSize).FontWeight(700).
-				LetterSpacing(-0.4).MaxLines(2).Wrap()
-			if artists != "" {
-				ui.Text(c, artists).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
-			}
-			if album != "" {
-				ui.Text(c, "专辑："+album).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
-			}
+		if strings.TrimSpace(facts.Title) != "" {
+			title = facts.Title
+		}
+		if len(facts.Artists) > 0 {
+			artists = strings.Join(facts.Artists, "、")
+		}
+		album = strings.TrimSpace(facts.AlbumTitle)
+	}
+	cloudyCard(c, func() {
+		ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
+			s.coverElem(c, cover, 120, 120, CoverMedia)
+			ui.Column(c).Gap(6).Grow(1).Children(func() {
+				ui.Text(c, title).FontSize(cloudySectionLargeSize).FontWeight(700).
+					LetterSpacing(-0.4).MaxLines(2).Wrap()
+				if artists != "" {
+					ui.Text(c, artists).TextColor(t.TextMuted).FontSize(13).MaxLines(1)
+				}
+				if album != "" {
+					ui.Text(c, "专辑："+album).TextColor(t.TextMuted).FontSize(12.5).MaxLines(1)
+				}
+			})
 		})
 	})
 }
@@ -210,23 +209,22 @@ func (s *Shell) songInfoFactsSection(c *ui.Context, t *ui.Theme, facts *SongInfo
 	if len(rows) == 0 {
 		return
 	}
-	ui.Column(c).FillWidth().Gap(4).Children(func() {
-		cloudySectionTitle(c, "歌曲资料")
-		for _, row := range rows {
-			ui.Row(c).FillWidth().Gap(8).Children(func() {
-				ui.Text(c, row.label).Width(64).TextColor(t.TextMuted).FontSize(CaptionSize)
-				ui.Text(c, row.value).FontSize(CaptionSize).Grow(1).Wrap()
-			})
-		}
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		cloudySectionTitle(c, "基本信息")
+		cloudyCard(c, func() {
+			for i, row := range rows {
+				cloudyInfoRow(c, row.label, row.value, i == 0)
+			}
+		})
 	})
 }
 
-// songInfoRankingSection 画上榜记录。
+// songInfoRankingSection 画上榜记录（Cloudy 表面卡片）。
 func (s *Shell) songInfoRankingSection(c *ui.Context, t *ui.Theme, ranking *SongInfoRanking) {
 	if ranking == nil {
 		return
 	}
-	ui.Column(c).FillWidth().Gap(4).Children(func() {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		summary := "上榜记录"
 		if ranking.PlatformNum != nil && ranking.PlatformTotal != nil {
 			summary = fmt.Sprintf("上榜记录：%d / %d 个平台", *ranking.PlatformNum, *ranking.PlatformTotal)
@@ -236,22 +234,27 @@ func (s *Shell) songInfoRankingSection(c *ui.Context, t *ui.Theme, ranking *Song
 			ui.Text(c, "这首歌还没有上榜记录").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
 		}
-		for _, entry := range ranking.Entries {
-			line := strings.TrimSpace(entry.PlatformName)
-			if line == "" {
-				line = "未知平台"
+		cloudyCard(c, func() {
+			for i, entry := range ranking.Entries {
+				line := strings.TrimSpace(entry.PlatformName)
+				if line == "" {
+					line = "未知平台"
+				}
+				if entry.Position != nil {
+					line += fmt.Sprintf(" · 第 %d 名", *entry.Position)
+				}
+				if entry.Times != nil && *entry.Times > 0 {
+					line += fmt.Sprintf(" · 上榜 %d 次", *entry.Times)
+				}
+				if last := strings.TrimSpace(entry.LastTime); last != "" {
+					line += " · 最近 " + last
+				}
+				if i > 0 {
+					ui.Box(c).FillWidth().Height(1).Background(t.Border)
+				}
+				ui.Text(c, line).FontSize(13.5).TextColor(t.TextMuted).Wrap().Padding(10, 0)
 			}
-			if entry.Position != nil {
-				line += fmt.Sprintf(" · 第 %d 名", *entry.Position)
-			}
-			if entry.Times != nil && *entry.Times > 0 {
-				line += fmt.Sprintf(" · 上榜 %d 次", *entry.Times)
-			}
-			if last := strings.TrimSpace(entry.LastTime); last != "" {
-				line += " · 最近 " + last
-			}
-			ui.Text(c, line).FontSize(CaptionSize).TextColor(t.TextMuted).Wrap()
-		}
+		})
 	})
 }
 

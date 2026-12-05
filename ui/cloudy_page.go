@@ -244,3 +244,42 @@ func cloudyPageFoot(c *ui.Context, pg *cloudyPaged, next func()) {
 		next()
 	}
 }
+
+// cloudyHeadingActions 是带右侧动作的 Cloudy 页标题：副标题在标题上方，
+// 与 cloudyHeading 同一套字号；动作画在标题行右缘（刷新等）。
+func cloudyHeadingActions(c *ui.Context, title, subtitle string, actions ...func()) {
+	t := c.Theme()
+	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.End).Children(func() {
+		ui.Column(c).Gap(4).Grow(1).Children(func() {
+			if subtitle != "" {
+				ui.Text(c, subtitle).FontSize(CaptionSize).FontWeight(600).
+					TextColor(t.TextMuted).LetterSpacing(0.4)
+			}
+			ui.Text(c, title).FontSize(TitleSize).FontWeight(700).LetterSpacing(-0.6)
+		})
+		for _, action := range actions {
+			action()
+		}
+	})
+}
+
+// cloudyCard 是 Cloudy 页面里成组内容的表面卡片（圆角 + hairline + 内距）。
+func cloudyCard(c *ui.Context, body func()) ui.Element {
+	t := c.Theme()
+	card := ui.Column(c).FillWidth().Background(t.Surface).Radius(PaneRadius).
+		Border(0.5, t.Border).Padding(16)
+	card.Children(body)
+	return card
+}
+
+// cloudyInfoRow 在卡片里画一行「标签 / 值」；first 为假时上方画一条 hairline。
+func cloudyInfoRow(c *ui.Context, label, value string, first bool) {
+	t := c.Theme()
+	if !first {
+		ui.Box(c).FillWidth().Height(1).Background(t.Border)
+	}
+	ui.Row(c).FillWidth().Padding(10, 0).Gap(16).AlignItems(ui.Start).Children(func() {
+		ui.Text(c, label).Width(84).FontSize(13).TextColor(t.TextMuted)
+		ui.Text(c, value).FontSize(13.5).Grow(1).Wrap()
+	})
+}
