@@ -458,8 +458,8 @@ func TestShellRenderSmoke(t *testing.T) {
 	tt := ui.NewTester(ShellView(s), 960, 640)
 	tt.Frame()
 
-	if !tt.HasText("EchoMusic") {
-		t.Fatal("侧栏应用名未渲染")
+	if !tt.HasText("为你推荐") {
+		t.Fatal("侧栏固定入口未渲染")
 	}
 	if !tt.HasText("扫码登录") {
 		t.Fatal("未登录时应显示扫码登录入口")

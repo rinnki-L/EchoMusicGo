@@ -7,6 +7,8 @@
 
 对照 `Cloudy internal/app/side_custom.go:sideList`、`ui_account.go:myPlaylists / accountRow`：
 
+- 顶部（`sidebar()`）：全局搜索框 + 折叠按钮同一行，不绘制品牌区；
+  搜索框与内容区标题栏顶端对齐。
 - 上半固定入口（`ui/sidebar_nav.go:sidebarTopItems`）：
   - 为你推荐 → `pageHome`
   - 每日推荐 → `pageDaily`
@@ -66,6 +68,8 @@
 ## 四、视觉常量（对照 Cloudy 源码）
 
 - 侧栏宽默认 232，可拖 [200,380]，折叠 64（`Cloudy sidebar_size.go`）。
+  折叠态只保留居中图标与账号头像：内边距 14→8，隐藏搜索框、歌单分组与
+  文字，避免歌名被挤成竖排。
 - 页标题 30/700 -0.6，副标题 12/600 muted（`ui_pages.go:heading`）。
 - 区块标题 19/700 -0.3（`ui_pages.go:section`）。
 - 卡片网格列宽 168，Gap 20/28（`ui_pages.go:16-20`）。

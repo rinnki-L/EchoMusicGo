@@ -199,31 +199,37 @@ func (s *Shell) sidebar(c *ui.Context) {
 			width = min(width, most)
 		}
 	}
-	sidebar := ui.Column(c).Width(width).FillHeight().Padding(14).Gap(6).
+	// 折叠态只留图标：内边距收紧到 8，让 40px 头像与 36px 导航行在
+	// 64px 宽内居中，不被裁切。
+	pad := float32(14)
+	if s.sidebarCollapsed {
+		pad = 8
+	}
+	sidebar := ui.Column(c).Width(width).FillHeight().Padding(pad).Gap(6).
 		Background(s.pal.sidebar).DragWindow()
 	sidebar.Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Gap(0).Grow(1).Children(func() {
-				if !s.sidebarCollapsed {
-					ui.Text(c, "EchoMusic").FontSize(SectionSize).Bold()
-					ui.Text(c, "酷狗音乐 · 自用").TextColor(t.TextMuted).FontSize(CaptionSize)
+		// 顶部不设品牌区：搜索框与折叠按钮同一行，和下方导航行共用
+		// 14px 侧边距与 6px 行距，视觉起点与内容区标题栏对齐。
+		if s.sidebarCollapsed {
+			ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
+				if iconButton(c, iconForward, "展开侧栏", "展开侧栏").Clicked() {
+					s.sidebarCollapsed = false
 				}
 			})
-			label, ico := "折叠侧栏", iconBack
-			if s.sidebarCollapsed {
-				label, ico = "展开侧栏", iconForward
-			}
-			if iconButton(c, ico, label, label).Clicked() {
-				s.sidebarCollapsed = !s.sidebarCollapsed
-			}
-		})
-		// Cloudy 的全局搜索在侧栏顶部；提交后切到搜索页，沿用原来的
-		// 搜索/历史/联想逻辑。提交后侧栏会出现动态「搜索结果」项。
-		field := ui.SearchField(c.Key("sidebarSearch"), &s.query).
-			Label("全局搜索").Placeholder("搜索歌曲").FillWidth()
-		if field.Submitted() {
-			s.navigate(pageSearch)
-			s.doSearch()
+		} else {
+			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+				// Cloudy 的全局搜索在侧栏顶部；提交后切到搜索页，沿用原来的
+				// 搜索/历史/联想逻辑。提交后侧栏会出现动态「搜索结果」项。
+				field := ui.SearchField(c.Key("sidebarSearch"), &s.query).
+					Label("全局搜索").Placeholder("搜索歌曲").Grow(1)
+				if field.Submitted() {
+					s.navigate(pageSearch)
+					s.doSearch()
+				}
+				if iconButton(c, iconBack, "折叠侧栏", "折叠侧栏").Clicked() {
+					s.sidebarCollapsed = true
+				}
+			})
 		}
 		ui.Divider(c)
 

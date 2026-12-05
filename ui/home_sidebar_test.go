@@ -435,3 +435,39 @@ func TestHomeNoteAndLastSearchFallback(t *testing.T) {
 		t.Fatalf("openLastSearch 应切到搜索页：page=%v", s2.page)
 	}
 }
+
+// TestCollapsedSidebarIconsOnly 覆盖折叠态：只保留居中图标，歌单分组与
+// 账号昵称不参与排版（此前会把文字挤成竖排），展开按钮可恢复。
+func TestCollapsedSidebarIconsOnly(t *testing.T) {
+	rows := []PlaylistRow{
+		{CloudListID: 1, Title: "自建甲", Kind: "owned", SongCount: 3},
+		{CloudListID: 2, Title: "收藏乙", Kind: "collected", SongCount: 5},
+	}
+	s := newTestShell(ShellDeps{
+		MyPlaylists: func(context.Context) ([]PlaylistRow, error) { return rows, nil },
+	})
+	s.loggedIn = true
+	s.libraryState = stateLoaded
+	s.playlists = rows
+	s.sidebarCollapsed = true
+	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt.Frame()
+	texts := tt.Texts()
+	for _, hidden := range []string{"我的歌单", "收藏的歌单", "自建甲", "收藏乙", "全局搜索"} {
+		for _, text := range texts {
+			if text == hidden {
+				t.Fatalf("折叠侧栏不应再绘制 %q：%v", hidden, texts)
+			}
+		}
+	}
+	if err := tt.Click("展开侧栏"); err != nil {
+		t.Fatalf("折叠态应保留「展开侧栏」按钮: %v", err)
+	}
+	tt.Frame()
+	if s.sidebarCollapsed {
+		t.Fatal("点击展开后应恢复展开态")
+	}
+	if !tt.HasText("全局搜索") || !tt.HasText("我的歌单") || !tt.HasText("自建甲") {
+		t.Fatalf("展开后应恢复搜索框与歌单分组：%v", tt.Texts())
+	}
+}

@@ -44,10 +44,15 @@ func (s *Shell) sidebarTopItems(c *ui.Context, t *ui.Theme) {
 	}
 }
 
-// sidebarNavRow 画一条侧栏导航行（图标 + 文字，选中 accent）。
+// sidebarNavRow 画一条侧栏导航行（图标 + 文字，选中 accent）。折叠态
+// 只画居中的图标，文字留给无障碍标签。
 func (s *Shell) sidebarNavRow(c *ui.Context, t *ui.Theme, icon *ui.SVG, label string, active bool, do func()) {
-	btn := ui.ButtonBase(c).FillWidth().Height(36).Gap(10).Padding(0, 10).
-		Radius(RadiusSmall).Label(label)
+	btn := ui.ButtonBase(c).Height(36).Radius(RadiusSmall).Label(label)
+	if s.sidebarCollapsed {
+		btn = btn.FillWidth().Justify(ui.Center).AlignItems(ui.Center)
+	} else {
+		btn = btn.FillWidth().Gap(10).Padding(0, 10)
+	}
 	if active {
 		btn = btn.Background(s.pal.hover)
 	} else if btn.Hovered() {
@@ -61,6 +66,9 @@ func (s *Shell) sidebarNavRow(c *ui.Context, t *ui.Theme, icon *ui.SVG, label st
 	}
 	btn = btn.Children(func() {
 		ui.Icon(c, icon).Size(17, 17).TextColor(iconColor)
+		if s.sidebarCollapsed {
+			return
+		}
 		ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(textColor)
 		ui.Spacer(c).Grow(1)
 	})
@@ -97,8 +105,9 @@ func (s *Shell) splitPlaylists() (owned, collected []PlaylistRow) {
 }
 
 // sidebarPlaylistGroups 画「我的歌单」「收藏的歌单」两组（登录后）。
+// 折叠态宽度只够图标，不渲染歌单分组，避免歌名被挤成竖排。
 func (s *Shell) sidebarPlaylistGroups(c *ui.Context, t *ui.Theme) {
-	if !s.loggedIn || s.deps.MyPlaylists == nil {
+	if s.sidebarCollapsed || !s.loggedIn || s.deps.MyPlaylists == nil {
 		return
 	}
 	owned, collected := s.splitPlaylists()
@@ -214,11 +223,17 @@ func (s *Shell) sidebarAccount(c *ui.Context, t *ui.Theme) {
 	}
 	btn := ui.ButtonBase(c).FillWidth().Height(40).Padding(0, 8).Gap(10).
 		Radius(RadiusSmall).AlignItems(ui.Center).Justify(ui.Start).Label("账号菜单")
+	if s.sidebarCollapsed {
+		btn = btn.Padding(0).Gap(0).Justify(ui.Center)
+	}
 	if btn.Hovered() {
 		btn = btn.Background(s.pal.hover)
 	}
 	btn = btn.Children(func() {
 		ui.Avatar(c, name, avatar)
+		if s.sidebarCollapsed {
+			return
+		}
 		ui.Column(c).Gap(2).Grow(1).Children(func() {
 			ui.Text(c, name).FontSize(BodySize).MaxLines(1)
 			ui.Text(c, "已登录").TextColor(t.TextMuted).FontSize(CaptionSize)
