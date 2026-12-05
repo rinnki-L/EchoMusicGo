@@ -211,7 +211,9 @@ func (s *Shell) sidebar(c *ui.Context) {
 		// 顶部不设品牌区：搜索框与折叠按钮同一行，和下方导航行共用
 		// 14px 侧边距与 6px 行距，视觉起点与内容区标题栏对齐。
 		if s.sidebarCollapsed {
-			ui.Column(c).FillWidth().Gap(4).Children(func() {
+			// 图标条里所有入口共用一条竖轴：32px 图标按钮在 48 宽内居中，
+			// 与下方导航行、账号头像的中心对齐。
+			ui.Column(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
 				// 折叠态保留搜索入口：点放大镜展开侧栏并把焦点交给搜索框。
 				if iconButton(c, iconSearch, "搜索", "展开并搜索").Clicked() {
 					s.sidebarCollapsed = false

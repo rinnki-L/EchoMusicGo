@@ -105,28 +105,64 @@ func (s *Shell) splitPlaylists() (owned, collected []PlaylistRow) {
 }
 
 // sidebarPlaylistGroups 画「我的歌单」「收藏的歌单」两组（登录后）。
-// 折叠态宽度只够图标：给搜索与两个歌单组各留一个图标入口，点它展开侧栏，
-// 既不把歌名挤成竖排，也不把入口藏起来。
+// 折叠态宽度只够图标，但入口不藏起来：直接铺出全部歌单封面，点一下直达
+// 详情页（不先展开侧栏）。
 func (s *Shell) sidebarPlaylistGroups(c *ui.Context, t *ui.Theme) {
 	if !s.loggedIn || s.deps.MyPlaylists == nil {
 		return
 	}
 	if s.sidebarCollapsed {
-		ui.Column(c).FillWidth().Gap(4).MarginTop(8).Children(func() {
-			if iconButton(c, iconNote, "我的歌单", "展开侧栏查看我的歌单").Clicked() {
-				s.sidebarCollapsed = false
-				s.mineCollapsed = false
-			}
-			if iconButton(c, iconLibrary, "收藏的歌单", "展开侧栏查看收藏的歌单").Clicked() {
-				s.sidebarCollapsed = false
-				s.savedCollapsed = false
-			}
-		})
+		s.sidebarCollapsedPlaylists(c, t)
 		return
 	}
 	owned, collected := s.splitPlaylists()
 	s.sidebarGroup(c, t, "我的歌单", owned, &s.mineCollapsed, true)
 	s.sidebarGroup(c, t, "收藏的歌单", collected, &s.savedCollapsed, false)
+}
+
+// sidebarCollapsedPlaylists 在 64px 图标条里逐条列出歌单：36 高行 + 居中
+// 28 封面，tooltip 与无障碍标签都是歌单名。点行直接进详情页，侧栏保持折叠；
+// 自建与收藏之间用一条分隔线隔开。加载中/失败/未登录时不铺，避免图标条跳动。
+func (s *Shell) sidebarCollapsedPlaylists(c *ui.Context, t *ui.Theme) {
+	if s.libraryState != stateLoaded && s.libraryState != stateEmpty {
+		return
+	}
+	owned, collected := s.splitPlaylists()
+	if len(owned) == 0 && len(collected) == 0 {
+		return
+	}
+	ui.Column(c).FillWidth().Gap(4).MarginTop(8).Children(func() {
+		for i := range owned {
+			s.sidebarCollapsedPlaylistRow(c, t, owned[i])
+		}
+		if len(owned) > 0 && len(collected) > 0 {
+			ui.Divider(c).Margin(4, 8)
+		}
+		for i := range collected {
+			s.sidebarCollapsedPlaylistRow(c, t, collected[i])
+		}
+	})
+}
+
+// sidebarCollapsedPlaylistRow 是折叠态的一条歌单行：与导航行同宽高、同一
+// 竖轴（内容居中到 x=32），当前打开的歌单高亮并给封面描 accent 边。
+func (s *Shell) sidebarCollapsedPlaylistRow(c *ui.Context, t *ui.Theme, row PlaylistRow) {
+	active := s.page == pagePlaylist && s.detailRow.CloudListID == row.CloudListID
+	btn := ui.ButtonBase(c).FillWidth().Height(36).Justify(ui.Center).
+		AlignItems(ui.Center).Radius(RadiusSmall).Label(row.Title)
+	if active || btn.Hovered() {
+		btn = btn.Background(s.pal.hover)
+	}
+	btn = btn.Tooltip(row.Title)
+	btn = btn.Children(func() {
+		cover := s.coverElem(c, row.CoverURL, 26, 26, CoverMedia)
+		if active {
+			cover = cover.Border(2, t.Accent)
+		}
+	})
+	if btn.Clicked() {
+		s.openPlaylist(row)
+	}
 }
 
 // sidebarToolButton 是歌单组标题右侧的小图标按钮：24 命中区、14 图标。
@@ -145,9 +181,9 @@ func (s *Shell) sidebarToolButton(c *ui.Context, icon *ui.SVG, label, tip string
 // sidebarGroup 画一组可折叠歌单：标题行（点击折叠/展开）+ 自建组的
 // 刷新/导入/新建工具栏 + 歌单行。加载/失败/空各给一句提示。
 func (s *Shell) sidebarGroup(c *ui.Context, t *ui.Theme, title string, rows []PlaylistRow, collapsed *bool, mine bool) {
-	ui.Column(c).FillWidth().Gap(2).MarginTop(10).Children(func() {
+	ui.Column(c).FillWidth().Gap(4).MarginTop(10).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(2).Children(func() {
-			toggle := ui.ButtonBase(c).Grow(1).Height(28).Padding(0, 8).Gap(6).
+			toggle := ui.ButtonBase(c).Grow(1).Height(28).Padding(0, 10).Gap(6).
 				Radius(RadiusSmall).AlignItems(ui.Center).Label(title)
 			if toggle.Hovered() {
 				toggle = toggle.Background(t.Surface)

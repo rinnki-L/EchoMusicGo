@@ -446,8 +446,8 @@ func TestHomeNoteAndLastSearchFallback(t *testing.T) {
 	}
 }
 
-// TestCollapsedSidebarIconsOnly 覆盖折叠态：只保留图标入口，歌单行与
-// 搜索框不参与排版（此前会把歌名挤成竖排），点歌单图标可展开并露出列表。
+// TestCollapsedSidebarIconsOnly 覆盖折叠态：导航只留图标，但歌单不藏起来——
+// 直接铺出全部歌单封面，点一下直达详情页，侧栏保持折叠不展开。
 func TestCollapsedSidebarIconsOnly(t *testing.T) {
 	rows := []PlaylistRow{
 		{CloudListID: 1, Title: "自建甲", Kind: "owned", SongCount: 3},
@@ -455,6 +455,9 @@ func TestCollapsedSidebarIconsOnly(t *testing.T) {
 	}
 	s := newTestShell(ShellDeps{
 		MyPlaylists: func(context.Context) ([]PlaylistRow, error) { return rows, nil },
+		PlaylistTracks: func(context.Context, uint64) ([]domain.SearchSong, error) {
+			return nil, nil
+		},
 	})
 	s.loggedIn = true
 	s.libraryState = stateLoaded
@@ -463,26 +466,37 @@ func TestCollapsedSidebarIconsOnly(t *testing.T) {
 	tt := ui.NewTester(ShellView(s), 960, 640)
 	tt.Frame()
 	texts := tt.Texts()
-	for _, hidden := range []string{"自建甲", "收藏乙", "全局搜索"} {
+	for _, hidden := range []string{"全局搜索", "我的歌单", "收藏的歌单"} {
 		for _, text := range texts {
 			if text == hidden {
 				t.Fatalf("折叠侧栏不应再绘制 %q：%v", hidden, texts)
 			}
 		}
 	}
-	for _, entry := range []string{"搜索", "我的歌单", "收藏的歌单", "展开侧栏"} {
+	for _, entry := range []string{"搜索", "展开侧栏", "自建甲", "收藏乙"} {
 		if !tt.HasText(entry) {
-			t.Fatalf("折叠侧栏应保留 %q 图标入口：%v", entry, texts)
+			t.Fatalf("折叠侧栏应保留 %q：%v", entry, texts)
 		}
 	}
-	if err := tt.Click("我的歌单"); err != nil {
-		t.Fatalf("折叠态应可点「我的歌单」图标: %v", err)
+	// 折叠态歌单入口与导航行同一条竖轴（中心都在 32）。
+	nav, okNav := tt.Find("为你推荐")
+	mine, okMine := tt.Find("自建甲")
+	if !okNav || !okMine {
+		t.Fatalf("折叠态缺少导航行或歌单行：nav=%v mine=%v", okNav, okMine)
+	}
+	if nav.X+nav.W/2 != mine.X+mine.W/2 {
+		t.Fatalf("折叠态歌单行与导航行未对齐：nav cx=%v mine cx=%v",
+			nav.X+nav.W/2, mine.X+mine.W/2)
+	}
+	// 点一下直达歌单详情，侧栏保持折叠。
+	if err := tt.Click("自建甲"); err != nil {
+		t.Fatalf("折叠态应可点歌单封面: %v", err)
 	}
 	tt.Frame()
-	if s.sidebarCollapsed || s.mineCollapsed {
-		t.Fatalf("点歌单图标应展开侧栏并展开该组：collapsed=%v mine=%v", s.sidebarCollapsed, s.mineCollapsed)
+	if !s.sidebarCollapsed {
+		t.Fatal("点歌单不应展开侧栏")
 	}
-	if !tt.HasText("全局搜索") || !tt.HasText("自建甲") {
-		t.Fatalf("展开后应恢复搜索框与歌单行：%v", tt.Texts())
+	if s.page != pagePlaylist || s.detailRow.CloudListID != 1 {
+		t.Fatalf("点歌单应直接进详情页：page=%v id=%d", s.page, s.detailRow.CloudListID)
 	}
 }
