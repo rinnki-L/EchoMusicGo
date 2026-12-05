@@ -212,14 +212,14 @@ func (s *Shell) playlistDetailHeader(c *ui.Context, t *ui.Theme, row PlaylistRow
 			s.playlistSortButton(c, t)
 		}
 		if s.canManagePlaylist() && !s.detailBusy {
-			if s.deps.RenamePlaylist != nil {
-				if iconButton(c, iconPencil, "重命名", "重命名歌单").Clicked() {
-					s.beginRename()
-				}
-			}
 			if s.deps.UploadPlaylistCover != nil && s.deps.PickImageFile != nil {
 				if pillButton(c, nil, "更换封面", t.SurfaceHover, t.Text).Clicked() {
 					s.beginUploadCover()
+				}
+			}
+			if s.deps.RenamePlaylist != nil {
+				if iconButton(c, iconPencil, "重命名", "重命名歌单").Clicked() {
+					s.beginRename()
 				}
 			}
 			if s.deps.DeletePlaylist != nil {
