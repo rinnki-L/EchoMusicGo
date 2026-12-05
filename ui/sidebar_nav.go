@@ -204,9 +204,12 @@ func (s *Shell) sidebarAccount(c *ui.Context, t *ui.Theme) {
 			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		return
 	}
-	name := s.nickname
-	if name == "" {
-		name = "已登录"
+	name := s.accountDisplayName()
+	var avatar *ui.Bitmap
+	if url := s.accountAvatarURL(); url != "" {
+		// 与「我的主页」/封面共用缓存：未命中只起一次后台下载，不阻塞本帧。
+		s.covers.request(url)
+		avatar = s.covers.get(url)
 	}
 	btn := ui.ButtonBase(c).FillWidth().Height(40).Padding(0, 8).Gap(10).
 		Radius(RadiusSmall).AlignItems(ui.Center).Justify(ui.Start).Label("账号菜单")
@@ -214,7 +217,7 @@ func (s *Shell) sidebarAccount(c *ui.Context, t *ui.Theme) {
 		btn = btn.Background(s.pal.hover)
 	}
 	btn = btn.Children(func() {
-		ui.Avatar(c, name, nil)
+		ui.Avatar(c, name, avatar)
 		ui.Column(c).Gap(2).Grow(1).Children(func() {
 			ui.Text(c, name).FontSize(BodySize).MaxLines(1)
 			ui.Text(c, "已登录").TextColor(t.TextMuted).FontSize(CaptionSize)

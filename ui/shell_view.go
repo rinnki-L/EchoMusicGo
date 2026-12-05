@@ -27,6 +27,11 @@ func (s *Shell) View(c *ui.Context) {
 	if s.page == pageHome || s.page == pageDaily || s.page == pageCharts {
 		s.ensureDiscovery()
 	}
+	// 侧栏账号区在任意页都要显示真实头像：登录后统一拉一次账号资料
+	// （ensureAccount 自带 stateIdle 守卫，不会每帧发请求）。
+	if s.loggedIn {
+		s.ensureAccount()
+	}
 	if s.page == pageProfile {
 		s.ensureLibrary()
 	}
