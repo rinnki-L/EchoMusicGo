@@ -19,7 +19,6 @@ func (s *Shell) beginPlaylist(row PlaylistRow) uint64 {
 	s.detailTracks = nil
 	s.detailFiles = nil
 	s.detailBase = nil
-	s.detailSort = detailSortDefault
 	s.detailRevision = 0
 	s.detailState = stateLoading
 	s.detailErr = ""

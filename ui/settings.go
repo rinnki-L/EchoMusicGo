@@ -141,11 +141,13 @@ func (s *Shell) appearanceSection(c *ui.Context, k *settingsKit) {
 		})
 		k.row(c, "液态玻璃", "关闭后面板与播放栏改用实色，减少透明合成开销。", func() {
 			if settingSwitch(c, &s.glassOff).Changed() {
+				s.saveUiPrefs()
 				s.refresh()
 			}
 		})
 		k.row(c, "动效", "完整保留全部动效；简洁只留颜色淡入；关闭则不动画。", func() {
 			if k.pick(c, "动效", &s.motionLevel, "完整", "简洁", "关闭") {
+				s.saveUiPrefs()
 				s.refresh()
 			}
 		})
@@ -310,6 +312,19 @@ func (s *Shell) accentPicker(c *ui.Context) {
 			})
 		})
 	})
+}
+
+// saveUiPrefs 保存「液态玻璃 / 动效 / 字体 / 歌单排序」这组界面偏好。
+func (s *Shell) saveUiPrefs() {
+	save := s.deps.SaveUiPrefs
+	if save == nil {
+		s.notice = "界面设置只在本次运行生效"
+		return
+	}
+	if err := save(s.glassOff, s.motionLevel, s.fontFamily, s.detailSort); err != nil {
+		log.Printf("ui: 保存界面偏好失败: %v", err)
+		s.notice = "保存界面设置失败：" + briefReason(err)
+	}
 }
 
 func (s *Shell) saveAppearance() {

@@ -897,6 +897,21 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			prefs.SidebarWidth = width
 			return store.SavePreferences(st, prefs)
 		},
+		LoadUiPrefs: func() (bool, int, string, int, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.GlassOff, prefs.MotionLevel, prefs.FontFamily, prefs.PlaylistSort, err
+		},
+		SaveUiPrefs: func(glassOff bool, motionLevel int, fontFamily string, playlistSort int) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.GlassOff = glassOff
+			prefs.MotionLevel = motionLevel
+			prefs.FontFamily = fontFamily
+			prefs.PlaylistSort = playlistSort
+			return store.SavePreferences(st, prefs)
+		},
 		Quality: func() (string, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.Quality, err

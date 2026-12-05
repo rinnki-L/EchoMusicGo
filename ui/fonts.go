@@ -87,6 +87,7 @@ func (s *Shell) fontPicker(c *ui.Context) {
 							})
 							if row.Clicked() {
 								s.fontFamily = f
+								s.saveUiPrefs()
 								s.closeFontPicker()
 							}
 						}

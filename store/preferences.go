@@ -57,6 +57,13 @@ type Preferences struct {
 	// NpStageStyle 是律动页风格（0 流光 1 云阶 2 倾诉），NpSparks 是火花开关。
 	NpStageStyle int  `json:"np_stage_style,omitempty"`
 	NpSparks     bool `json:"np_sparks,omitempty"`
+	// GlassOff 关闭液态玻璃（面板改实色）；MotionLevel 动效档位 0/1/2；
+	// FontFamily 应用字体族（空串=跟随系统）。
+	GlassOff    bool   `json:"glass_off,omitempty"`
+	MotionLevel int    `json:"motion_level,omitempty"`
+	FontFamily  string `json:"font_family,omitempty"`
+	// PlaylistSort 是歌单详情的排序模式（0 默认 / 1 收藏时间 / 2 歌名 / 3 歌手）。
+	PlaylistSort int `json:"playlist_sort,omitempty"`
 }
 
 // DefaultPreferences 返回缺省偏好。
@@ -84,6 +91,10 @@ type preferencesWire struct {
 	NpScene        *int     `json:"np_scene,omitempty"`
 	NpStageStyle   *int     `json:"np_stage_style,omitempty"`
 	NpSparks       *bool    `json:"np_sparks,omitempty"`
+	GlassOff       *bool    `json:"glass_off,omitempty"`
+	MotionLevel    *int     `json:"motion_level,omitempty"`
+	FontFamily     *string  `json:"font_family,omitempty"`
+	PlaylistSort   *int     `json:"playlist_sort,omitempty"`
 }
 
 // NormalizePlayMode 收敛到四种取值；空串与未知值回落顺序播放。
@@ -154,6 +165,18 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.NpSparks != nil {
 		prefs.NpSparks = *wire.NpSparks
+	}
+	if wire.GlassOff != nil {
+		prefs.GlassOff = *wire.GlassOff
+	}
+	if wire.MotionLevel != nil {
+		prefs.MotionLevel = *wire.MotionLevel
+	}
+	if wire.FontFamily != nil {
+		prefs.FontFamily = *wire.FontFamily
+	}
+	if wire.PlaylistSort != nil {
+		prefs.PlaylistSort = *wire.PlaylistSort
 	}
 	return prefs, nil
 }

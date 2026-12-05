@@ -364,6 +364,11 @@ type ShellDeps struct {
 	LoadSidebarWidth func() (int, error)
 	SaveSidebarWidth func(int) error
 
+	// LoadUiPrefs / SaveUiPrefs 读写「液态玻璃 / 动效 / 字体族 / 歌单排序」
+	// 这组界面偏好；nil 时相关设置只在本次运行生效。
+	LoadUiPrefs func() (glassOff bool, motionLevel int, fontFamily string, playlistSort int, err error)
+	SaveUiPrefs func(glassOff bool, motionLevel int, fontFamily string, playlistSort int) error
+
 	// --- 设置：账号与安全（services.AccountSecurityService 适配）---
 	// DeviceSessions 拉登录设备列表；nil 时区块显示「未接入登录设备服务」。
 	DeviceSessions func(ctx context.Context) ([]DeviceSession, error)
@@ -596,6 +601,24 @@ func NewShell(deps ShellDeps) *Shell {
 			s.sidebarWidth = clampSidebarWidth(float32(w))
 		} else {
 			log.Printf("ui: 读取侧栏宽度偏好失败: %v", err)
+		}
+	}
+	// 界面偏好：液态玻璃 / 动效 / 字体 / 歌单排序；读取失败按默认。
+	if deps.LoadUiPrefs != nil {
+		glass, motion, font, sort, err := deps.LoadUiPrefs()
+		if err != nil {
+			log.Printf("ui: 读取界面偏好失败: %v", err)
+		} else {
+			s.glassOff = glass
+			if motion < 0 || motion > 2 {
+				motion = 0
+			}
+			s.motionLevel = motion
+			s.fontFamily = font
+			if sort < 0 || sort >= len(playlistSortLabels) {
+				sort = detailSortDefault
+			}
+			s.detailSort = sort
 		}
 	}
 	// 关闭到托盘默认开启：读取失败也按开启显示，与实际关闭行为一致

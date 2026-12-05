@@ -93,6 +93,7 @@ func (s *Shell) setDetailSort(mode int) {
 	s.detailSort = mode
 	s.rebuildDetailRows()
 	s.detailList = ui.ListState{}
+	s.saveUiPrefs()
 	s.refresh()
 }
 
