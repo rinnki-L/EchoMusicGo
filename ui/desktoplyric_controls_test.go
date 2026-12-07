@@ -135,6 +135,71 @@ func TestDesktopLyricAlternateAlignment(t *testing.T) {
 	}
 }
 
+func TestDesktopLyricAlternateAnimatesLineChange(t *testing.T) {
+	fp := &fakePlayer{playing: true, pos: 5 * time.Second, dur: time.Minute}
+	s := newTestShell(ShellDeps{Player: fp})
+	s.hasPlaying = true
+	s.nowPlaying = song("1", "晴天")
+	s.lyricsSongID = "1"
+	s.lyricsState = stateLoaded
+	s.lyricDoc = &LyricDoc{Lines: []LyricLine{
+		{At: 0, Text: "第一句歌词"},
+		{At: 20 * time.Second, Text: "第二句歌词"},
+		{At: 40 * time.Second, Text: "第三句歌词"},
+	}}
+	s.desktopLyricSize = 34
+	s.desktopLyricNextLine = true
+	s.desktopLyricLook = "plain"
+	s.desktopLyricAlign = 3
+	tt := ui.NewTester(DesktopLyricsView(s), 900, 220)
+	band := func(y0, y1 int) (int, int) {
+		img := tt.Image()
+		minX, maxX := img.Bounds().Dx(), -1
+		for y := y0; y < y1; y++ {
+			for x := 0; x < img.Bounds().Dx(); x++ {
+				_, _, _, a := img.At(x, y).RGBA()
+				if a > 0x2000 {
+					if x < minX {
+						minX = x
+					}
+					if x > maxX {
+						maxX = x
+					}
+				}
+			}
+		}
+		return minX, maxX
+	}
+	tt.Frame()
+	startMain, _ := band(60, 126)
+	_, startNext := band(140, 185)
+
+	fp.pos = 25 * time.Second
+	tt.Frame() // 过渡起点：视觉仍在旧位置
+	atStartMain, _ := band(60, 126)
+	_, atStartNext := band(140, 185)
+	if atStartMain != startMain || atStartNext != startNext {
+		t.Fatalf("过渡起点应停在旧位置: main %d->%d next %d->%d", startMain, atStartMain, startNext, atStartNext)
+	}
+
+	tt.Advance(50 * time.Millisecond)
+	tt.Frame()
+	midMain, _ := band(60, 126)
+	_, midNext := band(140, 185)
+
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	endMain, _ := band(60, 126)
+	_, endNext := band(140, 185)
+
+	if !(midMain > startMain+8 && midMain < endMain-8) {
+		t.Fatalf("主行过渡中途应既不在起点也不在终点: start=%d mid=%d end=%d", startMain, midMain, endMain)
+	}
+	if !(midNext < startNext-8 && midNext > endNext+8) {
+		t.Fatalf("副行过渡中途应既不在起点也不在终点: start=%d mid=%d end=%d", startNext, midNext, endNext)
+	}
+}
+
 func TestDesktopLyricNextRule(t *testing.T) {
 	if !desktopLyricShowNext("", "下一句", true, false) {
 		t.Fatal("无翻译时应预告下一行")

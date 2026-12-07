@@ -568,6 +568,7 @@ func NewShell(deps ShellDeps) *Shell {
 	}
 	// 字段分散在嵌入子结构里，构造后逐个赋值（s.field 经匿名嵌入提升，读写不变）。
 	s := &Shell{}
+	s.desktopLyricAltIdx = -999
 	s.deps = deps
 	s.update = deps.Update
 	s.page = pageHome

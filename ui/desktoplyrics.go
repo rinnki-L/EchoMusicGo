@@ -46,6 +46,7 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 	translation := s.CurrentLyricTranslation(pos)
 	sung, unsung, hasWords, _ := s.CurrentLyricHighlight(pos)
 	lineIdx := s.lyricIndexAt(pos)
+	s.updateDesktopLyricAltAnim(c, lineIdx)
 
 	hovered := c.Root().Hovered()
 	// 截图用例在没有真实指针的离屏窗口里强制显示工具条；正常运行无此环境变量。
@@ -90,6 +91,10 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 	// 锁定提示最多 1.6s，期间按 100ms 刷新，及时消失。
 	if !s.desktopLyricLockNotice.IsZero() && c.Now().Before(s.desktopLyricLockNotice) {
 		c.After(100 * time.Millisecond)
+	}
+	// 交替换行过渡按帧推进，220ms 内结束。
+	if !s.desktopLyricAltAt.IsZero() && desktopLyricAltProgress(c.Now(), s.desktopLyricAltAt) < 1 {
+		c.After(16 * time.Millisecond)
 	}
 	c.Invalidate()
 }
@@ -264,6 +269,78 @@ func desktopLyricAlignFor(align, lineIdx int) ui.Align {
 	return ui.Center
 }
 
+// updateDesktopLyricAltAnim 在交替模式下记录换行起点；上一句/下一句与
+// 自动前进都会改行号，因此同一入口统一触发。普通对齐不播这段过渡。
+func (s *Shell) updateDesktopLyricAltAnim(c *ui.Context, idx int) {
+	if s.desktopLyricAlign != 3 {
+		s.desktopLyricAltIdx = idx
+		s.desktopLyricAltFrom = idx
+		s.desktopLyricAltAt = time.Time{}
+		return
+	}
+	if s.desktopLyricAltIdx == idx {
+		return
+	}
+	from := s.desktopLyricAltIdx
+	s.desktopLyricAltFrom = from
+	s.desktopLyricAltIdx = idx
+	if from < 0 || idx < 0 {
+		s.desktopLyricAltAt = time.Time{}
+		return
+	}
+	s.desktopLyricAltAt = c.Now()
+}
+
+const desktopLyricAltDuration = 220 * time.Millisecond
+
+// desktopLyricAltProgress 返回 0..1 的 easeOut 进度；没有过渡或已经结束
+// 时返回 1。
+func desktopLyricAltProgress(now, at time.Time) float32 {
+	if at.IsZero() {
+		return 1
+	}
+	p := float32(now.Sub(at)) / float32(desktopLyricAltDuration)
+	if p <= 0 {
+		return 0
+	}
+	if p >= 1 {
+		return 1
+	}
+	// easeOutCubic：起步快、收尾稳，220ms 内完成。
+	return 1 - (1-p)*(1-p)*(1-p)
+}
+
+// desktopLyricAlignX 是文字在可用宽度里的起点。
+func desktopLyricAlignX(align ui.Align, textW, areaW float32) float32 {
+	if textW > areaW {
+		textW = areaW
+	}
+	switch align {
+	case ui.Center:
+		return (areaW - textW) / 2
+	case ui.End:
+		return areaW - textW
+	}
+	return 0
+}
+
+// desktopLyricSlideOffset 是过渡中的瞬时位移：k=0 时文字停在旧对齐位置，
+// k=1 时回到新对齐位置；只用于交替模式下主行/副行各自朝目标移动。
+func desktopLyricSlideOffset(from, to ui.Align, textW, areaW float32, k float32) float32 {
+	if k >= 1 {
+		return 0
+	}
+	return (desktopLyricAlignX(from, textW, areaW) - desktopLyricAlignX(to, textW, areaW)) * (1 - k)
+}
+
+func desktopLyricLineWidth(c *ui.Context, text string, size float32, weight int) float32 {
+	if text == "" {
+		return 0
+	}
+	w, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: weight})
+	return w
+}
+
 // desktopLyricShowNext 按 Cloudy 规则决定下一行：有翻译时只显示翻译，
 // 打开「译+下行」后才同时追加下一行。
 func desktopLyricShowNext(translation, next string, preview, nextAlways bool) bool {
@@ -332,6 +409,29 @@ func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, nex
 					weight = 700
 				}
 				edgeWidth := max(float32(1), size*0.045)
+				winW, _ := c.Size()
+				areaW := winW - 36
+				if look.pill.A > 0 {
+					areaW -= 56
+				}
+				k := desktopLyricAltProgress(c.Now(), s.desktopLyricAltAt)
+				animateAlt := s.desktopLyricAlign == 3 && k < 1 && !s.desktopLyricAltAt.IsZero()
+				fromMain := desktopLyricAlignFor(3, s.desktopLyricAltFrom)
+				moveMain, moveTranslation, moveNext := float32(0), float32(0), float32(0)
+				if animateAlt {
+					moveMain = desktopLyricSlideOffset(fromMain, align,
+						desktopLyricLineWidth(c, line, size, weight), areaW, k)
+					if translation != "" {
+						moveTranslation = desktopLyricSlideOffset(fromMain, align,
+							desktopLyricLineWidth(c, translation, nextSize, weight), areaW, k)
+					}
+					if desktopLyricShowNext(translation, next, s.desktopLyricNextLine, s.desktopLyricNextAlways) {
+						fromSecondary := desktopLyricSecondaryAlign(fromMain, true)
+						toSecondary := desktopLyricSecondaryAlign(align, true)
+						moveNext = desktopLyricSlideOffset(fromSecondary, toSecondary,
+							desktopLyricLineWidth(c, next, nextSize, weight), areaW, k)
+					}
+				}
 				if !hasWords {
 					// 没有逐字片段（纯 LRC）：整行大字高亮，与旧行为一致。
 					txt := ui.Text(c, line).FontSize(size).FontWeight(weight).TextAlign(align).
@@ -342,6 +442,7 @@ func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, nex
 					if look.edge.A > 0 {
 						txt = txt.TextStroke(edgeWidth, look.edge)
 					}
+					txt = txt.Translate(moveMain, 0)
 				} else {
 					// 有逐字片段：已唱的字实色加粗，未唱的字暗色。
 					rt := ui.RichText(c,
@@ -351,19 +452,21 @@ func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, nex
 					if look.edge.A > 0 {
 						rt = rt.TextStroke(edgeWidth, look.edge)
 					}
+					rt = rt.Translate(moveMain, 0)
 				}
-				renderSecondary := func(text string, at ui.Align) {
+				renderSecondary := func(text string, at ui.Align, shift float32) {
 					under := ui.Text(c, text).FontSize(nextSize).TextAlign(at).MaxLines(1).
 						LineHeight(1.25).FillWidth().TextColor(look.second)
 					if look.edge.A > 0 {
 						under = under.TextStroke(max(float32(1), nextSize*0.05), look.edge)
 					}
+					under = under.Translate(shift, 0)
 				}
 				if translation != "" {
-					renderSecondary(translation, align)
+					renderSecondary(translation, align, moveTranslation)
 				}
 				if desktopLyricShowNext(translation, next, s.desktopLyricNextLine, s.desktopLyricNextAlways) {
-					renderSecondary(next, desktopLyricSecondaryAlign(align, s.desktopLyricAlign == 3))
+					renderSecondary(next, desktopLyricSecondaryAlign(align, s.desktopLyricAlign == 3), moveNext)
 				}
 			}
 		})

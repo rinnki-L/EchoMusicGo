@@ -501,7 +501,12 @@ type shellSettings struct {
 	// 在屏幕上下半区切换，跨中线 24px 才换边，避免拖动时来回跳。
 	desktopLyricToolsUnder bool
 	// desktopLyricMore 是「更多」弹层是否展开。
-	desktopLyricMore      bool
+	desktopLyricMore bool
+	// 交替对齐的换行过渡：AltIdx 是上一帧行号，AltFrom 是换行前行号，
+	// AltAt 是过渡起点（零值表示不播）。
+	desktopLyricAltIdx    int
+	desktopLyricAltFrom   int
+	desktopLyricAltAt     time.Time
 	desktopLyricWidth     int
 	desktopLyricHeight    int
 	desktopLyricResizing  bool
