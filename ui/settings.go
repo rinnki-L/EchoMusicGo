@@ -381,12 +381,15 @@ func (s *Shell) chooseLyricSkin(key string) {
 	save := s.deps.SaveLyricSkin
 	if save == nil {
 		s.notice = "歌词皮肤只在本次运行生效"
+		s.refresh()
 		return
 	}
 	if err := save(key); err != nil {
 		log.Printf("ui: 保存歌词皮肤失败: %v", err)
 		s.notice = "保存歌词皮肤失败：" + briefReason(err)
 	}
+	// 设置页与桌面歌词浮窗同处一个 Shell：立即刷新，歌词颜色马上跟着变。
+	s.refresh()
 }
 
 // desktopLyricSection 是桌面歌词：字号、锁定与窗口尺寸，调整后立即生效并落盘。

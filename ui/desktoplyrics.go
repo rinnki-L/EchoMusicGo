@@ -85,8 +85,14 @@ func (s *Shell) desktopLyricBody(c *ui.Context, line, next string, ok bool, sung
 		lineColor = ui.RGBA(16, 16, 16, 0.95)
 		nextColor = ui.RGBA(40, 40, 40, 0.60)
 	}
-	if col, ok := lyricSkinLineColor(s.lyricSkin, t.Dark); ok {
-		lineColor = col
+	if sung, unplayed, ok := lyricSkinLineColors(s.lyricSkin, t.Dark); ok {
+		lineColor, nextColor = sung, unplayed
+	} else if s.lyricSkin == "cover" && s.hasPlaying && s.covers != nil {
+		// 跟随封面：与主题的封面强调色同源，已唱/未唱同一色相不同明度。
+		if accent, ok := s.covers.accent(s.nowPlaying.CoverURL); ok {
+			lineColor = accent
+			nextColor = accent.Alpha(0.60)
+		}
 	}
 
 	size := float32(s.desktopLyricSize)

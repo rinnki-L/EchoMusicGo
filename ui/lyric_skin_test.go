@@ -89,3 +89,19 @@ func TestSettingsPageShowsLyricSkin(t *testing.T) {
 		t.Fatalf("设置页缺少歌词皮肤入口：%q", tt.Texts())
 	}
 }
+
+func TestLyricSkinLineColorsFollowSkin(t *testing.T) {
+	sung, unplayed, ok := lyricSkinLineColors("gold", true)
+	if !ok || sung != ui.Hex("#F2C879") {
+		t.Fatalf("暖金深色已唱色 = %v ok=%v", sung, ok)
+	}
+	if unplayed.A == 0 || unplayed.A >= sung.A {
+		t.Fatalf("暖金未唱应为同色半透明: %v (sung A=%d)", unplayed, sung.A)
+	}
+	if _, _, ok := lyricSkinLineColors("cover", true); ok {
+		t.Fatal("cover 不应由固定色表指定")
+	}
+	if _, _, ok := lyricSkinLineColors("mono", true); ok {
+		t.Fatal("mono 应回退主题黑白")
+	}
+}

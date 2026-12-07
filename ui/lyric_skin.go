@@ -79,17 +79,21 @@ func lyricSkinSungColor(key string, white ui.Color) (ui.Color, bool) {
 	return d.dark, true
 }
 
-// lyricSkinLineColor 返回桌面歌词已唱/整行的颜色；cover 不指定。
-func lyricSkinLineColor(key string, dark bool) (ui.Color, bool) {
+// lyricSkinLineColors 返回桌面歌词已唱（高亮）与未唱/下一行的颜色；cover
+// 不指定（由调用方拿封面强调色），mono 也不指定（用主题黑白）。
+func lyricSkinLineColors(key string, dark bool) (sung, unplayed ui.Color, ok bool) {
 	d := lyricSkinAt(lyricSkinIndex(key))
-	if !d.tint {
-		return ui.Color{}, false
-	}
-	if d.key == "mono" {
-		return ui.Color{}, false
+	if !d.tint || d.key == "mono" {
+		return ui.Color{}, ui.Color{}, false
 	}
 	if dark {
-		return d.dark, true
+		return d.dark, d.dark.Alpha(0.60), true
 	}
-	return d.light, true
+	return d.light, d.light.Alpha(0.60), true
+}
+
+// lyricSkinLineColor 返回桌面歌词已唱/整行的颜色；cover 不指定。
+func lyricSkinLineColor(key string, dark bool) (ui.Color, bool) {
+	sung, _, ok := lyricSkinLineColors(key, dark)
+	return sung, ok
 }
