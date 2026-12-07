@@ -123,7 +123,8 @@ func (s *Shell) libraryPage(c *ui.Context) {
 			line := fmt.Sprintf("%s  ·  %s  ·  %d 首", row.Title, kind, row.SongCount)
 			body := ui.Row(c).FillWidth().Gap(8).Padding(2, 6).
 				Radius(CardRadius).Label(line)
-			body = body.Background(rowHoverBackground(t, false, body.Hovered()))
+			body = body.Background(body.AnimateColor("bg",
+				rowHoverBackground(t, false, body.Hovered()), motionAnim(motionHover)))
 			body = body.OnClick(func() { s.openPlaylist(rows[idx]) })
 			body.Children(func() {
 				s.coverElem(c, row.CoverURL, 40, 40, CoverMedia)

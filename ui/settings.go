@@ -126,12 +126,12 @@ func (s *Shell) settingsPage(c *ui.Context) {
 // 切换立即生效并落盘（deps.LoadAppearance/SaveAppearance 存在时）。
 func (s *Shell) appearanceSection(c *ui.Context, k *settingsKit) {
 	k.group(c, "外观", func() {
-		k.row(c, "主题", "跟随系统时随桌面亮暗变化", func() {
+		k.row(c, "主题", "", func() {
 			if k.pick(c, "主题", &s.themePick, "跟随系统", "亮色", "暗色") {
 				s.chooseTheme(s.themePick)
 			}
 		})
-		k.rowWrap(c, "强调色", "默认网易云红；可选桌面、封面或自定义", func() {
+		k.rowWrap(c, "强调色", "", func() {
 			for _, sw := range s.accentChoices(c) {
 				selected := ui.Color{}
 				if sw.value == s.accentHex || (sw.custom && accentIsCustom(s.accentHex)) {
@@ -152,19 +152,19 @@ func (s *Shell) appearanceSection(c *ui.Context, k *settingsKit) {
 				}
 			}
 		})
-		k.row(c, "液态玻璃", "关闭后面板与播放栏改用实色，减少透明合成开销。", func() {
+		k.row(c, "液态玻璃", "", func() {
 			if settingSwitch(c, &s.glassOff).Changed() {
 				s.saveUiPrefs()
 				s.refresh()
 			}
 		})
-		k.row(c, "动效", "完整保留全部动效；简洁只留颜色淡入；关闭则不动画。", func() {
+		k.row(c, "动效", "", func() {
 			if k.pick(c, "动效", &s.motionLevel, "完整", "简洁", "关闭") {
 				s.saveUiPrefs()
 				s.refresh()
 			}
 		})
-		k.row(c, "字体", "选择应用字体；默认跟随系统。", func() {
+		k.row(c, "字体", "", func() {
 			settingChoose(c, fontLabel(s.fontFamily), func() { s.openFontPicker() })
 		})
 	})
@@ -354,12 +354,11 @@ func (s *Shell) saveAppearance() {
 
 // lyricSkinSection 是歌词皮肤：只改歌词高亮与桌面歌词配色，选中即保存。
 func (s *Shell) lyricSkinSection(c *ui.Context, k *settingsKit) {
-	k.row(c, "歌词皮肤", "只改歌词高亮与歌词窗口的配色，不影响主题。", func() {
+	k.row(c, "歌词皮肤", "", func() {
 		if k.pick(c, "歌词皮肤", &s.lyricSkinPick, lyricSkinLabels()...) {
 			s.chooseLyricSkin(lyricSkinAt(s.lyricSkinPick).key)
 		}
 	})
-	k.stateRow(c, "当前状态", "当前："+lyricSkinLabel(s.lyricSkin))
 }
 
 // chooseLyricSkin 立即应用并保存歌词皮肤。
@@ -380,17 +379,16 @@ func (s *Shell) chooseLyricSkin(key string) {
 
 // convertSection 是简繁转换设置：一个档位选择（关闭/简→繁/…），选中即保存。
 func (s *Shell) convertSection(c *ui.Context, k *settingsKit) {
-	k.row(c, "简繁转换", "把歌词按所选档位转换，选中即保存；关闭时保持原文。", func() {
+	k.row(c, "简繁转换", "", func() {
 		if k.pick(c, "简繁转换", &s.convertPick, convertLabels...) {
 			s.chooseConvertPick(s.convertPick)
 		}
 	})
-	k.stateRow(c, "当前状态", "当前："+convertLabel(s.convertProfile))
 }
 
 // desktopLyricSection 是桌面歌词字号设置，调整后立即生效并落盘。
 func (s *Shell) desktopLyricSection(c *ui.Context, k *settingsKit) {
-	k.row(c, "桌面歌词字号", "调整独立桌面歌词窗口的主行大小。", func() {
+	k.row(c, "桌面歌词字号", "", func() {
 		v := float64(s.desktopLyricSize)
 		sl := ui.Slider(c, &v, 16, 72).Width(180).Label("桌面歌词字号")
 		if sl.Changed() {
@@ -410,7 +408,7 @@ func (s *Shell) desktopLyricSection(c *ui.Context, k *settingsKit) {
 }
 
 func (s *Shell) qualitySection(c *ui.Context, k *settingsKit) {
-	k.row(c, "默认音质", "选中即保存，下一次取址生效；该曲目没有此档时自动降级。", func() {
+	k.row(c, "默认音质", "", func() {
 		// 档位较多（酷狗官方 6 档），用下拉而不是分段控件，避免挤爆行宽。
 		var btn ui.Element
 		btn = settingChoose(c, qualityLabel(s.quality), func() {
@@ -418,7 +416,6 @@ func (s *Shell) qualitySection(c *ui.Context, k *settingsKit) {
 			s.openQualityMenu(bd.X, bd.Y+bd.H+4)
 		})
 	})
-	k.stateRow(c, "当前状态", "当前："+qualityLabel(s.quality))
 }
 
 // openQualityMenu 打开音质档位菜单。
@@ -440,13 +437,13 @@ func (s *Shell) openQualityMenu(x, y float32) {
 
 // playbackBehaviorSection 是「启动恢复上次播放 / 切歌淡入淡出」两个开关。
 func (s *Shell) playbackBehaviorSection(c *ui.Context, k *settingsKit) {
-	k.row(c, "启动恢复上次播放", "重新打开应用时恢复上次的播放队列与进度。", func() {
+	k.row(c, "启动恢复上次播放", "", func() {
 		if settingSwitch(c, &s.playbackResume).Changed() {
 			s.savePlaybackBehavior()
 			s.refresh()
 		}
 	})
-	k.row(c, "切歌淡入淡出", "切歌与暂停时音量平滑淡入淡出。", func() {
+	k.row(c, "切歌淡入淡出", "", func() {
 		if settingSwitch(c, &s.playbackFade).Changed() {
 			if s.deps.SetPlaybackFade != nil {
 				s.deps.SetPlaybackFade(s.playbackFade)
@@ -469,7 +466,7 @@ func (s *Shell) savePlaybackBehavior() {
 }
 
 func (s *Shell) volumeSection(c *ui.Context, k *settingsKit) {
-	k.row(c, "音量", "拖动立即生效，松手后保存。", func() {
+	k.row(c, "音量", "", func() {
 		vol := ui.Slider(c, &s.volume, 0, 1).Width(180).Label("音量")
 		if vol.Changed() {
 			s.volume = clampUnit(s.volume)
@@ -556,8 +553,6 @@ func (s *Shell) diagnosticsSection(c *ui.Context, t *ui.Theme) {
 	}
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		ui.Text(c, "诊断").FontSize(SectionSize).Bold()
-		ui.Text(c, "日志与崩溃记录只保存在本机，不会自动上传；导出内容经脱敏处理。").
-			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			if iconButton(c, iconRefresh, "刷新崩溃记录", "重新读取本地崩溃记录").Clicked() {
@@ -650,15 +645,13 @@ func (s *Shell) exportDiagnostic() {
 //
 // 关闭决策在 main.go：这里只改偏好，下一次关闭主窗才按新值走。
 func (s *Shell) traySection(c *ui.Context, k *settingsKit) {
-	k.row(c, "最小化到托盘",
-		"开启后只隐藏窗口，音乐继续播放；真正退出走托盘菜单的「退出」。",
-		func() {
-			// 标签与开关同属一行可点区域，点文字也能切换。
-			cb := ui.Checkbox(c, &s.closeToTray, "关闭主窗口时最小化到托盘")
-			if cb.Changed() {
-				s.setCloseToTray(s.closeToTray)
-			}
-		})
+	k.row(c, "最小化到托盘", "", func() {
+		// 标签与开关同属一行可点区域，点文字也能切换。
+		cb := ui.Checkbox(c, &s.closeToTray, "关闭主窗口时最小化到托盘")
+		if cb.Changed() {
+			s.setCloseToTray(s.closeToTray)
+		}
+	})
 }
 
 // setCloseToTray 应用并保存开关；失败只提示，不改变已显示的状态。
@@ -683,7 +676,7 @@ func (s *Shell) setCloseToTray(on bool) {
 
 // windowSection 只在接线层提供了窗口动作时出现，避免假入口。
 func (s *Shell) windowSection(c *ui.Context, k *settingsKit) {
-	k.row(c, "独立窗口", "迷你播放器与桌面歌词是独立窗口，可在这里开合。", func() {
+	k.row(c, "独立窗口", "", func() {
 		if s.deps.ToggleMini != nil {
 			if iconButton(c, iconPictureInPicture, "迷你播放器", "打开迷你播放器").Clicked() {
 				s.deps.ToggleMini()
@@ -709,7 +702,7 @@ func (s *Shell) privacySection(c *ui.Context, k *settingsKit) {
 	}
 	k.group(c, "隐私与数据", func() {
 		if s.deps.ClearSearchHistory != nil {
-			k.row(c, "搜索历史", "清除本机保存的搜索关键词", func() {
+			k.row(c, "搜索历史", "", func() {
 				if pillButton(c, nil, "清空", k.t.SurfaceHover, k.t.Text).Clicked() {
 					if err := s.deps.ClearSearchHistory(); err != nil {
 						s.notice = "清空搜索历史失败：" + briefReason(err)
@@ -723,7 +716,7 @@ func (s *Shell) privacySection(c *ui.Context, k *settingsKit) {
 			})
 		}
 		if s.deps.ClearPlayHistory != nil {
-			k.row(c, "播放历史", "清除本机记录的播放历史", func() {
+			k.row(c, "播放历史", "", func() {
 				if pillButton(c, nil, "清空", k.t.SurfaceHover, k.t.Text).Clicked() {
 					clear := s.deps.ClearPlayHistory
 					go func() {
@@ -749,8 +742,6 @@ func (s *Shell) privacySection(c *ui.Context, k *settingsKit) {
 func (s *Shell) shortcutSection(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
 		ui.Text(c, "快捷键").FontSize(SectionSize).Bold()
-		ui.Text(c, "窗口内快捷键（输入框聚焦时不触发），点右侧可自定义：").
-			TextColor(t.TextMuted).FontSize(CaptionSize)
 		for i := range shortcutBindings {
 			i := i
 			b := shortcutBindings[i]

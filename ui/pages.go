@@ -78,11 +78,13 @@ func (s *Shell) songRow(c *ui.Context, t *ui.Theme, row SearchRow, index int, nu
 	body := ui.Row(c).FillWidth().Height(54).Gap(10).Padding(0, 8).
 		Radius(CardRadius).Label(line)
 	playTone := playing && pick == nil
-	body = body.Background(rowHoverBackground(t, playTone, body.Hovered()))
+	bg := rowHoverBackground(t, playTone, body.Hovered())
+	if pick != nil && pick.selected {
+		bg = selectedTone(t.Accent)
+	}
+	// hover / 正在播放的底色淡入，与按钮 hover 同一时长（motionOff 时瞬变）。
+	body = body.Background(body.AnimateColor("bg", bg, motionAnim(motionHover)))
 	if pick != nil {
-		if pick.selected {
-			body = body.Background(selectedTone(t.Accent))
-		}
 		if pick.onToggle != nil {
 			body = body.OnClick(pick.onToggle)
 		}

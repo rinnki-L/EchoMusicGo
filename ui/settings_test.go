@@ -133,7 +133,7 @@ func TestSettingsPageRender(t *testing.T) {
 	tt.Frame()
 
 	for _, want := range []string{
-		"设置", "默认音质", "标准", "当前：标准",
+		"设置", "默认音质", "标准",
 		"音量", "存储目录", "/tmp/echo-store", "资料库文件",
 		"/tmp/echo-store/library.db", "当前账号", "阿林",
 		"版本", "echo-music-go test-build",

@@ -53,11 +53,11 @@ func (s *Shell) sidebarNavRow(c *ui.Context, t *ui.Theme, icon *ui.SVG, label st
 	} else {
 		btn = btn.FillWidth().Gap(10).Padding(0, 10)
 	}
-	if active {
-		btn = btn.Background(s.pal.hover)
-	} else if btn.Hovered() {
-		btn = btn.Background(s.pal.hover)
+	bg := ui.Transparent
+	if active || btn.Hovered() {
+		bg = s.pal.hover
 	}
+	btn = btn.Background(btn.AnimateColor("bg", bg, motionAnim(motionHover)))
 	iconColor := t.TextMuted
 	textColor := t.Text
 	if active {
@@ -150,9 +150,11 @@ func (s *Shell) sidebarCollapsedPlaylistRow(c *ui.Context, t *ui.Theme, row Play
 	active := s.page == pagePlaylist && s.detailRow.CloudListID == row.CloudListID
 	btn := ui.ButtonBase(c).FillWidth().Height(36).Justify(ui.Center).
 		AlignItems(ui.Center).Radius(RadiusSmall).Label(row.Title)
+	bg := ui.Transparent
 	if active || btn.Hovered() {
-		btn = btn.Background(s.pal.hover)
+		bg = s.pal.hover
 	}
+	btn = btn.Background(btn.AnimateColor("bg", bg, motionAnim(motionHover)))
 	btn = btn.Tooltip(row.Title)
 	btn = btn.Children(func() {
 		cover := s.coverElem(c, row.CoverURL, 26, 26, CoverMedia)
@@ -170,9 +172,11 @@ func (s *Shell) sidebarCollapsedPlaylistRow(c *ui.Context, t *ui.Theme, row Play
 // 比导航区的图标按钮小一号，200 宽时不会把组标题挤成两行。
 func (s *Shell) sidebarToolButton(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element {
 	b := ui.ButtonBase(c).Size(24, 24).Center().Radius(999).Label(label)
+	bg := ui.Transparent
 	if b.Hovered() {
-		b = b.Background(s.pal.hover)
+		bg = s.pal.hover
 	}
+	b = b.Background(b.AnimateColor("bg", bg, motionAnim(motionHover)))
 	b = b.Tooltip(tip)
 	return b.Children(func() {
 		ui.Icon(c, icon).Size(14, 14).TextColor(c.Theme().TextMuted)
@@ -186,9 +190,11 @@ func (s *Shell) sidebarGroup(c *ui.Context, t *ui.Theme, title string, rows []Pl
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(2).Children(func() {
 			toggle := ui.ButtonBase(c).Grow(1).Height(28).Padding(0, 10).Gap(6).
 				Radius(RadiusSmall).AlignItems(ui.Center).Label(title)
+			tgBG := ui.Transparent
 			if toggle.Hovered() {
-				toggle = toggle.Background(t.Surface)
+				tgBG = t.Surface
 			}
+			toggle = toggle.Background(toggle.AnimateColor("bg", tgBG, motionAnim(motionHover)))
 			toggle = toggle.Children(func() {
 				ui.Text(c, title).TextColor(t.TextMuted).FontSize(11.5).FontWeight(600).
 					SingleLine()
@@ -251,11 +257,11 @@ func (s *Shell) sidebarPlaylistRow(c *ui.Context, t *ui.Theme, row PlaylistRow) 
 	active := s.page == pagePlaylist && s.detailRow.CloudListID == row.CloudListID
 	btn := ui.ButtonBase(c).FillWidth().Height(36).Padding(0, 10).Gap(10).
 		Radius(RadiusSmall).Label(row.Title)
-	if active {
-		btn = btn.Background(s.pal.hover)
-	} else if btn.Hovered() {
-		btn = btn.Background(s.pal.hover)
+	bg := ui.Transparent
+	if active || btn.Hovered() {
+		bg = s.pal.hover
 	}
+	btn = btn.Background(btn.AnimateColor("bg", bg, motionAnim(motionHover)))
 	iconColor := t.TextMuted
 	textColor := t.Text
 	if active {
@@ -295,9 +301,11 @@ func (s *Shell) sidebarAccount(c *ui.Context, t *ui.Theme) {
 	if s.sidebarCollapsed {
 		btn = btn.Padding(0).Gap(0).Justify(ui.Center)
 	}
+	bg := ui.Transparent
 	if btn.Hovered() {
-		btn = btn.Background(s.pal.hover)
+		bg = s.pal.hover
 	}
+	btn = btn.Background(btn.AnimateColor("bg", bg, motionAnim(motionHover)))
 	btn = btn.Children(func() {
 		ui.Avatar(c, name, avatar)
 		if s.sidebarCollapsed {

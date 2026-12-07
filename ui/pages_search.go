@@ -232,11 +232,11 @@ func (s *Shell) searchRows(c *ui.Context, t *ui.Theme) {
 		playing := row.Song.ID == playingID
 		selected := selecting && s.isSelected(idx)
 		body := ui.Row(c).FillWidth().Gap(2).Padding(6, 8).Radius(ControlRadius)
+		bg := rowHoverBackground(t, playing && !selecting, body.Hovered())
 		if selected {
-			body = body.Background(selectedTone(t.Accent))
-		} else {
-			body = body.Background(rowHoverBackground(t, playing && !selecting, body.Hovered()))
+			bg = selectedTone(t.Accent)
 		}
+		body = body.Background(body.AnimateColor("bg", bg, motionAnim(motionHover)))
 		body.Children(func() {
 			if selecting {
 				selectionCheck(c, t, selected)

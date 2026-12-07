@@ -61,10 +61,6 @@ func lyricSkinLabels() []string {
 	return out
 }
 
-func lyricSkinLabel(key string) string {
-	return lyricSkinAt(lyricSkinIndex(key)).label
-}
-
 // lyricSkinSungColor 返回 Now Playing 已唱片段的颜色；cover 不指定（用封面
 // accent 混白），由调用方继续沿用原逻辑。
 func lyricSkinSungColor(key string, white ui.Color) (ui.Color, bool) {

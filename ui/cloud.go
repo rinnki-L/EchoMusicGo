@@ -322,7 +322,8 @@ func (s *Shell) cloudTrackRows(c *ui.Context, t *ui.Theme, list *ui.ListState, r
 		idx := i
 		playing := playingID != "" && track.Song.ID == playingID
 		body := ui.Row(c).FillWidth().Gap(6).Padding(4, 8).Radius(ControlRadius)
-		body = body.Background(rowHoverBackground(t, playing, body.Hovered()))
+		body = body.Background(body.AnimateColor("bg",
+			rowHoverBackground(t, playing, body.Hovered()), motionAnim(motionHover)))
 		body.Children(func() {
 			line := fmt.Sprintf("%d. %s  ·  %s", i+1, songTitle(track.Song), artistsOf(track.Song))
 			if track.Song.AlbumTitle != nil && *track.Song.AlbumTitle != "" {

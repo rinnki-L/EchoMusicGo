@@ -2,6 +2,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -38,6 +39,8 @@ func TestTrackRowHoverChangesSurface(t *testing.T) {
 	// 第一行左边缘 (24,30)：避开 14 圆角，也避开从 x=28 开始的封面。
 	before := pixelAt(tt.Image(), 24, 30)
 	tt.Move(120, 34)
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond) // hover 底色淡入（motionHover）走完
 	tt.Frame()
 	after := pixelAt(tt.Image(), 24, 30)
 	if before == after {
