@@ -85,6 +85,22 @@ func TestMain(m *testing.M) {
 			shot("align-left", func() { s.lyricSkin = "gold"; s.desktopLyricAlign = 1 })
 			shot("align-center", func() { s.desktopLyricAlign = 0 })
 			shot("align-right", func() { s.desktopLyricAlign = 2 })
+			shot("align-alternate-even", func() { s.desktopLyricAlign = 3; fp.pos = 5 * time.Second })
+			shot("align-alternate-odd", func() { s.desktopLyricAlign = 3; fp.pos = 25 * time.Second })
+			shot("next-translation-only", func() {
+				s.desktopLyricAlign = 0
+				s.desktopLyricNextAlways = false
+				s.lyricDoc.Lines[0].Translation = "这一句的译文，用来验证有翻译时的副行规则"
+				fp.pos = 5 * time.Second
+			})
+			shot("next-translation-and-next", func() {
+				s.desktopLyricNextAlways = true
+			})
+			shot("more-panel", func() {
+				s.lyricDoc.Lines[0].Translation = ""
+				s.desktopLyricNextAlways = false
+				s.desktopLyricMore = true
+			})
 			mygo.App.Quit()
 		}()
 	})

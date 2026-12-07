@@ -23,6 +23,9 @@ import (
 type LyricLine struct {
 	At   time.Duration
 	Text string
+	// Translation 是该行译文；当前酷狗歌词服务未提供，保留给接入后的桌面
+	// 歌词「有翻译时也显示下一行」规则。
+	Translation string
 	// Words 是行内逐字片段（KRC 的 <off,dur,flag>词），At 与 LyricLine.At
 	// 同一时间轴。纯 LRC/纯文本没有逐字数据，为 nil。
 	Words []LyricWord
@@ -190,6 +193,15 @@ func lyricLineSpans(line LyricLine, position time.Duration) (sung, unsung string
 // CurrentLyricHighlight 返回 position 处当前行的「已唱 / 未唱」两段文本，
 // 以及该行是否带逐字片段；没有歌词/未加载时 ok=false。纯 LRC 没有逐字
 // 片段（hasWords=false），两个歌词视图据此决定是否只做整行高亮。
+// CurrentLyricTranslation 返回 position 处当前行的译文；没有译文为空串。
+func (s *Shell) CurrentLyricTranslation(position time.Duration) string {
+	idx := s.lyricIndexAt(position)
+	if idx < 0 {
+		return ""
+	}
+	return s.lyricDoc.Lines[idx].Translation
+}
+
 func (s *Shell) CurrentLyricHighlight(position time.Duration) (sung, unsung string, hasWords, ok bool) {
 	idx := s.lyricIndexAt(position)
 	if idx < 0 {

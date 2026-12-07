@@ -69,8 +69,10 @@ type Preferences struct {
 	DesktopLyricSize int `json:"desktop_lyric_size,omitempty"`
 	// 桌面歌词的显示方式：下一行预览、加粗、对齐（0 居中 / 1 左 / 2 右 / 3 交替）。
 	DesktopLyricNextLine bool `json:"desktop_lyric_next_line"`
-	DesktopLyricBold     bool `json:"desktop_lyric_bold"`
-	DesktopLyricAlign    int  `json:"desktop_lyric_align,omitempty"`
+	// DesktopLyricNextAlways 是有翻译时仍显示下一行；默认按 Cloudy 规则只显示翻译。
+	DesktopLyricNextAlways bool `json:"desktop_lyric_next_always,omitempty"`
+	DesktopLyricBold       bool `json:"desktop_lyric_bold"`
+	DesktopLyricAlign      int  `json:"desktop_lyric_align,omitempty"`
 	// DesktopLyricLook 是桌面歌词背景样式（glass/light/outline/color/plain）。
 	DesktopLyricLook   string `json:"desktop_lyric_look,omitempty"`
 	DesktopLyricWidth  int    `json:"desktop_lyric_width,omitempty"`
@@ -130,6 +132,7 @@ type preferencesWire struct {
 	PlaylistSort            *int               `json:"playlist_sort,omitempty"`
 	DesktopLyricSize        *int               `json:"desktop_lyric_size,omitempty"`
 	DesktopLyricNextLine    *bool              `json:"desktop_lyric_next_line,omitempty"`
+	DesktopLyricNextAlways  *bool              `json:"desktop_lyric_next_always,omitempty"`
 	DesktopLyricBold        *bool              `json:"desktop_lyric_bold,omitempty"`
 	DesktopLyricAlign       *int               `json:"desktop_lyric_align,omitempty"`
 	DesktopLyricLook        *string            `json:"desktop_lyric_look,omitempty"`
@@ -239,12 +242,15 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	if wire.DesktopLyricNextLine != nil {
 		prefs.DesktopLyricNextLine = *wire.DesktopLyricNextLine
 	}
+	if wire.DesktopLyricNextAlways != nil {
+		prefs.DesktopLyricNextAlways = *wire.DesktopLyricNextAlways
+	}
 	if wire.DesktopLyricBold != nil {
 		prefs.DesktopLyricBold = *wire.DesktopLyricBold
 	}
 	if wire.DesktopLyricAlign != nil {
 		align := *wire.DesktopLyricAlign
-		if align < 0 || align > 2 {
+		if align < 0 || align > 3 {
 			align = 0
 		}
 		prefs.DesktopLyricAlign = align

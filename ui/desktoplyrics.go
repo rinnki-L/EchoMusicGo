@@ -43,6 +43,7 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 		playing = s.player.Playing()
 	}
 	line, next, ok := s.CurrentLyricLine(pos)
+	translation := s.CurrentLyricTranslation(pos)
 	sung, unsung, hasWords, _ := s.CurrentLyricHighlight(pos)
 	lineIdx := s.lyricIndexAt(pos)
 
@@ -64,7 +65,7 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 		pane = pane.Radius(CardRadius).Border(1, t.Accent.Alpha(0.35))
 	}
 	pane.Children(func() {
-		s.desktopLyricBody(c, look, line, next, ok, lineIdx, sung, unsung, hasWords, playing)
+		s.desktopLyricBody(c, look, line, next, translation, ok, lineIdx, sung, unsung, hasWords, playing)
 		s.desktopLyricToolbar(c, hovered, locked, playing, s.desktopLyricToolsUnder)
 		if s.desktopLyricMore && !locked {
 			s.desktopLyricMorePanel(c, look)
@@ -251,12 +252,31 @@ func desktopLyricAlignFor(align, lineIdx int) ui.Align {
 		return ui.Start
 	case 2:
 		return ui.End
+	case 3:
+		if lineIdx%2 == 1 {
+			return ui.End
+		}
+		return ui.Start
 	}
 	return ui.Center
 }
 
+// desktopLyricSecondary 按 Cloudy 规则排列副行：有翻译先显示翻译；下一行
+// 只在没有翻译、或用户打开「有翻译也显示下一行」时追加。当前歌词服务没有
+// 翻译数据，接入后这个规则直接生效。
+func desktopLyricSecondary(translation, next string, preview, nextAlways bool) []string {
+	var out []string
+	if translation != "" {
+		out = append(out, translation)
+	}
+	if preview && next != "" && (translation == "" || nextAlways) {
+		out = append(out, next)
+	}
+	return out
+}
+
 // desktopLyricBody 是歌词区：整块可拖动（工具条以下），拖区里不放可点元素。
-func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, next string, ok bool, lineIdx int, sung, unsung string, hasWords, playing bool) {
+func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, next, translation string, ok bool, lineIdx int, sung, unsung string, hasWords, playing bool) {
 	size := float32(s.desktopLyricSize)
 	if size <= 0 {
 		size = 30
@@ -284,7 +304,7 @@ func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, nex
 		body = body.DragWindow()
 	}
 	body.Children(func() {
-		inner := ui.Column(c).Gap(3).AlignItems(ui.Center)
+		inner := ui.Column(c).FillWidth().Gap(3).AlignItems(ui.Center)
 		if look.pill.A > 0 {
 			inner = inner.Padding(10, 28).Radius(26).Background(look.pill)
 		}
@@ -321,8 +341,8 @@ func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, nex
 						rt = rt.TextStroke(edgeWidth, look.edge)
 					}
 				}
-				if next != "" && s.desktopLyricNextLine {
-					under := ui.Text(c, next).FontSize(nextSize).TextAlign(align).MaxLines(1).
+				for _, secondary := range desktopLyricSecondary(translation, next, s.desktopLyricNextLine, s.desktopLyricNextAlways) {
+					under := ui.Text(c, secondary).FontSize(nextSize).TextAlign(align).MaxLines(1).
 						LineHeight(1.25).FillWidth().TextColor(look.second)
 					if look.edge.A > 0 {
 						under = under.TextStroke(max(float32(1), nextSize*0.05), look.edge)
@@ -386,6 +406,8 @@ func desktopLyricAlignLabel(align int) string {
 		return "左"
 	case 2:
 		return "右"
+	case 3:
+		return "交替"
 	}
 	return "中"
 }
@@ -469,10 +491,13 @@ func (s *Shell) desktopLyricMorePanel(c *ui.Context, look desktopLyricLook) {
 						s.setDesktopLyricStyle(s.desktopLyricNextLine, !s.desktopLyricBold, s.desktopLyricAlign)
 					})
 					s.desktopLyricMoreChip(c, "对齐·"+desktopLyricAlignLabel(s.desktopLyricAlign), true, look.sung, func() {
-						s.setDesktopLyricStyle(s.desktopLyricNextLine, s.desktopLyricBold, (s.desktopLyricAlign+1)%3)
+						s.setDesktopLyricStyle(s.desktopLyricNextLine, s.desktopLyricBold, (s.desktopLyricAlign+1)%4)
 					})
 					s.desktopLyricMoreChip(c, "下一行", s.desktopLyricNextLine, look.sung, func() {
 						s.setDesktopLyricStyle(!s.desktopLyricNextLine, s.desktopLyricBold, s.desktopLyricAlign)
+					})
+					s.desktopLyricMoreChip(c, "有翻译也显示下一行", s.desktopLyricNextAlways, look.sung, func() {
+						s.setDesktopLyricNextAlways(!s.desktopLyricNextAlways)
 					})
 				})
 			})
@@ -699,7 +724,7 @@ func (s *Shell) desktopLyricUnlockView(c *ui.Context) {
 
 // setDesktopLyricStyle 应用并保存下一行预览/加粗/对齐。
 func (s *Shell) setDesktopLyricStyle(nextLine, bold bool, align int) {
-	if align < 0 || align > 2 {
+	if align < 0 || align > 3 {
 		align = 0
 	}
 	s.desktopLyricNextLine = nextLine
@@ -717,7 +742,18 @@ func (s *Shell) setDesktopLyricStyle(nextLine, bold bool, align int) {
 func (s *Shell) setDesktopLyricLook(look string) {
 	s.desktopLyricLook = normalizeDesktopLyricLook(look)
 	if save := s.deps.SaveDesktopLyricLook; save != nil {
-		if err := save(s.desktopLyricLook); err != nil {
+		if err := save(s.desktopLyricLook, s.desktopLyricNextAlways); err != nil {
+			log.Printf("ui: 保存桌面歌词样式失败: %v", err)
+		}
+	}
+	s.refresh()
+}
+
+// setDesktopLyricNextAlways 应用并保存「有翻译时也显示下一行」。
+func (s *Shell) setDesktopLyricNextAlways(on bool) {
+	s.desktopLyricNextAlways = on
+	if save := s.deps.SaveDesktopLyricLook; save != nil {
+		if err := save(s.desktopLyricLook, on); err != nil {
 			log.Printf("ui: 保存桌面歌词样式失败: %v", err)
 		}
 	}

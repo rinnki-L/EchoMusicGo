@@ -957,16 +957,17 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.DesktopLyricNextLine, prefs.DesktopLyricBold, prefs.DesktopLyricAlign, err
 		},
-		LoadDesktopLyricLook: func() (string, error) {
+		LoadDesktopLyricLook: func() (string, bool, error) {
 			prefs, err := store.LoadPreferences(st)
-			return prefs.DesktopLyricLook, err
+			return prefs.DesktopLyricLook, prefs.DesktopLyricNextAlways, err
 		},
-		SaveDesktopLyricLook: func(look string) error {
+		SaveDesktopLyricLook: func(look string, nextAlways bool) error {
 			prefs, err := store.LoadPreferences(st)
 			if err != nil {
 				prefs = store.DefaultPreferences()
 			}
 			prefs.DesktopLyricLook = look
+			prefs.DesktopLyricNextAlways = nextAlways
 			return store.SavePreferences(st, prefs)
 		},
 		SaveDesktopLyricStyle: func(nextLine, bold bool, align int) error {

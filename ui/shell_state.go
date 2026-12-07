@@ -490,10 +490,11 @@ type shellSettings struct {
 	fontOpen   bool
 	// desktopLyricSize 是桌面歌词主行字号（0=默认 30）；另外三项是浮窗的
 	// 下一行预览、加粗与对齐（0 居中 / 1 左 / 2 右）。
-	desktopLyricSize     int
-	desktopLyricNextLine bool
-	desktopLyricBold     bool
-	desktopLyricAlign    int
+	desktopLyricSize       int
+	desktopLyricNextLine   bool
+	desktopLyricNextAlways bool
+	desktopLyricBold       bool
+	desktopLyricAlign      int
 	// desktopLyricLook 是浮窗背景样式（glass/light/outline/color/plain）。
 	desktopLyricLook string
 	// desktopLyricToolsUnder 是工具胶囊当前在歌词下方（false=上方）；按窗口

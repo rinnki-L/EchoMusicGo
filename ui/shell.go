@@ -397,9 +397,10 @@ type ShellDeps struct {
 	LoadDesktopLyricStyle func() (nextLine, bold bool, align int, err error)
 	SaveDesktopLyricStyle func(nextLine, bold bool, align int) error
 
-	// LoadDesktopLyricLook / SaveDesktopLyricLook 读写桌面歌词背景样式。
-	LoadDesktopLyricLook func() (look string, err error)
-	SaveDesktopLyricLook func(look string) error
+	// LoadDesktopLyricLook / SaveDesktopLyricLook 读写桌面歌词背景样式与
+	// 「有翻译时也显示下一行」开关。
+	LoadDesktopLyricLook func() (look string, nextAlways bool, err error)
+	SaveDesktopLyricLook func(look string, nextAlways bool) error
 
 	// LoadLyricSkin / SaveLyricSkin 读写歌词皮肤（跟随封面/素白/暖金/青碧/樱粉）。
 	LoadLyricSkin func() (string, error)
@@ -676,13 +677,14 @@ func NewShell(deps ShellDeps) *Shell {
 		}
 	}
 	s.desktopLyricNextLine = true
+	s.desktopLyricNextAlways = false
 	s.desktopLyricBold = true
 	s.desktopLyricAlign = 0
 	if deps.LoadDesktopLyricStyle != nil {
 		if next, bold, align, err := deps.LoadDesktopLyricStyle(); err == nil {
 			s.desktopLyricNextLine = next
 			s.desktopLyricBold = bold
-			if align < 0 || align > 2 {
+			if align < 0 || align > 3 {
 				align = 0
 			}
 			s.desktopLyricAlign = align
@@ -690,8 +692,9 @@ func NewShell(deps ShellDeps) *Shell {
 	}
 	s.desktopLyricLook = "glass"
 	if deps.LoadDesktopLyricLook != nil {
-		if look, err := deps.LoadDesktopLyricLook(); err == nil {
+		if look, nextAlways, err := deps.LoadDesktopLyricLook(); err == nil {
 			s.desktopLyricLook = normalizeDesktopLyricLook(look)
+			s.desktopLyricNextAlways = nextAlways
 		}
 	}
 	s.lyricSkin = "cover"

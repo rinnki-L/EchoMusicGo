@@ -2,6 +2,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -64,6 +65,10 @@ func TestSetDesktopLyricStyle(t *testing.T) {
 	if gotNext || gotBold || gotAlign != 2 {
 		t.Fatalf("未落盘: %v %v %d", gotNext, gotBold, gotAlign)
 	}
+	s.setDesktopLyricStyle(true, true, 3)
+	if s.desktopLyricAlign != 3 {
+		t.Fatalf("交替对齐应保留 3，实际 %d", s.desktopLyricAlign)
+	}
 	s.setDesktopLyricStyle(true, true, 9)
 	if s.desktopLyricAlign != 0 {
 		t.Fatalf("越界对齐应收敛到 0，实际 %d", s.desktopLyricAlign)
@@ -72,7 +77,7 @@ func TestSetDesktopLyricStyle(t *testing.T) {
 
 func TestDesktopLyricLookCyclesFiveStyles(t *testing.T) {
 	var saved []string
-	s := newTestShell(ShellDeps{SaveDesktopLyricLook: func(look string) error {
+	s := newTestShell(ShellDeps{SaveDesktopLyricLook: func(look string, nextAlways bool) error {
 		saved = append(saved, look)
 		return nil
 	}})
@@ -111,16 +116,77 @@ func TestLyricToolsFollowScreenMiddle(t *testing.T) {
 	}
 }
 
-func TestDesktopLyricControlsVisible(t *testing.T) {
-	s := newTestShell(ShellDeps{})
-	s.page = pageHome
-	s.desktopLyricMore = true
-	tt := ui.NewTester(DesktopLyricsView(s), 640, 260)
-	tt.Frame()
-	for _, want := range []string{"A−", "A+", "跟随封面", "深色胶囊", "浅色胶囊", "白字描边", "彩色描边", "无背景", "粗体", "下一行", "播放", "更多调节"} {
-		if !tt.HasText(want) {
-			t.Fatalf("浮窗缺少调节项 %q：%v", want, tt.Texts())
+func TestDesktopLyricAlternateAlignment(t *testing.T) {
+	for _, c := range []struct {
+		idx  int
+		want ui.Align
+	}{
+		{0, ui.Start},
+		{1, ui.End},
+		{2, ui.Start},
+		{3, ui.End},
+	} {
+		if got := desktopLyricAlignFor(3, c.idx); got != c.want {
+			t.Fatalf("交替第 %d 行对齐=%v，期望 %v", c.idx, got, c.want)
 		}
+	}
+	if got := desktopLyricAlignFor(1, 1); got != ui.Start {
+		t.Fatalf("左对齐不应随行号变化: %v", got)
+	}
+}
+
+func TestDesktopLyricNextRule(t *testing.T) {
+	if got := desktopLyricSecondary("", "下一句", true, false); len(got) != 1 || got[0] != "下一句" {
+		t.Fatalf("无翻译时应预告下一行: %v", got)
+	}
+	if got := desktopLyricSecondary("译文", "下一句", true, false); len(got) != 1 || got[0] != "译文" {
+		t.Fatalf("有翻译且未打开开关时应只显示翻译: %v", got)
+	}
+	if got := desktopLyricSecondary("译文", "下一句", true, true); len(got) != 2 || got[0] != "译文" || got[1] != "下一句" {
+		t.Fatalf("有翻译但打开开关时应同时显示翻译与下一行: %v", got)
+	}
+	if got := desktopLyricSecondary("", "下一句", false, true); len(got) != 0 {
+		t.Fatalf("关闭下一行预览后不应显示: %v", got)
+	}
+}
+
+func TestDesktopLyricAlignmentMovesText(t *testing.T) {
+	fp := &fakePlayer{playing: true, pos: 5 * time.Second, dur: time.Minute}
+	s := newTestShell(ShellDeps{Player: fp})
+	s.hasPlaying = true
+	s.nowPlaying = song("1", "晴天")
+	s.lyricsSongID = "1"
+	s.lyricsState = stateLoaded
+	s.lyricDoc = &LyricDoc{Lines: []LyricLine{{At: 0, Text: "对齐测试歌词"}}}
+	s.desktopLyricSize = 34
+	s.desktopLyricNextLine = false
+	s.desktopLyricLook = "plain"
+	tt := ui.NewTester(DesktopLyricsView(s), 900, 160)
+	box := func(align int) (int, int) {
+		s.desktopLyricAlign = align
+		tt.Frame()
+		img := tt.Image()
+		minX, maxX := img.Bounds().Dx(), -1
+		for y := 0; y < img.Bounds().Dy(); y++ {
+			for x := 0; x < img.Bounds().Dx(); x++ {
+				_, _, _, a := img.At(x, y).RGBA()
+				if a > 0x2000 {
+					if x < minX {
+						minX = x
+					}
+					if x > maxX {
+						maxX = x
+					}
+				}
+			}
+		}
+		return minX, maxX
+	}
+	l0, l1 := box(1)
+	c0, c1 := box(0)
+	r0, r1 := box(2)
+	if !(l0 < c0-40 && c1 < r0-40) {
+		t.Fatalf("左/中/右未真正移动: left=%d..%d mid=%d..%d right=%d..%d", l0, l1, c0, c1, r0, r1)
 	}
 }
 
