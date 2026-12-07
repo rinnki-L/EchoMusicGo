@@ -53,6 +53,10 @@ func lyricSkinAt(i int) lyricSkinDef {
 	return lyricSkins[i]
 }
 
+func lyricSkinLabel(key string) string {
+	return lyricSkinAt(lyricSkinIndex(key)).label
+}
+
 func lyricSkinLabels() []string {
 	out := make([]string, len(lyricSkins))
 	for i, s := range lyricSkins {

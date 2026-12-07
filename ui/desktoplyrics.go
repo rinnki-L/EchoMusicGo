@@ -6,6 +6,7 @@ package ui
 // 大字号居中，下一行小字暗色；播放中每 100ms 刷新，未播放时 500ms。
 
 import (
+	"log"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -46,47 +47,51 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 		lineColor = col
 	}
 
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		size := float32(s.desktopLyricSize)
-		if size <= 0 {
-			size = 30
-		}
-		nextSize := size * 0.5
-		// 歌词区：整块可拖动（无边框窗口靠它移动）。
-		ui.Column(c).Grow(1).Fill().Justify(ui.Center).AlignItems(ui.Center).
-			Padding(10, 18).Gap(8).DragWindow().Children(func() {
-			switch {
-			case !s.hasPlaying:
-				ui.Text(c, "未在播放").FontSize(TitleSize).TextColor(nextColor).
-					TextShadow(0, 2, 10, shadowColor)
-			case !ok:
-				ui.Text(c, "还没有歌词").FontSize(TitleSize).TextColor(nextColor).
-					TextShadow(0, 2, 10, shadowColor)
-			default:
-				if !hasWords {
-					// 没有逐字片段（纯 LRC）：整行大字高亮，与旧行为一致。
-					ui.Text(c, line).FontSize(size).Bold().TextAlign(ui.Center).MaxLines(2).
-						TextColor(lineColor).TextShadow(0, 2, 10, shadowColor)
-				} else {
-					// 有逐字片段：已唱的字实色加粗，未唱的字暗色。
-					ui.RichText(c,
-						ui.Span{Text: sung, Weight: 700, Color: lineColor, Shadow: ui.NewTextShadow(0, 2, 10, shadowColor)},
-						ui.Span{Text: unsung, Color: nextColor, Shadow: ui.NewTextShadow(0, 2, 10, shadowColor)},
-					).FontSize(size).TextAlign(ui.Center).MaxLines(2)
-				}
-				if next != "" {
-					ui.Text(c, next).FontSize(nextSize).TextAlign(ui.Center).MaxLines(1).
-						TextColor(nextColor).TextShadow(0, 2, 8, shadowColor)
-				}
+	ui.Overlay(c, func() {
+		ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
+			size := float32(s.desktopLyricSize)
+			if size <= 0 {
+				size = 30
 			}
-		})
+			nextSize := size * 0.5
+			// 歌词区：整块可拖动（无边框窗口靠它移动）。
+			ui.Column(c).Grow(1).Fill().Justify(ui.Center).AlignItems(ui.Center).
+				Padding(10, 18).Gap(8).DragWindow().Children(func() {
+				switch {
+				case !s.hasPlaying:
+					ui.Text(c, "未在播放").FontSize(TitleSize).TextColor(nextColor).
+						TextShadow(0, 2, 10, shadowColor)
+				case !ok:
+					ui.Text(c, "还没有歌词").FontSize(TitleSize).TextColor(nextColor).
+						TextShadow(0, 2, 10, shadowColor)
+				default:
+					if !hasWords {
+						// 没有逐字片段（纯 LRC）：整行大字高亮，与旧行为一致。
+						ui.Text(c, line).FontSize(size).Bold().TextAlign(ui.Center).MaxLines(2).
+							TextColor(lineColor).TextShadow(0, 2, 10, shadowColor)
+					} else {
+						// 有逐字片段：已唱的字实色加粗，未唱的字暗色。
+						ui.RichText(c,
+							ui.Span{Text: sung, Weight: 700, Color: lineColor, Shadow: ui.NewTextShadow(0, 2, 10, shadowColor)},
+							ui.Span{Text: unsung, Color: nextColor, Shadow: ui.NewTextShadow(0, 2, 10, shadowColor)},
+						).FontSize(size).TextAlign(ui.Center).MaxLines(2)
+					}
+					if next != "" {
+						ui.Text(c, next).FontSize(nextSize).TextAlign(ui.Center).MaxLines(1).
+							TextColor(nextColor).TextShadow(0, 2, 8, shadowColor)
+					}
+				}
+			})
 
-		// 关闭按钮贴右边缘：用无底色的文字，避免透明窗口上出现一个实心块。
-		ui.Column(c).Width(32).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "×").FontSize(SectionSize).TextColor(nextColor).
-				TextShadow(0, 1, 6, shadowColor).
-				OnClick(func() { s.toggleDesktopLyrics() })
+			// 关闭按钮贴右边缘：用无底色的文字，避免透明窗口上出现一个实心块。
+			ui.Column(c).Width(32).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "×").FontSize(SectionSize).TextColor(nextColor).
+					TextShadow(0, 1, 6, shadowColor).
+					OnClick(func() { s.toggleDesktopLyrics() })
+			})
 		})
+		// 浮窗自身的调节条：字号增减、歌词配色、播放/暂停。
+		s.desktopLyricControls(c, nextColor)
 	})
 
 	if playing {
@@ -95,4 +100,69 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 		c.After(500 * time.Millisecond)
 	}
 	c.Invalidate()
+}
+
+// desktopLyricControls 是浮窗左上角的调节条：字号、配色与播放/暂停。
+// 半透明黑底 + 白字，压在任何壁纸上都能看清；不拦截歌词区的拖动（不在拖动区内）。
+func (s *Shell) desktopLyricControls(c *ui.Context, ink ui.Color) {
+	bar := ui.Row(c).Absolute().Left(10).Top(6).Height(30).Padding(0, 10).
+		Gap(2).Radius(999).Background(ui.RGBA(0, 0, 0, 0.34)).
+		AlignItems(ui.Center)
+	bar.Children(func() {
+		desktopLyricBarButton(c, "A−", "缩小字号", ink, func() { s.desktopLyricAdjustSize(-2) })
+		desktopLyricBarButton(c, "A+", "放大字号", ink, func() { s.desktopLyricAdjustSize(2) })
+		label := "配色·" + lyricSkinLabel(s.lyricSkin)
+		desktopLyricBarButton(c, label, "切换歌词配色", ink, func() { s.desktopLyricCycleSkin() })
+		playLabel := "播放"
+		if s.npPlaying() {
+			playLabel = "暂停"
+		}
+		desktopLyricBarButton(c, playLabel, playLabel, ink, func() { s.togglePlay() })
+	})
+}
+
+// desktopLyricBarButton 是调节条上的文字小胶囊；hover 提亮。
+func desktopLyricBarButton(c *ui.Context, text, tip string, ink ui.Color, do func()) {
+	b := ui.ButtonBase(c).Height(24).Padding(0, 7).Radius(12).
+		Label(text).Tooltip(tip)
+	if b.Hovered() {
+		b = b.Background(ui.RGBA(255, 255, 255, 0.18))
+	}
+	if do != nil {
+		b = b.OnClick(do)
+	}
+	b.Children(func() {
+		ui.Text(c, text).FontSize(12).FontWeight(500).SingleLine().TextColor(ink)
+	})
+}
+
+// desktopLyricAdjustSize 调整浮窗主行字号并落盘；范围与设置页滑块一致 16..72。
+func (s *Shell) desktopLyricAdjustSize(delta int) {
+	size := s.desktopLyricSize
+	if size <= 0 {
+		size = 30
+	}
+	size += delta
+	if size < 16 {
+		size = 16
+	}
+	if size > 72 {
+		size = 72
+	}
+	if size == s.desktopLyricSize {
+		return
+	}
+	s.desktopLyricSize = size
+	if s.deps.SaveDesktopLyricSize != nil {
+		if err := s.deps.SaveDesktopLyricSize(size); err != nil {
+			log.Printf("ui: 保存桌面歌词字号失败: %v", err)
+		}
+	}
+	s.refresh()
+}
+
+// desktopLyricCycleSkin 按顺序切换到下一档歌词配色。
+func (s *Shell) desktopLyricCycleSkin() {
+	next := (lyricSkinIndex(s.lyricSkin) + 1) % len(lyricSkins)
+	s.chooseLyricSkin(lyricSkins[next].key)
 }
