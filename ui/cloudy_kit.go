@@ -62,6 +62,11 @@ func cloudySegmented(c *ui.Context, selected *int, labels ...string) bool {
 	return cloudySegmentedNamed(c, "", selected, labels...)
 }
 
+// segSpring 是选中胶囊滑行的弹簧：340ms、回弹 0.06。
+var segSpring = ui.Animation{Spring: ui.SpringOptions{
+	Duration: 340 * time.Millisecond, Bounce: 0.06,
+}}
+
 func cloudySegmentedNamed(c *ui.Context, name string, selected *int, labels ...string) bool {
 	if len(labels) == 0 || selected == nil {
 		return false
@@ -88,14 +93,42 @@ func cloudySegmentedNamed(c *ui.Context, name string, selected *int, labels ...s
 		parts.Track.Label(name)
 	}
 	sel := *selected
+	// 胶囊目标位；选中变化时用弹簧滑过去，滑动期间略微抬高，落定压平。
+	targetX := inset + float32(sel)*width
+	capX, capW, lift := targetX, width, float32(0)
+	if motionEnabled {
+		capX = parts.Track.AnimateTo("seg-x", targetX, segSpring)
+		capW = parts.Track.AnimateTo("seg-w", width, segSpring)
+		moving := npAbs32(capX-targetX) > 0.5 || npAbs32(capW-width) > 0.5
+		to := float32(0)
+		if moving {
+			to = 1
+		}
+		lift = parts.Track.AnimateTo("seg-lift", to,
+			ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut})
+	}
+	capFill := capsule
+	if lift > 0 {
+		capFill = capsule.Mix(ui.Hex("#ffffff"), 0.20*lift)
+	}
 	parts.Track.Height(height).Padding(inset).Radius(999).Background(track).
 		Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{
-				X: r.X + inset + float32(sel)*width,
-				Y: r.Y + inset,
-				W: width,
-				H: r.H - 2*inset,
-			}, capsule, 999)
+			if capW <= 0 {
+				return
+			}
+			x := capX
+			y := r.Y + inset - 2*lift
+			h := r.H - 2*inset + 2*lift
+			rect := ui.Rect{X: x, Y: y, W: capW, H: h}
+			if lift > 0 {
+				p.Shadow(rect, 999, 0, 2+3*lift, 8*lift, -1,
+					ui.RGBA(0, 0, 0, 0.18*lift))
+			}
+			p.Fill(rect, capFill, 999)
+			if lift > 0 {
+				p.Fill(ui.Rect{X: x + 1, Y: y + 1, W: max(0, capW-2), H: h * 0.45},
+					ui.RGBA(255, 255, 255, 0.14*lift), 999)
+			}
 		}).Children(func() {
 		for i, label := range labels {
 			seg := parts.Segment(i).Width(width).Height(height - 2*inset).
@@ -111,6 +144,9 @@ func cloudySegmentedNamed(c *ui.Context, name string, selected *int, labels ...s
 				color, weight = t.Text, 600
 			} else if seg.Hovered() {
 				color = t.Text
+			}
+			if motionEnabled {
+				color = seg.AnimateColor("fg", color, motionAnim(motionHover))
 			}
 			seg.Children(func() {
 				ui.Text(c, label).FontSize(13).FontWeight(weight).
