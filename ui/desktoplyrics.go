@@ -161,8 +161,24 @@ func (s *Shell) desktopLyricLamp(t *ui.Theme, darkStyle bool) ui.Color {
 	return t.Accent
 }
 
+// desktopLyricGlassAlpha 把「液态玻璃透明度」（0..100，0=实色、100=最透）
+// 映射成桌面歌词某种元素的不透明度；floor 是可读性下限，最透时仍保留。
+// 五种背景样式的胶囊底/描边透明度都由此统一派生，跟随设置页的滑杆。
+func desktopLyricGlassAlpha(glassOpacity int, floor float32) float32 {
+	if floor < 0 {
+		floor = 0
+	}
+	if floor > 1 {
+		floor = 1
+	}
+	v := float32(clampGlassOpacity(glassOpacity)) / 100
+	return 1 - v*(1-floor)
+}
+
 // desktopLyricLookOf 把当前皮肤色映射到五种背景样式；浅色胶囊把取色压暗，
-// 保证白底上的字够黑，其余样式把取色提亮，保证在桌面背景上可读。
+// 保证白底上的字够黑，其余样式把取色提亮，保证在桌面背景上可读。胶囊底与
+// 描边的透明度由桌面歌词当前样式各自的「可读性下限」经液态玻璃透明度派生，
+// 所以拖动设置页的透明度滑杆时五种样式的底色/描边都会跟着变。
 func (s *Shell) desktopLyricLookOf(t *ui.Theme, id string) desktopLyricLook {
 	white := ui.RGB(255, 255, 255)
 	black := ui.RGB(0, 0, 0)
@@ -171,7 +187,7 @@ func (s *Shell) desktopLyricLookOf(t *ui.Theme, id string) desktopLyricLook {
 	switch normalizeDesktopLyricLook(id) {
 	case "light":
 		return desktopLyricLook{
-			pill:   ui.RGBA(250, 250, 252, 0.94),
+			pill:   ui.RGBA(250, 250, 252, desktopLyricGlassAlpha(s.glassOpacity, 0.60)),
 			sung:   lamp.Mix(black, 0.25),
 			unsung: ui.RGBA(20, 20, 24, 0.48),
 			second: ui.RGBA(20, 20, 24, 0.60),
@@ -181,14 +197,14 @@ func (s *Shell) desktopLyricLookOf(t *ui.Theme, id string) desktopLyricLook {
 			sung:   lamp.Mix(white, 0.45),
 			unsung: white,
 			second: white,
-			edge:   ui.RGBA(0, 0, 0, 0.82),
+			edge:   ui.RGBA(0, 0, 0, desktopLyricGlassAlpha(s.glassOpacity, 0.55)),
 		}
 	case "color":
 		return desktopLyricLook{
 			sung:   lamp.Mix(black, 0.10),
 			unsung: lamp.Mix(white, 0.55),
 			second: lamp.Mix(black, 0.20),
-			edge:   white,
+			edge:   white.Alpha(desktopLyricGlassAlpha(s.glassOpacity, 0.50)),
 		}
 	case "plain":
 		return desktopLyricLook{
@@ -198,7 +214,7 @@ func (s *Shell) desktopLyricLookOf(t *ui.Theme, id string) desktopLyricLook {
 		}
 	}
 	return desktopLyricLook{
-		pill:   ui.RGBA(16, 16, 20, 0.80),
+		pill:   ui.RGBA(16, 16, 20, desktopLyricGlassAlpha(s.glassOpacity, 0.55)),
 		sung:   lamp.Mix(white, 0.20),
 		unsung: white.Alpha(0.50),
 		second: white.Alpha(0.62),

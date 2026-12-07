@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -334,6 +335,57 @@ func TestDesktopLyricLockedHotspotOnlyAndUnlocks(t *testing.T) {
 	}
 	if cleared == 0 {
 		t.Fatalf("解锁后应清空小锁窗，cleared=%d", cleared)
+	}
+}
+
+func TestDesktopLyricGlassAlphaMapping(t *testing.T) {
+	// 0=实色(1)，100=可读性下限；随滑杆增大单调变透。
+	for _, floor := range []float32{0.55, 0.60, 0.50} {
+		if got := desktopLyricGlassAlpha(0, floor); math.Abs(float64(got-1)) > 1e-6 {
+			t.Fatalf("opacity 0 floor %v = %v, want 1", floor, got)
+		}
+		if got := desktopLyricGlassAlpha(100, floor); math.Abs(float64(got-floor)) > 1e-6 {
+			t.Fatalf("opacity 100 floor %v = %v, want %v", floor, got, floor)
+		}
+		if !(desktopLyricGlassAlpha(30, floor) > desktopLyricGlassAlpha(90, floor)) {
+			t.Fatalf("floor %v: 透明度应随滑杆增大而变透", floor)
+		}
+	}
+}
+
+func TestDesktopLyricLooksFollowGlassOpacity(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	var th ui.Theme
+	// 深色胶囊底：滑杆 0 实色、100 最透，中间值介于两者之间。
+	s.glassOpacity = 0
+	solid := s.desktopLyricLookOf(&th, "glass").pill.A
+	s.glassOpacity = 100
+	sheer := s.desktopLyricLookOf(&th, "glass").pill.A
+	if !(solid > sheer) {
+		t.Fatalf("深色胶囊底应随滑杆变透: 0=%v 100=%v", solid, sheer)
+	}
+	s.glassOpacity = 50
+	mid := s.desktopLyricLookOf(&th, "glass").pill.A
+	if !(mid < solid && mid > sheer) {
+		t.Fatalf("中间值应在两端之间: solid=%v mid=%v sheer=%v", solid, mid, sheer)
+	}
+	// 浅色胶囊底同样跟随。
+	s.glassOpacity = 0
+	lightSolid := s.desktopLyricLookOf(&th, "light").pill.A
+	s.glassOpacity = 100
+	lightSheer := s.desktopLyricLookOf(&th, "light").pill.A
+	if !(lightSolid > lightSheer) {
+		t.Fatalf("浅色胶囊底应随滑杆变透: 0=%v 100=%v", lightSolid, lightSheer)
+	}
+	// 描边样式：描边透明度也由滑杆派生。
+	for _, id := range []string{"outline", "color"} {
+		s.glassOpacity = 0
+		full := s.desktopLyricLookOf(&th, id).edge.A
+		s.glassOpacity = 100
+		faint := s.desktopLyricLookOf(&th, id).edge.A
+		if !(full > faint) {
+			t.Fatalf("%s 描边应随滑杆变透: 0=%v 100=%v", id, full, faint)
+		}
 	}
 }
 
