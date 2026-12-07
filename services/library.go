@@ -11,6 +11,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 
@@ -58,6 +59,8 @@ func (s *LibraryService) ready() error {
 
 // Playlists 分页拉取当前账号云歌单并 upsert 到 SQLite。
 // 未登录时 api 层返回 authentication 错误，本函数原样上抛。
+// 网络/非业务性失败时回退到 SQLite 中上一次成功缓存的歌单（见
+// cacheableNetworkError）；缓存为空或业务性错误时原样上抛。
 func (s *LibraryService) Playlists(ctx context.Context) ([]user_playlist.UserPlaylist, error) {
 	if err := s.ready(); err != nil {
 		return nil, err
@@ -74,6 +77,14 @@ func (s *LibraryService) Playlists(ctx context.Context) ([]user_playlist.UserPla
 			Page: page, PageSize: libraryPlaylistPageSize,
 		})
 		if apiErr != nil {
+			// 网络/非业务性失败：回退到 SQLite 缓存里上一次成功拉取的歌单。
+			// 业务性错误（未登录/无权限等）不走这里，原样上抛。
+			if cacheableNetworkError(apiErr) {
+				if cached, cacheErr := s.cachedPlaylistsAsUserPlaylists(); cacheErr == nil && len(cached) > 0 {
+					log.Printf("services: 歌单网络请求失败(%s)，回退到离线缓存，共 %d 个歌单", apiErr.Kind, len(cached))
+					return cached, nil
+				}
+			}
 			return nil, apiErr
 		}
 		total = res.Page.Total
@@ -116,6 +127,8 @@ func (s *LibraryService) Playlists(ctx context.Context) ([]user_playlist.UserPla
 
 // PlaylistTracks 分页拉取云歌单全部曲目，替换 SQLite 中的曲目索引后返回。
 // 收藏歌单可能返回 0 曲目（服务端行为），此时缓存被清空而不是留下旧数据。
+// 网络/非业务性失败时回退到 SQLite 中上一次成功缓存的该歌单曲目（见
+// cacheableNetworkError）；缓存为空或业务性错误时原样上抛。
 func (s *LibraryService) PlaylistTracks(ctx context.Context, cloudListID uint64) ([]domain.SongSummary, error) {
 	if err := s.ready(); err != nil {
 		return nil, err
@@ -132,6 +145,16 @@ func (s *LibraryService) PlaylistTracks(ctx context.Context, cloudListID uint64)
 			CloudListID: cloudListID, Page: page, PageSize: libraryTrackPageSize,
 		})
 		if apiErr != nil {
+			// 网络/非业务性失败：回退到 SQLite 里该歌单上一次成功拉取的曲目。
+			// 业务性错误（未登录/无权限等）不走这里，原样上抛；缓存为空时同样
+			// 原样上抛，绝不伪造空列表。
+			if cacheableNetworkError(apiErr) {
+				cachedID := strconv.FormatUint(cloudListID, 10)
+				if cached, cacheErr := s.lib.PlaylistTracks(cachedID); cacheErr == nil && len(cached) > 0 {
+					log.Printf("services: 歌单曲目网络请求失败(%s)，回退到离线缓存 playlist=%s 共 %d 首", apiErr.Kind, cachedID, len(cached))
+					return cached, nil
+				}
+			}
 			return nil, apiErr
 		}
 		total = res.Page.Total
@@ -159,6 +182,70 @@ func (s *LibraryService) CachedPlaylistTracks(playlistID string) ([]domain.SongS
 		return nil, fmt.Errorf("services: 缺少资料库")
 	}
 	return s.lib.PlaylistTracks(playlistID)
+}
+
+// cachedPlaylistsAsUserPlaylists 把 SQLite 缓存的歌单记录映射回端点 DTO，
+// 供 Playlists 在网络失败时返回。缓存只存了列表展示需要的字段
+// （id/title/cover/song_count/kind），GlobalID / revision / sort_index /
+// default_kind 等来自端点、未落库，这里留空；上层据「来自缓存」的日志可决定
+// 是否提示或按只读处理。
+func (s *LibraryService) cachedPlaylistsAsUserPlaylists() ([]user_playlist.UserPlaylist, error) {
+	records, err := s.lib.CachedPlaylists()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]user_playlist.UserPlaylist, 0, len(records))
+	for _, r := range records {
+		id, perr := strconv.ParseUint(r.ID, 10, 64)
+		if perr != nil {
+			continue
+		}
+		cloudListID := id
+		var count *uint64
+		if r.SongCount != nil {
+			c := uint64(*r.SongCount)
+			count = &c
+		}
+		out = append(out, user_playlist.UserPlaylist{
+			CloudListID: &cloudListID,
+			Title:       r.Title,
+			CoverURL:    r.CoverURL,
+			SongCount:   count,
+			Kind:        user_playlist.CloudPlaylistKind(r.Kind),
+		})
+	}
+	return out, nil
+}
+
+// cacheableNetworkError 判定一次接口失败是否属于「可回退到离线缓存」的
+// 非业务性失败：
+//   - 传输/超时（transport，含 timeout/connect/body/request/redirect 子类）、
+//     HTTP 非 2xx、解码失败、第三方 provider、报文/解码资源上限、内部编码
+//     与数值溢出、设备时钟偏差——这些是环境/服务端问题，与用户身份与操作无关，
+//     有缓存时用缓存保证离线可用。
+//
+// 以下业务语义错误绝不拿旧缓存掩盖，调用方需要看到真实原因：未登录/过期
+// （authentication）、业务码（business）、参数非法（input）、需要安全验证
+// （challenge）、用户取消（cancelled）、能力不支持（unsupported）、设备注册
+// 失败（device_registration_*）。
+//
+// 非 *ApiError 的错误与 apierr.Coerce 口径一致，按传输层失败处理。
+func cacheableNetworkError(err error) bool {
+	if err == nil {
+		return false
+	}
+	e, ok := err.(*apierr.ApiError)
+	if !ok {
+		return true
+	}
+	switch e.Kind {
+	case apierr.KindTransport, apierr.KindHTTP, apierr.KindDecode,
+		apierr.KindProvider, apierr.KindLimit, apierr.KindResourceLimit,
+		apierr.KindInternal, apierr.KindNumericOverflow, apierr.KindClock:
+		return true
+	default:
+		return false
+	}
 }
 
 // CollectedPlaylistTracks 拉收藏歌单曲目。
