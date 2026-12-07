@@ -65,10 +65,14 @@ type appServices struct {
 
 // shellHandlers 是 ShellDeps 里跨窗口/进程的回调，由 main() 的窗口装配提供。
 type shellHandlers struct {
-	toggleMini          func()
-	toggleDesktopLyrics func()
-	showMain            func()
-	quit                func()
+	toggleMini           func()
+	toggleDesktopLyrics  func()
+	showMain             func()
+	quit                 func()
+	applyGlobalShortcuts func(bool, map[string]string)
+	resizeDesktopLyrics  func(int, int)
+	saveDesktopLyricSize func(int, int)
+	closeChoice          func(bool)
 }
 
 func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
@@ -972,6 +976,22 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.ShortcutOverrides, err
 		},
+		LoadGlobalShortcuts: func() (bool, map[string]string, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.GlobalShortcutsEnabled, prefs.GlobalShortcutOverrides, err
+		},
+		SaveGlobalShortcuts: func(enabled bool, m map[string]string) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.GlobalShortcutsEnabled = enabled
+			prefs.GlobalShortcutOverrides = m
+			return store.SavePreferences(st, prefs)
+		},
+		ApplyGlobalShortcuts:       h.applyGlobalShortcuts,
+		ResizeDesktopLyrics:        h.resizeDesktopLyrics,
+		SaveDesktopLyricWindowSize: h.saveDesktopLyricSize,
 		SaveShortcutOverrides: func(m map[string]string) error {
 			prefs, err := store.LoadPreferences(st)
 			if err != nil {

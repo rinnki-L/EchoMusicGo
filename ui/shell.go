@@ -322,7 +322,9 @@ type ShellDeps struct {
 	ToggleMini          func()
 	ToggleDesktopLyrics func()
 	ShowMain            func()
-	Quit                func()
+	// CloseChoice 是应用内首次关窗询问框的选择结果（true=最小化到托盘）。
+	CloseChoice func(minimize bool)
+	Quit        func()
 
 	// 自绘标题栏的窗口按钮（main.go 注入 *mygo.Window 的动作）。
 	// 三者都为 nil 时标题栏按钮仍渲染，但点击无效（无窗口 Tester）。
@@ -369,6 +371,11 @@ type ShellDeps struct {
 	LoadDesktopLyricSize func() (int, error)
 	SaveDesktopLyricSize func(int) error
 
+	// ResizeDesktopLyrics 调整桌面歌词窗口尺寸；SaveDesktopLyricWindowSize
+	// 在拖动结束时持久化。两者可为 nil（无窗口的测试视图）。
+	ResizeDesktopLyrics        func(w, h int)
+	SaveDesktopLyricWindowSize func(w, h int)
+
 	// LoadDesktopLyricStyle / SaveDesktopLyricStyle 读写桌面歌词的下一行预览、
 	// 加粗与对齐方式。
 	LoadDesktopLyricStyle func() (nextLine, bold bool, align int, err error)
@@ -384,9 +391,13 @@ type ShellDeps struct {
 	// SetPlaybackFade 把淡入淡出开关应用到播放内核；nil 时不生效。
 	SetPlaybackFade func(bool)
 
-	// 窗口快捷键自定义：动作名 → 按键标签。
+	// 窗口快捷键自定义：动作名 → 编码后的按键（或旧版标签）。
 	LoadShortcutOverrides func() (map[string]string, error)
 	SaveShortcutOverrides func(map[string]string) error
+	// 全局快捷键：启用开关 + 动作名 → MyGo 加速器；Apply 让 main 立即重注册。
+	LoadGlobalShortcuts  func() (bool, map[string]string, error)
+	SaveGlobalShortcuts  func(bool, map[string]string) error
+	ApplyGlobalShortcuts func(bool, map[string]string)
 
 	// --- 设置：账号与安全（services.AccountSecurityService 适配）---
 	// DeviceSessions 拉登录设备列表；nil 时区块显示「未接入登录设备服务」。
@@ -673,8 +684,20 @@ func NewShell(deps ShellDeps) *Shell {
 			log.Printf("ui: 读取快捷键自定义失败: %v", err)
 		}
 	}
-	// 关闭到托盘默认开启：读取失败也按开启显示，与实际关闭行为一致
-	// （main.go 读不到偏好时同样按开启处理）。
+	s.globalShortcutsEnabled = true
+	s.globalShortcuts = defaultGlobalShortcutMap()
+	if deps.LoadGlobalShortcuts != nil {
+		if enabled, m, err := deps.LoadGlobalShortcuts(); err == nil {
+			s.globalShortcutsEnabled = enabled
+			if m != nil {
+				s.globalShortcuts = m
+			}
+		} else {
+			log.Printf("ui: 读取全局快捷键失败: %v", err)
+		}
+	}
+	// 关闭到托盘默认关闭：读取失败也按关闭显示，与实际关闭行为一致
+	// （main.go 读不到偏好时同样按关闭处理）。
 	s.closeToTray = false
 	if deps.LoadCloseToTray != nil {
 		if on, err := deps.LoadCloseToTray(); err == nil {

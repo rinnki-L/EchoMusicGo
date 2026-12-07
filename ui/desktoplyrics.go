@@ -106,6 +106,7 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 		})
 		// 浮窗自身的调节条：字号增减、歌词配色、播放/暂停。
 		s.desktopLyricControls(c, nextColor)
+		s.desktopLyricResizeGrip(c, nextColor)
 	})
 
 	if playing {
@@ -119,16 +120,16 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 // desktopLyricControls 是浮窗左上角的调节条：字号、配色与播放/暂停。
 // 半透明黑底 + 白字，压在任何壁纸上都能看清；不拦截歌词区的拖动（不在拖动区内）。
 func (s *Shell) desktopLyricControls(c *ui.Context, ink ui.Color) {
-	bar := ui.Row(c).Absolute().Left(10).Top(6).Height(30).Padding(0, 10).
-		Gap(2).Radius(999).Background(ui.RGBA(0, 0, 0, 0.34)).
-		AlignItems(ui.Center)
+	bar := ui.Row(c).Absolute().Left(10).Top(6).Height(34).Padding(2, 10).
+		Gap(4).Radius(17).Background(ui.RGBA(18, 18, 18, 0.46)).
+		Border(0.5, ui.RGBA(255, 255, 255, 0.16)).AlignItems(ui.Center)
 	bar.Children(func() {
 		desktopLyricBarIcon(c, iconPrev, "上一首", ink, func() { s.prevSong() })
-		playLabel := "播放"
+		playLabel, playIcon := "播放", iconPlay
 		if s.npPlaying() {
-			playLabel = "暂停"
+			playLabel, playIcon = "暂停", iconPause
 		}
-		desktopLyricBarButton(c, playLabel, playLabel, ink, func() { s.togglePlay() })
+		desktopLyricBarIcon(c, playIcon, playLabel, ink, func() { s.togglePlay() })
 		desktopLyricBarIcon(c, iconNext, "下一首", ink, func() { s.nextSong() })
 		desktopLyricBarButton(c, "A−", "缩小字号", ink, func() { s.desktopLyricAdjustSize(-2) })
 		desktopLyricBarButton(c, "A+", "放大字号", ink, func() { s.desktopLyricAdjustSize(2) })
@@ -162,7 +163,7 @@ func (s *Shell) desktopLyricControls(c *ui.Context, ink ui.Color) {
 
 // desktopLyricBarButton 是调节条上的文字小胶囊；hover 提亮。
 func desktopLyricBarButton(c *ui.Context, text, tip string, ink ui.Color, do func()) {
-	b := ui.ButtonBase(c).Height(24).Padding(0, 7).Radius(12).
+	b := ui.ButtonBase(c).Height(26).Padding(0, 8).Radius(13).
 		Label(text).Tooltip(tip)
 	if b.Hovered() {
 		b = b.Background(ui.RGBA(255, 255, 255, 0.18))
@@ -177,7 +178,7 @@ func desktopLyricBarButton(c *ui.Context, text, tip string, ink ui.Color, do fun
 
 // desktopLyricBarIcon 是调节条上的小图标按钮（上一首/下一首）。
 func desktopLyricBarIcon(c *ui.Context, icon *ui.SVG, tip string, ink ui.Color, do func()) {
-	b := ui.ButtonBase(c).Size(24, 24).Radius(12).Label(tip).Tooltip(tip)
+	b := ui.ButtonBase(c).Size(26, 26).Radius(13).Label(tip).Tooltip(tip)
 	if b.Hovered() {
 		b = b.Background(ui.RGBA(255, 255, 255, 0.18))
 	}
@@ -187,6 +188,59 @@ func desktopLyricBarIcon(c *ui.Context, icon *ui.SVG, tip string, ink ui.Color, 
 	b.Children(func() {
 		ui.Icon(c, icon).Size(14, 14).TextColor(ink)
 	})
+}
+
+// lyricWindowSizeAfterDrag 把当前尺寸加上拖动增量并收敛到 320..1600 / 120..600。
+func lyricWindowSizeAfterDrag(w, h, dx, dy float32) (int, int) {
+	nw := int(w + dx + 0.5)
+	nh := int(h + dy + 0.5)
+	if nw < 320 {
+		nw = 320
+	}
+	if nw > 1600 {
+		nw = 1600
+	}
+	if nh < 160 {
+		nh = 160
+	}
+	if nh > 600 {
+		nh = 600
+	}
+	return nw, nh
+}
+
+// desktopLyricResizeGrip 是右下角的拖动缩放柄：拖动改窗口尺寸，松手落盘。
+func (s *Shell) desktopLyricResizeGrip(c *ui.Context, ink ui.Color) {
+	grip := ui.Box(c).Absolute().Right(4).Bottom(4).Size(20, 20).
+		Radius(6).Label("拖动调整桌面歌词大小").Tooltip("拖动调整大小")
+	if grip.Hovered() {
+		grip = grip.Background(ui.RGBA(255, 255, 255, 0.14))
+	}
+	grip.Draw(func(p *ui.Painter, r ui.Rect) {
+		col := ink.Alpha(0.7)
+		for i := 0; i < 3; i++ {
+			off := float32(6 + i*4)
+			p.Stroke(ui.Rect{X: r.X + off, Y: r.Y + r.H - 6, W: r.W - off - 6, H: 0}, col, 0, 1)
+			p.Stroke(ui.Rect{X: r.X + r.W - 6, Y: r.Y + off, W: 0, H: r.H - off - 6}, col, 0, 1)
+		}
+	})
+	dx, dy, dragged := grip.Dragged()
+	if dragged {
+		w, h := c.Size()
+		nw, nh := lyricWindowSizeAfterDrag(w, h, dx, dy)
+		s.desktopLyricResizing = true
+		if s.deps.ResizeDesktopLyrics != nil {
+			s.deps.ResizeDesktopLyrics(nw, nh)
+		}
+		return
+	}
+	if s.desktopLyricResizing {
+		s.desktopLyricResizing = false
+		if s.deps.SaveDesktopLyricWindowSize != nil {
+			w, h := c.Size()
+			s.deps.SaveDesktopLyricWindowSize(int(w+0.5), int(h+0.5))
+		}
+	}
 }
 
 // setDesktopLyricStyle 应用并保存下一行预览/加粗/对齐。

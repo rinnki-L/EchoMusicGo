@@ -97,6 +97,7 @@ func (s *Shell) View(c *ui.Context) {
 	s.fontPicker(c)
 	s.accentPicker(c)
 	s.commandPalette(c)
+	s.closePrompt(c)
 	s.cloudyToasts(c)
 }
 

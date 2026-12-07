@@ -81,3 +81,20 @@ func TestDesktopLyricControlsVisible(t *testing.T) {
 		}
 	}
 }
+
+func TestLyricWindowSizeAfterDrag(t *testing.T) {
+	cases := []struct {
+		w, h, dx, dy float32
+		wantW, wantH int
+	}{
+		{900, 200, 100, 50, 1000, 250},
+		{100, 100, 0, 0, 320, 160},
+		{1500, 550, 500, 500, 1600, 600},
+	}
+	for _, c := range cases {
+		w, h := lyricWindowSizeAfterDrag(c.w, c.h, c.dx, c.dy)
+		if w != c.wantW || h != c.wantH {
+			t.Fatalf("drag %+v => %dx%d, want %dx%d", c, w, h, c.wantW, c.wantH)
+		}
+	}
+}

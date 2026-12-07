@@ -217,3 +217,118 @@ func TestResetShortcutBindings(t *testing.T) {
 		t.Fatalf("恢复默认后 = %q, want %q", got, want)
 	}
 }
+
+// 空格/快捷键切换播放后，播放栏按钮文案必须跟着换（不需要再点一下按钮）。
+func TestShortcutTogglePlayRepaintsButton(t *testing.T) {
+	fp := &fakePlayer{}
+	s := newTestShell(ShellDeps{Player: fp})
+	s.hasPlaying = true
+	s.nowPlaying = song("1", "晴天")
+	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt.Frame()
+	if !tt.HasText("播放") {
+		t.Fatalf("初始应显示播放：%v", tt.Texts())
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.Frame()
+	if !fp.playing || !tt.HasText("暂停") {
+		t.Fatalf("空格后按钮未变成暂停：playing=%v", fp.playing)
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.Frame()
+	if fp.playing || !tt.HasText("播放") {
+		t.Fatalf("再次空格后按钮未变回播放：playing=%v", fp.playing)
+	}
+}
+
+// 录制窗口键：按下 Ctrl+K 后写进绑定并落盘（编码值，能再次解码）。
+func TestRecordLocalShortcut(t *testing.T) {
+	var saved map[string]string
+	s := newTestShell(ShellDeps{
+		SaveShortcutOverrides: func(m map[string]string) error { saved = m; return nil },
+	})
+	s.startShortcutRecording(shortcutTogglePlay, false)
+	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt.Frame()
+	tt.KeyRepeat(ui.Ctrl|ui.Shift, ui.KeyJ)
+	tt.Frame()
+	tt.KeyUp(ui.KeyJ)
+	for _, b := range shortcutBindings {
+		if b.action != shortcutTogglePlay {
+			continue
+		}
+		if b.mods != ui.Ctrl|ui.Shift || b.key != ui.KeyJ {
+			t.Fatalf("录制结果 = %v/%v", b.mods, b.key)
+		}
+	}
+	if saved["toggle_play"] != encodeBinding(ui.Ctrl|ui.Shift, ui.KeyJ) {
+		t.Fatalf("未保存编码绑定：%v", saved)
+	}
+}
+
+// 录制全局键并立即下发 main；Esc 清空。
+func TestRecordGlobalShortcutAndClear(t *testing.T) {
+	var applied bool
+	var appliedMap map[string]string
+	s := newTestShell(ShellDeps{
+		SaveGlobalShortcuts:  func(bool, map[string]string) error { return nil },
+		ApplyGlobalShortcuts: func(_ bool, m map[string]string) { applied = true; appliedMap = m },
+	})
+	s.startShortcutRecording(shortcutToggleLyrics, true)
+	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt.Frame()
+	tt.KeyRepeat(0, ui.KeyF9)
+	tt.Frame()
+	tt.KeyUp(ui.KeyF9)
+	if !applied || appliedMap["toggle_lyrics"] != "F9" {
+		t.Fatalf("全局键未应用：%v enabled=%v current=%v rec=%v/%v notice=%q", appliedMap, applied, s.globalShortcuts, s.shortcutRecording, s.shortcutRecordingGlobal, s.notice)
+	}
+	s.startShortcutRecording(shortcutToggleLyrics, true)
+	tt.Frame()
+	tt.KeyDown(ui.KeyEscape)
+	tt.Frame()
+	tt.KeyUp(ui.KeyEscape)
+	if _, ok := appliedMap["toggle_lyrics"]; ok {
+		t.Fatalf("Esc 未清空：%v", appliedMap)
+	}
+}
+
+// 首次关窗询问框：应用内渲染，选择后回调窗口层。
+func TestClosePromptChoices(t *testing.T) {
+	var got []bool
+	s := newTestShell(ShellDeps{CloseChoice: func(min bool) { got = append(got, min) }})
+	s.ShowClosePrompt()
+	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt.Frame()
+	if !tt.HasText("关闭窗口") || !tt.HasText("最小化到托盘") || !tt.HasText("直接关闭") {
+		t.Fatalf("询问框缺少内容：%v", tt.Texts())
+	}
+	if err := tt.Click("最小化到托盘"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(got) != 1 || !got[0] || s.closePromptOpen {
+		t.Fatalf("选择结果 = %v open=%v", got, s.closePromptOpen)
+	}
+
+	s.ShowClosePrompt()
+	tt.Frame()
+	if err := tt.Click("直接关闭"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(got) != 2 || got[1] {
+		t.Fatalf("第二次选择 = %v", got)
+	}
+}
+
+func TestRunShortcutActionByName(t *testing.T) {
+	shown := 0
+	s := newTestShell(ShellDeps{ShowMain: func() { shown++ }})
+	if !s.RunShortcutAction("show_main") || shown != 1 {
+		t.Fatalf("show_main 未执行: shown=%d", shown)
+	}
+	if s.RunShortcutAction("missing") {
+		t.Fatal("未知动作不应报告成功")
+	}
+}

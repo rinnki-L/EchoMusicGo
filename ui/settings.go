@@ -664,71 +664,134 @@ func (s *Shell) privacySection(c *ui.Context, k *settingsKit) {
 func (s *Shell) shortcutSection(c *ui.Context, k *settingsKit) {
 	k.group(c, "快捷键", func() {
 		for i := range shortcutBindings {
-			i := i
 			b := shortcutBindings[i]
 			if !s.shortcutAvailable(b.action) {
 				continue
 			}
-			k.row(c, shortcutActionLabel(b.action), "", func() {
-				if def := shortcutChoices[b.action]; len(def) > 0 && b.label != def[0].label {
-					if iconButton(c, iconRefresh, "重置"+shortcutActionLabel(b.action), "恢复默认按键").Clicked() {
-						s.saveShortcutOverrides(setShortcutBinding(i, def[0]))
+			action := b.action
+			k.row(c, shortcutActionLabel(action), "", func() {
+				defLocal := shortcutChoiceDefault(b.action)
+				defGlobal := defaultGlobalShortcutMap()[shortcutActionName(action)]
+				if b.label != defLocal || s.shortcutGlobal(action) != defGlobal {
+					if iconButton(c, iconRefresh, "重置"+shortcutActionLabel(action), "恢复默认按键").Clicked() {
+						s.setShortcutBindingAction(action, defMods(b.action), defKey(b.action))
+						s.setGlobalShortcut(action, defGlobal)
 						s.refresh()
 					}
 				}
-				var btn ui.Element
-				btn = settingChoose(c, b.label, func() {
-					bd := btn.Bounds()
-					s.openShortcutMenu(i, bd.X, bd.Y+bd.H+4)
-				})
+				s.shortcutCell(c, action, false)
+				s.shortcutCell(c, action, true)
 			})
+		}
+		if s.deps.ApplyGlobalShortcuts != nil || s.deps.SaveGlobalShortcuts != nil {
+			k.row(c, "启用全局快捷键", "", func() {
+				if settingSwitch(c, &s.globalShortcutsEnabled).Changed() {
+					s.applyGlobalShortcuts()
+				}
+			})
+		}
+		if status := s.deps.GlobalShortcuts; status != nil {
+			for _, info := range status() {
+				gg := info
+				k.row(c, gg.Description, "", func() {
+					col := k.t.TextMuted
+					txt := gg.Accelerator
+					if gg.Conflict != "" {
+						txt += "  ⚠ " + gg.Conflict
+						col = k.t.Danger
+					}
+					ui.Text(c, txt).FontSize(13).TextColor(col).SingleLine()
+				})
+			}
 		}
 		k.row(c, "恢复默认快捷键", "", func() {
 			if pillButton(c, nil, "恢复默认", k.t.SurfaceHover, k.t.Text).Clicked() {
 				resetShortcutBindings()
+				s.globalShortcuts = defaultGlobalShortcutMap()
 				s.saveShortcutOverrides(shortcutOverrideMap())
+				s.applyGlobalShortcuts()
 				s.notice = "快捷键已恢复默认"
 				s.refresh()
 			}
 		})
-		if s.deps.GlobalShortcuts == nil {
-			return
-		}
-		for _, g := range s.deps.GlobalShortcuts() {
-			gg := g
-			k.row(c, gg.Description, "", func() {
-				col := k.t.TextMuted
-				txt := gg.Accelerator
-				if gg.Conflict != "" {
-					txt += "  ⚠ " + gg.Conflict
-					col = k.t.Danger
-				}
-				ui.Text(c, txt).FontSize(13).TextColor(col).SingleLine()
-			})
-		}
 	})
 }
 
-// openShortcutMenu 打开某条窗口快捷键的可选按键菜单。
-func (s *Shell) openShortcutMenu(idx int, x, y float32) {
-	if idx < 0 || idx >= len(shortcutBindings) {
-		return
+// shortcutCell 画「窗口/全局」按键格；点击进入录制，Esc/Delete 清空。
+func (s *Shell) shortcutCell(c *ui.Context, action shortcutAction, global bool) {
+	recording := s.shortcutRecording == action && s.shortcutRecordingGlobal == global
+	label := shortcutBindingsLabel(action, global)
+	if global {
+		label = displayAccelerator(s.shortcutGlobal(action))
 	}
-	action := shortcutBindings[idx].action
-	current := shortcutBindings[idx].label
-	items := make([]cloudyMenuItem, 0, len(shortcutChoices[action]))
-	for _, ch := range shortcutChoices[action] {
-		ch := ch
-		label := ch.label
-		if label == current {
-			label = "✓ " + label
+	text := label
+	switch {
+	case recording:
+		text = "按键盘输入…"
+	case text == "":
+		text = "点击录制"
+	}
+	tip := "点击录制，Esc/Delete/Backspace 清除"
+	b := ui.ButtonBase(c).Height(30).PaddingX(10).Radius(ControlRadius).Label(text).Tooltip(tip)
+	if recording {
+		b = b.Background(c.Theme().Accent.Alpha(0.16)).Border(1, c.Theme().Accent)
+	} else if b.Hovered() {
+		b = b.Background(c.Theme().SurfaceHover)
+	}
+	if b.Clicked() {
+		if recording {
+			s.stopShortcutRecording()
+		} else {
+			s.startShortcutRecording(action, global)
 		}
-		items = append(items, cloudyMenuItem{Label: label, Do: func() {
-			s.saveShortcutOverrides(setShortcutBinding(idx, ch))
-			s.refresh()
-		}})
 	}
-	s.openCloudyMenu(x, y, items)
+	b.Children(func() {
+		col := c.Theme().TextMuted
+		if recording {
+			col = c.Theme().Accent
+		}
+		ui.Text(c, text).FontSize(12.5).TextColor(col).SingleLine()
+	})
+}
+
+// shortcutBindingsLabel 返回动作当前窗口按键的显示标签。
+// displayAccelerator 把 CmdOrCtrl 简写成 Ctrl（界面只验 Linux）。
+func displayAccelerator(acc string) string {
+	return strings.ReplaceAll(acc, "CmdOrCtrl", "Ctrl")
+}
+
+func shortcutBindingsLabel(action shortcutAction, _ bool) string {
+	for _, b := range shortcutBindings {
+		if b.action == action {
+			return b.label
+		}
+	}
+	return ""
+}
+
+// shortcutChoiceDefault / defMods / defKey 读取动作的默认候选。
+func shortcutChoiceDefault(action shortcutAction) string {
+	choices := shortcutChoices[action]
+	if len(choices) == 0 {
+		return ""
+	}
+	return choices[0].label
+}
+
+func defMods(action shortcutAction) ui.Modifiers {
+	choices := shortcutChoices[action]
+	if len(choices) == 0 {
+		return 0
+	}
+	return choices[0].mods
+}
+
+func defKey(action shortcutAction) ui.Key {
+	choices := shortcutChoices[action]
+	if len(choices) == 0 {
+		return ui.KeyUnknown
+	}
+	return choices[0].key
 }
 
 func (s *Shell) saveShortcutOverrides(m map[string]string) {

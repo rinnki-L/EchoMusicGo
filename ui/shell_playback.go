@@ -164,6 +164,7 @@ func (s *Shell) togglePlay() {
 	}
 	if s.player.Playing() {
 		s.player.Pause()
+		s.refresh()
 		return
 	}
 	if !s.hasPlaying {
@@ -174,9 +175,11 @@ func (s *Shell) togglePlay() {
 			}
 		}
 		s.playErr = "队列为空：先搜索或打开歌单"
+		s.refresh()
 		return
 	}
 	s.player.Play()
+	s.refresh()
 }
 
 // prevSong / nextSong 是播放栏按钮的动作。

@@ -457,6 +457,12 @@ type shellSettings struct {
 	// --- 设置 ---
 	quality     string
 	qualityPick int
+	// 快捷键录制：正在录制的动作与列（窗口/全局）；shortcutNone 表示空闲。
+	shortcutRecording       shortcutAction
+	shortcutRecordingGlobal bool
+	// 全局快捷键：启用开关与「动作→MyGo 加速器」。
+	globalShortcutsEnabled bool
+	globalShortcuts        map[string]string
 	// 外观：themeMode 0=跟随系统 1=亮 2=暗；accentHex 空串=网易云红，
 	// cover=跟随封面，system=跟随桌面，其余为 #RRGGBB。
 	themeMode int
@@ -479,6 +485,7 @@ type shellSettings struct {
 	desktopLyricNextLine bool
 	desktopLyricBold     bool
 	desktopLyricAlign    int
+	desktopLyricResizing bool
 	// lyricSkin 是歌词皮肤 key（cover/mono/gold/teal/rose）；
 	// lyricSkinPick 是设置页分段控件下标。
 	lyricSkin     string
@@ -506,18 +513,19 @@ type shellSidebar struct {
 // shellCommand 收纳 Shell 中「Ctrl+K 命令面板。」领域的字段（匿名嵌入，s.field 访问不变）。
 type shellCommand struct {
 	// Ctrl+K 命令面板。
-	cmdOpen      bool
-	cmdQuery     string
-	cmdSelected  int
-	updateState  searchState
-	updateInfo   *UpdateInfo
-	updateErr    string
-	updateBusy   bool
-	closeToTray  bool
-	storageDir   string
-	storageLib   string
-	about        string
-	accountKnown bool
+	cmdOpen         bool
+	cmdQuery        string
+	cmdSelected     int
+	updateState     searchState
+	updateInfo      *UpdateInfo
+	updateErr       string
+	updateBusy      bool
+	closeToTray     bool
+	closePromptOpen bool
+	storageDir      string
+	storageLib      string
+	about           string
+	accountKnown    bool
 }
 
 // shellDiag 收纳 Shell 中「设置：诊断（崩溃记录只读缓存 + 导出状态）」领域的字段（匿名嵌入，s.field 访问不变）。

@@ -63,12 +63,13 @@ func (d *desktop) setupPlaybackCallbacks() {
 // showMain 显示主窗；被销毁（退出被取消后）则重建。
 func (d *desktop) showMain() {
 	if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
-		// 最小化状态 Show 不会还原，先 Restore；隐藏（关闭到托盘）时
-		// Restore 是空操作。顺序固定为 Restore → Show → Focus，
-		// 不能反着来，否则窗口可能已经可见但仍在最小化。
-		if w.IsMinimized() {
-			w.Restore()
-		}
+		// Wayland 下 IsMinimized 可能仍报 false（窗口被合成器最小化），
+		// 因此无条件 Restore：对未最小化的窗口是空操作，却能保证
+		// 全局快捷键「显示主界面」真的把窗口从最小化状态拉起。
+		// Wayland 合成器可能把窗口最小化而不让 GTK 的 IsMinimized 变真，
+		// 单靠 Restore/Present 拉不起来；先 Hide 再 Show 强制重新映射。
+		w.Restore()
+		w.Hide()
 		w.Show()
 		w.Focus()
 		return
@@ -119,11 +120,22 @@ func (d *desktop) toggleDesktopLyrics() {
 	created := false
 	if d.lyricWin == nil {
 		created = true
-		lx, ly := placeWindow(lyricsWidth, lyricsHeight, anchorBottomCenter)
+		w, h := lyricsWidth, lyricsHeight
+		if prefs, err := store.LoadPreferences(d.svc.st); err == nil {
+			if prefs.DesktopLyricWidth > 0 {
+				w = prefs.DesktopLyricWidth
+			}
+			if prefs.DesktopLyricHeight > 0 {
+				h = prefs.DesktopLyricHeight
+			}
+		}
+		lx, ly := placeWindow(w, h, anchorBottomCenter)
 		d.lyricWin = mygo.NewWindow(mygo.WindowOptions{
 			Title:          "echo-music-go lyrics",
-			Width:          lyricsWidth,
-			Height:         lyricsHeight,
+			Width:          w,
+			Height:         h,
+			MinWidth:       320,
+			MinHeight:      160,
 			UseContentSize: true,
 			Frameless:      true,
 			Transparent:    true,
@@ -234,35 +246,28 @@ func (d *desktop) handleMainClose() bool {
 	}
 }
 
-// promptCloseChoice 弹出首次关窗询问；先拦下本次关闭，选择后隐藏或退出。
-// 对话框在后台跑（Dialog.Message 会 post 到主线程再等待），避免卡住 OnClose。
+// promptCloseChoice 打开应用内询问框；先拦下本次关闭，选择后隐藏或退出。
 func (d *desktop) promptCloseChoice() bool {
 	if !d.closePrompting.CompareAndSwap(false, true) {
 		return true
 	}
-	go func() {
-		defer d.closePrompting.Store(false)
-		res, err := mygo.Dialog.Message(mygo.MessageOptions{
-			Type:               mygo.MessageQuestion,
-			Title:              "关闭窗口",
-			Message:            "关闭主窗口时怎么处理？",
-			Detail:             "选择后会记住，可在设置里修改。",
-			Buttons:            []string{"最小化到托盘", "直接关闭"},
-			DefaultButton:      0,
-			CancelButton:       0,
-			DestructiveButtons: []int{1},
-		})
-		minimize := err != nil || res.Button != 1
-		d.saveCloseChoice(minimize)
-		if minimize {
-			if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
-				w.Hide()
-			}
-			return
-		}
-		d.quit()
-	}()
+	if d.app != nil {
+		d.app.ShowClosePrompt()
+	}
 	return true
+}
+
+// finishClosePrompt 处理询问框选择：记住选择，再隐藏到托盘或退出。
+func (d *desktop) finishClosePrompt(minimize bool) {
+	d.closePrompting.Store(false)
+	d.saveCloseChoice(minimize)
+	if minimize {
+		if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
+			w.Hide()
+		}
+		return
+	}
+	d.quit()
 }
 
 // saveCloseChoice 记住首次关窗的选择，并同步设置页开关。
@@ -284,11 +289,81 @@ func (d *desktop) saveCloseChoice(toTray bool) {
 // buildShell 装配 Shell（依赖 buildShellDeps 与服务层）。
 func (d *desktop) buildShell() {
 	d.app = appui.NewShell(buildShellDeps(d.svc, shellHandlers{
-		toggleMini:          d.toggleMini,
-		toggleDesktopLyrics: d.toggleDesktopLyrics,
-		showMain:            d.showMain,
-		quit:                d.quit,
+		toggleMini:           d.toggleMini,
+		toggleDesktopLyrics:  d.toggleDesktopLyrics,
+		showMain:             d.showMain,
+		quit:                 d.quit,
+		applyGlobalShortcuts: d.applyGlobalShortcuts,
+		resizeDesktopLyrics:  d.resizeDesktopLyrics,
+		closeChoice:          d.finishClosePrompt,
+		saveDesktopLyricSize: d.saveDesktopLyricSize,
 	}))
+}
+
+// resizeDesktopLyrics 由 UI 的右下角拖动柄调用。
+func (d *desktop) resizeDesktopLyrics(w, h int) {
+	d.winMu.Lock()
+	defer d.winMu.Unlock()
+	if d.lyricWin != nil && !d.lyricWin.IsDestroyed() {
+		d.lyricWin.SetSize(w, h)
+	}
+}
+
+// saveDesktopLyricSize 在拖动结束时记住窗口尺寸。
+func (d *desktop) saveDesktopLyricSize(w, h int) {
+	prefs, err := store.LoadPreferences(d.svc.st)
+	if err != nil {
+		prefs = store.DefaultPreferences()
+	}
+	prefs.DesktopLyricWidth = w
+	prefs.DesktopLyricHeight = h
+	if err := store.SavePreferences(d.svc.st, prefs); err != nil {
+		log.Printf("保存桌面歌词尺寸失败: %v", err)
+	}
+}
+
+// applyGlobalShortcuts 重注册全局快捷键：先全部注销，再按启用开关与绑定表注册。
+func (d *desktop) applyGlobalShortcuts(enabled bool, _ map[string]string) {
+	mygo.GlobalShortcut.UnregisterAll()
+	globalShortcutMu.Lock()
+	globalShortcutInfos = nil
+	globalShortcutMu.Unlock()
+	if !enabled {
+		return
+	}
+	for _, b := range d.app.GlobalShortcutBindings() {
+		bb := b
+		globalShortcutMu.Lock()
+		idx := len(globalShortcutInfos)
+		globalShortcutInfos = append(globalShortcutInfos, appui.ShortcutInfo{
+			Accelerator: strings.ReplaceAll(bb.Accelerator, "CmdOrCtrl", "Ctrl"),
+			Description: bb.Description,
+		})
+		globalShortcutMu.Unlock()
+		setConflict := func(msg string) {
+			globalShortcutMu.Lock()
+			globalShortcutInfos[idx].Conflict = msg
+			globalShortcutMu.Unlock()
+			if d.app != nil {
+				d.svc.updater(func() {})
+			}
+		}
+		err := mygo.GlobalShortcut.RegisterWith(bb.Accelerator, mygo.GlobalShortcutOptions{
+			Description: bb.Description,
+			OnKeys: func(keys string) {
+				if keys == "" {
+					setConflict("桌面未绑定（可能被拒绝或冲突）")
+				}
+			},
+		}, func() {
+			d.app.RunShortcutAction(bb.Action)
+			d.svc.updater(func() {})
+		})
+		if err != nil {
+			setConflict(strings.SplitN(err.Error(), "\n", 2)[0])
+			log.Printf("全局快捷键 %s 注册失败: %v", bb.Accelerator, err)
+		}
+	}
 }
 
 // whenReady 在 MyGo App 就绪后建窗、注册快捷键、挂应用事件、建托盘。
@@ -315,41 +390,9 @@ func (d *desktop) whenReady() {
 	}
 	d.newMainWindow()
 
-	// 注册全局快捷键（应用在后台也生效）。冲突/未绑定只记录不崩溃，
-	// 设置页「快捷键」区会显示 ⚠ 原因（Wayland 走 XDG portal，用户可拒绝）。
-	for _, spec := range []struct {
-		acc, desc string
-		fn        func()
-	}{
-		{"CmdOrCtrl+Shift+Space", "播放 / 暂停", d.togglePlay},
-		{"CmdOrCtrl+Shift+Left", "上一首", d.prevTrack},
-		{"CmdOrCtrl+Shift+Right", "下一首", d.nextTrack},
-		{"CmdOrCtrl+Shift+M", "显示主界面", d.showMain},
-	} {
-		acc := spec.acc
-		info := appui.ShortcutInfo{Accelerator: acc, Description: spec.desc}
-		globalShortcutMu.Lock()
-		idx := len(globalShortcutInfos)
-		globalShortcutInfos = append(globalShortcutInfos, info)
-		globalShortcutMu.Unlock()
-		setConflict := func(msg string) {
-			globalShortcutMu.Lock()
-			globalShortcutInfos[idx].Conflict = msg
-			globalShortcutMu.Unlock()
-		}
-		err := mygo.GlobalShortcut.RegisterWith(acc, mygo.GlobalShortcutOptions{
-			Description: spec.desc,
-			OnKeys: func(keys string) {
-				if keys == "" {
-					setConflict("桌面未绑定（可能被拒绝或冲突）")
-				}
-			},
-		}, spec.fn)
-		if err != nil {
-			setConflict(strings.SplitN(err.Error(), "\n", 2)[0])
-			log.Printf("全局快捷键 %s 注册失败: %v", acc, err)
-		}
-	}
+	// 全局快捷键由 UI 的设置页决定：这里按当前偏好注册一次，之后设置变化
+	// 通过 ShellDeps.ApplyGlobalShortcuts 回到这里重注册。
+	d.app.ReapplyGlobalShortcuts()
 
 	// 有监听器时 MyGo 不再在「最后一个窗口关闭」时自动退出
 	// （app.go:343-352）：迷你窗/歌词窗是顶层窗，主窗关掉后

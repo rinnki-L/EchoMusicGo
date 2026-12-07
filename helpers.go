@@ -62,7 +62,7 @@ const (
 	miniWidth    = 380
 	miniHeight   = 168
 	lyricsWidth  = 900
-	lyricsHeight = 120
+	lyricsHeight = 160
 )
 
 type windowAnchor int
