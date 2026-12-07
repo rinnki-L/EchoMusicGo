@@ -21,6 +21,14 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 	t := c.Theme()
 	s.syncQueueCurrent()
 	s.ensureLyrics()
+	// 设置页的「重置」不能从主窗线程直接改这扇窗的尺寸；置位后在这里执行。
+	if s.desktopLyricReset {
+		s.desktopLyricReset = false
+		if reset := s.deps.ResetDesktopLyricWindow; reset != nil {
+			w, h := reset()
+			s.SetDesktopLyricWindowSize(w, h)
+		}
+	}
 
 	// 根节点必须显式透明：ui 的根默认画主题背景，会把窗口填成实心色块。
 	c.Root().Background(ui.Transparent)
@@ -577,13 +585,9 @@ func (s *Shell) SetDesktopLyricWindowSize(w, h int) {
 	s.refresh()
 }
 
-// resetDesktopLyricWindow 由设置页「重置」调用：回到 900×160 并底部居中。
+// resetDesktopLyricWindow 由设置页「重置」调用：置位，等浮窗下一帧自己执行。
 func (s *Shell) resetDesktopLyricWindow() {
-	if reset := s.deps.ResetDesktopLyricWindow; reset != nil {
-		w, h := reset()
-		s.SetDesktopLyricWindowSize(w, h)
-		return
-	}
+	s.desktopLyricReset = true
 	s.SetDesktopLyricWindowSize(desktopLyricDefaultWidth, desktopLyricDefaultHeight)
 }
 

@@ -490,6 +490,8 @@ type shellSettings struct {
 	desktopLyricResizing  bool
 	desktopLyricResizeDir int
 	desktopLyricLocked    bool
+	// desktopLyricReset 置位后由浮窗自己的视图下一帧执行「重置尺寸」。
+	desktopLyricReset bool
 	// desktopLyricLockNotice 是锁定后胶囊提示的截止时间；零值表示不显示。
 	desktopLyricLockNotice time.Time
 	// lyricSkin 是歌词皮肤 key（cover/mono/gold/teal/rose）；

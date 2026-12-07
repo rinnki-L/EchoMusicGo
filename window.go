@@ -193,7 +193,8 @@ func (d *desktop) applyLyricLockLocked() {
 		locked = prefs.DesktopLyricLocked
 	}
 	if d.lyricWin != nil && !d.lyricWin.IsDestroyed() {
-		d.lyricWin.SetIgnoreMouseEvents(locked)
+		win := d.lyricWin
+		win.Update(func() { win.SetIgnoreMouseEvents(locked) })
 	}
 	if d.app != nil {
 		d.app.SetDesktopLyricLockedState(locked)
@@ -217,7 +218,8 @@ func (d *desktop) setDesktopLyricLock(on bool) error {
 
 	d.winMu.Lock()
 	if d.lyricWin != nil && !d.lyricWin.IsDestroyed() {
-		d.lyricWin.SetIgnoreMouseEvents(on)
+		win := d.lyricWin
+		win.Update(func() { win.SetIgnoreMouseEvents(on) })
 	}
 	if on {
 		d.showLyricUnlockHandle()
@@ -236,7 +238,8 @@ func (d *desktop) setDesktopLyricLock(on bool) error {
 // showLyricUnlockHandle 仅在非 Wayland 建 32×32 悬浮解锁把手（上游
 // FloatingPlayerController 也是 !wayland() 才启用）；Wayland 分支直接不建。
 func (d *desktop) showLyricUnlockHandle() {
-	if isWaylandSession() || d.lyricWin == nil || d.lyricWin.IsDestroyed() || !d.lyricWin.IsVisible() {
+	if !lyricUnlockHandleAllowed(isWaylandSession()) ||
+		d.lyricWin == nil || d.lyricWin.IsDestroyed() || !d.lyricWin.IsVisible() {
 		return
 	}
 	if d.lyricUnlockWin != nil {
@@ -495,20 +498,46 @@ func (d *desktop) saveDesktopLyricWindow(x, y, w, h int) error {
 }
 
 // resetDesktopLyricWindow 由设置页「重置」调用：回到 900×160 并底部居中。
+// Wayland 的 layer 窗不接受程序化 resize（只有指针拖动时合成器才认），
+// 所以落盘后用新尺寸重建这扇窗。
 func (d *desktop) resetDesktopLyricWindow() (int, int) {
-	d.winMu.Lock()
 	w, h := lyricsWidth, lyricsHeight
 	x, y := placeWindow(w, h, anchorBottomCenter)
-	if d.lyricWin != nil && !d.lyricWin.IsDestroyed() {
-		d.lyricWin.SetSize(w, h)
-		d.lyricWin.SetPosition(x, y)
+	prefs, err := store.LoadPreferences(d.svc.st)
+	if err != nil {
+		prefs = store.DefaultPreferences()
 	}
-	d.lyricPendingW, d.lyricPendingH = w, h
-	d.winMu.Unlock()
-	if err := d.saveDesktopLyricWindow(x, y, w, h); err != nil {
+	prefs.DesktopLyricX = x
+	prefs.DesktopLyricY = y
+	prefs.DesktopLyricWidth = w
+	prefs.DesktopLyricHeight = h
+	if err := store.SavePreferences(d.svc.st, prefs); err != nil {
 		log.Printf("保存桌面歌词窗口位置失败: %v", err)
 	}
+	d.winMu.Lock()
+	win := d.lyricWin
+	d.winMu.Unlock()
+	if win != nil && !win.IsDestroyed() {
+		// 从浮窗自己的帧里不能立刻销毁它：交给下一帧的主线程回调。
+		win.Update(func() { d.recreateLyricWindow() })
+	}
 	return w, h
+}
+
+// recreateLyricWindow 销毁并按当前偏好重建歌词窗（重置尺寸用）。
+func (d *desktop) recreateLyricWindow() {
+	d.winMu.Lock()
+	win := d.lyricWin
+	visible := win != nil && !win.IsDestroyed() && win.IsVisible()
+	d.destroyLyricUnlockHandle()
+	if win != nil && !win.IsDestroyed() {
+		win.Destroy()
+	}
+	d.lyricWin = nil
+	d.winMu.Unlock()
+	if visible {
+		d.toggleDesktopLyrics()
+	}
 }
 
 // applyGlobalShortcuts 重注册全局快捷键：先全部注销，再按启用开关与绑定表注册。
@@ -669,11 +698,24 @@ func (d *desktop) refreshTrayMenu() {
 }
 
 func (d *desktop) lyricLockLabel() string {
-	if prefs, err := store.LoadPreferences(d.svc.st); err == nil && prefs.DesktopLyricLocked {
+	locked := false
+	if prefs, err := store.LoadPreferences(d.svc.st); err == nil {
+		locked = prefs.DesktopLyricLocked
+	}
+	return lyricLockMenuLabel(locked)
+}
+
+// lyricLockMenuLabel 是托盘项的文案：锁定态给「解锁」入口。
+func lyricLockMenuLabel(locked bool) string {
+	if locked {
 		return "解锁桌面歌词"
 	}
 	return "锁定桌面歌词"
 }
+
+// lyricUnlockHandleAllowed 只在非 Wayland 建悬浮解锁把手：Wayland 下
+// 应用不能定位/保持这扇小窗（上游 FloatingPlayerController 也 !wayland()）。
+func lyricUnlockHandleAllowed(isWayland bool) bool { return !isWayland }
 
 func (d *desktop) toggleLyricLock() {
 	locked := false
