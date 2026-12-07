@@ -294,13 +294,12 @@ func TestDesktopLyricAlignmentMovesText(t *testing.T) {
 
 func TestDesktopLyricLockedHotspotOnlyAndUnlocks(t *testing.T) {
 	var region ui.Rect
-	var set, hide, cleared int
+	var set, cleared int
 	s := newTestShell(ShellDeps{
 		SetDesktopLyricLockHotspot: func(x, y, w, h int) {
 			region = ui.Rect{X: float32(x), Y: float32(y), W: float32(w), H: float32(h)}
 			set++
 		},
-		HideDesktopLyricLockHotspot:  func() { hide++ },
 		ClearDesktopLyricLockHotspot: func() { cleared++ },
 	})
 	s.hasPlaying = true

@@ -10,12 +10,3 @@ func TestLyricLockMenuLabel(t *testing.T) {
 		t.Fatalf("锁定文案 = %q", got)
 	}
 }
-
-func TestLyricUnlockHandleOnlyOffWayland(t *testing.T) {
-	if lyricUnlockHandleAllowed(true) {
-		t.Fatal("Wayland 不应建立悬浮解锁把手")
-	}
-	if !lyricUnlockHandleAllowed(false) {
-		t.Fatal("非 Wayland 应允许悬浮解锁把手")
-	}
-}

@@ -230,15 +230,6 @@ func (d *desktop) setDesktopLyricLockHotspot(x, y, w, h int) {
 	d.showLyricUnlockHandleAt(cx-side/2, cy-side/2, side, side)
 }
 
-// hideDesktopLyricLockHotspot 只销毁小锁窗（自动隐藏用）：歌词窗仍保持
-// 锁定态的整窗穿透，不像 clear 那样恢复整窗命中——解锁由托盘/快捷键/设置
-// 或再次点小锁负责。
-func (d *desktop) hideDesktopLyricLockHotspot() {
-	d.winMu.Lock()
-	defer d.winMu.Unlock()
-	d.destroyLyricUnlockHandle()
-}
-
 // clearDesktopLyricLockHotspot 销毁小锁窗并恢复整窗命中（解锁后）。
 func (d *desktop) clearDesktopLyricLockHotspot() {
 	d.winMu.Lock()
@@ -468,7 +459,6 @@ func (d *desktop) buildShell() {
 		resetDesktopLyricWindow:  d.resetDesktopLyricWindow,
 		setDesktopLyricLock:      d.setDesktopLyricLock,
 		setDesktopLyricHotspot:   d.setDesktopLyricLockHotspot,
-		hideDesktopLyricHotspot:  d.hideDesktopLyricLockHotspot,
 		clearDesktopLyricHotspot: d.clearDesktopLyricLockHotspot,
 	}))
 	// 本次版本新增的全局动作：旧偏好里没有这个键时补默认值（Ctrl+Alt+L）。
