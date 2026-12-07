@@ -521,25 +521,34 @@ func (s *Shell) mergedSuggestions(keyword string) []string {
 
 // sidebarSuggestions 是侧栏搜索框下方的就地建议列表；点一条即进搜索页并搜索。
 func (s *Shell) sidebarSuggestions(c *ui.Context, t *ui.Theme) {
-	words := s.mergedSuggestions(s.query)
-	if len(words) > 8 {
-		words = words[:8]
+	if s.suggestClosed {
+		return
 	}
+	words := s.sidebarSuggestionWords()
 	if len(words) == 0 {
 		if s.suggestState == stateLoading {
 			ui.Text(c, "联想中…").TextColor(t.TextMuted).FontSize(CaptionSize).Padding(0, 6)
 		}
 		return
 	}
+	// 侧栏输入框在 shell_view 里，键盘动作只能挂窗口级 shortcut；这里注册
+	// 与搜索页同一套 ↑↓ 手感，Enter 由 doSearch 读取同一个高亮状态。
+	s.bindSidebarSuggestKeyboard(c)
 	ui.Column(c).FillWidth().Gap(1).Padding(4).Background(t.Surface).
 		Radius(RadiusSmall).Border(0.5, t.Border).Children(func() {
-		for _, word := range words {
+		for i, word := range words {
 			keyword := word
+			selected := s.suggestNav && i == s.suggestHighlight
 			row := ui.ButtonBase(c).FillWidth().Height(30).Padding(0, 8).
-				Radius(RadiusSmall).Label(keyword)
-			if row.Hovered() {
-				row = row.Background(t.SurfaceHover)
+				Radius(RadiusSmall).AlignItems(ui.Center).Justify(ui.Start).Label(keyword)
+			bg := ui.Transparent
+			switch {
+			case selected:
+				bg = selectedTone(t.Accent)
+			case row.Hovered():
+				bg = t.SurfaceHover
 			}
+			row = row.Background(row.AnimateColor("bg", bg, motionAnim(motionHover)))
 			row = row.Children(func() {
 				ui.Text(c, keyword).FontSize(13).MaxLines(1).TextColor(t.Text)
 			})

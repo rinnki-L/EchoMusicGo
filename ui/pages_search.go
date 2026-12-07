@@ -17,6 +17,11 @@ import (
 const searchPageSize = 30
 
 func (s *Shell) doSearch() {
+	// 侧栏输入框的 Enter 由 shell_view 直接调到这里，没有机会像搜索页那样
+	// 先 chooseHighlighted；统一在入口处读同一份键盘高亮。
+	if !s.searchCommitted && s.suggestNav && s.chooseHighlighted() {
+		return
+	}
 	keyword := strings.TrimSpace(s.query)
 	if keyword == "" {
 		s.searchGen++ // 作废在途搜索

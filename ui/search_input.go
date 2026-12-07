@@ -53,6 +53,30 @@ func (s *Shell) bindSearchKeyboard(in ui.Element) {
 	in.OnShortcut(0, ui.KeyEscape, func() { s.dismissSuggestions() })
 }
 
+// bindSidebarSuggestKeyboard 给侧栏就地建议挂键盘动作。侧栏输入框仍是
+// ui.SearchField（建在 shell_view，不归本文件改），所以这里注册窗口级
+// shortcut：焦点在文本输入里才响应，避免抢走其它页面的方向键。
+func (s *Shell) bindSidebarSuggestKeyboard(c *ui.Context) {
+	if !s.sidebarSuggestOpen() {
+		return
+	}
+	c.OnWindowShortcut(0, ui.KeyDown, func() {
+		if c.FocusTakesText() {
+			s.moveSuggestIn(s.sidebarSuggestionWords(), 1, false)
+		}
+	})
+	c.OnWindowShortcut(0, ui.KeyUp, func() {
+		if c.FocusTakesText() {
+			s.moveSuggestIn(s.sidebarSuggestionWords(), -1, false)
+		}
+	})
+	c.OnWindowShortcut(0, ui.KeyEscape, func() {
+		if c.FocusTakesText() {
+			s.dismissSuggestions()
+		}
+	})
+}
+
 // searchSuggestOpen 报告联想列表此刻是否展开、可键盘选择。
 func (s *Shell) searchSuggestOpen() bool {
 	if s.searchCommitted || s.suggestClosed || strings.TrimSpace(s.query) == "" {
@@ -73,10 +97,33 @@ func (s *Shell) visibleSuggestions() []string {
 	return words
 }
 
+// sidebarSuggestionWords 是侧栏就地建议实际展示的词（最多 8 条）。
+func (s *Shell) sidebarSuggestionWords() []string {
+	words := s.mergedSuggestions(s.query)
+	if len(words) > 8 {
+		words = words[:8]
+	}
+	return words
+}
+
+// sidebarSuggestOpen 报告侧栏就地建议是否展开、可键盘选择。
+// 侧栏在输入为空/已提交/已 Esc 收起时都不渲染列表。
+func (s *Shell) sidebarSuggestOpen() bool {
+	if s.searchCommitted || s.suggestClosed || strings.TrimSpace(s.query) == "" {
+		return false
+	}
+	return len(s.sidebarSuggestionWords()) > 0
+}
+
 // moveSuggest 在联想列表里移动高亮：没有高亮时 ↓ 落到第一项、↑ 落到
 // 最后一项；已有高亮时上下夹在列表两端，与命令面板一样不循环。
 func (s *Shell) moveSuggest(delta int) {
-	words := s.visibleSuggestions()
+	s.moveSuggestIn(s.visibleSuggestions(), delta, true)
+}
+
+// moveSuggestIn 是搜索页与侧栏共用的高亮移动；scroll 只在搜索页的
+// List 需要跟随滚动时打开。
+func (s *Shell) moveSuggestIn(words []string, delta int, scroll bool) {
 	if len(words) == 0 {
 		s.resetSuggestNav(false)
 		return
@@ -93,7 +140,9 @@ func (s *Shell) moveSuggest(delta int) {
 		next = max(0, min(next, len(words)-1))
 		s.suggestHighlight = next
 	}
-	s.suggestList.ScrollIntoView(s.suggestHighlight)
+	if scroll {
+		s.suggestList.ScrollIntoView(s.suggestHighlight)
+	}
 }
 
 // chooseHighlighted 在有高亮时选中它并返回 true；否则交给原来的直接搜索。

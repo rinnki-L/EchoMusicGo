@@ -157,3 +157,76 @@ func TestSearchSuggestHighlightScrollsIntoView(t *testing.T) {
 		t.Fatalf("高亮最后一项后应滚动到可见；已渲染：%v", tt.Texts())
 	}
 }
+
+// 侧栏全局搜索的联想列表也要能用键盘选：↓×2 高亮第二项，Enter 搜索该项。
+func TestSidebarSearchSuggestKeyboardDownDownEnter(t *testing.T) {
+	var got string
+	q := newCallbackQueue()
+	s := newTestShell(ShellDeps{
+		Update: q.update,
+		Search: func(ctx context.Context, keyword string) ([]domain.SearchSong, error) {
+			q.update(func() { got = keyword })
+			return []domain.SearchSong{song("1", keyword)}, nil
+		},
+	})
+	s.page = pageHome
+	s.searchStarted = true
+	s.query = "晴"
+	s.suggestInput = "晴"
+	s.suggestWords = []string{"晴天", "晴空", "晴朗"}
+	s.suggestState = stateLoaded
+
+	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt.Frame()
+	if err := tt.Click("全局搜索"); err != nil {
+		t.Fatalf("聚焦侧栏搜索框失败: %v", err)
+	}
+	tt.Frame()
+
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if !s.suggestNav || s.suggestHighlight != 1 {
+		t.Fatalf("侧栏两次 ↓ 应高亮第二项：nav=%v highlight=%d", s.suggestNav, s.suggestHighlight)
+	}
+
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	q.wait(t, 1)
+	if got != "晴空" {
+		t.Fatalf("侧栏 Enter 应搜索高亮项「晴空」，实际 %q", got)
+	}
+	if s.page != pageSearch || s.searchKeyword != "晴空" {
+		t.Fatalf("侧栏选中后 page=%v keyword=%q", s.page, s.searchKeyword)
+	}
+}
+
+// 侧栏输入框组合输入中，方向键与 Enter 同样不触发联想导航。
+func TestSidebarSearchSuggestKeysIgnoredWhileComposing(t *testing.T) {
+	q := newCallbackQueue()
+	s := newTestShell(ShellDeps{Update: q.update})
+	s.page = pageHome
+	s.searchStarted = true
+	s.query = "晴"
+	s.suggestInput = "晴"
+	s.suggestWords = []string{"晴天", "晴空", "晴朗"}
+	s.suggestState = stateLoaded
+
+	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt.Frame()
+	if err := tt.Click("全局搜索"); err != nil {
+		t.Fatalf("聚焦侧栏搜索框失败: %v", err)
+	}
+	tt.Frame()
+
+	tt.Compose("qing", 4)
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if s.suggestNav || s.searchCommitted {
+		t.Fatalf("侧栏组合输入中不应导航或提交：nav=%v committed=%v", s.suggestNav, s.searchCommitted)
+	}
+}
