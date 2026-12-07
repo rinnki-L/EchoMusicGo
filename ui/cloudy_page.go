@@ -69,13 +69,6 @@ func (s *Shell) discoveryGreeting(c *ui.Context) {
 	cloudyHeading(c, title, fmt.Sprintf("%d月%d日 %s", int(now.Month()), now.Day(), week))
 }
 
-// cloudyColumns 返回宽至少 min 的卡片在当前窗口能排几列（Cloudy app.columns）。
-func cloudyColumns(c *ui.Context, min float32) int {
-	w, _ := c.Size()
-	inner := w - 2*PageInset
-	return max(2, int((inner+cloudySectionTrack)/(min+cloudySectionTrack)))
-}
-
 // cloudyHeading 是 Cloudy 的页标题（30/700，-0.6），副标题 12/600 muted
 // 放在标题上方（ui_pages.go:heading）。保留 pageHeading 的旧顺序给既有
 // 帧测试，页面新写法优先用本函数。

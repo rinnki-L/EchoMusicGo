@@ -18,6 +18,7 @@ permissions:
 
 env:
   GO_VERSION: '1.27.4'
+  STATICCHECK_VERSION: 'v0.8.2'
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -62,13 +63,18 @@ jobs:
         run: go vet ./...
 
       # staticcheck 门禁（SA* 正确性 + U1000 死代码/瘦身，见 staticcheck.conf）。
+      # 只在 CI 跑：本地不要求安装 staticcheck（AGENTS.md「命令」一节同口径）。
       # 工具用 go install 临时装到 runner 的临时目录，不进 go.mod/go.sum；
-      # 版本 pin 到 v0.8.2（= 工具版本 2026.2.2），避免 latest 漂移。
-      - name: staticcheck (SA* + U1000)
+      # 版本 pin 在 env.STATICCHECK_VERSION。v0.8.2 = release 2026.2.2
+      # （2026-10-12 发布，截至本次更新是最新 release），已在 Go 1.27.4 实跑通过。
+      - name: staticcheck (SA* + U1000, CI-only)
         run: |
           set -euo pipefail
-          GOBIN="$RUNNER_TEMP/bin" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+          GOBIN="$RUNNER_TEMP/bin" go install "honnef.co/go/tools/cmd/staticcheck@${STATICCHECK_VERSION}"
+          ver=$("$RUNNER_TEMP/bin/staticcheck" -version)
+          echo "staticcheck: ${ver}"
           "$RUNNER_TEMP/bin/staticcheck" ./...
+          echo "staticcheck ${STATICCHECK_VERSION} (${ver}): 0 告警（SA* + U1000）" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # 阻塞门禁：全仓已于 2026-11-30 统一 `gofmt -w .`（104 个文件），此后
       # 未格式化的文件直接失败。改完代码先跑 `gofmt -w .` 再提交。

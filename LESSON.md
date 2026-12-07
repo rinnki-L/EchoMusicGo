@@ -238,6 +238,12 @@
 
 ## 六、工程与仓库卫生
 
+### 本地不装 staticcheck 后，门禁只靠 CI 兜底　复发：✕（2026-12-07）
+**现象**：`feat(ui)` 那批提交留下 2 处死代码（`windowRegistry.toggleFullscreen`、`cloudyColumns`）和 1 处无效赋值（`sidebar_nav.go` 的 `cover = cover.Border(...)`），CI `verify` 的 staticcheck 步直接红（run 47497697725），本地 `go build`/`go vet`/`go test` 全绿，看不出来。
+**为什么**：用户明确本地不装 staticcheck，提交前自查清单里没有能覆盖 `SA*` + `U1000` 的工具；死代码和无效赋值都不影响编译与测试。
+**怎么断**：接受 staticcheck 为「CI-only 门禁」，提交后看 `gh run list` 的 verify 结果，红了先修再继续；确需本地复现时临时 `GOBIN=/tmp/scbin go install honnef.co/go/tools/cmd/staticcheck@v0.8.2 && /tmp/scbin/staticcheck ./...`，用完即弃，不常驻 PATH。`Border` 这类方法原地改节点并返回同一 Element，不要 `x = x.Method()` 造成无效赋值。
+（依 2026-12-07 run 47497697725 与 `.github/workflows/build.yml` staticcheck 步）
+
 ### `go tool mygo vet ./...` 在 Windows 假绿、Linux 直接失败　复发：✕（2026-11-30）
 **现象**：CI `verify` 在 ubuntu 报 `chdir ./...: no such file or directory`；同一命令在 Windows 上退出码 0 且无输出。
 **为什么**：`mygo vet` 的参数是「一个 app 目录」，内部才执行 `go vet ./...`；Windows 会把路径末尾的点归一化，`./...` 意外落到当前目录，Linux 不会。

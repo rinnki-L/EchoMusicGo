@@ -37,19 +37,6 @@ func (w *windowRegistry) add(win *mygo.Window) {
 	w.list = append(w.list, win)
 }
 
-// toggleFullscreen 切换第一个存活窗口的全屏（MyGo 公开 Window.ToggleFullScreen）。
-func (w *windowRegistry) toggleFullscreen() {
-	w.mu.Lock()
-	list := append([]*mygo.Window(nil), w.list...)
-	w.mu.Unlock()
-	for _, win := range list {
-		if win != nil && !win.IsDestroyed() {
-			win.ToggleFullScreen()
-			return
-		}
-	}
-}
-
 func (w *windowRegistry) update(fn func()) {
 	w.mu.Lock()
 	list := append([]*mygo.Window(nil), w.list...)

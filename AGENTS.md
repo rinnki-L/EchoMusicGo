@@ -73,8 +73,6 @@ go mod tidy -diff             # CI 门禁；有差异即失败
 go test -race -coverprofile=/tmp/cover.out ./... | tee /tmp/test.out
 bash scripts/coverage-gate.sh /tmp/test.out
 bash scripts/coverage-gate.sh --suggest /tmp/test.out   # 只打印建议
-GOBIN=/tmp/scbin go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
-/tmp/scbin/staticcheck ./...  # staticcheck.conf：SA* + U1000
 bash scripts/ci-stats.sh
 go tool mygo vet .            # 比 go vet 多 native UI 生命周期检查
 go tool mygo build -platform linux/amd64   # 产物在 build/
@@ -83,6 +81,7 @@ go run ./tools/livecheck -smoke   # 真机冒烟，需登录态
 ```
 
 - `go tool mygo vet` 只接受一个 app 目录（`.`），不能传 `./...`。
+- `staticcheck` 不在本地装、不当提交前必跑项：CI `verify` 的 staticcheck 步负责（`SA*` + `U1000`，版本见 `.github/workflows/build.yml` 的 `STATICCHECK_VERSION`）。所以本地自查看不到 staticcheck 告警，靠 CI 兜底；确需本地复现时临时 `GOBIN=/tmp/scbin go install honnef.co/go/tools/cmd/staticcheck@v0.8.2`，用完即可丢弃。
 - `go build -tags e2e` 才链入 `main_e2e.go` 的 automation 插件，用法/边界见 `tools/e2e/README.md`。
 - 单测 HTTP 端点走 loopback 代理，不等于线上形态；真网结论以 `tools/livecheck` 为准（需登录态/签名）。`tools/livecheck` 无确定性离线断言，豁免理由见 `docs/architecture/14-testing.md`。
 

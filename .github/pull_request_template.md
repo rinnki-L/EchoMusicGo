@@ -17,7 +17,7 @@
 - [ ] `go test -race ./...`
 - [ ] `go vet ./...`
 - [ ] `go tool mygo vet .`（改动 `ui/` 或窗口生命周期时必跑）
-- [ ] `staticcheck ./...`（CI：SA* + U1000 死代码门禁）
+- [ ] `staticcheck` 由 CI `verify` 执行（`SA*` + `U1000`），本地无需安装
 - [ ] 新增/改动的包已更新 `scripts/coverage-thresholds.txt`（或确认无需调整）
 
 ## UI 变更审核（改动 `ui/` 时必填）

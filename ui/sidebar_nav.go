@@ -157,7 +157,8 @@ func (s *Shell) sidebarCollapsedPlaylistRow(c *ui.Context, t *ui.Theme, row Play
 	btn = btn.Children(func() {
 		cover := s.coverElem(c, row.CoverURL, 26, 26, CoverMedia)
 		if active {
-			cover = cover.Border(2, t.Accent)
+			// Border 原地修改节点并返回同一个 Element，无需重新赋值。
+			cover.Border(2, t.Accent)
 		}
 	})
 	if btn.Clicked() {

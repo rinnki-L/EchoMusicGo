@@ -65,7 +65,7 @@ CI 已机器执行：
 - 按包覆盖率门禁（`scripts/coverage-gate.sh` + `scripts/coverage-thresholds.txt`）
 - apiutil 协议固定向量
 - `go tool mygo vet .`（native UI 生命周期）
-- `staticcheck`（`SA*`，pin 版本，临时安装不进 go.mod）
+- `staticcheck`（`SA*` + `U1000`，CI `verify` 执行；pin 版本，临时安装进 runner 临时目录，不进 go.mod/go.sum，本地不要求安装）
 - 性能基准冒烟（记录，不设回归阈值）与二进制体积记录
 - 每包测试耗时记录
 
