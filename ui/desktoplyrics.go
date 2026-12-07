@@ -150,7 +150,8 @@ func (s *Shell) desktopLyricBody(c *ui.Context, line, next string, ok bool, sung
 }
 
 // desktopLyricToolbar 是悬停工具条：绝对定位 top 8 / left 12 / right 12，高 36。
-// 只在 hovered && !locked 时淡入（150ms）；窄窗把粗体/对齐/下一行收进 ⋯ 菜单。
+// 只在 hovered && !locked 时淡入（150ms）；不展示歌名；窄窗把粗体/对齐/
+// 下一行收进 ⋯ 菜单。
 func (s *Shell) desktopLyricToolbar(c *ui.Context, hovered, locked, playing bool) {
 	t := c.Theme()
 	w, _ := c.Size()
@@ -164,14 +165,8 @@ func (s *Shell) desktopLyricToolbar(c *ui.Context, hovered, locked, playing bool
 	}
 	bar = bar.Opacity(bar.AnimateTo("opacity", target, motionAnim(motionHover)))
 	bar.Children(func() {
-		title := "未在播放"
-		if s.hasPlaying {
-			title = songTitle(s.nowPlaying)
-		}
-		ui.Text(c, title).FontSize(13.5).FontWeight(500).TextColor(t.TextMuted).
-			SingleLine().MaxLines(1).Grow(1).MinWidth(0)
-
-		// 中段：上一首 / 播放暂停 / 下一首，34×34 圆形；播放键 accent 底。
+		// 左段：上一首 / 播放暂停 / 下一首，34×34 圆形；播放键 accent 底。
+		// 工具条不再展示歌名，控件从左右两端重新配平。
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			if playerTransportButton(c, iconPrev, "上一首", "上一首").Clicked() {
 				s.prevSong()
@@ -183,6 +178,7 @@ func (s *Shell) desktopLyricToolbar(c *ui.Context, hovered, locked, playing bool
 				s.nextSong()
 			}
 		})
+		ui.Box(c).Grow(1).Basis(0)
 
 		// 右段：A− / A+、配色、下一行、粗体、对齐、锁定、关闭。
 		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
