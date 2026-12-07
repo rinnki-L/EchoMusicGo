@@ -103,9 +103,9 @@ func TestPlayerBarOpensSongInfo(t *testing.T) {
 	if !tt.HasText("上榜记录") {
 		t.Fatal("加载完成后未渲染上榜记录")
 	}
-	// 返回来源页。
-	if err := tt.Click(s.backLabel()); err != nil {
-		t.Fatalf("点击返回失败: %v", err)
+	// 返回来源页：歌曲资料页不再画页内返回，走标题栏统一的「后退」。
+	if err := tt.Click("后退"); err != nil {
+		t.Fatalf("点击标题栏后退失败: %v", err)
 	}
 	tt.Frame()
 	if s.page != pageSearch {
