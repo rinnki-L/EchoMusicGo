@@ -109,6 +109,10 @@ func (s *Shell) contentCard(c *ui.Context, t *ui.Theme, card ContentCard) ui.Ele
 			subtitleText.TextAlign(ui.Center)
 		}
 	})
+	// 入场：首次出现从 Y+6 淡入，按序号错峰（Cloudy motion_kit.go:457-476）。
+	if motionViewActive {
+		return s.cardEnter(c, col, card.Title+"\x00"+card.CoverURL+"\x00"+card.Subtitle)
+	}
 	return col
 }
 

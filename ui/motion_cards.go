@@ -72,6 +72,10 @@ func (s *Shell) resetCardEntrance() {
 	st.cards = map[string]*cardEnterState{}
 }
 
+// motionViewActive 表示正在由 Shell.View 构建真实页面。单独的 contentCard
+// 单元测试（直接建卡、不跑 View）不播放入场，避免第一帧透明干扰像素断言。
+var motionViewActive bool
+
 // cardEnter 给一张卡片加入场动画，返回处理后的元素。key 是卡片的稳定
 // 身份（标题 + 封面等），用于只播放一次；切页时由 resetCardEntrance 清空。
 func (s *Shell) cardEnter(c *ui.Context, col ui.Element, key string) ui.Element {

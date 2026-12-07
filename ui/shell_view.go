@@ -13,6 +13,8 @@ import (
 func (s *Shell) View(c *ui.Context) {
 	// 帧内 panic 落成本地崩溃记录（脱敏、0600），随后原样重 panic 不吞掉。
 	defer diag.RecoverFrame()
+	motionViewActive = true
+	defer func() { motionViewActive = false }()
 	// 离开列表所属页面时退出多选，避免旧下标落到新列表。
 	s.syncSelectionScope()
 	// 每帧重建时挂上 Cloudy 主题：MyGo 每次构建前会把主题重置为系统

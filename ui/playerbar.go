@@ -233,7 +233,8 @@ func (s *Shell) queueDrawer(c *ui.Context) {
 			Padding(14).Gap(8)
 		s.pane(drawer, PaneRadius, false).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				cloudySectionTitle(c, fmt.Sprintf("播放队列 (%d)", len(items))).Grow(1)
+				s.rollCount(c, fmt.Sprintf("播放队列 (%d)", len(items)), SectionSize, 700, t.Text).
+					LetterSpacing(-0.3).Margin(0, 0, 8, 0).Grow(1)
 				s.queueClearEntry(c, st)
 				if iconButton(c, iconClose, "关闭", "关闭队列").Clicked() {
 					s.queueOpen = false

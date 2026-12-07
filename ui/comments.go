@@ -271,7 +271,8 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 			if s.commentTotal > 0 {
 				title = "评论 · " + strconv.FormatUint(s.commentTotal, 10)
 			}
-			cloudySectionTitle(c, title)
+			s.rollCount(c, title, SectionSize, 700, t.Text).
+				LetterSpacing(-0.3).Margin(0, 0, 8, 0)
 			ui.Spacer(c).Grow(1)
 			if iconButton(c, iconRefresh, "刷新评论", "刷新评论").Clicked() && s.songInfoSongID != 0 {
 				s.loadComments(s.songInfoSongID)
