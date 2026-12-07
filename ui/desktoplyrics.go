@@ -20,6 +20,7 @@ import (
 func DesktopLyricsView(s *Shell) func(c *ui.Context) { return s.desktopLyricsView }
 
 func (s *Shell) desktopLyricsView(c *ui.Context) {
+	defer s.updateGate.frame()()
 	s.pal = s.applyTheme(c)
 	t := c.Theme()
 	s.syncQueueCurrent()
@@ -939,6 +940,7 @@ func lyricWindowSizeAfterDrag(w, h, dx, dy float32) (int, int) {
 func DesktopLyricLockHotspot(s *Shell) func(c *ui.Context) { return s.desktopLyricLockHotspotView }
 
 func (s *Shell) desktopLyricLockHotspotView(c *ui.Context) {
+	defer s.updateGate.frame()()
 	white := ui.RGB(255, 255, 255)
 	// 整窗完全透明：只画那枚描边锁形图标，不要任何圆形底/阴影/发光。
 	c.Root().Background(ui.Transparent)

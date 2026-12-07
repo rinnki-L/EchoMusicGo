@@ -491,6 +491,9 @@ const (
 type Shell struct {
 	deps   ShellDeps
 	update func(func())
+	// updateGate 是 deps.Update 缺省（无窗口）时的帧线程闸门；有真实窗口时
+	// 不使用。见 update_gate.go。
+	updateGate updateGate
 
 	page   page
 	notice string
@@ -566,11 +569,16 @@ type Shell struct {
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。
 // 它只做本地读取（音量、当前账号、队列当前项），不发网络请求。
 func NewShell(deps ShellDeps) *Shell {
-	if deps.Update == nil {
-		deps.Update = func(fn func()) { fn() }
-	}
 	// 字段分散在嵌入子结构里，构造后逐个赋值（s.field 经匿名嵌入提升，读写不变）。
 	s := &Shell{}
+	// 没有真实窗口（Tester、无窗口构造）时，用帧线程闸门代替 win.Update：
+	// 后台回调排队，到下一帧开头在帧线程上执行。直接 `fn()` 会让后台
+	// goroutine 与 Frame() 帧构建同时写 Shell 字段（LESSON.md §五）。
+	// 闸门随 Shell 走，测试之间的排队回调不会串到下一个 Shell。
+	if deps.Update == nil {
+		gate := &s.updateGate
+		deps.Update = func(fn func()) { gate.post(fn) }
+	}
 	s.desktopLyricAltIdx = -999
 	s.deps = deps
 	s.update = deps.Update

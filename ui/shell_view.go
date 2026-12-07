@@ -13,6 +13,9 @@ import (
 func (s *Shell) View(c *ui.Context) {
 	// 帧内 panic 落成本地崩溃记录（脱敏、0600），随后原样重 panic 不吞掉。
 	defer diag.RecoverFrame()
+	// 无真实窗口时（Tester/默认 Update），后台回调在这里的帧线程上落地：
+	// 与 win.Update 把回调排到主线程同构，后台 goroutine 不碰 Shell 字段。
+	defer s.updateGate.frame()()
 	motionViewActive = true
 	defer func() { motionViewActive = false }()
 	// 离开列表所属页面时退出多选，避免旧下标落到新列表。

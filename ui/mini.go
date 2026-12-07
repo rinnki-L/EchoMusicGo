@@ -41,6 +41,7 @@ func (s *Shell) toggleDesktopLyrics() {
 }
 
 func (s *Shell) miniView(c *ui.Context) {
+	defer s.updateGate.frame()()
 	s.pal = s.applyTheme(c)
 	t := c.Theme()
 	s.syncQueueCurrent()
