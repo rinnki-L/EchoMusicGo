@@ -69,6 +69,9 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 			s.desktopLyricBody(c, look, line, next, translation, ok, lineIdx, sung, unsung, hasWords, playing)
 		}
 		s.desktopLyricToolbar(c, hovered, locked, playing, s.desktopLyricToolsUnder)
+		if locked {
+			s.desktopLyricLockMarker(c)
+		}
 		if s.desktopLyricMore && !locked {
 			s.desktopLyricMorePanel(c, look)
 		}
@@ -94,6 +97,7 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 	if !s.desktopLyricAltAt.IsZero() && desktopLyricAltProgress(c.Now(), s.desktopLyricAltAt) < 1 {
 		c.After(16 * time.Millisecond)
 	}
+	s.syncDesktopLyricInputRegion()
 	c.Invalidate()
 }
 
@@ -505,12 +509,14 @@ func (s *Shell) desktopLyricToolbar(c *ui.Context, hovered, locked, playing, bel
 				s.refresh()
 			})
 			desktopLyricRule(c)
-			if !locked {
-				s.desktopLyricCapsuleIcon(c, iconLyricLock, "锁定（鼠标穿透）", false, func() {
-					s.desktopLyricLockNotice = c.Now().Add(1600 * time.Millisecond)
-					s.setDesktopLyricLocked(true)
-				})
-			}
+			lockBtn := s.desktopLyricCapsuleIcon(c, iconLyricLock, "锁定（鼠标穿透）", false, func() {
+				if s.desktopLyricLocked {
+					return
+				}
+				s.desktopLyricLockNotice = c.Now().Add(1600 * time.Millisecond)
+				s.setDesktopLyricLocked(true)
+			})
+			s.desktopLyricLockBounds = lockBtn.Bounds()
 			s.desktopLyricCapsuleIcon(c, iconClose, "关闭桌面歌词", false, func() { s.toggleDesktopLyrics() })
 		})
 	})
@@ -547,7 +553,7 @@ func desktopLyricAlignLabel(align int) string {
 }
 
 // desktopLyricCapsuleIcon 是工具胶囊里 26×26、圆角 13 的图标键。
-func (s *Shell) desktopLyricCapsuleIcon(c *ui.Context, icon *ui.SVG, label string, active bool, do func()) {
+func (s *Shell) desktopLyricCapsuleIcon(c *ui.Context, icon *ui.SVG, label string, active bool, do func()) ui.Element {
 	white := ui.RGB(255, 255, 255)
 	b := ui.ButtonBase(c).Size(26, 26).Padding(0).Radius(13).Label(label).Tooltip(label)
 	ink := white.Alpha(0.80)
@@ -564,6 +570,50 @@ func (s *Shell) desktopLyricCapsuleIcon(c *ui.Context, icon *ui.SVG, label strin
 	b.Children(func() {
 		ui.Icon(c, icon).Size(14, 14).TextColor(ink)
 	})
+	return b
+}
+
+// desktopLyricLockMarker 是锁定后唯一接收鼠标的小锁：画在工具条锁定键
+// 原来的位置，其余整窗穿透（window.go 的输入区域）。
+func (s *Shell) desktopLyricLockMarker(c *ui.Context) {
+	b := s.desktopLyricLockBounds
+	if b.W <= 0 || b.H <= 0 {
+		return
+	}
+	white := ui.RGB(255, 255, 255)
+	marker := ui.Box(c).Absolute().Left(b.X).Top(b.Y).Size(b.W, b.H).
+		Radius(999).Label("解锁桌面歌词").Tooltip("解锁桌面歌词").
+		Background(ui.Hex("#141418").Mix(c.Theme().Accent, 0.18).Alpha(0.95)).
+		Border(1, white.Alpha(0.18)).
+		OnClick(func() { s.setDesktopLyricLocked(false) })
+	if marker.Hovered() {
+		marker = marker.Background(ui.Hex("#141418").Mix(c.Theme().Accent, 0.32))
+	}
+	marker.Children(func() {
+		ui.Icon(c, iconLyricUnlock).Size(14, 14).TextColor(white.Alpha(0.92))
+	})
+}
+
+// syncDesktopLyricInputRegion 把锁定时唯一可点的矩形报给窗口；解锁后
+// 清空输入区域，恢复整窗拖动/缩放。
+func (s *Shell) syncDesktopLyricInputRegion() {
+	if !s.desktopLyricLocked {
+		if s.desktopLyricInputSet && s.deps.ClearDesktopLyricLockHotspot != nil {
+			s.deps.ClearDesktopLyricLockHotspot()
+			s.desktopLyricInputSet = false
+			s.desktopLyricInputRect = ui.Rect{}
+		}
+		return
+	}
+	b := s.desktopLyricLockBounds
+	if b.W <= 0 || b.H <= 0 || s.deps.SetDesktopLyricLockHotspot == nil {
+		return
+	}
+	// 独立小锁窗在 KWin 上可能被后点到的下层窗口盖住；每帧重新定位并
+	// 重申置顶，保证锁定后它始终是唯一可点的窗口。
+	s.deps.SetDesktopLyricLockHotspot(int(b.X+0.5), int(b.Y+0.5), int(b.W+0.5), int(b.H+0.5))
+	s.desktopLyricInputSet = true
+	s.desktopLyricInputRect = b
 }
 
 // desktopLyricMorePanel 是「更多」弹层：双栏紧凑布局。样式/配色/对齐一栏，
@@ -715,7 +765,7 @@ func (s *Shell) desktopLyricLockToast(c *ui.Context) {
 				ui.Row(c).Padding(6, 14).Radius(999).
 					Background(t.Surface).Border(0.5, t.Border).
 					Children(func() {
-						ui.Text(c, "已锁定 · 从托盘或快捷键解锁").FontSize(12.5).
+						ui.Text(c, "已锁定 · 点小锁解锁").FontSize(12.5).
 							TextColor(t.TextMuted).SingleLine()
 					})
 			})
@@ -886,6 +936,27 @@ func lyricWindowSizeAfterDrag(w, h, dx, dy float32) (int, int) {
 	return clampLyricSize(int(w+dx+0.5), int(h+dy+0.5))
 }
 
+// DesktopLyricLockHotspot 是锁定后退化用的 44×44 独立小窗内容：歌词窗
+// 整窗穿透，只有这块小锁接收鼠标，点它解锁。
+func DesktopLyricLockHotspot(s *Shell) func(c *ui.Context) { return s.desktopLyricLockHotspotView }
+
+func (s *Shell) desktopLyricLockHotspotView(c *ui.Context) {
+	t := c.Theme()
+	white := ui.RGB(255, 255, 255)
+	c.Root().Background(ui.Transparent)
+	hit := ui.Column(c).Fill().Justify(ui.Center).AlignItems(ui.Center).
+		Label("解锁桌面歌词").Tooltip("解锁桌面歌词").
+		OnClick(func() { s.setDesktopLyricLocked(false) })
+	hit.Children(func() {
+		box := ui.Box(c).Size(30, 30).Radius(999).
+			Background(ui.Hex("#141418").Mix(t.Accent, 0.18).Alpha(0.95)).
+			Border(1, white.Alpha(0.18))
+		box.Children(func() {
+			ui.Icon(c, iconLyricUnlock).Size(14, 14).TextColor(white.Alpha(0.92))
+		})
+	})
+}
+
 // DesktopLyricUnlockHandle 是仅非 Wayland 建立的 32×32 悬浮解锁把手内容：
 // 点一下即解锁桌面歌词（上游 FloatingPlayerController 也是 !wayland() 才启用）。
 func DesktopLyricUnlockHandle(s *Shell) func(c *ui.Context) { return s.desktopLyricUnlockView }
@@ -981,6 +1052,17 @@ func (s *Shell) setDesktopLyricLocked(on bool) {
 			s.notice = "保存桌面歌词锁定失败：" + briefReason(err)
 		}
 	}
+	if on {
+		if b := s.desktopLyricLockBounds; b.W > 0 && b.H > 0 && s.deps.SetDesktopLyricLockHotspot != nil {
+			s.deps.SetDesktopLyricLockHotspot(int(b.X+0.5), int(b.Y+0.5), int(b.W+0.5), int(b.H+0.5))
+			s.desktopLyricInputSet = true
+			s.desktopLyricInputRect = b
+		}
+	} else if s.desktopLyricInputSet && s.deps.ClearDesktopLyricLockHotspot != nil {
+		s.deps.ClearDesktopLyricLockHotspot()
+		s.desktopLyricInputSet = false
+		s.desktopLyricInputRect = ui.Rect{}
+	}
 	s.refresh()
 }
 
@@ -988,6 +1070,11 @@ func (s *Shell) setDesktopLyricLocked(on bool) {
 // 只改界面副本，不再回调 deps（避免重复落盘）。
 func (s *Shell) SetDesktopLyricLockedState(on bool) {
 	s.desktopLyricLocked = on
+	if !on && s.desktopLyricInputSet && s.deps.ClearDesktopLyricLockHotspot != nil {
+		s.deps.ClearDesktopLyricLockHotspot()
+		s.desktopLyricInputSet = false
+		s.desktopLyricInputRect = ui.Rect{}
+	}
 	s.refresh()
 }
 

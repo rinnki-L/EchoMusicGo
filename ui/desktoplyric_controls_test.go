@@ -292,6 +292,47 @@ func TestDesktopLyricAlignmentMovesText(t *testing.T) {
 	}
 }
 
+func TestDesktopLyricLockedHotspotOnlyAndUnlocks(t *testing.T) {
+	var region ui.Rect
+	var set, cleared int
+	s := newTestShell(ShellDeps{
+		SetDesktopLyricLockHotspot: func(x, y, w, h int) {
+			region = ui.Rect{X: float32(x), Y: float32(y), W: float32(w), H: float32(h)}
+			set++
+		},
+		ClearDesktopLyricLockHotspot: func() { cleared++ },
+	})
+	s.hasPlaying = true
+	s.nowPlaying = song("1", "晴天")
+	s.lyricsSongID = "1"
+	s.lyricsState = stateLoaded
+	s.lyricDoc = &LyricDoc{Lines: []LyricLine{{At: 0, Text: "锁定测试歌词"}}}
+	s.desktopLyricLocked = true
+	s.desktopLyricLook = "glass"
+	tt := ui.NewTester(DesktopLyricsView(s), 900, 300)
+	tt.Frame()
+	tt.Frame()
+	if set == 0 || region.W <= 0 || region.H <= 0 {
+		t.Fatalf("锁定后应只报一个小矩形输入区: set=%d rect=%+v", set, region)
+	}
+	if region.W > 60 || region.H > 60 || region.W >= 900 || region.H >= 300 {
+		t.Fatalf("输入区不应是整窗: %+v", region)
+	}
+	if !tt.HasText("解锁桌面歌词") {
+		t.Fatalf("锁定后应显示小锁标记: %v", tt.Texts())
+	}
+	if err := tt.Click("解锁桌面歌词"); err != nil {
+		t.Fatalf("点小锁失败: %v", err)
+	}
+	tt.Frame()
+	if s.desktopLyricLocked {
+		t.Fatal("点小锁后应解锁")
+	}
+	if cleared != 1 {
+		t.Fatalf("解锁后应清空输入区，cleared=%d", cleared)
+	}
+}
+
 func TestLyricWindowSizeAfterDrag(t *testing.T) {
 	cases := []struct {
 		w, h, dx, dy float32

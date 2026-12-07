@@ -504,14 +504,18 @@ type shellSettings struct {
 	desktopLyricMore bool
 	// 交替对齐的换行过渡：AltIdx 是上一帧行号，AltFrom 是换行前行号，
 	// AltAt 是过渡起点（零值表示不播）。
-	desktopLyricAltIdx    int
-	desktopLyricAltFrom   int
-	desktopLyricAltAt     time.Time
-	desktopLyricWidth     int
-	desktopLyricHeight    int
-	desktopLyricResizing  bool
-	desktopLyricResizeDir int
-	desktopLyricLocked    bool
+	desktopLyricAltIdx  int
+	desktopLyricAltFrom int
+	desktopLyricAltAt   time.Time
+	// 锁定后只让锁定按钮原位的小锁接收鼠标；Bounds 由工具条每帧回报。
+	desktopLyricLockBounds ui.Rect
+	desktopLyricInputSet   bool
+	desktopLyricInputRect  ui.Rect
+	desktopLyricWidth      int
+	desktopLyricHeight     int
+	desktopLyricResizing   bool
+	desktopLyricResizeDir  int
+	desktopLyricLocked     bool
 	// desktopLyricReset 置位后由浮窗自己的视图下一帧执行「重置尺寸」。
 	desktopLyricReset bool
 	// desktopLyricLockNotice 是锁定后胶囊提示的截止时间；零值表示不显示。

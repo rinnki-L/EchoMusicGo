@@ -156,12 +156,17 @@ func (d *desktop) toggleDesktopLyrics() {
 			AlwaysOnTop:    true,
 			SkipTaskbar:    true,
 			X:              x, Y: y,
-			DisableResize:     true,
-			IgnoreMouseEvents: locked,
+			DisableResize: true,
+			// 锁定不再整窗 ignore：改由输入区域只留小锁，见
+			// applyLyricLockLocked / setDesktopLyricLockHotspot。
+			IgnoreMouseEvents: false,
 			// 视图自带拖动区与关闭按钮，这里不再包一层。
 			Content: mygoui.View(appui.DesktopLyricsView(d.app)),
 		})
 		wins.add(d.lyricWin)
+		if locked {
+			d.applyLyricLockLocked()
+		}
 	}
 	if created {
 		return
@@ -194,16 +199,49 @@ func (d *desktop) applyLyricLockLocked() {
 	}
 	if d.lyricWin != nil && !d.lyricWin.IsDestroyed() {
 		win := d.lyricWin
-		win.Update(func() { win.SetIgnoreMouseEvents(locked) })
+		win.Update(func() {
+			win.SetInputRegion(nil)
+			win.SetIgnoreMouseEvents(locked)
+		})
 	}
 	if d.app != nil {
 		d.app.SetDesktopLyricLockedState(locked)
 	}
-	if locked {
-		d.showLyricUnlockHandle()
-	} else {
+	if !locked {
 		d.destroyLyricUnlockHandle()
 	}
+}
+
+// setDesktopLyricLockHotspot 把锁定后的命中限制在小锁矩形；其余整窗穿透。
+// 先 SetIgnoreMouseEvents(false)，因为 MyGo 里 ignore 会盖过输入区域。
+func (d *desktop) setDesktopLyricLockHotspot(x, y, w, h int) {
+	d.winMu.Lock()
+	defer d.winMu.Unlock()
+	if d.lyricWin == nil || d.lyricWin.IsDestroyed() || w <= 0 || h <= 0 {
+		return
+	}
+	// SetInputRegion 在这类 Wayland layer 窗上实测不可靠：区域坐标看似
+	// 正确，点击仍整窗穿透。退化成 Cloudy 的独立小窗：歌词窗整窗穿透，
+	// 小窗画在锁定按钮原位，只有它接收鼠标。
+	wx, wy := d.lyricWin.Position()
+	cx := wx + x + w/2
+	cy := wy + y + h/2
+	const side = 44
+	d.showLyricUnlockHandleAt(cx-side/2, cy-side/2, side, side)
+}
+
+// clearDesktopLyricLockHotspot 销毁小锁窗并恢复整窗命中（解锁后）。
+func (d *desktop) clearDesktopLyricLockHotspot() {
+	d.winMu.Lock()
+	defer d.winMu.Unlock()
+	if d.lyricWin != nil && !d.lyricWin.IsDestroyed() {
+		win := d.lyricWin
+		win.Update(func() {
+			win.SetInputRegion(nil)
+			win.SetIgnoreMouseEvents(false)
+		})
+	}
+	d.destroyLyricUnlockHandle()
 }
 
 // setDesktopLyricLock 由 UI 的设置页/快捷键与托盘共用：落盘、应用穿透、
@@ -219,11 +257,12 @@ func (d *desktop) setDesktopLyricLock(on bool) error {
 	d.winMu.Lock()
 	if d.lyricWin != nil && !d.lyricWin.IsDestroyed() {
 		win := d.lyricWin
-		win.Update(func() { win.SetIgnoreMouseEvents(on) })
+		win.Update(func() {
+			win.SetInputRegion(nil)
+			win.SetIgnoreMouseEvents(on)
+		})
 	}
-	if on {
-		d.showLyricUnlockHandle()
-	} else {
+	if !on {
 		d.destroyLyricUnlockHandle()
 	}
 	d.winMu.Unlock()
@@ -237,31 +276,36 @@ func (d *desktop) setDesktopLyricLock(on bool) error {
 
 // showLyricUnlockHandle 仅在非 Wayland 建 32×32 悬浮解锁把手（上游
 // FloatingPlayerController 也是 !wayland() 才启用）；Wayland 分支直接不建。
-func (d *desktop) showLyricUnlockHandle() {
-	if !lyricUnlockHandleAllowed(isWaylandSession()) ||
-		d.lyricWin == nil || d.lyricWin.IsDestroyed() || !d.lyricWin.IsVisible() {
+// showLyricUnlockHandleAt 在屏幕坐标 x,y 放一枚 44×44 的小锁窗；锁定后
+// 歌词窗整窗穿透，只有它接收鼠标，点它解锁。
+func (d *desktop) showLyricUnlockHandleAt(x, y, w, h int) {
+	if d.lyricWin == nil || d.lyricWin.IsDestroyed() || !d.lyricWin.IsVisible() {
 		return
 	}
-	if d.lyricUnlockWin != nil {
+	if d.lyricUnlockWin == nil {
+		d.lyricUnlockWin = mygo.NewWindow(mygo.WindowOptions{
+			Title:       "echo-music-go unlock lyrics",
+			Width:       w,
+			Height:      h,
+			Frameless:   true,
+			Transparent: true,
+			AlwaysOnTop: true,
+			SkipTaskbar: true,
+			X:           x, Y: y,
+			DisableResize: true,
+			Content:       mygoui.View(appui.DesktopLyricLockHotspot(d.app)),
+		})
+		wins.add(d.lyricUnlockWin)
 		return
 	}
-	// 放在歌词窗右上角内侧；X11/Windows/macOS 能定位，Wayland 不会走到这里。
-	x, y := d.lyricWin.Position()
-	w, _ := d.lyricWin.Size()
-	hx, hy := x+w-40, y+8
-	d.lyricUnlockWin = mygo.NewWindow(mygo.WindowOptions{
-		Title:       "echo-music-go unlock lyrics",
-		Width:       32,
-		Height:      32,
-		Frameless:   true,
-		Transparent: true,
-		AlwaysOnTop: true,
-		SkipTaskbar: true,
-		X:           hx, Y: hy,
-		DisableResize: true,
-		Content:       mygoui.View(appui.DesktopLyricUnlockHandle(d.app)),
-	})
-	wins.add(d.lyricUnlockWin)
+	if d.lyricUnlockWin.IsDestroyed() {
+		d.lyricUnlockWin = nil
+		d.showLyricUnlockHandleAt(x, y, w, h)
+		return
+	}
+	d.lyricUnlockWin.SetAlwaysOnTop(true)
+	d.lyricUnlockWin.SetPosition(x, y)
+	d.lyricUnlockWin.SetSize(w, h)
 }
 
 func (d *desktop) destroyLyricUnlockHandle() {
@@ -401,19 +445,21 @@ func (d *desktop) saveCloseChoice(toTray bool) {
 // buildShell 装配 Shell（依赖 buildShellDeps 与服务层）。
 func (d *desktop) buildShell() {
 	d.app = appui.NewShell(buildShellDeps(d.svc, shellHandlers{
-		toggleMini:              d.toggleMini,
-		toggleDesktopLyrics:     d.toggleDesktopLyrics,
-		showMain:                d.showMain,
-		quit:                    d.quit,
-		applyGlobalShortcuts:    d.applyGlobalShortcuts,
-		resizeDesktopLyrics:     d.resizeDesktopLyrics,
-		closeChoice:             d.finishClosePrompt,
-		saveDesktopLyricSize:    d.saveDesktopLyricSize,
-		desktopLyricPosition:    d.desktopLyricPosition,
-		moveDesktopLyrics:       d.moveDesktopLyrics,
-		saveDesktopLyricWindow:  d.saveDesktopLyricWindow,
-		resetDesktopLyricWindow: d.resetDesktopLyricWindow,
-		setDesktopLyricLock:     d.setDesktopLyricLock,
+		toggleMini:               d.toggleMini,
+		toggleDesktopLyrics:      d.toggleDesktopLyrics,
+		showMain:                 d.showMain,
+		quit:                     d.quit,
+		applyGlobalShortcuts:     d.applyGlobalShortcuts,
+		resizeDesktopLyrics:      d.resizeDesktopLyrics,
+		closeChoice:              d.finishClosePrompt,
+		saveDesktopLyricSize:     d.saveDesktopLyricSize,
+		desktopLyricPosition:     d.desktopLyricPosition,
+		moveDesktopLyrics:        d.moveDesktopLyrics,
+		saveDesktopLyricWindow:   d.saveDesktopLyricWindow,
+		resetDesktopLyricWindow:  d.resetDesktopLyricWindow,
+		setDesktopLyricLock:      d.setDesktopLyricLock,
+		setDesktopLyricHotspot:   d.setDesktopLyricLockHotspot,
+		clearDesktopLyricHotspot: d.clearDesktopLyricLockHotspot,
 	}))
 	// 本次版本新增的全局动作：旧偏好里没有这个键时补默认值（Ctrl+Alt+L）。
 	d.app.EnsureGlobalShortcutDefault("lock_desktop_lyrics", "CmdOrCtrl+Alt+L")
@@ -715,8 +761,6 @@ func lyricLockMenuLabel(locked bool) string {
 
 // lyricUnlockHandleAllowed 只在非 Wayland 建悬浮解锁把手：Wayland 下
 // 应用不能定位/保持这扇小窗（上游 FloatingPlayerController 也 !wayland()）。
-func lyricUnlockHandleAllowed(isWayland bool) bool { return !isWayland }
-
 func (d *desktop) toggleLyricLock() {
 	locked := false
 	if prefs, err := store.LoadPreferences(d.svc.st); err == nil {

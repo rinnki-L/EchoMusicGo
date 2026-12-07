@@ -65,20 +65,22 @@ type appServices struct {
 
 // shellHandlers 是 ShellDeps 里跨窗口/进程的回调，由 main() 的窗口装配提供。
 type shellHandlers struct {
-	toggleMini              func()
-	toggleDesktopLyrics     func()
-	showMain                func()
-	quit                    func()
-	applyGlobalShortcuts    func(bool, map[string]string)
-	resizeDesktopLyrics     func(int, int)
-	saveDesktopLyricSize    func(int, int)
-	desktopLyricPosition    func() (int, int)
-	desktopLyricSize        func() (int, int)
-	moveDesktopLyrics       func(int, int)
-	saveDesktopLyricWindow  func(int, int, int, int) error
-	resetDesktopLyricWindow func() (int, int)
-	setDesktopLyricLock     func(bool) error
-	closeChoice             func(bool)
+	toggleMini               func()
+	toggleDesktopLyrics      func()
+	showMain                 func()
+	quit                     func()
+	applyGlobalShortcuts     func(bool, map[string]string)
+	resizeDesktopLyrics      func(int, int)
+	saveDesktopLyricSize     func(int, int)
+	desktopLyricPosition     func() (int, int)
+	desktopLyricSize         func() (int, int)
+	moveDesktopLyrics        func(int, int)
+	saveDesktopLyricWindow   func(int, int, int, int) error
+	resetDesktopLyricWindow  func() (int, int)
+	setDesktopLyricLock      func(bool) error
+	setDesktopLyricHotspot   func(int, int, int, int)
+	clearDesktopLyricHotspot func()
+	closeChoice              func(bool)
 }
 
 func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
@@ -104,6 +106,8 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	saveDesktopLyricWindow := h.saveDesktopLyricWindow
 	resetDesktopLyricWindow := h.resetDesktopLyricWindow
 	setDesktopLyricLock := h.setDesktopLyricLock
+	setDesktopLyricHotspot := h.setDesktopLyricHotspot
+	clearDesktopLyricHotspot := h.clearDesktopLyricHotspot
 	var reportMixID uint64
 	var reportDurMS uint64
 	return appui.ShellDeps{
@@ -1027,15 +1031,17 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			prefs.GlobalShortcutOverrides = m
 			return store.SavePreferences(st, prefs)
 		},
-		ApplyGlobalShortcuts:       h.applyGlobalShortcuts,
-		ResizeDesktopLyrics:        h.resizeDesktopLyrics,
-		SaveDesktopLyricWindowSize: h.saveDesktopLyricSize,
-		DesktopLyricPosition:       desktopLyricPosition,
-		DesktopLyricSize:           desktopLyricSize,
-		MoveDesktopLyrics:          moveDesktopLyrics,
-		SaveDesktopLyricWindow:     saveDesktopLyricWindow,
-		ResetDesktopLyricWindow:    resetDesktopLyricWindow,
-		SetDesktopLyricLock:        setDesktopLyricLock,
+		ApplyGlobalShortcuts:         h.applyGlobalShortcuts,
+		ResizeDesktopLyrics:          h.resizeDesktopLyrics,
+		SaveDesktopLyricWindowSize:   h.saveDesktopLyricSize,
+		DesktopLyricPosition:         desktopLyricPosition,
+		DesktopLyricSize:             desktopLyricSize,
+		MoveDesktopLyrics:            moveDesktopLyrics,
+		SaveDesktopLyricWindow:       saveDesktopLyricWindow,
+		ResetDesktopLyricWindow:      resetDesktopLyricWindow,
+		SetDesktopLyricLock:          setDesktopLyricLock,
+		SetDesktopLyricLockHotspot:   setDesktopLyricHotspot,
+		ClearDesktopLyricLockHotspot: clearDesktopLyricHotspot,
 		SaveShortcutOverrides: func(m map[string]string) error {
 			prefs, err := store.LoadPreferences(st)
 			if err != nil {
