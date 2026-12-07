@@ -62,6 +62,13 @@ type shellSearch struct {
 	suggestState    searchState
 	suggestErr      string
 	suggestGen      uint64
+	// 搜索页联想列表的键盘高亮：suggestNav 为假时没有高亮（Enter 直接搜索
+	// 输入内容），为真时 suggestHighlight 是当前项下标；suggestClosed 记录
+	// Esc 已把列表收起（直到输入再次变化）。
+	suggestNav       bool
+	suggestHighlight int
+	suggestClosed    bool
+	suggestList      ui.ListState
 }
 
 // shellDiscovery 收纳 Shell 中「发现」领域的字段（匿名嵌入，s.field 访问不变）。

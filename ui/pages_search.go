@@ -70,6 +70,8 @@ func (s *Shell) beginSearch(keyword string) uint64 {
 	s.suggestPending = ""
 	s.suggestWords = nil
 	s.suggestState = stateIdle
+	s.suggestClosed = false
+	s.resetSuggestNav(true)
 	return s.searchGen
 }
 
@@ -159,7 +161,7 @@ func (s *Shell) applyMoreSearch(gen uint64, page uint32, songs []domain.SearchSo
 func (s *Shell) searchPage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		pageHeader(c, "搜索", "搜索歌曲、歌手与专辑")
+		cloudyHeadingActions(c, "搜索", "搜索歌曲、歌手与专辑")
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			placeholder := "输入歌名"
 			// 服务端默认词兼作占位提示（搜什么会被推荐）；没有就退回通用文案。
@@ -167,9 +169,14 @@ func (s *Shell) searchPage(c *ui.Context) {
 				placeholder = s.searchDefaultMain
 			}
 			// Cloudy 的搜索框：圆角搜索字段 + 清除按钮，右侧胶囊执行搜索。
-			input := ui.SearchField(c.Key("search-field"), &s.query).
-				Placeholder(placeholder).Label("搜索关键词").Width(360)
-			if input.Submitted() || primaryButton(c, "搜索歌曲").Clicked() {
+			field, input := searchInputField(c, &s.query, placeholder, "搜索关键词")
+			field.Width(360)
+			if input.Submitted() {
+				if !s.chooseHighlighted() {
+					s.doSearch()
+				}
+			}
+			if primaryButton(c, "搜索歌曲").Clicked() {
 				s.doSearch()
 			}
 			// 清除按钮：仅有输入时出现（对齐上游 SearchBox.qml 的「清除搜索」）。
@@ -178,9 +185,10 @@ func (s *Shell) searchPage(c *ui.Context) {
 					s.clearSearchQuery()
 				}
 			}
+			// 输入框已在上面写回 s.query：这里比对才能看到本帧的最新值。
+			s.syncSuggestions(c)
+			s.bindSearchKeyboard(input)
 		})
-		// 输入框已在上面写回 s.query：这里比对才能看到本帧的最新值。
-		s.syncSuggestions(c)
 		if s.searchStatus != "" {
 			ui.Text(c, s.searchStatus).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		}
@@ -283,6 +291,8 @@ func (s *Shell) clearSearchQuery() {
 	s.suggestWords = nil
 	s.suggestState = stateIdle
 	s.suggestErr = ""
+	s.suggestClosed = false
+	s.resetSuggestNav(true)
 	s.searchGen++
 	s.searchMoreGen++
 	s.searchState = stateIdle

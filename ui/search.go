@@ -102,16 +102,34 @@ func (s *Shell) defaultSearchSection(c *ui.Context, t *ui.Theme) {
 			}) {
 			return
 		}
-		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+		ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 			for _, word := range s.searchDefaultWords {
 				keyword := word
-				ui.Text(c, keyword).Padding(4, 8).Radius(ControlRadius).
-					Background(t.Surface).OnClick(func() {
-					s.searchKeywordClicked(keyword)
-				})
+				searchChip(c, keyword, func() { s.searchKeywordClicked(keyword) })
 			}
 		})
 	})
+}
+
+// searchChip 是搜索页的热搜/历史/推荐词小胶囊：尺寸与 cloudyChip 一致
+// （30 高、左右 14、999 圆角），但它们是动作入口而不是多选筛选，所以
+// 未选中态用 Surface 底 + 普通字色，hover 抬一层 SurfaceHover。
+func searchChip(c *ui.Context, label string, onClick func()) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Height(30).PaddingX(14).Radius(999).
+		AlignItems(ui.Center).Center().FocusRing(false).Label(label)
+	bg, fg := t.Surface, t.Text
+	if b.Hovered() {
+		bg, fg = t.SurfaceHover, t.Text
+	}
+	b = b.Background(b.AnimateColor("bg", bg, motionAnim(motionHover))).TextColor(fg)
+	b.Children(func() {
+		ui.Text(c, label).FontSize(13).TextColor(fg).SingleLine()
+	})
+	if onClick != nil {
+		b = b.OnClick(onClick)
+	}
+	return b
 }
 
 // ---------------- 热搜 ----------------
@@ -244,6 +262,8 @@ func (s *Shell) syncSuggestions(c *ui.Context) {
 		s.suggestErr = ""
 		s.searchCommitted = false
 		s.suggestPending = ""
+		s.suggestClosed = false
+		s.resetSuggestNav(true)
 		// 输入已经不同于上一次搜索的关键词：旧结果不再对应当前输入，
 		// 收起列表，让位给热搜/历史/联想。
 		if s.searchKeyword != "" && keyword != s.searchKeyword {
@@ -301,10 +321,12 @@ func (s *Shell) applySuggest(gen uint64, words []string, err error) {
 	if len(words) == 0 {
 		s.suggestState = stateEmpty
 		s.suggestErr = ""
+		s.resetSuggestNav(true)
 		return
 	}
 	s.suggestWords = words
 	s.suggestState = stateLoaded
+	s.resetSuggestNav(true)
 }
 
 // ---------------- 渲染 ----------------
@@ -334,6 +356,8 @@ func (s *Shell) searchKeywordClicked(keyword string) {
 	}
 	s.query = keyword
 	s.suggestInput = keyword
+	s.suggestClosed = false
+	s.resetSuggestNav(true)
 	// 点击即搜索：清掉可能残留的防抖，避免下一帧再为同一关键词发一次联想。
 	s.suggestPending = ""
 	s.suggestGen++
@@ -359,22 +383,20 @@ func (s *Shell) hotSection(c *ui.Context, t *ui.Theme) {
 				continue
 			}
 			if group.Title != "" {
-				ui.Text(c, group.Title).TextColor(t.TextMuted).FontSize(CaptionSize).Bold()
+				ui.Text(c, group.Title).FontSize(12.5).FontWeight(600).
+					TextColor(t.TextMuted).Margin(0, 0, 4, 0)
 			}
 			keywords := group.Keywords
 			if len(keywords) > hotKeywordsPerGroup {
 				keywords = keywords[:hotKeywordsPerGroup]
 			}
-			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+			ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 				for _, item := range keywords {
 					keyword := item.Keyword
 					if strings.TrimSpace(keyword) == "" {
 						continue
 					}
-					ui.Text(c, keyword).Padding(4, 8).Radius(ControlRadius).
-						Background(t.Surface).OnClick(func() {
-						s.searchKeywordClicked(keyword)
-					})
+					searchChip(c, keyword, func() { s.searchKeywordClicked(keyword) })
 				}
 			})
 		}
@@ -400,21 +422,21 @@ func (s *Shell) historySection(c *ui.Context, t *ui.Theme) {
 			}) {
 			return
 		}
-		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+		ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 			for _, term := range s.history {
 				keyword := term
-				ui.Text(c, keyword).Padding(4, 8).Radius(ControlRadius).
-					Background(t.Surface).OnClick(func() {
-					s.searchKeywordClicked(keyword)
-				})
+				searchChip(c, keyword, func() { s.searchKeywordClicked(keyword) })
 			}
 		})
 	})
 }
 
 func (s *Shell) suggestSection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "联想").FontSize(BodySize).Bold().TextColor(t.TextMuted)
+	if s.suggestClosed {
+		return
+	}
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		cloudySectionTitle(c, "联想")
 		if stateView(c, s.suggestState, s.suggestErr, "没有匹配的联想词：可直接回车搜索", stateViewText{
 			loading:     "联想中…",
 			errorMsg:    "联想暂时不可用：" + s.suggestErr + "。可直接回车搜索",
@@ -422,19 +444,44 @@ func (s *Shell) suggestSection(c *ui.Context, t *ui.Theme) {
 		}) {
 			return
 		}
-		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-			words := s.mergedSuggestions(s.query)
-			if len(words) > suggestWordsShown {
-				words = words[:suggestWordsShown]
-			}
-			for _, word := range words {
-				keyword := word
-				ui.Text(c, keyword).Padding(4, 8).Radius(ControlRadius).
-					Background(t.Surface).OnClick(func() {
-					s.searchKeywordClicked(keyword)
+		words := s.visibleSuggestions()
+		if len(words) == 0 {
+			return
+		}
+		// 联想是搜索框的候选列表：改成 Cloudy 的命令面板式竖排（卡片 +
+		// 36 高行），既便于键盘上下选，也不会像胶囊那样换行后找不到高亮。
+		card := ui.Column(c).FillWidth().Background(t.Surface).
+			Radius(PaneRadius).Border(0.5, t.Border).Padding(5)
+		card.Children(func() {
+			height := float32(min(len(words), 8)) * 38
+			ui.List(c, &s.suggestList, len(words), func(i int) {
+				word := words[i]
+				selected := s.suggestNav && i == s.suggestHighlight
+				row := ui.ButtonBase(c).FillWidth().Height(38).PaddingX(12).
+					Radius(ControlRadius).AlignItems(ui.Center).Justify(ui.Start).Label(word)
+				bg := ui.Transparent
+				switch {
+				case selected:
+					bg = selectedTone(t.Accent)
+				case row.Hovered():
+					bg = t.SurfaceHover
+				}
+				row = row.Background(row.AnimateColor("bg", bg, motionAnim(motionHover)))
+				row.Children(func() {
+					weight := 400
+					if selected {
+						weight = 500
+					}
+					ui.Text(c, word).FontSize(13.5).FontWeight(weight).
+						MaxLines(1).TextColor(t.Text)
 				})
-			}
+				if row.Clicked() {
+					s.searchKeywordClicked(word)
+				}
+			}).Height(height)
 		})
+		ui.Text(c, "↑↓ 选择 · Enter 搜索 · Esc 收起").
+			FontSize(11.5).TextColor(t.TextMuted)
 	})
 }
 
