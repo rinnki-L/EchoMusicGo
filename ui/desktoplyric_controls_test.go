@@ -70,12 +70,54 @@ func TestSetDesktopLyricStyle(t *testing.T) {
 	}
 }
 
+func TestDesktopLyricLookCyclesFiveStyles(t *testing.T) {
+	var saved []string
+	s := newTestShell(ShellDeps{SaveDesktopLyricLook: func(look string) error {
+		saved = append(saved, look)
+		return nil
+	}})
+	if s.desktopLyricLook != "glass" {
+		t.Fatalf("默认样式应为 glass，实际 %q", s.desktopLyricLook)
+	}
+	for _, want := range []string{"light", "outline", "color", "plain", "glass"} {
+		s.setDesktopLyricLook(want)
+		if s.desktopLyricLook != want {
+			t.Fatalf("样式应为 %q，实际 %q", want, s.desktopLyricLook)
+		}
+	}
+	if len(saved) != 5 {
+		t.Fatalf("应保存五次，实际 %v", saved)
+	}
+}
+
+func TestLyricToolsFollowScreenMiddle(t *testing.T) {
+	cases := []struct {
+		name           string
+		areaY, areaH   int
+		winY, winH     int
+		cur, wantUnder bool
+	}{
+		{"默认底部在上", 0, 1000, 850, 150, false, false},
+		{"上半屏翻到下方", 0, 1000, 100, 150, false, true},
+		{"中线附近不抖", 0, 1000, 410, 150, false, false},
+		{"已在下保持", 0, 1000, 400, 150, true, true},
+		{"越线后翻回", 0, 1000, 500, 150, true, false},
+	}
+	for _, c := range cases {
+		got := lyricToolsUnder(c.areaY, c.areaH, c.winY, c.winH, c.cur)
+		if got != c.wantUnder {
+			t.Fatalf("%s: got under=%v want %v", c.name, got, c.wantUnder)
+		}
+	}
+}
+
 func TestDesktopLyricControlsVisible(t *testing.T) {
 	s := newTestShell(ShellDeps{})
 	s.page = pageHome
-	tt := ui.NewTester(DesktopLyricsView(s), 640, 200)
+	s.desktopLyricMore = true
+	tt := ui.NewTester(DesktopLyricsView(s), 640, 260)
 	tt.Frame()
-	for _, want := range []string{"A−", "A+", "配色·跟随封面", "播放", "下一行", "粗体"} {
+	for _, want := range []string{"A−", "A+", "跟随封面", "深色胶囊", "浅色胶囊", "白字描边", "彩色描边", "无背景", "粗体", "下一行", "播放", "更多调节"} {
 		if !tt.HasText(want) {
 			t.Fatalf("浮窗缺少调节项 %q：%v", want, tt.Texts())
 		}

@@ -397,6 +397,10 @@ type ShellDeps struct {
 	LoadDesktopLyricStyle func() (nextLine, bold bool, align int, err error)
 	SaveDesktopLyricStyle func(nextLine, bold bool, align int) error
 
+	// LoadDesktopLyricLook / SaveDesktopLyricLook 读写桌面歌词背景样式。
+	LoadDesktopLyricLook func() (look string, err error)
+	SaveDesktopLyricLook func(look string) error
+
 	// LoadLyricSkin / SaveLyricSkin 读写歌词皮肤（跟随封面/素白/暖金/青碧/樱粉）。
 	LoadLyricSkin func() (string, error)
 	SaveLyricSkin func(string) error
@@ -682,6 +686,12 @@ func NewShell(deps ShellDeps) *Shell {
 				align = 0
 			}
 			s.desktopLyricAlign = align
+		}
+	}
+	s.desktopLyricLook = "glass"
+	if deps.LoadDesktopLyricLook != nil {
+		if look, err := deps.LoadDesktopLyricLook(); err == nil {
+			s.desktopLyricLook = normalizeDesktopLyricLook(look)
 		}
 	}
 	s.lyricSkin = "cover"

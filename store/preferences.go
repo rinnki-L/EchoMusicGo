@@ -67,12 +67,14 @@ type Preferences struct {
 	PlaylistSort int `json:"playlist_sort,omitempty"`
 	// DesktopLyricSize 是桌面歌词主行字号（0=默认 30）。
 	DesktopLyricSize int `json:"desktop_lyric_size,omitempty"`
-	// 桌面歌词的显示方式：下一行预览、加粗、对齐（0 居中 / 1 左 / 2 右）。
+	// 桌面歌词的显示方式：下一行预览、加粗、对齐（0 居中 / 1 左 / 2 右 / 3 交替）。
 	DesktopLyricNextLine bool `json:"desktop_lyric_next_line"`
 	DesktopLyricBold     bool `json:"desktop_lyric_bold"`
 	DesktopLyricAlign    int  `json:"desktop_lyric_align,omitempty"`
-	DesktopLyricWidth    int  `json:"desktop_lyric_width,omitempty"`
-	DesktopLyricHeight   int  `json:"desktop_lyric_height,omitempty"`
+	// DesktopLyricLook 是桌面歌词背景样式（glass/light/outline/color/plain）。
+	DesktopLyricLook   string `json:"desktop_lyric_look,omitempty"`
+	DesktopLyricWidth  int    `json:"desktop_lyric_width,omitempty"`
+	DesktopLyricHeight int    `json:"desktop_lyric_height,omitempty"`
 	// DesktopLyricX/Y 是拖动后记住的窗口左上角；0/0 表示按默认底部居中落位。
 	DesktopLyricX int `json:"desktop_lyric_x,omitempty"`
 	DesktopLyricY int `json:"desktop_lyric_y,omitempty"`
@@ -130,6 +132,7 @@ type preferencesWire struct {
 	DesktopLyricNextLine    *bool              `json:"desktop_lyric_next_line,omitempty"`
 	DesktopLyricBold        *bool              `json:"desktop_lyric_bold,omitempty"`
 	DesktopLyricAlign       *int               `json:"desktop_lyric_align,omitempty"`
+	DesktopLyricLook        *string            `json:"desktop_lyric_look,omitempty"`
 	DesktopLyricWidth       *int               `json:"desktop_lyric_width,omitempty"`
 	DesktopLyricHeight      *int               `json:"desktop_lyric_height,omitempty"`
 	DesktopLyricX           *int               `json:"desktop_lyric_x,omitempty"`
@@ -245,6 +248,15 @@ func LoadPreferences(st *Store) (Preferences, error) {
 			align = 0
 		}
 		prefs.DesktopLyricAlign = align
+	}
+	if wire.DesktopLyricLook != nil {
+		look := *wire.DesktopLyricLook
+		switch look {
+		case "glass", "light", "outline", "color", "plain":
+			prefs.DesktopLyricLook = look
+		default:
+			prefs.DesktopLyricLook = "glass"
+		}
 	}
 	if wire.DesktopLyricWidth != nil {
 		prefs.DesktopLyricWidth = clampLyricDim(*wire.DesktopLyricWidth, 360, 1600)

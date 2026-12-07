@@ -68,9 +68,19 @@ func TestMain(m *testing.M) {
 				}
 				fmt.Println("wrote", path, len(png))
 			}
+			s.lyricSkin = "gold"
+			for _, look := range []string{"glass", "light", "outline", "color", "plain"} {
+				look := look
+				shot("style-"+look, func() { s.desktopLyricLook = look })
+			}
+			shot("tools-top", func() {
+				s.desktopLyricLook = "glass"
+				s.desktopLyricToolsUnder = false
+			})
+			shot("tools-bottom", func() { s.desktopLyricToolsUnder = true })
 			for _, skin := range []string{"gold", "teal"} {
 				skin := skin
-				shot("skin-"+skin, func() { s.lyricSkin = skin })
+				shot("skin-"+skin, func() { s.lyricSkin = skin; s.desktopLyricToolsUnder = false })
 			}
 			shot("align-left", func() { s.lyricSkin = "gold"; s.desktopLyricAlign = 1 })
 			shot("align-center", func() { s.desktopLyricAlign = 0 })

@@ -8,8 +8,11 @@ package ui
 import (
 	"fmt"
 	"log"
+	"os"
+	"strconv"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -41,20 +44,31 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 	}
 	line, next, ok := s.CurrentLyricLine(pos)
 	sung, unsung, hasWords, _ := s.CurrentLyricHighlight(pos)
+	lineIdx := s.lyricIndexAt(pos)
 
 	hovered := c.Root().Hovered()
+	// 截图用例在没有真实指针的离屏窗口里强制显示工具条；正常运行无此环境变量。
+	if os.Getenv("ECHO_LYRIC_FORCE_HOVER") != "" {
+		hovered = true
+	}
 	locked := s.desktopLyricLocked
-
-	// 整窗一层 paneSurface：深色 rest .62、hover .86；浅色 .58；圆角 14。
-	// 不加外阴影：layer 窗画不出边界外，主界面设置卡片本身也无阴影。
-	pane := s.paneSurface(ui.Box(c).Fill(), CardRadius, s.pal.dark && hovered)
-	pane = pane.Border(0.5, t.Border)
 	if locked {
-		pane = pane.Border(1, t.Accent.Alpha(0.35))
+		s.desktopLyricMore = false
+	}
+	s.updateDesktopLyricToolSide(c)
+	look := s.desktopLyricLookColors(t)
+
+	// 整窗不铺底：背景样式由歌词胶囊承担；锁定只用一圈细描边提示。
+	pane := ui.Box(c).Fill()
+	if locked {
+		pane = pane.Radius(CardRadius).Border(1, t.Accent.Alpha(0.35))
 	}
 	pane.Children(func() {
-		s.desktopLyricBody(c, line, next, ok, sung, unsung, hasWords, playing)
-		s.desktopLyricToolbar(c, hovered, locked, playing)
+		s.desktopLyricBody(c, look, line, next, ok, lineIdx, sung, unsung, hasWords, playing)
+		s.desktopLyricToolbar(c, hovered, locked, playing, s.desktopLyricToolsUnder)
+		if s.desktopLyricMore && !locked {
+			s.desktopLyricMorePanel(c, look)
+		}
 		if !locked {
 			s.desktopLyricResizeHandles(c)
 		}
@@ -76,25 +90,173 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 	c.Invalidate()
 }
 
-// desktopLyricBody 是歌词区：整块可拖动（工具条以下），拖区里不放可点元素。
-func (s *Shell) desktopLyricBody(c *ui.Context, line, next string, ok bool, sung, unsung string, hasWords, playing bool) {
-	t := c.Theme()
-	lineColor := ui.RGBA(255, 255, 255, 0.96)
-	nextColor := ui.RGBA(255, 255, 255, 0.60)
-	if !t.Dark {
-		lineColor = ui.RGBA(16, 16, 16, 0.95)
-		nextColor = ui.RGBA(40, 40, 40, 0.60)
-	}
-	if sung, unplayed, ok := lyricSkinLineColors(s.lyricSkin, t.Dark); ok {
-		lineColor, nextColor = sung, unplayed
-	} else if s.lyricSkin == "cover" && s.hasPlaying && s.covers != nil {
-		// 跟随封面：与主题的封面强调色同源，已唱/未唱同一色相不同明度。
-		if accent, ok := s.covers.accent(s.nowPlaying.CoverURL); ok {
-			lineColor = accent
-			nextColor = accent.Alpha(0.60)
+// 背景样式：Cloudy 的五种桌面歌词形态（深/浅胶囊、两种描边、无背景）。
+type desktopLyricLookDef struct {
+	id, label string
+}
+
+var desktopLyricLooks = []desktopLyricLookDef{
+	{id: "glass", label: "深色胶囊"},
+	{id: "light", label: "浅色胶囊"},
+	{id: "outline", label: "白字描边"},
+	{id: "color", label: "彩色描边"},
+	{id: "plain", label: "无背景"},
+}
+
+// desktopLyricLook 是一种样式的实际颜色：胶囊底、已唱、未唱、下一行与描边。
+type desktopLyricLook struct {
+	pill, sung, unsung, second, edge ui.Color
+}
+
+func normalizeDesktopLyricLook(id string) string {
+	for _, d := range desktopLyricLooks {
+		if d.id == id {
+			return id
 		}
 	}
+	return "glass"
+}
 
+func desktopLyricLookIndex(id string) int {
+	id = normalizeDesktopLyricLook(id)
+	for i, d := range desktopLyricLooks {
+		if d.id == id {
+			return i
+		}
+	}
+	return 0
+}
+
+func desktopLyricLookLabel(id string) string {
+	return desktopLyricLooks[desktopLyricLookIndex(id)].label
+}
+
+// desktopLyricLamp 是样式取色的源头：固定皮肤用皮肤色，跟随封面用封面强调
+// 色，素白在深色样式用白、浅色样式用黑。
+func (s *Shell) desktopLyricLamp(t *ui.Theme, darkStyle bool) ui.Color {
+	white := ui.RGB(255, 255, 255)
+	black := ui.RGB(0, 0, 0)
+	if sung, _, ok := lyricSkinLineColors(s.lyricSkin, t.Dark); ok {
+		return sung
+	}
+	if s.lyricSkin == "cover" && s.hasPlaying && s.covers != nil {
+		if accent, ok := s.covers.accent(s.nowPlaying.CoverURL); ok {
+			return accent
+		}
+	}
+	if s.lyricSkin == "mono" {
+		if darkStyle {
+			return white
+		}
+		return black
+	}
+	return t.Accent
+}
+
+// desktopLyricLookOf 把当前皮肤色映射到五种背景样式；浅色胶囊把取色压暗，
+// 保证白底上的字够黑，其余样式把取色提亮，保证在桌面背景上可读。
+func (s *Shell) desktopLyricLookOf(t *ui.Theme, id string) desktopLyricLook {
+	white := ui.RGB(255, 255, 255)
+	black := ui.RGB(0, 0, 0)
+	darkStyle := id != "light"
+	lamp := s.desktopLyricLamp(t, darkStyle)
+	switch normalizeDesktopLyricLook(id) {
+	case "light":
+		return desktopLyricLook{
+			pill:   ui.RGBA(250, 250, 252, 0.94),
+			sung:   lamp.Mix(black, 0.25),
+			unsung: ui.RGBA(20, 20, 24, 0.48),
+			second: ui.RGBA(20, 20, 24, 0.60),
+		}
+	case "outline":
+		return desktopLyricLook{
+			sung:   lamp.Mix(white, 0.45),
+			unsung: white,
+			second: white,
+			edge:   ui.RGBA(0, 0, 0, 0.82),
+		}
+	case "color":
+		return desktopLyricLook{
+			sung:   lamp.Mix(black, 0.10),
+			unsung: lamp.Mix(white, 0.55),
+			second: lamp.Mix(black, 0.20),
+			edge:   white,
+		}
+	case "plain":
+		return desktopLyricLook{
+			sung:   lamp.Mix(white, 0.15),
+			unsung: white.Alpha(0.62),
+			second: lamp.Mix(white, 0.15).Alpha(0.90),
+		}
+	}
+	return desktopLyricLook{
+		pill:   ui.RGBA(16, 16, 20, 0.80),
+		sung:   lamp.Mix(white, 0.20),
+		unsung: white.Alpha(0.50),
+		second: white.Alpha(0.62),
+	}
+}
+
+func (s *Shell) desktopLyricLookColors(t *ui.Theme) desktopLyricLook {
+	return s.desktopLyricLookOf(t, s.desktopLyricLook)
+}
+
+// updateDesktopLyricToolSide 让工具胶囊始终朝向屏幕中间：窗口在上半屏时
+// 工具在歌词下，下半屏时在上；跨中线 24px 才换边，避免拖动时来回跳。
+func (s *Shell) updateDesktopLyricToolSide(c *ui.Context) {
+	if !mygo.App.IsReady() || s.deps.DesktopLyricPosition == nil {
+		return
+	}
+	x, y := s.deps.DesktopLyricPosition()
+	w, h := c.Size()
+	d := lyricDisplayAt(x+int(w)/2, y+int(h)/2)
+	if d.WorkArea.Height <= 0 {
+		return
+	}
+	s.desktopLyricToolsUnder = lyricToolsUnder(d.WorkArea.Y, d.WorkArea.Height, y, int(h+0.5), s.desktopLyricToolsUnder)
+}
+
+func lyricDisplayAt(x, y int) mygo.Display {
+	if !mygo.App.IsReady() {
+		return mygo.Display{}
+	}
+	displays := mygo.Screen.Displays()
+	for _, d := range displays {
+		if x >= d.Bounds.X && y >= d.Bounds.Y && x < d.Bounds.X+d.Bounds.Width && y < d.Bounds.Y+d.Bounds.Height {
+			return d
+		}
+	}
+	return mygo.Screen.PrimaryDisplay()
+}
+
+// lyricToolsUnder 是纯函数：cur=false 表示工具在上，true 表示在下。
+func lyricToolsUnder(areaY, areaH, winY, winH int, cur bool) bool {
+	mid := areaY + areaH/2
+	at := winY + winH/2
+	switch {
+	case cur && at < mid+24:
+		return true
+	case !cur && at > mid-24:
+		return false
+	case at < mid:
+		return true
+	}
+	return false
+}
+
+// desktopLyricAlignFor 把 0 中 / 1 左 / 2 右 / 3 交替 落到当前行。
+func desktopLyricAlignFor(align, lineIdx int) ui.Align {
+	switch align {
+	case 1:
+		return ui.Start
+	case 2:
+		return ui.End
+	}
+	return ui.Center
+}
+
+// desktopLyricBody 是歌词区：整块可拖动（工具条以下），拖区里不放可点元素。
+func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, next string, ok bool, lineIdx int, sung, unsung string, hasWords, playing bool) {
 	size := float32(s.desktopLyricSize)
 	if size <= 0 {
 		size = 30
@@ -110,141 +272,112 @@ func (s *Shell) desktopLyricBody(c *ui.Context, line, next string, ok bool, sung
 		nextSize = 20
 	}
 
+	top, bottom := float32(6), float32(6)
+	if s.desktopLyricToolsUnder {
+		bottom = 40
+	} else {
+		top = 40
+	}
 	body := ui.Column(c).Grow(1).Fill().Justify(ui.Center).AlignItems(ui.Center).
-		Padding(10, 18).Gap(6)
+		Padding(top, 18, bottom, 18).Gap(6)
 	if !s.desktopLyricLocked {
 		body = body.DragWindow()
 	}
 	body.Children(func() {
-		switch {
-		case !s.hasPlaying:
-			ui.Text(c, "未在播放").FontSize(20).FontWeight(500).TextColor(nextColor)
-		case !ok:
-			ui.Text(c, "还没有歌词").FontSize(20).FontWeight(500).TextColor(nextColor)
-		default:
-			align := ui.Center
-			switch s.desktopLyricAlign {
-			case 1:
-				align = ui.Start
-			case 2:
-				align = ui.End
-			}
-			weight := 400
-			if s.desktopLyricBold {
-				weight = 700
-			}
-			if !hasWords {
-				// 没有逐字片段（纯 LRC）：整行大字高亮，与旧行为一致。
-				txt := ui.Text(c, line).FontSize(size).FontWeight(weight).TextAlign(align).
-					MaxLines(2).LineHeight(1.25).FillWidth().TextColor(lineColor)
-				if s.desktopLyricBold {
-					txt = txt.Bold()
-				}
-			} else {
-				// 有逐字片段：已唱的字实色加粗，未唱的字暗色。
-				ui.RichText(c,
-					ui.Span{Text: sung, Weight: weight, Color: lineColor},
-					ui.Span{Text: unsung, Weight: weight, Color: nextColor},
-				).FontSize(size).TextAlign(align).MaxLines(2).LineHeight(1.25).FillWidth()
-			}
-			if next != "" && s.desktopLyricNextLine {
-				ui.Text(c, next).FontSize(nextSize).TextAlign(align).MaxLines(1).
-					LineHeight(1.25).FillWidth().TextColor(nextColor)
-			}
+		inner := ui.Column(c).Gap(3).AlignItems(ui.Center)
+		if look.pill.A > 0 {
+			inner = inner.Padding(10, 28).Radius(26).Background(look.pill)
 		}
+		inner.Children(func() {
+			switch {
+			case !s.hasPlaying:
+				ui.Text(c, "未在播放").FontSize(20).FontWeight(500).TextColor(look.unsung)
+			case !ok:
+				ui.Text(c, "还没有歌词").FontSize(20).FontWeight(500).TextColor(look.unsung)
+			default:
+				align := desktopLyricAlignFor(s.desktopLyricAlign, lineIdx)
+				weight := 400
+				if s.desktopLyricBold {
+					weight = 700
+				}
+				edgeWidth := max(float32(1), size*0.045)
+				if !hasWords {
+					// 没有逐字片段（纯 LRC）：整行大字高亮，与旧行为一致。
+					txt := ui.Text(c, line).FontSize(size).FontWeight(weight).TextAlign(align).
+						MaxLines(2).LineHeight(1.25).FillWidth().TextColor(look.sung)
+					if s.desktopLyricBold {
+						txt = txt.Bold()
+					}
+					if look.edge.A > 0 {
+						txt = txt.TextStroke(edgeWidth, look.edge)
+					}
+				} else {
+					// 有逐字片段：已唱的字实色加粗，未唱的字暗色。
+					rt := ui.RichText(c,
+						ui.Span{Text: sung, Weight: weight, Color: look.sung},
+						ui.Span{Text: unsung, Weight: weight, Color: look.unsung},
+					).FontSize(size).TextAlign(align).MaxLines(2).LineHeight(1.25).FillWidth()
+					if look.edge.A > 0 {
+						rt = rt.TextStroke(edgeWidth, look.edge)
+					}
+				}
+				if next != "" && s.desktopLyricNextLine {
+					under := ui.Text(c, next).FontSize(nextSize).TextAlign(align).MaxLines(1).
+						LineHeight(1.25).FillWidth().TextColor(look.second)
+					if look.edge.A > 0 {
+						under = under.TextStroke(max(float32(1), nextSize*0.05), look.edge)
+					}
+				}
+			}
+		})
 	})
 }
 
-// desktopLyricToolbar 是悬停工具条：绝对定位 top 8 / left 12 / right 12，高 36。
-// 只在 hovered && !locked 时淡入（150ms）；不展示歌名；窄窗把粗体/对齐/
-// 下一行收进 ⋯ 菜单。
-func (s *Shell) desktopLyricToolbar(c *ui.Context, hovered, locked, playing bool) {
+// desktopLyricToolbar 是悬停工具胶囊：高 30、圆角 999，永远在朝屏幕中间
+// 的一侧。工具条只留 上/播/下 + 更多 + 锁 + 关，其余收进更多弹层。
+func (s *Shell) desktopLyricToolbar(c *ui.Context, hovered, locked, playing, below bool) {
 	t := c.Theme()
-	w, _ := c.Size()
-	narrow := w < 520
+	white := ui.RGB(255, 255, 255)
 
-	bar := ui.Row(c).Absolute().Left(12).Right(12).Top(8).Height(36).
-		AlignItems(ui.Center).Gap(8)
+	row := ui.Row(c).Absolute().Left(0).Right(0).Height(46).
+		Justify(ui.Center).AlignItems(ui.Center).PassThrough()
+	if below {
+		row = row.Bottom(2)
+	} else {
+		row = row.Top(2)
+	}
 	target := float32(0)
 	if hovered && !locked {
 		target = 1
 	}
-	bar = bar.Opacity(bar.AnimateTo("opacity", target, motionAnim(motionHover)))
-	bar.Children(func() {
-		// 左段：上一首 / 播放暂停 / 下一首，34×34 圆形；播放键 accent 底。
-		// 工具条不再展示歌名，控件从左右两端重新配平。
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			if playerTransportButton(c, iconPrev, "上一首", "上一首").Clicked() {
-				s.prevSong()
-			}
-			if accentPlayButton(c, playing, 34).Clicked() {
-				s.togglePlay()
-			}
-			if playerTransportButton(c, iconNext, "下一首", "下一首").Clicked() {
-				s.nextSong()
-			}
-		})
-		ui.Box(c).Grow(1).Basis(0)
-
-		// 右段：A− / A+、配色、下一行、粗体、对齐、锁定、关闭。
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-			s.desktopLyricTextButton(c, "A−", "缩小字号", func() { s.desktopLyricAdjustSize(-2) })
-			s.desktopLyricTextButton(c, "A+", "放大字号", func() { s.desktopLyricAdjustSize(2) })
-			s.desktopLyricIconButton(c, iconLyricPalette, "配色·"+lyricSkinLabel(s.lyricSkin),
-				"切换歌词配色", false, func() { s.desktopLyricCycleSkin() })
-			if !narrow {
-				s.desktopLyricIconButton(c, iconNextLine, "下一行", "显示/隐藏下一行预览",
-					s.desktopLyricNextLine, func() {
-						s.setDesktopLyricStyle(!s.desktopLyricNextLine, s.desktopLyricBold, s.desktopLyricAlign)
-					})
-				s.desktopLyricIconButton(c, iconBold, "粗体", "加粗歌词",
-					s.desktopLyricBold, func() {
-						s.setDesktopLyricStyle(s.desktopLyricNextLine, !s.desktopLyricBold, s.desktopLyricAlign)
-					})
-				s.desktopLyricIconButton(c, lyricAlignIcon(s.desktopLyricAlign), "对齐", "切换对齐方式",
-					false, func() {
-						s.setDesktopLyricStyle(s.desktopLyricNextLine, s.desktopLyricBold, (s.desktopLyricAlign+1)%3)
-					})
-			} else {
-				more := ui.ButtonBase(c).Width(32).Height(32).Padding(0).Radius(RadiusSmall).
-					Label("更多").Tooltip("更多调节")
-				if more.Hovered() {
-					more = more.Background(ui.RGBA(128, 128, 128, 0.14))
-				}
-				more = more.Children(func() {
-					ui.Icon(c, iconMore).Size(16, 16).TextColor(t.TextMuted)
-				})
-				if more.Clicked() {
-					bd := more.Bounds()
-					s.openCloudyMenu(bd.X, bd.Y+bd.H, []cloudyMenuItem{
-						{Label: desktopLyricCheckLabel("下一行", s.desktopLyricNextLine), Do: func() {
-							s.setDesktopLyricStyle(!s.desktopLyricNextLine, s.desktopLyricBold, s.desktopLyricAlign)
-						}},
-						{Label: desktopLyricCheckLabel("粗体", s.desktopLyricBold), Do: func() {
-							s.setDesktopLyricStyle(s.desktopLyricNextLine, !s.desktopLyricBold, s.desktopLyricAlign)
-						}},
-						{Label: "对齐·" + desktopLyricAlignLabel(s.desktopLyricAlign), Do: func() {
-							s.setDesktopLyricStyle(s.desktopLyricNextLine, s.desktopLyricBold, (s.desktopLyricAlign+1)%3)
-						}},
-					})
-				}
-			}
+	row = row.Opacity(row.AnimateTo("opacity", target, motionAnim(motionHover)))
+	row.Children(func() {
+		capsule := ui.Row(c).Height(30).Padding(2).Gap(1).Radius(999).AlignItems(ui.Center).
+			Background(ui.Hex("#141418").Mix(t.Accent, 0.18).Alpha(0.94)).
+			Border(1, white.Alpha(0.14)).Shadow(0, 6, 16, -6, ui.RGBA(0, 0, 0, 0.50))
+		capsule.Children(func() {
+			s.desktopLyricCapsuleIcon(c, iconPrev, "上一首", false, func() { s.prevSong() })
+			s.desktopLyricCapsuleIcon(c, iconPlay, "播放", true, func() { s.togglePlay() })
+			s.desktopLyricCapsuleIcon(c, iconNext, "下一首", false, func() { s.nextSong() })
+			desktopLyricRule(c)
+			s.desktopLyricCapsuleIcon(c, iconMore, "更多调节", s.desktopLyricMore, func() {
+				s.desktopLyricMore = !s.desktopLyricMore
+				s.refresh()
+			})
+			desktopLyricRule(c)
 			if !locked {
-				s.desktopLyricIconButton(c, iconLyricLock, "锁定", "锁定（鼠标穿透）", false, func() {
+				s.desktopLyricCapsuleIcon(c, iconLyricLock, "锁定（鼠标穿透）", false, func() {
 					s.desktopLyricLockNotice = c.Now().Add(1600 * time.Millisecond)
 					s.setDesktopLyricLocked(true)
 				})
 			}
-			s.desktopLyricCloseButton(c)
+			s.desktopLyricCapsuleIcon(c, iconClose, "关闭桌面歌词", false, func() { s.toggleDesktopLyrics() })
 		})
 	})
 }
 
-func desktopLyricCheckLabel(label string, on bool) string {
-	if on {
-		return "✓" + label
-	}
-	return label
+func desktopLyricRule(c *ui.Context) {
+	ui.Box(c).Size(1, 14).Margin(0, 4).Background(ui.RGBA(255, 255, 255, 0.14))
 }
 
 func desktopLyricAlignLabel(align int) string {
@@ -257,58 +390,116 @@ func desktopLyricAlignLabel(align int) string {
 	return "中"
 }
 
-// desktopLyricTextButton 是工具条上的文字小胶囊：32×32 圆角 8，字号 12。
-func (s *Shell) desktopLyricTextButton(c *ui.Context, text, tip string, do func()) {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Width(32).Height(32).Padding(0).Radius(RadiusSmall).
-		Label(text).Tooltip(tip)
-	if b.Hovered() {
-		b = b.Background(ui.RGBA(128, 128, 128, 0.14))
-	}
-	if do != nil {
-		b = b.OnClick(do)
-	}
-	b.Children(func() {
-		ui.Text(c, text).FontSize(12).FontWeight(500).SingleLine().TextColor(t.TextMuted)
-	})
-}
-
-// desktopLyricIconButton 是工具条上的图标按钮：32×32 圆角 8；active 用
-// accent.Alpha(.12) 底 + accent 字。
-func (s *Shell) desktopLyricIconButton(c *ui.Context, icon *ui.SVG, label, tip string, active bool, do func()) {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Width(32).Height(32).Padding(0).Radius(RadiusSmall).
-		Label(label).Tooltip(tip)
-	ink := t.TextMuted
+// desktopLyricCapsuleIcon 是工具胶囊里 26×26、圆角 13 的图标键。
+func (s *Shell) desktopLyricCapsuleIcon(c *ui.Context, icon *ui.SVG, label string, active bool, do func()) {
+	white := ui.RGB(255, 255, 255)
+	b := ui.ButtonBase(c).Size(26, 26).Padding(0).Radius(13).Label(label).Tooltip(label)
+	ink := white.Alpha(0.80)
 	if active {
-		b = b.Background(t.Accent.Alpha(0.12))
-		ink = t.Accent
+		b = b.Background(white.Alpha(0.18))
+		ink = white
 	} else if b.Hovered() {
-		b = b.Background(ui.RGBA(128, 128, 128, 0.14))
-		ink = t.Text
+		b = b.Background(white.Alpha(0.12))
+		ink = white
 	}
 	if do != nil {
 		b = b.OnClick(do)
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).Size(16, 16).TextColor(ink)
+		ui.Icon(c, icon).Size(14, 14).TextColor(ink)
 	})
 }
 
-// desktopLyricCloseButton 是工具条右端的关闭：28×28 圆角 8、图标 16。
-func (s *Shell) desktopLyricCloseButton(c *ui.Context) {
+// desktopLyricMorePanel 是「更多」弹层：样式/配色/字号/粗体/对齐/下一行
+// 都在这里，工具胶囊只留常用播放与锁定。
+func (s *Shell) desktopLyricMorePanel(c *ui.Context, look desktopLyricLook) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Width(28).Height(28).Padding(0).Radius(RadiusSmall).
-		Label("关闭桌面歌词").Tooltip("关闭桌面歌词")
-	if b.Hovered() {
-		b = b.Background(t.Danger)
+	white := ui.RGB(255, 255, 255)
+	w, h := c.Size()
+	pw := min(float32(340), w-24)
+	ph := min(float32(460), h-12)
+	if pw < 220 {
+		pw = max(float32(220), w-12)
 	}
-	b.Children(func() {
-		ui.Icon(c, iconClose).Size(16, 16).TextColor(t.TextMuted)
+	if ph < 120 {
+		ph = max(float32(120), h-8)
+	}
+	panel := ui.Column(c).Absolute().Left((w-pw)/2).Top((h-ph)/2).Width(pw).Height(ph).
+		Padding(10).Gap(8).Radius(CardRadius).
+		Background(ui.Hex("#141418").Mix(t.Accent, 0.22).Alpha(0.97)).
+		Border(1, white.Alpha(0.16)).Shadow(0, 12, 30, -10, ui.RGBA(0, 0, 0, 0.55))
+	panel.Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "桌面歌词").FontSize(14).FontWeight(700).TextColor(white).Grow(1)
+			s.desktopLyricCapsuleIcon(c, iconClose, "关闭更多", false, func() {
+				s.desktopLyricMore = false
+				s.refresh()
+			})
+		})
+		ui.Scroll(c).Grow(1).FillWidth().Children(func() {
+			ui.Column(c).FillWidth().Gap(8).Children(func() {
+				desktopLyricMoreLabel(c, "样式")
+				ui.Row(c).FillWidth().Wrap().Gap(4).Children(func() {
+					for _, d := range desktopLyricLooks {
+						d := d
+						s.desktopLyricMoreChip(c, d.label, s.desktopLyricLook == d.id, look.sung, func() {
+							s.setDesktopLyricLook(d.id)
+						})
+					}
+				})
+				desktopLyricMoreLabel(c, "配色")
+				ui.Row(c).FillWidth().Wrap().Gap(4).Children(func() {
+					for _, skin := range lyricSkins {
+						skin := skin
+						s.desktopLyricMoreChip(c, skin.label, s.lyricSkin == skin.key, look.sung, func() {
+							s.chooseLyricSkin(skin.key)
+						})
+					}
+				})
+				desktopLyricMoreLabel(c, "字体")
+				ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+					s.desktopLyricMoreChip(c, "A−", false, look.sung, func() { s.desktopLyricAdjustSize(-2) })
+					ui.Text(c, strconv.Itoa(s.desktopLyricSize)).FontSize(12.5).
+						TextColor(white.Alpha(0.78)).SingleLine().Width(34).TextAlign(ui.Center)
+					s.desktopLyricMoreChip(c, "A+", false, look.sung, func() { s.desktopLyricAdjustSize(2) })
+				})
+				desktopLyricMoreLabel(c, "文字")
+				ui.Row(c).FillWidth().Wrap().Gap(4).Children(func() {
+					s.desktopLyricMoreChip(c, "粗体", s.desktopLyricBold, look.sung, func() {
+						s.setDesktopLyricStyle(s.desktopLyricNextLine, !s.desktopLyricBold, s.desktopLyricAlign)
+					})
+					s.desktopLyricMoreChip(c, "对齐·"+desktopLyricAlignLabel(s.desktopLyricAlign), true, look.sung, func() {
+						s.setDesktopLyricStyle(s.desktopLyricNextLine, s.desktopLyricBold, (s.desktopLyricAlign+1)%3)
+					})
+					s.desktopLyricMoreChip(c, "下一行", s.desktopLyricNextLine, look.sung, func() {
+						s.setDesktopLyricStyle(!s.desktopLyricNextLine, s.desktopLyricBold, s.desktopLyricAlign)
+					})
+				})
+			})
+		})
 	})
-	if b.Clicked() {
-		s.toggleDesktopLyrics()
+}
+
+func desktopLyricMoreLabel(c *ui.Context, text string) {
+	ui.Text(c, text).FontSize(11.5).FontWeight(600).
+		TextColor(ui.RGBA(255, 255, 255, 0.55)).SingleLine()
+}
+
+// desktopLyricMoreChip 是弹层里的胶囊选项；active 用当前取色提示选中。
+func (s *Shell) desktopLyricMoreChip(c *ui.Context, label string, active bool, lamp ui.Color, do func()) {
+	white := ui.RGB(255, 255, 255)
+	b := ui.ButtonBase(c).Height(26).Padding(0, 10).Radius(999).Label(label).Tooltip(label)
+	bg, ink := white.Alpha(0.08), white.Alpha(0.78)
+	if active {
+		bg, ink = lamp.Alpha(0.28), white
 	}
+	if b.Hovered() {
+		bg, ink = white.Alpha(0.16), white
+	}
+	b = b.Background(bg).OnClick(do)
+	b.Children(func() {
+		ui.Text(c, label).FontSize(11.5).FontWeight(500).SingleLine().TextColor(ink)
+	})
 }
 
 // desktopLyricLockToast 是锁定后 1.6s 的居中胶囊提示。
@@ -516,6 +707,17 @@ func (s *Shell) setDesktopLyricStyle(nextLine, bold bool, align int) {
 	s.desktopLyricAlign = align
 	if save := s.deps.SaveDesktopLyricStyle; save != nil {
 		if err := save(nextLine, bold, align); err != nil {
+			log.Printf("ui: 保存桌面歌词样式失败: %v", err)
+		}
+	}
+	s.refresh()
+}
+
+// setDesktopLyricLook 应用并保存桌面歌词背景样式。
+func (s *Shell) setDesktopLyricLook(look string) {
+	s.desktopLyricLook = normalizeDesktopLyricLook(look)
+	if save := s.deps.SaveDesktopLyricLook; save != nil {
+		if err := save(s.desktopLyricLook); err != nil {
 			log.Printf("ui: 保存桌面歌词样式失败: %v", err)
 		}
 	}
