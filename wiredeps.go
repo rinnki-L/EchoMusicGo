@@ -1089,7 +1089,12 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		ToggleMini:          toggleMini,
 		ToggleDesktopLyrics: toggleDesktopLyrics,
 		ShowMain:            showMain,
-		Quit:                quit,
+		// CloseChoice 必须接上：询问框的选择经它回到 finishClosePrompt，
+		// 由窗口层隐藏到托盘 / 退出并落盘 CloseChoiceMade。漏掉这一行时
+		// 弹框点了没反应，且 desktop.closePrompting 永远停在 true，
+		// 之后每次关窗都被拦下，主窗再也关不掉（见 closechoice_wire_test.go）。
+		CloseChoice: h.closeChoice,
+		Quit:        quit,
 		// 自绘标题栏的窗口按钮。全部在点击时才取 mainWin，
 		// 因为 NewShell 早于建窗，闭包里不能捕获当时的空指针。
 		MinimizeWindow: func() {
