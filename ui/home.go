@@ -141,20 +141,18 @@ func (s *Shell) dailyPage(c *ui.Context) {
 			}
 			playingID := s.currentSongID()
 			selecting := s.selectionActiveFor(selectionScopeDaily)
-			ui.Column(c).FillWidth().Gap(2).Children(func() {
-				for i := range s.daily {
-					idx := i
-					var pick *rowSelection
-					if selecting {
-						pick = &rowSelection{
-							selected: s.isSelected(idx),
-							onToggle: func() { s.toggleSelection(idx, len(s.daily)) },
-						}
+			s.entryColumn(c, "daily", 2, len(s.daily), func(i int) {
+				idx := i
+				var pick *rowSelection
+				if selecting {
+					pick = &rowSelection{
+						selected: s.isSelected(idx),
+						onToggle: func() { s.toggleSelection(idx, len(s.daily)) },
 					}
-					s.songRow(c, t, s.daily[i], idx, true, s.daily[i].Song.ID == playingID, func() {
-						s.playRows(s.daily, idx)
-					}, pick)
 				}
+				s.songRow(c, t, s.daily[i], idx, true, s.daily[i].Song.ID == playingID, func() {
+					s.playRows(s.daily, idx)
+				}, pick)
 			})
 		})
 	})

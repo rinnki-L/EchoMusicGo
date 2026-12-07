@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"probe/domain"
 )
 
 func TestPageSlideOffsetDirections(t *testing.T) {
@@ -107,5 +109,84 @@ func TestPageEntriesStaggerOnEnter(t *testing.T) {
 	}
 	if d := start.Y - end.Y; d < 8 {
 		t.Fatalf("首页条目位移太小：%.1f", d)
+	}
+}
+
+func TestAlbumEntriesRise(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.page = pageSearch
+	tt := ui.NewTester(ShellView(s), 1200, 800)
+	tt.Frame() // 首帧记下 pageSearch
+	s.albumID = 7
+	s.albumTitle = "叶惠美"
+	s.albumInfo = albumInfoOf(7, "叶惠美")
+	s.albumInfoState = stateLoaded
+	s.albumSongs.rows = mapRows([]domain.SearchSong{song("1", "以父之名"), song("2", "晴天")})
+	s.albumSongs.state = stateLoaded
+	s.page = pageAlbum
+	tt.Frame()
+	start, ok := tt.Find("1. 以父之名  ·  歌手")
+	if !ok {
+		t.Fatalf("专辑页首帧缺少曲目：%q", tt.Texts())
+	}
+	tt.Advance(900 * time.Millisecond)
+	tt.Frame()
+	end, ok := tt.Find("1. 以父之名  ·  歌手")
+	if !ok {
+		t.Fatal("专辑页落定后缺少曲目")
+	}
+	if start.Y <= end.Y {
+		t.Fatalf("专辑条目没有上浮：start.Y=%.1f end.Y=%.1f", start.Y, end.Y)
+	}
+}
+
+func TestSearchEntriesRise(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.page = pageHome
+	tt := ui.NewTester(ShellView(s), 1200, 800)
+	tt.Frame()
+	s.results = []SearchRow{{Title: "晴天", Artists: "周杰伦", Song: song("1", "晴天")}}
+	s.searchState = stateLoaded
+	s.searchKeyword = "晴天"
+	s.searchCommitted = true
+	s.navigate(pageSearch)
+	tt.Frame()
+	start, ok := tt.Find("晴天")
+	if !ok {
+		t.Fatalf("搜索首帧缺少结果：%q", tt.Texts())
+	}
+	tt.Advance(900 * time.Millisecond)
+	tt.Frame()
+	end, ok := tt.Find("晴天")
+	if !ok {
+		t.Fatal("搜索落定后缺少结果")
+	}
+	if start.Y <= end.Y {
+		t.Fatalf("搜索结果没有上浮：start.Y=%.1f end.Y=%.1f", start.Y, end.Y)
+	}
+}
+
+func TestPlaylistEntriesRise(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.page = pageHome
+	tt := ui.NewTester(ShellView(s), 1200, 800)
+	tt.Frame()
+	s.detailRow = PlaylistRow{Title: "通勤路上", SongCount: 2}
+	s.detailTracks = mapRows([]domain.SearchSong{song("1", "第一首"), song("2", "第二首")})
+	s.detailState = stateLoaded
+	s.page = pagePlaylist
+	tt.Frame()
+	start, ok := tt.Find("1. 第一首  ·  歌手")
+	if !ok {
+		t.Fatalf("歌单首帧缺少曲目：%q", tt.Texts())
+	}
+	tt.Advance(900 * time.Millisecond)
+	tt.Frame()
+	end, ok := tt.Find("1. 第一首  ·  歌手")
+	if !ok {
+		t.Fatal("歌单落定后缺少曲目")
+	}
+	if start.Y <= end.Y {
+		t.Fatalf("歌单条目没有上浮：start.Y=%.1f end.Y=%.1f", start.Y, end.Y)
 	}
 }

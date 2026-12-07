@@ -26,7 +26,7 @@ type rowSelection struct {
 func (s *Shell) trackRows(c *ui.Context, t *ui.Theme, list *ui.ListState, rows []SearchRow, numbered bool, scope selectionScope) {
 	playingID := s.currentSongID()
 	selecting := s.selectionActiveFor(scope)
-	ui.List(c, list, len(rows), func(i int) {
+	s.entryList(c, list, len(rows), func(i int) {
 		row := rows[i]
 		idx := i
 		var pick *rowSelection

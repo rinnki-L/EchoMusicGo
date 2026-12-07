@@ -167,7 +167,7 @@ func (s *Shell) detailTrackList(c *ui.Context, t *ui.Theme, list *ui.ListState, 
 	playingID := s.currentSongID()
 	wide := s.homeContentWidth(c) > 820
 	selecting := s.selectionActiveFor(selectionScopeTracks)
-	ui.List(c, list, len(rows), func(i int) {
+	s.entryList(c, list, len(rows), func(i int) {
 		row := rows[i]
 		idx := i
 		opts := detailRowOpts{

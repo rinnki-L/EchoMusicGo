@@ -269,7 +269,7 @@ func (s *Shell) playlistDetailList(c *ui.Context, t *ui.Theme, row PlaylistRow, 
 		s.detailList.Reorder = nil
 		s.detailList.Key = nil
 	}
-	ui.List(c, &s.detailList, n, func(i int) {
+	s.entryListSkip(c, &s.detailList, n, chrome+extra, func(i int) {
 		switch {
 		case i == 0:
 			s.playlistDetailHeader(c, t, row, kind, title, meta)

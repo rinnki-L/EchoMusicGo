@@ -8,6 +8,7 @@ package ui
 // 其它页面要改各自 page 构建函数才能接入。
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -144,4 +145,45 @@ func (s *Shell) entryEnter(c *ui.Context, el ui.Element, key string) ui.Element 
 	k := ui.EaseOut(float32(elapsed) / float32(pageSlideDuration))
 	c.After(16 * time.Millisecond)
 	return el.Opacity(k).Translate(0, (1-k)*entryRise)
+}
+
+// entryWrap 在切页批次里把一段构建包进一个不改变布局的 Box，再挂条目入场。
+// 不在批次里时直接构建，连包装元素都不多一层。
+func (s *Shell) entryWrap(c *ui.Context, key string, build func()) {
+	if !motionEnabled || s.pageSlide().entryAt.IsZero() {
+		build()
+		return
+	}
+	box := ui.Box(c).FillWidth()
+	box.Children(build)
+	s.entryEnter(c, box, key)
+}
+
+// entryList 是 ui.List 的条目版：每行套 entryWrap，页面只需把 ui.List 换成它。
+func (s *Shell) entryList(c *ui.Context, list *ui.ListState, n int, build func(i int)) ui.Element {
+	return ui.List(c, list, n, func(i int) {
+		s.entryWrap(c, fmt.Sprintf("row:%p:%d", list, i), func() { build(i) })
+	})
+}
+
+// entryListSkip 让前 skip 行保持原样（详情页头部/工具栏/状态行），只给后面的
+// 曲目行挂入场。n 仍是整个列表的行数。
+func (s *Shell) entryListSkip(c *ui.Context, list *ui.ListState, n, skip int, build func(i int)) ui.Element {
+	return ui.List(c, list, n, func(i int) {
+		if i < skip {
+			build(i)
+			return
+		}
+		s.entryWrap(c, fmt.Sprintf("row:%p:%d", list, i), func() { build(i) })
+	})
+}
+
+// entryColumn 给手动 Column 里逐项渲染的列表挂入场（每日推荐页）。
+func (s *Shell) entryColumn(c *ui.Context, scope string, gap float32, n int, build func(i int)) {
+	ui.Column(c).FillWidth().Gap(gap).Children(func() {
+		for i := 0; i < n; i++ {
+			i := i
+			s.entryWrap(c, fmt.Sprintf("col:%s:%d", scope, i), func() { build(i) })
+		}
+	})
 }

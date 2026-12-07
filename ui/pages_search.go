@@ -226,7 +226,7 @@ func (s *Shell) searchPage(c *ui.Context) {
 func (s *Shell) searchRows(c *ui.Context, t *ui.Theme) {
 	playingID := s.currentSongID()
 	selecting := s.selectionActiveFor(selectionScopeSearch)
-	ui.List(c, &s.searchList, len(s.results), func(i int) {
+	s.entryList(c, &s.searchList, len(s.results), func(i int) {
 		row := s.results[i]
 		idx := i
 		playing := row.Song.ID == playingID
