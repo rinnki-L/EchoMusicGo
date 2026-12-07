@@ -73,7 +73,7 @@ func (s *Shell) fontPicker(c *ui.Context) {
 							f := family
 							row := ui.ButtonBase(c).FillWidth().Height(42).
 								Padding(0, 12).Radius(CardRadius).AlignItems(ui.Center).
-								Label(fontLabel(f))
+								Justify(ui.Start).Label(fontLabel(f))
 							if f == s.fontFamily {
 								row = row.Background(s.pal.hover)
 							} else if row.Hovered() {
@@ -81,7 +81,7 @@ func (s *Shell) fontPicker(c *ui.Context) {
 							}
 							row.Children(func() {
 								ui.Text(c, fontLabel(f)).Font(f).FontSize(15).
-									FontWeight(500).TextColor(ink.text)
+									FontWeight(500).TextColor(ink.text).Grow(1)
 							})
 							if row.Clicked() {
 								s.fontFamily = f
