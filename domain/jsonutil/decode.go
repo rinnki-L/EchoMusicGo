@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // overflowError 标记数值越界：这是硬错误，不因可选字段被吞成 nil。
@@ -355,9 +356,27 @@ type fieldInfo struct {
 	name  string
 }
 
+// structFieldCache 按 reflect.Type 缓存 structFields 的结果。字段映射只取决于
+// 类型本身（标签、匿名提升、导出性都是编译期固定的），所以可以安全地在多个
+// goroutine 间共享同一份只读切片，避免每解码一个结构体值就重新反射遍历一遍。
+var structFieldCache sync.Map // reflect.Type -> []fieldInfo
+
 // structFields 汇总 JSON 键 → 字段的映射；无标签的匿名结构体字段按
 // encoding/json 的提升规则展开，对应 Rust 的 #[serde(flatten)]。
+//
+// 同一个类型只反射构造一次，之后返回共享的只读切片。调用方（assignStruct）
+// 只遍历读取，不得 append 或改写返回切片/元素——它是缓存本身，不是调用方的
+// 私有数据。
 func structFields(t reflect.Type) []fieldInfo {
+	if cached, ok := structFieldCache.Load(t); ok {
+		return cached.([]fieldInfo)
+	}
+	fields := buildStructFields(t)
+	actual, _ := structFieldCache.LoadOrStore(t, fields)
+	return actual.([]fieldInfo)
+}
+
+func buildStructFields(t reflect.Type) []fieldInfo {
 	var fields []fieldInfo
 	var walk func(t reflect.Type, prefix []int)
 	walk = func(t reflect.Type, prefix []int) {
