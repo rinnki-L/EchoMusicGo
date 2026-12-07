@@ -75,7 +75,8 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 		if !locked {
 			s.desktopLyricResizeHandles(c)
 		}
-		s.cloudyMenu(c)
+		// 桌面歌词窗只画歌词与自己的工具/更多面板，不画应用级弹层：账户菜单、
+		// 歌单菜单等由主窗渲染，避免同一份菜单在两个窗口各画一遍。
 		if !s.desktopLyricLockNotice.IsZero() && c.Now().Before(s.desktopLyricLockNotice) {
 			s.desktopLyricLockToast(c)
 		}
