@@ -1,8 +1,8 @@
 package ui
 
 // 切页动效（Cloudy ui_expand.go:256-275 / motion_kit.go:313-322 的移植）：
-// 新页按方向推入——前进 +34、后退 -24、同层 +10 从下浮入——340ms 贝塞尔。
-// 旧页直接让位（本仓库没有保留上一页快照）。
+// 新页按方向推入——前进 +34、后退 -24、同层 +10 从下浮入——340ms 贝塞尔；
+// 旧页按反方向离场，两页在同一时间轴上交叉淡入淡出（约 220ms 完成）。
 //
 // 页内条目逐条上浮的 helper 也在这里；当前只接到本会话拥有文件的首页区块，
 // 其它页面要改各自 page 构建函数才能接入。
@@ -32,6 +32,12 @@ type pageSlideState struct {
 	prevPage page
 	exitX    float32
 	exitY    float32
+	// fade/move 记录本次切页是否淡入淡出、是否带位移；newOp/oldOp 是
+	// 最近一次构建实际用的透明度，测试据此断言中间帧。
+	fade  bool
+	move  bool
+	newOp float32
+	oldOp float32
 
 	entries    map[string]*entryState
 	entryAt    time.Time
@@ -93,51 +99,74 @@ func pageExitOffset(next, prev page) (float32, float32) {
 type pageSlideFrame struct {
 	dx, dy       float32
 	exitX, exitY float32
+	newOpacity   float32
+	oldOpacity   float32
 	prev         page
 	exiting      bool
 }
 
-// pageSlideMotion 推进切页动画，返回本帧新页位移与旧页退场位移。
-// 同时重置条目批次，供 entryEnter 使用。
+// pageSlideMotion 推进切页动画，返回本帧新页/旧页位移与透明度。
+// 完整档位移+淡入淡出；简洁档只淡入淡出；关闭/减少动态直接不播。
 func (s *Shell) pageSlideMotion(c *ui.Context) pageSlideFrame {
 	st := s.pageSlide()
 	now := c.Now()
 	if !st.init {
 		st.init = true
 		st.page = s.page
-		return pageSlideFrame{}
+		return pageSlideFrame{newOpacity: 1}
 	}
 	if s.page != st.page {
 		prev := st.page
 		st.page = s.page
-		st.start = now
-		st.fromX, st.fromY = pageSlideOffset(s.page, prev)
-		st.prevPage = prev
-		st.exitX, st.exitY = pageExitOffset(s.page, prev)
+		fadeOn := motionLevel != motionOff && !c.Preferences().ReduceMotion
+		moveOn := motionEnabled
+		st.fade, st.move = fadeOn, moveOn
+		st.prevPage = 0
+		if fadeOn {
+			st.start = now
+			st.newOp, st.oldOp = 0, 1
+			st.prevPage = prev
+			if moveOn {
+				st.fromX, st.fromY = pageSlideOffset(s.page, prev)
+				st.exitX, st.exitY = pageExitOffset(s.page, prev)
+			} else {
+				st.fromX, st.fromY = 0, 0
+				st.exitX, st.exitY = 0, 0
+			}
+		} else {
+			st.start = time.Time{}
+			st.newOp, st.oldOp = 1, 0
+		}
 		st.entries = map[string]*entryState{}
 		st.entryAt = now
 		st.entryIndex = 0
 		// 切页也重新播卡片入场（详情页不经过 switchPage 时同样生效）。
 		s.resetCardEntrance()
 	}
-	if !motionEnabled || st.start.IsZero() {
-		return pageSlideFrame{}
+	if !st.fade || st.start.IsZero() {
+		st.newOp, st.oldOp = 1, 0
+		return pageSlideFrame{newOpacity: 1}
 	}
 	elapsed := now.Sub(st.start)
 	if elapsed < 0 {
-		return pageSlideFrame{}
+		return pageSlideFrame{newOpacity: st.newOp, oldOpacity: st.oldOp}
 	}
 	if elapsed >= pageSlideDuration {
 		st.start = time.Time{}
 		st.prevPage = 0
-		return pageSlideFrame{}
+		st.newOp, st.oldOp = 1, 0
+		return pageSlideFrame{newOpacity: 1}
 	}
 	k := ui.EaseInOut(float32(elapsed) / float32(pageSlideDuration))
+	// 交叉淡化在位移的 ~65%（约 220ms）完成，之后只剩位移落定。
+	cross := clamp01(k / 0.65)
+	st.newOp, st.oldOp = cross, 1-cross
 	c.After(16 * time.Millisecond)
 	return pageSlideFrame{
 		dx: st.fromX * (1 - k), dy: st.fromY * (1 - k),
 		exitX: st.exitX * k, exitY: st.exitY * k,
-		prev: st.prevPage, exiting: true,
+		newOpacity: st.newOp, oldOpacity: st.oldOp,
+		prev: st.prevPage, exiting: st.oldOp > 0.001,
 	}
 }
 

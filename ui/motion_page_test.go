@@ -238,3 +238,83 @@ func TestPageExitMovesWhileNewPageEnters(t *testing.T) {
 		t.Fatal("340ms 后旧页仍被构建")
 	}
 }
+
+func TestPageCrossfadeMidpoint(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.page = pageSearch
+	tt := ui.NewTester(ShellView(s), 1200, 800)
+	tt.Frame()
+	s.navigate(pageHome)
+	tt.Frame()
+	st := s.pageSlide()
+	if st.newOp != 0 || st.oldOp != 1 {
+		t.Fatalf("切页首帧透明度应 0/1，得到 new=%.2f old=%.2f", st.newOp, st.oldOp)
+	}
+	tt.Advance(170 * time.Millisecond)
+	tt.Frame()
+	st = s.pageSlide()
+	if st.newOp <= 0 || st.newOp >= 1 || st.oldOp <= 0 || st.oldOp >= 1 {
+		t.Fatalf("170ms 交叉淡化没有中间值：new=%.2f old=%.2f", st.newOp, st.oldOp)
+	}
+	// 新页透明度到 1（约 220ms）后旧页就必须停止构建，不必等到 340ms 位移结束。
+	tt.Advance(60 * time.Millisecond)
+	tt.Frame()
+	if _, ok := tt.Find("搜索歌曲、歌手与专辑"); ok {
+		t.Fatal("新页已不透明，旧页仍在构建")
+	}
+	tt.Advance(900 * time.Millisecond)
+	tt.Frame()
+	st = s.pageSlide()
+	if st.newOp != 1 {
+		t.Fatalf("落定后新页透明度应为 1，得到 %.2f", st.newOp)
+	}
+	if _, ok := tt.Find("搜索歌曲、歌手与专辑"); ok {
+		t.Fatal("落定后旧页仍在构建")
+	}
+}
+
+func TestPageCrossfadeFollowsMotionMode(t *testing.T) {
+	// 关闭档：位移和淡入淡出都不播，旧页不构建。
+	off := newTestShell(ShellDeps{})
+	off.motionLevel = motionOff
+	off.page = pageSearch
+	tt := ui.NewTester(ShellView(off), 1200, 800)
+	tt.Frame()
+	off.navigate(pageHome)
+	tt.Frame()
+	if st := off.pageSlide(); st.fade || st.newOp != 1 || st.oldOp != 0 {
+		t.Fatalf("关闭档仍在过渡：fade=%v new=%.2f old=%.2f", st.fade, st.newOp, st.oldOp)
+	}
+	if _, ok := tt.Find("搜索歌曲、歌手与专辑"); ok {
+		t.Fatal("关闭档不应构建离场旧页")
+	}
+
+	// 简洁档：只做交叉淡化，不做位移。
+	lite := newTestShell(ShellDeps{})
+	lite.motionLevel = motionLite
+	lite.page = pageSearch
+	tt2 := ui.NewTester(ShellView(lite), 1200, 800)
+	tt2.Frame()
+	base, ok := tt2.Find("搜索歌曲、歌手与专辑")
+	if !ok {
+		t.Fatalf("搜索页标题缺失：%q", tt2.Texts())
+	}
+	lite.navigate(pageHome)
+	tt2.Frame()
+	tt2.Advance(170 * time.Millisecond)
+	tt2.Frame()
+	st := lite.pageSlide()
+	if !st.fade || st.move {
+		t.Fatalf("简洁档应为只淡入淡出：fade=%v move=%v", st.fade, st.move)
+	}
+	if st.newOp <= 0 || st.newOp >= 1 || st.oldOp <= 0 || st.oldOp >= 1 {
+		t.Fatalf("简洁档 170ms 透明度没有中间值：new=%.2f old=%.2f", st.newOp, st.oldOp)
+	}
+	mid, ok := tt2.Find("搜索歌曲、歌手与专辑")
+	if !ok {
+		t.Fatalf("简洁档离场旧页缺失：%q", tt2.Texts())
+	}
+	if mid.X != base.X || mid.Y != base.Y {
+		t.Fatalf("简洁档旧页不应位移：base=%+v mid=%+v", base, mid)
+	}
+}

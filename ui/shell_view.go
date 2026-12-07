@@ -342,7 +342,7 @@ func (s *Shell) contentArea(c *ui.Context) {
 		frame := s.pageSlideMotion(c)
 		if frame.exiting {
 			exit := ui.Box(c).Key("page-exit").Absolute().Left(PageInset).Top(20).
-				Right(PageInset).Bottom(84+12).
+				Right(PageInset).Bottom(84+12).Opacity(frame.oldOpacity).
 				Translate(frame.exitX, frame.exitY).Clip().IgnoreInput(true)
 			exit.Children(func() {
 				savedView := motionViewActive
@@ -353,7 +353,7 @@ func (s *Shell) contentArea(c *ui.Context) {
 				motionViewActive = savedView
 			})
 		}
-		host := ui.Box(c).Key("page-motion").Fill().Grow(1)
+		host := ui.Box(c).Key("page-motion").Fill().Grow(1).Opacity(frame.newOpacity)
 		if frame.dx != 0 || frame.dy != 0 {
 			host = host.Translate(frame.dx, frame.dy)
 		}
