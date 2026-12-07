@@ -417,6 +417,20 @@ func desktopLyricRule(c *ui.Context) {
 	ui.Box(c).Size(1, 14).Margin(0, 4).Background(ui.RGBA(255, 255, 255, 0.14))
 }
 
+// desktopLyricAlignOption 把界面标签绑到持久化取值：历史数据 0=居中、
+// 1=左、2=右、3=交替，界面按 左/中/右/交替 自然顺序展示，不能用下标当值。
+type desktopLyricAlignOption struct {
+	label string
+	value int
+}
+
+var desktopLyricAlignOptions = []desktopLyricAlignOption{
+	{label: "左", value: 1},
+	{label: "中", value: 0},
+	{label: "右", value: 2},
+	{label: "交替", value: 3},
+}
+
 func desktopLyricAlignLabel(align int) string {
 	switch align {
 	case 1:
@@ -552,10 +566,10 @@ func (s *Shell) desktopLyricAlignSegment(c *ui.Context, lamp ui.Color) {
 	track := ui.Row(c).Height(26).Padding(2).Gap(2).Radius(999).
 		Background(white.Alpha(0.08))
 	track.Children(func() {
-		for i, label := range []string{"左", "中", "右", "交替"} {
-			i, label := i, label
-			active := s.desktopLyricAlign == i
-			chip := ui.ButtonBase(c).Height(22).Padding(0, 7).Radius(999).Label(label).Tooltip("对齐·" + label)
+		for _, opt := range desktopLyricAlignOptions {
+			opt := opt
+			active := s.desktopLyricAlign == opt.value
+			chip := ui.ButtonBase(c).Height(22).Padding(0, 7).Radius(999).Label(opt.label).Tooltip("对齐·" + opt.label)
 			bg, ink := ui.Transparent, white.Alpha(0.72)
 			if active {
 				bg, ink = lamp.Alpha(0.30), white
@@ -563,10 +577,10 @@ func (s *Shell) desktopLyricAlignSegment(c *ui.Context, lamp ui.Color) {
 				bg, ink = white.Alpha(0.12), white
 			}
 			chip = chip.Background(bg).OnClick(func() {
-				s.setDesktopLyricStyle(s.desktopLyricNextLine, s.desktopLyricBold, i)
+				s.setDesktopLyricStyle(s.desktopLyricNextLine, s.desktopLyricBold, opt.value)
 			})
 			chip.Children(func() {
-				ui.Text(c, label).FontSize(11).FontWeight(500).SingleLine().TextColor(ink)
+				ui.Text(c, opt.label).FontSize(11).FontWeight(500).SingleLine().TextColor(ink)
 			})
 		}
 	})

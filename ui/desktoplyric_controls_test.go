@@ -162,6 +162,17 @@ func TestDesktopLyricSecondaryAlignFollowsMainInAlternate(t *testing.T) {
 	}
 }
 
+func TestDesktopLyricAlignOptionsMatchLabels(t *testing.T) {
+	for _, opt := range desktopLyricAlignOptions {
+		if got := desktopLyricAlignLabel(opt.value); got != opt.label {
+			t.Fatalf("选项 %q 绑定值 %d，但 label 返回 %q", opt.label, opt.value, got)
+		}
+		if got := desktopLyricAlignFor(opt.value, 0); opt.label == "左" && got != ui.Start {
+			t.Fatalf("左对齐落点 %v", got)
+		}
+	}
+}
+
 func TestDesktopLyricAlignmentMovesText(t *testing.T) {
 	fp := &fakePlayer{playing: true, pos: 5 * time.Second, dur: time.Minute}
 	s := newTestShell(ShellDeps{Player: fp})
@@ -194,11 +205,17 @@ func TestDesktopLyricAlignmentMovesText(t *testing.T) {
 		}
 		return minX, maxX
 	}
-	l0, l1 := box(1)
-	c0, c1 := box(0)
-	r0, r1 := box(2)
-	if !(l0 < c0-40 && c1 < r0-40) {
-		t.Fatalf("左/中/右未真正移动: left=%d..%d mid=%d..%d right=%d..%d", l0, l1, c0, c1, r0, r1)
+	left := 1
+	center := 0
+	right := 2
+	l0, l1 := box(left)
+	c0, c1 := box(center)
+	r0, r1 := box(right)
+	if !(l0 < c0-40 && l1 < c1) {
+		t.Fatalf("左对齐左缘应最靠左: left=%d..%d mid=%d..%d", l0, l1, c0, c1)
+	}
+	if !(r1 > c1+40 && r0 > c0) {
+		t.Fatalf("右对齐右缘应最靠右: mid=%d..%d right=%d..%d", c0, c1, r0, r1)
 	}
 }
 
