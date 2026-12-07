@@ -96,16 +96,17 @@ func TestBackdropColorTransitionMidpoint(t *testing.T) {
 	}
 }
 
-// lyricTransitionTester 造一个 5 行歌词、当前在第 0 行的 Now Playing。
+// lyricTransitionTester 造一个只看歌词的 Tester：只渲染 npLyricColumn，不建整页。
+// 歌词用 ASCII：本测试只量墨迹亮度/像素数，不依赖中文字体（CI 的 runner 没有）。
 func lyricTransitionTester(t *testing.T) (*ui.Tester, *fakeAnalysisPlayer) {
 	t.Helper()
 	s, p := npTestShell(t, ShellDeps{})
 	lines := []LyricLine{
-		{At: 0, Text: "第一行歌词"},
-		{At: 10 * time.Second, Text: "第二行歌词"},
-		{At: 20 * time.Second, Text: "第三行歌词"},
-		{At: 30 * time.Second, Text: "第四行歌词"},
-		{At: 40 * time.Second, Text: "第五行歌词"},
+		{At: 0, Text: "first line"},
+		{At: 10 * time.Second, Text: "second line"},
+		{At: 20 * time.Second, Text: "third line"},
+		{At: 30 * time.Second, Text: "fourth line"},
+		{At: 40 * time.Second, Text: "fifth line"},
 	}
 	s.lyricDoc = &LyricDoc{Lines: lines}
 	s.lyricsSongID = s.nowPlaying.ID
@@ -113,42 +114,50 @@ func lyricTransitionTester(t *testing.T) (*ui.Tester, *fakeAnalysisPlayer) {
 	s.npOpen = true
 	s.npTab = npTabLyrics
 	p.pos = 1 * time.Second
-	tt := ui.NewTester(ShellView(s), 1200, 800)
-	tt.Frame()
-	// 等开场动画与第一行聚焦结束。
+	white := ui.RGBA(255, 255, 255, 1)
+	accent := ui.Hex("#ff5b6e")
+	view := func(c *ui.Context) {
+		ui.Column(c).FillWidth().FillHeight().Background(ui.RGBA(10, 10, 12, 255)).Children(func() {
+			s.npLyricColumn(c, s.player.Position(), accent, 600, white)
+		})
+	}
+	tt := ui.NewTester(view, 600, 600)
+	// 等第一行聚焦结束。
 	tt.Advance(900 * time.Millisecond)
 	tt.Frame()
 	return tt, p
 }
 
 // TestLyricFadeBlurTransitionMidpoint：让当前行从第 0 行变成距当前 4 行，
-// 在 150ms 采样：亮度与高亮像素数都在起点与终点之间。
+// 在 50ms 采样：亮度与高亮像素数都在起点与终点之间。
+//
+// 歌词用 ASCII：这里量的是字形墨迹的亮度与高亮像素，与哪种文字无关；CI 的
+// ubuntu runner 没装中文字体，用中文会一个字形都画不出来（墨迹恒为 0）。
 func TestLyricFadeBlurTransitionMidpoint(t *testing.T) {
 	tt, p := lyricTransitionTester(t)
 
-	start, ok := tt.Find("第一行歌词")
+	start, ok := tt.Find("first line")
 	if !ok {
-		t.Fatalf("第一行歌词缺失：%q", tt.Texts())
+		t.Fatalf("first line 缺失：%q", tt.Texts())
 	}
 	startL := rectMeanLuma(tt.Image(), start)
 	startB := rectBrightCount(tt.Image(), start, 80)
 
 	p.pos = 41 * time.Second
+	tt.Advance(50 * time.Millisecond)
 	tt.Frame()
-	tt.Advance(150 * time.Millisecond)
-	tt.Frame()
-	mid, ok := tt.Find("第一行歌词")
+	mid, ok := tt.Find("first line")
 	if !ok {
-		t.Fatalf("过渡中第一行歌词缺失：%q", tt.Texts())
+		t.Fatalf("过渡中 first line 缺失：%q", tt.Texts())
 	}
 	midL := rectMeanLuma(tt.Image(), mid)
 	midB := rectBrightCount(tt.Image(), mid, 80)
 
-	tt.Advance(600 * time.Millisecond)
+	tt.Advance(350 * time.Millisecond)
 	tt.Frame()
-	end, ok := tt.Find("第一行歌词")
+	end, ok := tt.Find("first line")
 	if !ok {
-		t.Fatalf("落定后第一行歌词缺失：%q", tt.Texts())
+		t.Fatalf("落定后 first line 缺失：%q", tt.Texts())
 	}
 	endL := rectMeanLuma(tt.Image(), end)
 	endB := rectBrightCount(tt.Image(), end, 80)
@@ -159,12 +168,12 @@ func TestLyricFadeBlurTransitionMidpoint(t *testing.T) {
 		t.Fatalf("第一行没有变淡：start=%.2f end=%.2f", startL, endL)
 	}
 	if midL >= startL || midL <= endL {
-		t.Fatalf("150ms 亮度不在起终点之间：start=%.2f mid=%.2f end=%.2f", startL, midL, endL)
+		t.Fatalf("50ms 亮度不在起终点之间：start=%.2f mid=%.2f end=%.2f", startL, midL, endL)
 	}
 	if startB <= endB {
 		t.Fatalf("第一行高亮像素没有减少：start=%d end=%d", startB, endB)
 	}
 	if midB >= startB || midB <= endB {
-		t.Fatalf("150ms 高亮像素数不在起终点之间：start=%d mid=%d end=%d", startB, midB, endB)
+		t.Fatalf("50ms 高亮像素数不在起终点之间：start=%d mid=%d end=%d", startB, midB, endB)
 	}
 }

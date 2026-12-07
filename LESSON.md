@@ -222,7 +222,8 @@
 ### 后台回调直接改 UI 状态不安全　复发：✕
 **现象**：搜索/播放的后台 goroutine 回调里更新界面状态，真窗口可能出问题。
 **为什么**：MyGo 的 UI 状态需在 UI 线程改。
-**怎么断**：`update` 钩子由接线层传 `win.Update`，后台回调走它；Tester 默认直接执行便于无窗口测试。
+**怎么断**：`update` 钩子由接线层传 `win.Update`，后台回调走它。
+**补充（2026-12-08）**：`NewShell` 没拿到 `Update` 时**不再**退回 `func(fn func()){ fn() }`（那等于让后台 goroutine 在测试线程建帧时改状态，`-race ./ui` 一次报 21 处），改为与 `win.Update` 同构的「入队 + 下一帧开头执行」（`ui/update_gate.go`，`Shell.updateGate`）。四个视图入口都 `defer s.updateGate.frame()()`。所以 386 个 `newTestShell` 站点都不用各自加 channel；仍显式传 `Update: func(fn func()){ fn() }` 的只剩 build-tag/manual 文件。
 **补充（2026-12-01）**：Tester 里**不要**用默认的直接执行回调去测「后台加载」——goroutine 会在 `Tester.Frame()` 布局途中改 `ListState`，表现为 `ui.(*node).layoutList` 的空指针 panic（没有 race 报告，容易被误判成列表 bug）。这类测试必须注入 `Update: func(fn func()) { ch <- fn }`，由测试线程逐个取出执行，与真实窗口的 `win.Update` 同构。
 （依 `fb53d15` commit body 与 `ui/ui.go`；2026-12-01 依 `ui/album_artist_test.go` 的 `updates` 收集器补充）
 
@@ -269,6 +270,18 @@
 **为什么**：`ui.Effect` 要求渲染器把子树先画进离屏 `Bitmap` 再回调，每次重绘都要拷一份滚动内容；测试每帧都重建，`-race` 给像素拷贝加检查后放大成主要开销。Cloudy 的页面并没有用这个 Effect 做滚动边缘：它用 `glass.ScrollEdge` 材质（线性渐变叠层）盖在内容上。
 **怎么断**：滚动边缘用 `glass.ScrollEdge{Background: bg, Bottom: ...}` 叠一个 `PassThrough()` 的 Box，不拦指针、不碰内容位图；只有确实需要改内容 alpha 时才用 Effect。改完 `go test -race ./ui/` 回到 ~81s（整包 `./...` ~87s），非 race 5.6s。
 （2026-12-02 本机实测：`TestShellButtonsOpenDrawerLyricsAndLogin` 1.3s / 19.5s / 3.1s 三档；整包非 race 37.8s→6.2s）
+
+### 像素断言的测试不能依赖中文等 CJK 字体　复发：✕
+**现象**：`go test -race ./ui` 在 CI 上 3 个纯断言失败（`TestDesktopLyricAlternateAnimatesLineChange` 的 `start=900 mid=900 end=900`、`TestDesktopLyricAlignmentMovesText` 的 `left=900..-1 mid=900..-1`、`TestLyricFadeBlurTransitionMidpoint` 的 `luma start=46.42 mid=48.02 end=48.15`），本机全过。
+**为什么**：CI 的 ubuntu runner 只装 `fonts-noto-color-emoji`，没有中文字体，中文歌词一个字形都画不出来，墨迹恒空：左右边界 `900..-1`、亮度只剩底色。本机有 CJK 字体所以从没暴露。用只含 Liberation 的 fontconfig（`FONTCONFIG_FILE=...`）可 1:1 复现 CI 的数字。
+**怎么断**：量「字形墨迹」的测试（边界、亮度、高亮像素数、过渡中点）样本文字用 ASCII，断言一律不动；文字内容与要验的几何性质无关。别去注册内置字体（要新依赖），也别改阈值把空墨迹放过。
+（2026-12-08 CI 失败 + 本机 `fontconfig` 隔离复现，`ui/desktoplyric_controls_test.go`、`ui/motion_transition_test.go`）
+
+### 过渡采样用整页 Tester，-race 下 200 秒　复发：✕
+**现象**：`TestLyricFadeBlurTransitionMidpoint` 在 `-race` 下单跑 197–205 秒（CI 40 秒），`-count=3` 就吃掉 600 秒，是全套最贵的单测。
+**为什么**：不是等真实时间，也不是轮询超时，而是**每帧重画整页**：Tester 用 `ShellView(s)` 建 1200×800 全壳（侧栏+首页+播放页叠层），每次状态变更 `Tester.Frame()` 的 settle 循环会连画 20 帧（动画在请求下一帧），`Advance(900ms)` 又按 16ms 刷新画 48 帧，整测约 130 帧 × 全壳渲染。`-race` 给每帧的位图/布局加检查后放大成 200 秒。
+**怎么断**：把 Tester 的视图收敛到被测那一块——只渲染 `s.npLyricColumn`（600×600，带深底），不建整页；`lyricDimAt` 等在窄视图里过渡更快，半程采样点由 150ms 调到 50ms（断言不变）。降到约 14 秒（本机负载 70 时），反证：把 `lyricDimAt` 的默认值改回 1.0（不变淡），测试立刻 FAIL，仍能抓回归。
+（2026-12-08 `-race` 实测；`ui/motion_transition_test.go`、`ui/lyrics_scroll_test.go` 的既有 `npLyricColumn` 视图写法）
 
 ---
 

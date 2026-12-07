@@ -144,6 +144,8 @@ func absInt(v int) int {
 }
 
 func TestDesktopLyricAlternateAnimatesLineChange(t *testing.T) {
+	// 歌词用 ASCII：本测试量字形墨迹的左右边界，与哪种文字无关；CI 的 ubuntu
+	// runner 没装中文字体，用中文会一个字形都画不出来（墨迹恒空）。
 	fp := &fakePlayer{playing: true, pos: 5 * time.Second, dur: time.Minute}
 	s := newTestShell(ShellDeps{Player: fp})
 	s.hasPlaying = true
@@ -151,9 +153,9 @@ func TestDesktopLyricAlternateAnimatesLineChange(t *testing.T) {
 	s.lyricsSongID = "1"
 	s.lyricsState = stateLoaded
 	s.lyricDoc = &LyricDoc{Lines: []LyricLine{
-		{At: 0, Text: "第一句歌词"},
-		{At: 20 * time.Second, Text: "第二句歌词"},
-		{At: 40 * time.Second, Text: "第三句歌词"},
+		{At: 0, Text: "first lyric line"},
+		{At: 20 * time.Second, Text: "second lyric line"},
+		{At: 40 * time.Second, Text: "third lyric line"},
 	}}
 	s.desktopLyricSize = 34
 	s.desktopLyricNextLine = true
@@ -248,13 +250,15 @@ func TestDesktopLyricAlignOptionsMatchLabels(t *testing.T) {
 }
 
 func TestDesktopLyricAlignmentMovesText(t *testing.T) {
+	// 歌词用 ASCII：本测试量字形墨迹的左右边界，与哪种文字无关；CI 的 ubuntu
+	// runner 没装中文字体，用中文会一个字形都画不出来（墨迹恒空）。
 	fp := &fakePlayer{playing: true, pos: 5 * time.Second, dur: time.Minute}
 	s := newTestShell(ShellDeps{Player: fp})
 	s.hasPlaying = true
 	s.nowPlaying = song("1", "晴天")
 	s.lyricsSongID = "1"
 	s.lyricsState = stateLoaded
-	s.lyricDoc = &LyricDoc{Lines: []LyricLine{{At: 0, Text: "对齐测试歌词"}}}
+	s.lyricDoc = &LyricDoc{Lines: []LyricLine{{At: 0, Text: "alignment test"}}}
 	s.desktopLyricSize = 34
 	s.desktopLyricNextLine = false
 	s.desktopLyricLook = "plain"
