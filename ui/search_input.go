@@ -17,7 +17,10 @@ import (
 
 // searchInputField 画搜索页的搜索框，返回字段容器与真正的输入元素。
 // 调用方用输入元素注册键盘动作（见 bindSearchKeyboard）。
-func searchInputField(c *ui.Context, value *string, placeholder, label string) (ui.Element, ui.Element) {
+//
+// 结构对齐主界面/侧栏的 Cloudy 搜索字段：放大镜 + 输入框 + 行内清除（仅有
+// 输入时出现）。清除交给 onClear，由调用方一并复位搜索/联想状态。
+func searchInputField(c *ui.Context, value *string, placeholder, label string, onClear func()) (ui.Element, ui.Element) {
 	t := c.Theme()
 	var in ui.Element
 	row := ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(6, 10).
@@ -26,6 +29,16 @@ func searchInputField(c *ui.Context, value *string, placeholder, label string) (
 		ui.Icon(c, iconSearch).Size(15, 15).TextColor(t.TextMuted)
 		in = ui.TextInputBase(c, value).Grow(1).MinWidth(60).
 			Placeholder(placeholder).Label(label)
+		if strings.TrimSpace(*value) != "" && onClear != nil {
+			clear := ui.ButtonBase(c).Size(18, 18).Radius(999).
+				Background(t.TextMuted.Alpha(0.4)).Label("清除")
+			clear.Children(func() {
+				ui.Icon(c, iconClose).Size(10, 10).TextColor(t.Surface)
+			})
+			if clear.Clicked() {
+				onClear()
+			}
+		}
 	})
 	border := t.Border
 	switch {

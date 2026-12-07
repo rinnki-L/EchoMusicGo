@@ -100,7 +100,7 @@ func (s *Shell) applySearch(gen uint64, songs []domain.SearchSong, err error) {
 	s.results = mapRows(songs)
 	s.searchPageNum = 1
 	s.searchState = stateLoaded
-	s.searchStatus = fmt.Sprintf("找到 %d 首，点一行播放", len(s.results))
+	s.searchStatus = ""
 }
 
 // applySearchPage 处理分页搜索的首屏结果（page 1）。
@@ -125,7 +125,7 @@ func (s *Shell) applySearchPage(gen uint64, songs []domain.SearchSong, hasMore b
 	s.searchPageNum = 1
 	s.searchHasMore = hasMore
 	s.searchState = stateLoaded
-	s.searchStatus = fmt.Sprintf("找到 %d 首，点一行播放", len(s.results))
+	s.searchStatus = ""
 }
 
 // loadMoreSearch 追加下一页搜索结果（仅 SearchPage 接入时可用）。
@@ -160,21 +160,24 @@ func (s *Shell) applyMoreSearch(gen uint64, page uint32, songs []domain.SearchSo
 	s.results = append(s.results, mapRows(songs)...)
 	s.searchPageNum = page
 	s.searchHasMore = hasMore
-	s.searchStatus = fmt.Sprintf("找到 %d 首，点一行播放", len(s.results))
+	s.searchStatus = ""
 }
 
 func (s *Shell) searchPage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
+		// 页标题只是页面身份（搜索）；结果数量只在下面的列表工具条出现一次，
+		// 不再重复「搜索 · 找到 N 首」的大标题，也不把关键词做成引号大标题。
 		cloudyHeadingActions(c, "搜索", "搜索歌曲、歌手与专辑")
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		// 输入区按主界面规范重排：搜索字段（内嵌清除）+ 主胶囊执行搜索，
+		// 不再把「搜索歌曲」和独立「×」排成一串。
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			placeholder := "输入歌名"
 			// 服务端默认词兼作占位提示（搜什么会被推荐）；没有就退回通用文案。
 			if strings.TrimSpace(s.searchDefaultMain) != "" {
 				placeholder = s.searchDefaultMain
 			}
-			// Cloudy 的搜索框：圆角搜索字段 + 清除按钮，右侧胶囊执行搜索。
-			field, input := searchInputField(c, &s.query, placeholder, "搜索关键词")
+			field, input := searchInputField(c, &s.query, placeholder, "搜索关键词", s.clearSearchQuery)
 			field.Width(360)
 			if input.Submitted() {
 				if !s.chooseHighlighted() {
@@ -183,12 +186,6 @@ func (s *Shell) searchPage(c *ui.Context) {
 			}
 			if primaryButton(c, "搜索歌曲").Clicked() {
 				s.doSearch()
-			}
-			// 清除按钮：仅有输入时出现（对齐上游 SearchBox.qml 的「清除搜索」）。
-			if strings.TrimSpace(s.query) != "" {
-				if iconButton(c, iconClose, "清除", "清除搜索框").Clicked() {
-					s.clearSearchQuery()
-				}
 			}
 			// 输入框已在上面写回 s.query：这里比对才能看到本帧的最新值。
 			s.syncSuggestions(c)
@@ -199,20 +196,6 @@ func (s *Shell) searchPage(c *ui.Context) {
 		}
 		// 热搜 / 历史 / 联想三选一；三者都不碰曲目列表。
 		s.searchTopBlocks(c, t)
-		if s.searchState == stateLoaded && strings.TrimSpace(s.searchKeyword) != "" {
-			// Cloudy 搜索结果头："关键词" 30/700 + 命中数（searchHeader）。
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Grow(1).Children(func() {
-					cloudyHeading(c, "“"+s.searchKeyword+"”",
-						fmt.Sprintf("搜索 · 找到 %d 首歌曲", len(s.results)))
-				})
-				if len(s.results) > 0 && !s.selectionActiveFor(selectionScopeSearch) {
-					if pillButton(c, nil, "多选", t.SurfaceHover, t.Text).Clicked() {
-						s.beginSelection(selectionScopeSearch)
-					}
-				}
-			})
-		}
 		if s.searchState == stateLoading {
 			// 加载中给 Cloudy 扫光骨架占位，避免结果区一片空白。
 			cloudySkeletonRows(c, pageShimmer(c), 6)
@@ -225,13 +208,37 @@ func (s *Shell) searchPage(c *ui.Context) {
 			cloudyEmpty(c, "没有找到相关结果")
 			return
 		}
-		s.selectionToolbar(c, t, selectionScopeSearch, len(s.results), false)
+		// 列表工具区：唯一一处「找到 N 首 · 关键词」，多选按钮也归到这里，
+		// 不再悬在标题右上角。多选进行中由批量操作条接管这一行。
+		if s.selectionActiveFor(selectionScopeSearch) {
+			s.selectionToolbar(c, t, selectionScopeSearch, len(s.results), false)
+		} else {
+			s.searchListHeader(c, t)
+		}
 		s.searchRows(c, t)
 	})
 }
 
-// searchRows 渲染搜索结果：整行点击播放，行内的歌手名/专辑名单独可点，
-// 分别进入歌手详情与专辑详情。其余曲目列表仍走 trackRows（整行一个标签）。
+// searchListHeader 是搜索结果列表上方的工具行：左侧命中数与关键词，
+// 右侧「多选」入口，和专辑/歌单页的列表工具行同一套排版。
+func (s *Shell) searchListHeader(c *ui.Context, t *ui.Theme) {
+	line := fmt.Sprintf("找到 %d 首", len(s.results))
+	if kw := strings.TrimSpace(s.searchKeyword); kw != "" {
+		line += " · “" + kw + "”"
+	}
+	ui.Row(c).FillWidth().MinHeight(28).Margin(0, 12, 6, 12).Gap(12).
+		AlignItems(ui.Center).Children(func() {
+		ui.Text(c, line).FontSize(12.5).TextColor(t.TextMuted).SingleLine()
+		if pillButton(c, nil, "多选", t.SurfaceHover, t.Text).Clicked() {
+			s.beginSelection(selectionScopeSearch)
+		}
+	})
+}
+
+// searchRows 渲染搜索结果，行样式与专辑/歌单/最近播放共用同一套 Cloudy 曲目行
+// （54 高、38 封面、标题 600、余下次要色、hover/选中/多选勾选）。与旧搜索页不同
+// 的地方只有两处，均为搜索特有：标题里只把命中子串染强调色；歌手/专辑名仍可点
+// （次要色），分别进歌手/专辑详情。
 //
 // 点击归属依赖 MyGo 的命中链（LESSON.md §五）：行容器只挂 RowClicked，
 // 可点的名字用独立 Text + Clicked；点击可点名字时容器不再收到行点击，
@@ -239,12 +246,14 @@ func (s *Shell) searchPage(c *ui.Context) {
 func (s *Shell) searchRows(c *ui.Context, t *ui.Theme) {
 	playingID := s.currentSongID()
 	selecting := s.selectionActiveFor(selectionScopeSearch)
+	keyword := strings.TrimSpace(s.searchKeyword)
 	s.entryList(c, &s.searchList, len(s.results), func(i int) {
 		row := s.results[i]
 		idx := i
 		playing := row.Song.ID == playingID
 		selected := selecting && s.isSelected(idx)
-		body := ui.Row(c).FillWidth().Gap(2).Padding(6, 8).Radius(ControlRadius)
+		body := ui.Row(c).FillWidth().Height(54).Gap(12).Padding(0, 12).
+			Radius(CardRadius).AlignItems(ui.Center)
 		bg := rowHoverBackground(t, playing && !selecting, body.Hovered())
 		if selected {
 			bg = selectedTone(t.Accent)
@@ -254,15 +263,20 @@ func (s *Shell) searchRows(c *ui.Context, t *ui.Theme) {
 			if selecting {
 				selectionCheck(c, t, selected)
 			}
-			ui.Text(c, row.Title).MaxLines(1)
-			ui.Text(c, "  ·  ").TextColor(t.TextMuted)
-			s.searchArtistLinks(c, t, row)
-			if row.Album != "" {
-				ui.Text(c, "  ·  ").TextColor(t.TextMuted)
-				s.searchAlbumLink(c, t, row)
-			}
+			s.coverElem(c, row.Song.CoverURL, 38, 38, CoverMedia)
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
+				titleColor := t.Text
+				if playing {
+					titleColor = t.Accent
+				}
+				// 高亮只作用于标题里的命中子串；无关键词或无命中时整段正文色。
+				ui.RichText(c, highlightSpans(row.Title, keyword, titleColor, t.Accent)...).
+					FontSize(BodySize).MaxLines(1).MinWidth(0)
+				s.searchMetaLine(c, t, row)
+			})
 			if row.Duration != "" {
-				ui.Text(c, "  ·  "+row.Duration).TextColor(t.TextMuted)
+				ui.Text(c, row.Duration).FontSize(12.5).FontFeatures("tnum").
+					TextColor(t.TextMuted).Width(44).TextAlign(ui.End)
 			}
 		})
 		if body.RowClicked() {
@@ -273,9 +287,9 @@ func (s *Shell) searchRows(c *ui.Context, t *ui.Theme) {
 			}
 		}
 	}).Grow(1)
-	// 分页：还有下一页时给 Cloudy 胶囊「加载更多」。
+	// 分页：还有下一页时给 Cloudy 胶囊「加载更多」，与列表左缘对齐，不再孤立漂浮。
 	if s.searchHasMore {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Padding(0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			label := "加载更多"
 			if s.searchLoadingMore {
 				label = "加载中…"
@@ -285,6 +299,77 @@ func (s *Shell) searchRows(c *ui.Context, t *ui.Theme) {
 			}
 		})
 	}
+}
+
+// searchMetaLine 是曲目行第二行：歌手·专辑，均为次要色；有 ID 的名字可点。
+// 名字不再染强调红，强调色只留给标题里的命中片段。
+func (s *Shell) searchMetaLine(c *ui.Context, t *ui.Theme, row SearchRow) {
+	ui.Row(c).Gap(2).AlignItems(ui.Center).MinWidth(0).Children(func() {
+		artists := row.Song.Artists
+		if len(artists) == 0 {
+			ui.Text(c, "未知歌手").FontSize(12.5).TextColor(t.TextMuted).SingleLine()
+		} else {
+			for i, a := range artists {
+				if i > 0 {
+					ui.Text(c, "、").FontSize(12.5).TextColor(t.TextMuted)
+				}
+				name := a.Name
+				if name == "" {
+					name = "未知歌手"
+				}
+				el := ui.Text(c, name).FontSize(12.5).TextColor(t.TextMuted).SingleLine()
+				if a.ID != nil && *a.ID != 0 {
+					id := *a.ID
+					if el.Clicked() {
+						s.openArtist(id, name)
+					}
+				}
+			}
+		}
+		if row.Album != "" {
+			ui.Text(c, "  ·  ").FontSize(12.5).TextColor(t.TextMuted)
+			el := ui.Text(c, row.Album).FontSize(12.5).TextColor(t.TextMuted).SingleLine()
+			if albumID, ok := parseAlbumID(row.Song.AlbumID); ok {
+				if el.Clicked() {
+					s.openAlbum(albumID, row.Album)
+				}
+			}
+		}
+	})
+}
+
+// highlightSpans 把 text 按 keyword（不区分大小写）切成若干 span：命中片段用
+// accent 色，其余用 base 色。keyword 为空或无命中时返回整段 base，保证强调色
+// 只落在真正的匹配子串上。
+func highlightSpans(text, keyword string, base, accent ui.Color) []ui.Span {
+	baseSpan := ui.Span{Text: text, Weight: 600, Color: base}
+	if keyword == "" || text == "" {
+		return []ui.Span{baseSpan}
+	}
+	lowText := strings.ToLower(text)
+	lowKey := strings.ToLower(keyword)
+	var spans []ui.Span
+	start := 0
+	for start < len(text) {
+		idx := strings.Index(lowText[start:], lowKey)
+		if idx < 0 {
+			break
+		}
+		m := start + idx
+		if m > start {
+			spans = append(spans, ui.Span{Text: text[start:m], Weight: 600, Color: base})
+		}
+		end := m + len(keyword)
+		spans = append(spans, ui.Span{Text: text[m:end], Weight: 600, Color: accent})
+		start = end
+	}
+	if start < len(text) {
+		spans = append(spans, ui.Span{Text: text[start:], Weight: 600, Color: base})
+	}
+	if len(spans) == 0 {
+		return []ui.Span{baseSpan}
+	}
+	return spans
 }
 
 // clearSearchQuery 清空搜索框并复位搜索/联想状态（清除按钮）。
@@ -306,46 +391,4 @@ func (s *Shell) clearSearchQuery() {
 	s.searchCommitted = false
 	s.searchHasMore = false
 	s.searchLoadingMore = false
-}
-
-// searchArtistLinks 渲染行内歌手名；有 ID 的可点，没有的保持纯文本。
-func (s *Shell) searchArtistLinks(c *ui.Context, t *ui.Theme, row SearchRow) {
-	artists := row.Song.Artists
-	if len(artists) == 0 {
-		ui.Text(c, "未知歌手").TextColor(t.TextMuted)
-		return
-	}
-	for i, a := range artists {
-		if i > 0 {
-			ui.Text(c, "、").TextColor(t.TextMuted)
-		}
-		name := a.Name
-		if name == "" {
-			name = "未知歌手"
-		}
-		el := ui.Text(c, name)
-		if a.ID != nil && *a.ID != 0 {
-			el.TextColor(t.Accent)
-			id := *a.ID
-			if el.Clicked() {
-				s.openArtist(id, name)
-			}
-		} else {
-			el.TextColor(t.TextMuted)
-		}
-	}
-}
-
-// searchAlbumLink 渲染行内专辑名；AlbumID 可解析且非 0 时可点。
-func (s *Shell) searchAlbumLink(c *ui.Context, t *ui.Theme, row SearchRow) {
-	albumID, ok := parseAlbumID(row.Song.AlbumID)
-	el := ui.Text(c, row.Album)
-	if !ok {
-		el.TextColor(t.TextMuted)
-		return
-	}
-	el.TextColor(t.Accent)
-	if el.Clicked() {
-		s.openAlbum(albumID, row.Album)
-	}
 }
