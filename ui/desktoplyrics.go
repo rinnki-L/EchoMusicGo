@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -69,9 +70,6 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 			s.desktopLyricBody(c, look, line, next, translation, ok, lineIdx, sung, unsung, hasWords, playing)
 		}
 		s.desktopLyricToolbar(c, hovered, locked, playing, s.desktopLyricToolsUnder)
-		if locked {
-			s.desktopLyricLockMarker(c)
-		}
 		if s.desktopLyricMore && !locked {
 			s.desktopLyricMorePanel(c, look)
 		}
@@ -88,6 +86,10 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 		c.After(100 * time.Millisecond)
 	} else {
 		c.After(500 * time.Millisecond)
+	}
+	// 锁定期间按 100ms 轮询全局指针，指针移开就自动隐藏小锁、移回再显示。
+	if s.desktopLyricLocked {
+		c.After(100 * time.Millisecond)
 	}
 	// 锁定提示最多 1.6s，期间按 100ms 刷新，及时消失。
 	if !s.desktopLyricLockNotice.IsZero() && c.Now().Before(s.desktopLyricLockNotice) {
@@ -573,44 +575,131 @@ func (s *Shell) desktopLyricCapsuleIcon(c *ui.Context, icon *ui.SVG, label strin
 	return b
 }
 
-// desktopLyricLockMarker 是锁定后唯一接收鼠标的小锁：画在工具条锁定键
-// 原来的位置，其余整窗穿透（window.go 的输入区域）。
-func (s *Shell) desktopLyricLockMarker(c *ui.Context) {
-	b := s.desktopLyricLockBounds
-	if b.W <= 0 || b.H <= 0 {
-		return
+// desktopLyricGlobalPointer 返回全局指针坐标与是否可用。MyGo v0.11.1 有
+// Screen.CursorScreenPoint（Linux 走 gdk_device_get_position），但 Wayland
+// 拿不到可靠的全局指针，返回 ok=false，调用方退化为定时隐藏。
+func desktopLyricGlobalPointer() (mygo.Point, bool) {
+	if !mygo.App.IsReady() {
+		return mygo.Point{}, false
 	}
-	white := ui.RGB(255, 255, 255)
-	marker := ui.Box(c).Absolute().Left(b.X).Top(b.Y).Size(b.W, b.H).
-		Radius(999).Label("解锁桌面歌词").Tooltip("解锁桌面歌词").
-		Background(ui.Hex("#141418").Mix(c.Theme().Accent, 0.18).Alpha(0.95)).
-		Border(1, white.Alpha(0.18)).
-		OnClick(func() { s.setDesktopLyricLocked(false) })
-	if marker.Hovered() {
-		marker = marker.Background(ui.Hex("#141418").Mix(c.Theme().Accent, 0.32))
+	p := mygo.Screen.CursorScreenPoint()
+	// Wayland 合成器不给客户端全局指针：实测 gdk_device_get_position 时好时坏
+	// （无窗口时 {0,0}，有窗口时给出的又和真实坐标不一致，如真值 (1112,574)
+	// 报成 (942,491)）。因此 Wayland 一律当「拿不到」，退化到定时隐藏；
+	// X11/Windows 正常返回真实坐标，走悬停显隐。
+	if os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("XDG_SESSION_TYPE") == "wayland" {
+		return p, false
 	}
-	marker.Children(func() {
-		ui.Icon(c, iconLyricUnlock).Size(14, 14).TextColor(white.Alpha(0.92))
-	})
+	if p == (mygo.Point{}) {
+		return p, false
+	}
+	return p, true
 }
 
-// syncDesktopLyricInputRegion 把锁定时唯一可点的矩形报给窗口；解锁后
-// 清空输入区域，恢复整窗拖动/缩放。
+// desktopLyricHotspotHold 是 Wayland 退化模式下小锁锁定后自动隐藏前的停留
+// 时长：够用户看清并点一下，又不至于一直挂在桌面上。
+const desktopLyricHotspotHold = 1800 * time.Millisecond
+
+// desktopLyricHotspotHoldDur 生产固定用 desktopLyricHotspotHold；ECHO_LYRIC_HOTSPOT_HOLD_MS
+// 仅供自动化截图/点测拉长可见窗口，正常运行无此环境变量。
+func desktopLyricHotspotHoldDur() time.Duration {
+	if v := os.Getenv("ECHO_LYRIC_HOTSPOT_HOLD_MS"); v != "" {
+		if ms, err := strconv.Atoi(v); err == nil && ms > 0 {
+			return time.Duration(ms) * time.Millisecond
+		}
+	}
+	return desktopLyricHotspotHold
+}
+
+// 小锁自动隐藏的截止时间按 *Shell 存；用包级 map 是为了不把桌面歌词的临时
+// 状态塞进 shell_state.go 的公共结构。
+var (
+	desktopLyricHotspotMu    sync.Mutex
+	desktopLyricHotspotUntil = map[*Shell]time.Time{}
+)
+
+func (s *Shell) armDesktopLyricHotspotClock() {
+	desktopLyricHotspotMu.Lock()
+	desktopLyricHotspotUntil[s] = time.Now().Add(desktopLyricHotspotHoldDur())
+	desktopLyricHotspotMu.Unlock()
+}
+
+func (s *Shell) desktopLyricHotspotAlive() bool {
+	desktopLyricHotspotMu.Lock()
+	defer desktopLyricHotspotMu.Unlock()
+	return time.Now().Before(desktopLyricHotspotUntil[s])
+}
+
+// disarmDesktopLyricHotspotClock 在解锁后清掉计时，避免 map 随测试实例增长。
+func (s *Shell) disarmDesktopLyricHotspotClock() {
+	desktopLyricHotspotMu.Lock()
+	delete(desktopLyricHotspotUntil, s)
+	desktopLyricHotspotMu.Unlock()
+}
+
+// desktopLyricHotspotVisible 判断锁定期间是否该显示小锁：
+//   - 能拿到全局指针时（X11/Windows 等），指针落在歌词窗内、或距小锁中心
+//     60px 内才显示，移开就隐藏（悬停唤出）；
+//   - 拿不到（Wayland）时退化为锁定后 1.8s 内显示、之后自动隐藏，无法悬停
+//     唤出（见 desktopLyricGlobalPointer 的原因），解锁走托盘/快捷键/设置页。
+//   - 测试/App 未就绪时保持可见，避免无指针环境点不到。
+func (s *Shell) desktopLyricHotspotVisible() bool {
+	if !mygo.App.IsReady() || s.deps.DesktopLyricPosition == nil {
+		return true
+	}
+	b := s.desktopLyricLockBounds
+	if b.W <= 0 || b.H <= 0 {
+		return false
+	}
+	p, ok := desktopLyricGlobalPointer()
+	if !ok {
+		return s.desktopLyricHotspotAlive()
+	}
+	wx, wy := s.deps.DesktopLyricPosition()
+	ww, wh := s.desktopLyricWidth, s.desktopLyricHeight
+	if ww <= 0 || wh <= 0 {
+		if s.deps.DesktopLyricSize != nil {
+			ww, wh = s.deps.DesktopLyricSize()
+		}
+	}
+	if ww > 0 && wh > 0 &&
+		p.X >= wx && p.X < wx+ww && p.Y >= wy && p.Y < wy+wh {
+		return true
+	}
+	cx := float64(wx) + float64(b.X) + float64(b.W)/2
+	cy := float64(wy) + float64(b.Y) + float64(b.H)/2
+	dx := float64(p.X) - cx
+	dy := float64(p.Y) - cy
+	return dx*dx+dy*dy <= 60*60
+}
+
+// syncDesktopLyricInputRegion 管理锁定后的独立小锁窗：指针进入歌词窗或靠近
+// 小锁才显示，移开就隐藏；隐藏时歌词窗仍整窗穿透（不被解锁）。解锁后清空
+// 小锁并恢复整窗命中。
 func (s *Shell) syncDesktopLyricInputRegion() {
 	if !s.desktopLyricLocked {
 		if s.desktopLyricInputSet && s.deps.ClearDesktopLyricLockHotspot != nil {
 			s.deps.ClearDesktopLyricLockHotspot()
-			s.desktopLyricInputSet = false
-			s.desktopLyricInputRect = ui.Rect{}
 		}
+		s.desktopLyricInputSet = false
+		s.desktopLyricInputRect = ui.Rect{}
 		return
 	}
 	b := s.desktopLyricLockBounds
 	if b.W <= 0 || b.H <= 0 || s.deps.SetDesktopLyricLockHotspot == nil {
 		return
 	}
+	if !s.desktopLyricHotspotVisible() {
+		// 小锁自动隐藏：只销毁小窗，歌词窗保持整窗穿透。
+		if s.desktopLyricInputSet && s.deps.HideDesktopLyricLockHotspot != nil {
+			s.deps.HideDesktopLyricLockHotspot()
+		}
+		s.desktopLyricInputSet = false
+		s.desktopLyricInputRect = ui.Rect{}
+		return
+	}
 	// 独立小锁窗在 KWin 上可能被后点到的下层窗口盖住；每帧重新定位并
-	// 重申置顶，保证锁定后它始终是唯一可点的窗口。
+	// 重申置顶，保证它出现时是唯一可点的窗口。
 	s.deps.SetDesktopLyricLockHotspot(int(b.X+0.5), int(b.Y+0.5), int(b.W+0.5), int(b.H+0.5))
 	s.desktopLyricInputSet = true
 	s.desktopLyricInputRect = b
@@ -765,7 +854,7 @@ func (s *Shell) desktopLyricLockToast(c *ui.Context) {
 				ui.Row(c).Padding(6, 14).Radius(999).
 					Background(t.Surface).Border(0.5, t.Border).
 					Children(func() {
-						ui.Text(c, "已锁定 · 点小锁解锁").FontSize(12.5).
+						ui.Text(c, "已锁定 · 移到歌词上点小锁解锁").FontSize(12.5).
 							TextColor(t.TextMuted).SingleLine()
 					})
 			})
@@ -941,19 +1030,14 @@ func lyricWindowSizeAfterDrag(w, h, dx, dy float32) (int, int) {
 func DesktopLyricLockHotspot(s *Shell) func(c *ui.Context) { return s.desktopLyricLockHotspotView }
 
 func (s *Shell) desktopLyricLockHotspotView(c *ui.Context) {
-	t := c.Theme()
 	white := ui.RGB(255, 255, 255)
+	// 整窗完全透明：只画那枚描边锁形图标，不要任何圆形底/阴影/发光。
 	c.Root().Background(ui.Transparent)
 	hit := ui.Column(c).Fill().Justify(ui.Center).AlignItems(ui.Center).
 		Label("解锁桌面歌词").Tooltip("解锁桌面歌词").
 		OnClick(func() { s.setDesktopLyricLocked(false) })
 	hit.Children(func() {
-		box := ui.Box(c).Size(30, 30).Radius(999).
-			Background(ui.Hex("#141418").Mix(t.Accent, 0.18).Alpha(0.95)).
-			Border(1, white.Alpha(0.18))
-		box.Children(func() {
-			ui.Icon(c, iconLyricUnlock).Size(14, 14).TextColor(white.Alpha(0.92))
-		})
+		ui.Icon(c, iconLyricUnlock).Size(18, 18).TextColor(white)
 	})
 }
 
@@ -1053,7 +1137,10 @@ func (s *Shell) setDesktopLyricLocked(on bool) {
 		}
 	}
 	if on {
-		if b := s.desktopLyricLockBounds; b.W > 0 && b.H > 0 && s.deps.SetDesktopLyricLockHotspot != nil {
+		s.armDesktopLyricHotspotClock()
+		// 锁定瞬间若指针正在歌词窗上（点锁定键时必然如此），立刻放小锁，
+		// 避免下一帧才出现；否则交给 syncDesktopLyricInputRegion 按指针自动显隐。
+		if b := s.desktopLyricLockBounds; b.W > 0 && b.H > 0 && s.deps.SetDesktopLyricLockHotspot != nil && s.desktopLyricHotspotVisible() {
 			s.deps.SetDesktopLyricLockHotspot(int(b.X+0.5), int(b.Y+0.5), int(b.W+0.5), int(b.H+0.5))
 			s.desktopLyricInputSet = true
 			s.desktopLyricInputRect = b
@@ -1063,6 +1150,9 @@ func (s *Shell) setDesktopLyricLocked(on bool) {
 		s.desktopLyricInputSet = false
 		s.desktopLyricInputRect = ui.Rect{}
 	}
+	if !on {
+		s.disarmDesktopLyricHotspotClock()
+	}
 	s.refresh()
 }
 
@@ -1070,10 +1160,18 @@ func (s *Shell) setDesktopLyricLocked(on bool) {
 // 只改界面副本，不再回调 deps（避免重复落盘）。
 func (s *Shell) SetDesktopLyricLockedState(on bool) {
 	s.desktopLyricLocked = on
+	if on {
+		// 托盘/快捷键锁定，或窗口重建后重新应用锁定时，重新计时让 Wayland
+		// 退化模式下小锁再短暂出现一次。
+		s.armDesktopLyricHotspotClock()
+	}
 	if !on && s.desktopLyricInputSet && s.deps.ClearDesktopLyricLockHotspot != nil {
 		s.deps.ClearDesktopLyricLockHotspot()
 		s.desktopLyricInputSet = false
 		s.desktopLyricInputRect = ui.Rect{}
+	}
+	if !on {
+		s.disarmDesktopLyricHotspotClock()
 	}
 	s.refresh()
 }

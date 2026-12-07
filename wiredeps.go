@@ -79,6 +79,7 @@ type shellHandlers struct {
 	resetDesktopLyricWindow  func() (int, int)
 	setDesktopLyricLock      func(bool) error
 	setDesktopLyricHotspot   func(int, int, int, int)
+	hideDesktopLyricHotspot  func()
 	clearDesktopLyricHotspot func()
 	closeChoice              func(bool)
 }
@@ -107,6 +108,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	resetDesktopLyricWindow := h.resetDesktopLyricWindow
 	setDesktopLyricLock := h.setDesktopLyricLock
 	setDesktopLyricHotspot := h.setDesktopLyricHotspot
+	hideDesktopLyricHotspot := h.hideDesktopLyricHotspot
 	clearDesktopLyricHotspot := h.clearDesktopLyricHotspot
 	var reportMixID uint64
 	var reportDurMS uint64
@@ -1041,6 +1043,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		ResetDesktopLyricWindow:      resetDesktopLyricWindow,
 		SetDesktopLyricLock:          setDesktopLyricLock,
 		SetDesktopLyricLockHotspot:   setDesktopLyricHotspot,
+		HideDesktopLyricLockHotspot:  hideDesktopLyricHotspot,
 		ClearDesktopLyricLockHotspot: clearDesktopLyricHotspot,
 		SaveShortcutOverrides: func(m map[string]string) error {
 			prefs, err := store.LoadPreferences(st)

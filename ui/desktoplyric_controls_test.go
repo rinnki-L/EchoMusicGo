@@ -294,12 +294,13 @@ func TestDesktopLyricAlignmentMovesText(t *testing.T) {
 
 func TestDesktopLyricLockedHotspotOnlyAndUnlocks(t *testing.T) {
 	var region ui.Rect
-	var set, cleared int
+	var set, hide, cleared int
 	s := newTestShell(ShellDeps{
 		SetDesktopLyricLockHotspot: func(x, y, w, h int) {
 			region = ui.Rect{X: float32(x), Y: float32(y), W: float32(w), H: float32(h)}
 			set++
 		},
+		HideDesktopLyricLockHotspot:  func() { hide++ },
 		ClearDesktopLyricLockHotspot: func() { cleared++ },
 	})
 	s.hasPlaying = true
@@ -313,23 +314,27 @@ func TestDesktopLyricLockedHotspotOnlyAndUnlocks(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	if set == 0 || region.W <= 0 || region.H <= 0 {
-		t.Fatalf("锁定后应只报一个小矩形输入区: set=%d rect=%+v", set, region)
+		t.Fatalf("锁定后应只报一个小矩形小锁: set=%d rect=%+v", set, region)
 	}
 	if region.W > 60 || region.H > 60 || region.W >= 900 || region.H >= 300 {
-		t.Fatalf("输入区不应是整窗: %+v", region)
+		t.Fatalf("小锁不应是整窗: %+v", region)
 	}
-	if !tt.HasText("解锁桌面歌词") {
-		t.Fatalf("锁定后应显示小锁标记: %v", tt.Texts())
+	// 新设计：歌词窗内不再画锁标（那层点击穿不过去），可见的小锁是独立小窗，
+	// 由它接收点击解锁。
+	if tt.HasText("解锁桌面歌词") {
+		t.Fatalf("锁定后歌词窗内不应再画小锁标记: %v", tt.Texts())
 	}
-	if err := tt.Click("解锁桌面歌词"); err != nil {
+	hk := ui.NewTester(DesktopLyricLockHotspot(s), 44, 44)
+	hk.Frame()
+	if err := hk.Click("解锁桌面歌词"); err != nil {
 		t.Fatalf("点小锁失败: %v", err)
 	}
-	tt.Frame()
+	hk.Frame()
 	if s.desktopLyricLocked {
 		t.Fatal("点小锁后应解锁")
 	}
-	if cleared != 1 {
-		t.Fatalf("解锁后应清空输入区，cleared=%d", cleared)
+	if cleared == 0 {
+		t.Fatalf("解锁后应清空小锁窗，cleared=%d", cleared)
 	}
 }
 

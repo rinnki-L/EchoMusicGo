@@ -402,9 +402,11 @@ type ShellDeps struct {
 	LoadDesktopLyricLook func() (look string, nextAlways bool, err error)
 	SaveDesktopLyricLook func(look string, nextAlways bool) error
 
-	// SetDesktopLyricLockHotspot 在锁定按钮原位放独立小锁窗；
-	// ClearDesktopLyricLockHotspot 销毁它并恢复整窗命中。
+	// SetDesktopLyricLockHotspot 在锁定按钮原位放独立小锁窗（显示/移动）；
+	// HideDesktopLyricLockHotspot 只销毁小锁窗、保持歌词窗整窗穿透（自动隐藏用）；
+	// ClearDesktopLyricLockHotspot 销毁它并恢复整窗命中（解锁用）。
 	SetDesktopLyricLockHotspot   func(x, y, w, h int)
+	HideDesktopLyricLockHotspot  func()
 	ClearDesktopLyricLockHotspot func()
 
 	// LoadLyricSkin / SaveLyricSkin 读写歌词皮肤（跟随封面/素白/暖金/青碧/樱粉）。
