@@ -65,7 +65,10 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 		pane = pane.Radius(CardRadius).Border(1, t.Accent.Alpha(0.35))
 	}
 	pane.Children(func() {
-		s.desktopLyricBody(c, look, line, next, translation, ok, lineIdx, sung, unsung, hasWords, playing)
+		// 更多弹层打开时收起歌词，避免半透明面板后面的文字与面板叠成两层。
+		if !s.desktopLyricMore {
+			s.desktopLyricBody(c, look, line, next, translation, ok, lineIdx, sung, unsung, hasWords, playing)
+		}
 		s.desktopLyricToolbar(c, hovered, locked, playing, s.desktopLyricToolsUnder)
 		if s.desktopLyricMore && !locked {
 			s.desktopLyricMorePanel(c, look)
@@ -261,18 +264,26 @@ func desktopLyricAlignFor(align, lineIdx int) ui.Align {
 	return ui.Center
 }
 
-// desktopLyricSecondary 按 Cloudy 规则排列副行：有翻译先显示翻译；下一行
-// 只在没有翻译、或用户打开「有翻译也显示下一行」时追加。当前歌词服务没有
-// 翻译数据，接入后这个规则直接生效。
-func desktopLyricSecondary(translation, next string, preview, nextAlways bool) []string {
-	var out []string
-	if translation != "" {
-		out = append(out, translation)
+// desktopLyricShowNext 按 Cloudy 规则决定下一行：有翻译时只显示翻译，
+// 打开「译+下行」后才同时追加下一行。
+func desktopLyricShowNext(translation, next string, preview, nextAlways bool) bool {
+	if !preview || next == "" {
+		return false
 	}
-	if preview && next != "" && (translation == "" || nextAlways) {
-		out = append(out, next)
+	return translation == "" || nextAlways
+}
+
+// desktopLyricSecondaryAlign 是副行的对齐：交替模式下，下一行预告与主行
+// 反向（Cloudy 的 preview 与 alignment=both 规则），形成一左一右的参差；
+// 普通对齐时跟随主行。
+func desktopLyricSecondaryAlign(main ui.Align, alternate bool) ui.Align {
+	if !alternate {
+		return main
 	}
-	return out
+	if main == ui.Start {
+		return ui.End
+	}
+	return ui.Start
 }
 
 // desktopLyricBody 是歌词区：整块可拖动（工具条以下），拖区里不放可点元素。
@@ -341,12 +352,18 @@ func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, nex
 						rt = rt.TextStroke(edgeWidth, look.edge)
 					}
 				}
-				for _, secondary := range desktopLyricSecondary(translation, next, s.desktopLyricNextLine, s.desktopLyricNextAlways) {
-					under := ui.Text(c, secondary).FontSize(nextSize).TextAlign(align).MaxLines(1).
+				renderSecondary := func(text string, at ui.Align) {
+					under := ui.Text(c, text).FontSize(nextSize).TextAlign(at).MaxLines(1).
 						LineHeight(1.25).FillWidth().TextColor(look.second)
 					if look.edge.A > 0 {
 						under = under.TextStroke(max(float32(1), nextSize*0.05), look.edge)
 					}
+				}
+				if translation != "" {
+					renderSecondary(translation, align)
+				}
+				if desktopLyricShowNext(translation, next, s.desktopLyricNextLine, s.desktopLyricNextAlways) {
+					renderSecondary(next, desktopLyricSecondaryAlign(align, s.desktopLyricAlign == 3))
 				}
 			}
 		})
@@ -432,8 +449,8 @@ func (s *Shell) desktopLyricCapsuleIcon(c *ui.Context, icon *ui.SVG, label strin
 	})
 }
 
-// desktopLyricMorePanel 是「更多」弹层：双栏紧凑布局，样式/配色/字号/
-// 粗体/对齐/下一行在默认 160 高窗口里也不用滚动。
+// desktopLyricMorePanel 是「更多」弹层：双栏紧凑布局。样式/配色/对齐一栏，
+// 字号/粗体/副行一栏；对齐是独立四段，粗体单独一行。
 func (s *Shell) desktopLyricMorePanel(c *ui.Context, look desktopLyricLook) {
 	t := c.Theme()
 	white := ui.RGB(255, 255, 255)
@@ -448,7 +465,7 @@ func (s *Shell) desktopLyricMorePanel(c *ui.Context, look desktopLyricLook) {
 	}
 	panel := ui.Column(c).Absolute().Left((w-pw)/2).Top((h-ph)/2).Width(pw).Height(ph).
 		Padding(10).Gap(6).Radius(CardRadius).
-		Background(ui.Hex("#141418").Mix(t.Accent, 0.12).Alpha(0.97)).
+		Background(ui.Hex("#1b1b20").Mix(t.Accent, 0.10)).
 		Border(1, white.Alpha(0.16)).Shadow(0, 12, 30, -10, ui.RGBA(0, 0, 0, 0.55))
 	panel.Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
@@ -458,7 +475,7 @@ func (s *Shell) desktopLyricMorePanel(c *ui.Context, look desktopLyricLook) {
 				s.refresh()
 			})
 		})
-		ui.Row(c).FillWidth().Grow(1).Gap(10).Children(func() {
+		ui.Row(c).FillWidth().Grow(1).Gap(8).Children(func() {
 			ui.Column(c).Grow(1).Basis(0).Gap(6).Children(func() {
 				desktopLyricMoreRow(c, "样式", func() {
 					s.desktopLyricMoreChip(c, desktopLyricLookLabel(s.desktopLyricLook), true, look.sung, func() {
@@ -471,20 +488,21 @@ func (s *Shell) desktopLyricMorePanel(c *ui.Context, look desktopLyricLook) {
 						s.desktopLyricCycleSkin()
 					})
 				})
+				desktopLyricMoreRow(c, "对齐", func() {
+					s.desktopLyricAlignSegment(c, look.sung)
+				})
 			})
+			ui.Box(c).Width(1).FillHeight().Background(white.Alpha(0.10))
 			ui.Column(c).Grow(1).Basis(0).Gap(6).Children(func() {
 				desktopLyricMoreRow(c, "字号", func() {
-					s.desktopLyricMoreChip(c, "A−", false, look.sung, func() { s.desktopLyricAdjustSize(-2) })
+					s.desktopLyricMoreChipTight(c, "A−", false, look.sung, func() { s.desktopLyricAdjustSize(-2) })
 					ui.Text(c, strconv.Itoa(s.desktopLyricSize)).FontSize(12).
-						TextColor(white.Alpha(0.78)).SingleLine().Width(28).TextAlign(ui.Center)
-					s.desktopLyricMoreChip(c, "A+", false, look.sung, func() { s.desktopLyricAdjustSize(2) })
+						TextColor(white.Alpha(0.78)).SingleLine().Width(24).TextAlign(ui.Center)
+					s.desktopLyricMoreChipTight(c, "A+", false, look.sung, func() { s.desktopLyricAdjustSize(2) })
 				})
-				desktopLyricMoreRow(c, "文字", func() {
-					s.desktopLyricMoreChip(c, "粗体", s.desktopLyricBold, look.sung, func() {
+				desktopLyricMoreRow(c, "粗体", func() {
+					s.desktopLyricMoreChip(c, "加粗", s.desktopLyricBold, look.sung, func() {
 						s.setDesktopLyricStyle(s.desktopLyricNextLine, !s.desktopLyricBold, s.desktopLyricAlign)
-					})
-					s.desktopLyricMoreChip(c, desktopLyricAlignLabel(s.desktopLyricAlign), true, look.sung, func() {
-						s.setDesktopLyricStyle(s.desktopLyricNextLine, s.desktopLyricBold, (s.desktopLyricAlign+1)%4)
 					})
 				})
 				desktopLyricMoreRow(c, "副行", func() {
@@ -510,11 +528,6 @@ func desktopLyricMoreRow(c *ui.Context, label string, controls func()) {
 	})
 }
 
-func desktopLyricMoreLabel(c *ui.Context, text string) {
-	ui.Text(c, text).FontSize(11.5).FontWeight(600).
-		TextColor(ui.RGBA(255, 255, 255, 0.55)).SingleLine()
-}
-
 // desktopLyricMoreChip 是弹层里的胶囊选项；active 用当前取色提示选中。
 func (s *Shell) desktopLyricMoreChip(c *ui.Context, label string, active bool, lamp ui.Color, do func()) {
 	white := ui.RGB(255, 255, 255)
@@ -529,6 +542,50 @@ func (s *Shell) desktopLyricMoreChip(c *ui.Context, label string, active bool, l
 	b = b.Background(bg).OnClick(do)
 	b.Children(func() {
 		ui.Text(c, label).FontSize(11.5).FontWeight(500).SingleLine().TextColor(ink)
+	})
+}
+
+// desktopLyricAlignSegment 是四段对齐控件：一条胶囊轨道里放 左/中/右/
+// 交替，选中段用当前样式取色填底。
+func (s *Shell) desktopLyricAlignSegment(c *ui.Context, lamp ui.Color) {
+	white := ui.RGB(255, 255, 255)
+	track := ui.Row(c).Height(26).Padding(2).Gap(2).Radius(999).
+		Background(white.Alpha(0.08))
+	track.Children(func() {
+		for i, label := range []string{"左", "中", "右", "交替"} {
+			i, label := i, label
+			active := s.desktopLyricAlign == i
+			chip := ui.ButtonBase(c).Height(22).Padding(0, 7).Radius(999).Label(label).Tooltip("对齐·" + label)
+			bg, ink := ui.Transparent, white.Alpha(0.72)
+			if active {
+				bg, ink = lamp.Alpha(0.30), white
+			} else if chip.Hovered() {
+				bg, ink = white.Alpha(0.12), white
+			}
+			chip = chip.Background(bg).OnClick(func() {
+				s.setDesktopLyricStyle(s.desktopLyricNextLine, s.desktopLyricBold, i)
+			})
+			chip.Children(func() {
+				ui.Text(c, label).FontSize(11).FontWeight(500).SingleLine().TextColor(ink)
+			})
+		}
+	})
+}
+
+// desktopLyricMoreChipTight 是更窄的胶囊，给对齐四段与字号放入半栏。
+func (s *Shell) desktopLyricMoreChipTight(c *ui.Context, label string, active bool, lamp ui.Color, do func()) {
+	white := ui.RGB(255, 255, 255)
+	b := ui.ButtonBase(c).Height(24).Padding(0, 7).Radius(999).Label(label).Tooltip(label)
+	bg, ink := white.Alpha(0.08), white.Alpha(0.78)
+	if active {
+		bg, ink = lamp.Alpha(0.28), white
+	}
+	if b.Hovered() {
+		bg, ink = white.Alpha(0.16), white
+	}
+	b = b.Background(bg).OnClick(do)
+	b.Children(func() {
+		ui.Text(c, label).FontSize(11).FontWeight(500).SingleLine().TextColor(ink)
 	})
 }
 

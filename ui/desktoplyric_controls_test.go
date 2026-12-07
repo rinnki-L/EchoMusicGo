@@ -136,17 +136,29 @@ func TestDesktopLyricAlternateAlignment(t *testing.T) {
 }
 
 func TestDesktopLyricNextRule(t *testing.T) {
-	if got := desktopLyricSecondary("", "下一句", true, false); len(got) != 1 || got[0] != "下一句" {
-		t.Fatalf("无翻译时应预告下一行: %v", got)
+	if !desktopLyricShowNext("", "下一句", true, false) {
+		t.Fatal("无翻译时应预告下一行")
 	}
-	if got := desktopLyricSecondary("译文", "下一句", true, false); len(got) != 1 || got[0] != "译文" {
-		t.Fatalf("有翻译且未打开开关时应只显示翻译: %v", got)
+	if desktopLyricShowNext("译文", "下一句", true, false) {
+		t.Fatal("有翻译且未打开开关时应只显示翻译")
 	}
-	if got := desktopLyricSecondary("译文", "下一句", true, true); len(got) != 2 || got[0] != "译文" || got[1] != "下一句" {
-		t.Fatalf("有翻译但打开开关时应同时显示翻译与下一行: %v", got)
+	if !desktopLyricShowNext("译文", "下一句", true, true) {
+		t.Fatal("有翻译但打开开关时应同时显示下一行")
 	}
-	if got := desktopLyricSecondary("", "下一句", false, true); len(got) != 0 {
-		t.Fatalf("关闭下一行预览后不应显示: %v", got)
+	if desktopLyricShowNext("", "下一句", false, true) {
+		t.Fatal("关闭下一行预览后不应显示")
+	}
+}
+
+func TestDesktopLyricSecondaryAlignFollowsMainInAlternate(t *testing.T) {
+	if got := desktopLyricSecondaryAlign(ui.Start, true); got != ui.End {
+		t.Fatalf("交替：主行左，副行应右，实际 %v", got)
+	}
+	if got := desktopLyricSecondaryAlign(ui.End, true); got != ui.Start {
+		t.Fatalf("交替：主行右，副行应左，实际 %v", got)
+	}
+	if got := desktopLyricSecondaryAlign(ui.Start, false); got != ui.Start {
+		t.Fatalf("普通对齐副行应跟随主行，实际 %v", got)
 	}
 }
 
