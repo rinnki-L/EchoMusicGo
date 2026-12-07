@@ -144,7 +144,7 @@ func (s *Shell) appearanceSection(c *ui.Context, k *settingsKit) {
 				}
 			}
 		})
-		k.row(c, "液态玻璃透明度", "0=实色，100=最透；下限按可读性收敛", func() {
+		k.row(c, "液态玻璃透明度", "", func() {
 			v := float64(s.glassOpacity)
 			sl := ui.Slider(c, &v, 0, 100).Width(180).Label("液态玻璃透明度")
 			if sl.Changed() {
@@ -412,7 +412,7 @@ func (s *Shell) desktopLyricSection(c *ui.Context, k *settingsKit) {
 		ui.Text(c, strconv.Itoa(s.desktopLyricSize)).TextColor(c.Theme().TextMuted).FontSize(CaptionSize)
 	})
 	if s.deps.SetDesktopLyricLock != nil {
-		k.row(c, "锁定桌面歌词", "锁定后鼠标穿透，从托盘、全局快捷键或这里解锁", func() {
+		k.row(c, "锁定桌面歌词", "", func() {
 			if settingSwitch(c, &s.desktopLyricLocked).Changed() {
 				s.setDesktopLyricLocked(s.desktopLyricLocked)
 			}
