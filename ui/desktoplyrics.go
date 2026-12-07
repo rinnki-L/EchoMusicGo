@@ -136,7 +136,7 @@ func (s *Shell) desktopLyricBody(c *ui.Context, line, next string, ok bool, sung
 			if !hasWords {
 				// 没有逐字片段（纯 LRC）：整行大字高亮，与旧行为一致。
 				txt := ui.Text(c, line).FontSize(size).FontWeight(weight).TextAlign(align).
-					MaxLines(2).LineHeight(1.25).TextColor(lineColor)
+					MaxLines(2).LineHeight(1.25).FillWidth().TextColor(lineColor)
 				if s.desktopLyricBold {
 					txt = txt.Bold()
 				}
@@ -145,11 +145,11 @@ func (s *Shell) desktopLyricBody(c *ui.Context, line, next string, ok bool, sung
 				ui.RichText(c,
 					ui.Span{Text: sung, Weight: weight, Color: lineColor},
 					ui.Span{Text: unsung, Weight: weight, Color: nextColor},
-				).FontSize(size).TextAlign(align).MaxLines(2).LineHeight(1.25)
+				).FontSize(size).TextAlign(align).MaxLines(2).LineHeight(1.25).FillWidth()
 			}
 			if next != "" && s.desktopLyricNextLine {
 				ui.Text(c, next).FontSize(nextSize).TextAlign(align).MaxLines(1).
-					LineHeight(1.25).TextColor(nextColor)
+					LineHeight(1.25).FillWidth().TextColor(nextColor)
 			}
 		}
 	})
