@@ -243,6 +243,14 @@ func TestShortcutTogglePlayRepaintsButton(t *testing.T) {
 
 // 录制窗口键：按下 Ctrl+K 后写进绑定并落盘（编码值，能再次解码）。
 func TestRecordLocalShortcut(t *testing.T) {
+	// 深拷贝：录制会就地改这个包级切片的元素，只存切片头复原不了。
+	orig := append([]struct {
+		mods   ui.Modifiers
+		key    ui.Key
+		action shortcutAction
+		label  string
+	}(nil), shortcutBindings...)
+	t.Cleanup(func() { shortcutBindings = orig })
 	var saved map[string]string
 	s := newTestShell(ShellDeps{
 		SaveShortcutOverrides: func(m map[string]string) error { saved = m; return nil },
@@ -268,6 +276,14 @@ func TestRecordLocalShortcut(t *testing.T) {
 
 // 录制全局键并立即下发 main；Esc 清空。
 func TestRecordGlobalShortcutAndClear(t *testing.T) {
+	// 深拷贝：录制会就地改这个包级切片的元素，只存切片头复原不了。
+	orig := append([]struct {
+		mods   ui.Modifiers
+		key    ui.Key
+		action shortcutAction
+		label  string
+	}(nil), shortcutBindings...)
+	t.Cleanup(func() { shortcutBindings = orig })
 	var applied bool
 	var appliedMap map[string]string
 	s := newTestShell(ShellDeps{
@@ -330,5 +346,23 @@ func TestRunShortcutActionByName(t *testing.T) {
 	}
 	if s.RunShortcutAction("missing") {
 		t.Fatal("未知动作不应报告成功")
+	}
+}
+
+// 新增的全局动作清空后保留空串哨兵，默认值补链不会把它注册回来；
+// 其余动作仍按既有语义从映射里移除。
+func TestClearLockShortcutKeepsSentinel(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.setGlobalShortcut(shortcutLockDesktopLyrics, "")
+	if v, ok := s.globalShortcuts["lock_desktop_lyrics"]; !ok || v != "" {
+		t.Fatalf("清空后应保留空串哨兵，实际 ok=%v v=%q", ok, v)
+	}
+	s.EnsureGlobalShortcutDefault("lock_desktop_lyrics", "Ctrl+Alt+L")
+	if v, _ := s.globalShortcuts["lock_desktop_lyrics"]; v != "" {
+		t.Fatalf("已清空的锁定键被默认值复活：%q", v)
+	}
+	s.setGlobalShortcut(shortcutToggleLyrics, "")
+	if _, ok := s.globalShortcuts["toggle_lyrics"]; ok {
+		t.Fatalf("其余动作清空后应移除键")
 	}
 }

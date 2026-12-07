@@ -361,9 +361,14 @@ func (s *Shell) setGlobalShortcut(a shortcutAction, accelerator string) {
 		s.globalShortcuts = map[string]string{}
 	}
 	if accelerator == "" {
-		// 存空串而不是删键：它在偏好里明确表示「用户清空了这一条」，
-		// 新版默认值不会在下次启动时又把它注册回来。
-		s.globalShortcuts[name] = ""
+		if name == "lock_desktop_lyrics" {
+			// 这个动作是本次版本新增的：存空串而不是删键，明确表示
+			// 「用户清空了它」，下次启动的默认值补链不会又注册回来。
+			s.globalShortcuts[name] = ""
+		} else {
+			// 其余动作沿用既有语义：清空即从映射里移除。
+			delete(s.globalShortcuts, name)
+		}
 	} else {
 		s.globalShortcuts[name] = accelerator
 	}
