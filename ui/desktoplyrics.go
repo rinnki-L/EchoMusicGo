@@ -367,7 +367,7 @@ func (s *Shell) desktopLyricToolbar(c *ui.Context, hovered, locked, playing, bel
 		row = row.Top(2)
 	}
 	target := float32(0)
-	if hovered && !locked {
+	if hovered && !locked && !s.desktopLyricMore {
 		target = 1
 	}
 	row = row.Opacity(row.AnimateTo("opacity", target, motionAnim(motionHover)))
@@ -432,14 +432,14 @@ func (s *Shell) desktopLyricCapsuleIcon(c *ui.Context, icon *ui.SVG, label strin
 	})
 }
 
-// desktopLyricMorePanel 是「更多」弹层：样式/配色/字号/粗体/对齐/下一行
-// 都在这里，工具胶囊只留常用播放与锁定。
+// desktopLyricMorePanel 是「更多」弹层：双栏紧凑布局，样式/配色/字号/
+// 粗体/对齐/下一行在默认 160 高窗口里也不用滚动。
 func (s *Shell) desktopLyricMorePanel(c *ui.Context, look desktopLyricLook) {
 	t := c.Theme()
 	white := ui.RGB(255, 255, 255)
 	w, h := c.Size()
 	pw := min(float32(340), w-24)
-	ph := min(float32(460), h-12)
+	ph := min(float32(180), h-12)
 	if pw < 220 {
 		pw = max(float32(220), w-12)
 	}
@@ -447,61 +447,66 @@ func (s *Shell) desktopLyricMorePanel(c *ui.Context, look desktopLyricLook) {
 		ph = max(float32(120), h-8)
 	}
 	panel := ui.Column(c).Absolute().Left((w-pw)/2).Top((h-ph)/2).Width(pw).Height(ph).
-		Padding(10).Gap(8).Radius(CardRadius).
-		Background(ui.Hex("#141418").Mix(t.Accent, 0.22).Alpha(0.97)).
+		Padding(10).Gap(6).Radius(CardRadius).
+		Background(ui.Hex("#141418").Mix(t.Accent, 0.12).Alpha(0.97)).
 		Border(1, white.Alpha(0.16)).Shadow(0, 12, 30, -10, ui.RGBA(0, 0, 0, 0.55))
 	panel.Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "桌面歌词").FontSize(14).FontWeight(700).TextColor(white).Grow(1)
+			ui.Text(c, "桌面歌词").FontSize(13.5).FontWeight(700).TextColor(white).Grow(1)
 			s.desktopLyricCapsuleIcon(c, iconClose, "关闭更多", false, func() {
 				s.desktopLyricMore = false
 				s.refresh()
 			})
 		})
-		ui.Scroll(c).Grow(1).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				desktopLyricMoreLabel(c, "样式")
-				ui.Row(c).FillWidth().Wrap().Gap(4).Children(func() {
-					for _, d := range desktopLyricLooks {
-						d := d
-						s.desktopLyricMoreChip(c, d.label, s.desktopLyricLook == d.id, look.sung, func() {
-							s.setDesktopLyricLook(d.id)
-						})
-					}
+		ui.Row(c).FillWidth().Grow(1).Gap(10).Children(func() {
+			ui.Column(c).Grow(1).Basis(0).Gap(6).Children(func() {
+				desktopLyricMoreRow(c, "样式", func() {
+					s.desktopLyricMoreChip(c, desktopLyricLookLabel(s.desktopLyricLook), true, look.sung, func() {
+						next := (desktopLyricLookIndex(s.desktopLyricLook) + 1) % len(desktopLyricLooks)
+						s.setDesktopLyricLook(desktopLyricLooks[next].id)
+					})
 				})
-				desktopLyricMoreLabel(c, "配色")
-				ui.Row(c).FillWidth().Wrap().Gap(4).Children(func() {
-					for _, skin := range lyricSkins {
-						skin := skin
-						s.desktopLyricMoreChip(c, skin.label, s.lyricSkin == skin.key, look.sung, func() {
-							s.chooseLyricSkin(skin.key)
-						})
-					}
+				desktopLyricMoreRow(c, "配色", func() {
+					s.desktopLyricMoreChip(c, lyricSkinLabel(s.lyricSkin), true, look.sung, func() {
+						s.desktopLyricCycleSkin()
+					})
 				})
-				desktopLyricMoreLabel(c, "字体")
-				ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+			})
+			ui.Column(c).Grow(1).Basis(0).Gap(6).Children(func() {
+				desktopLyricMoreRow(c, "字号", func() {
 					s.desktopLyricMoreChip(c, "A−", false, look.sung, func() { s.desktopLyricAdjustSize(-2) })
-					ui.Text(c, strconv.Itoa(s.desktopLyricSize)).FontSize(12.5).
-						TextColor(white.Alpha(0.78)).SingleLine().Width(34).TextAlign(ui.Center)
+					ui.Text(c, strconv.Itoa(s.desktopLyricSize)).FontSize(12).
+						TextColor(white.Alpha(0.78)).SingleLine().Width(28).TextAlign(ui.Center)
 					s.desktopLyricMoreChip(c, "A+", false, look.sung, func() { s.desktopLyricAdjustSize(2) })
 				})
-				desktopLyricMoreLabel(c, "文字")
-				ui.Row(c).FillWidth().Wrap().Gap(4).Children(func() {
+				desktopLyricMoreRow(c, "文字", func() {
 					s.desktopLyricMoreChip(c, "粗体", s.desktopLyricBold, look.sung, func() {
 						s.setDesktopLyricStyle(s.desktopLyricNextLine, !s.desktopLyricBold, s.desktopLyricAlign)
 					})
-					s.desktopLyricMoreChip(c, "对齐·"+desktopLyricAlignLabel(s.desktopLyricAlign), true, look.sung, func() {
+					s.desktopLyricMoreChip(c, desktopLyricAlignLabel(s.desktopLyricAlign), true, look.sung, func() {
 						s.setDesktopLyricStyle(s.desktopLyricNextLine, s.desktopLyricBold, (s.desktopLyricAlign+1)%4)
 					})
+				})
+				desktopLyricMoreRow(c, "副行", func() {
 					s.desktopLyricMoreChip(c, "下一行", s.desktopLyricNextLine, look.sung, func() {
 						s.setDesktopLyricStyle(!s.desktopLyricNextLine, s.desktopLyricBold, s.desktopLyricAlign)
 					})
-					s.desktopLyricMoreChip(c, "有翻译也显示下一行", s.desktopLyricNextAlways, look.sung, func() {
+					s.desktopLyricMoreChip(c, "译+下行", s.desktopLyricNextAlways, look.sung, func() {
 						s.setDesktopLyricNextAlways(!s.desktopLyricNextAlways)
 					})
 				})
 			})
 		})
+	})
+}
+
+// desktopLyricMoreRow 是「短标签 + 一组控件」的一行；标签固定宽度让两栏
+// 的控件起点对齐。
+func desktopLyricMoreRow(c *ui.Context, label string, controls func()) {
+	ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, label).FontSize(11).FontWeight(600).SingleLine().Width(30).
+			TextColor(ui.RGBA(255, 255, 255, 0.55))
+		controls()
 	})
 }
 
