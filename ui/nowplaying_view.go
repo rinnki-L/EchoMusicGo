@@ -223,9 +223,12 @@ func (s *Shell) npSceneMenu(c *ui.Context, x, y float32) {
 	s.openCloudyMenu(x, y, items)
 }
 
-// npSceneAllLabels 是八景 + 封面静态背景的名称。
+// npSceneAllLabelSet 是八景 + 封面静态背景的名称，包级只读切片，只构造一次。
+var npSceneAllLabelSet = append(append([]string{}, npSceneLabels...), "封面")
+
+// npSceneAllLabels 返回八景 + 封面静态背景的名称（共享只读切片，调用方不得修改）。
 func npSceneAllLabels() []string {
-	return append(append([]string{}, npSceneLabels...), "封面")
+	return npSceneAllLabelSet
 }
 
 // saveNpScene 落盘背景/律动设置（未接入则忽略）。
