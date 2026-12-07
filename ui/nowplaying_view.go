@@ -112,10 +112,11 @@ func (s *Shell) nowPlayingView(c *ui.Context) {
 		} else if !s.npLastMove.IsZero() && c.Now().Sub(s.npLastMove) > 2500*time.Millisecond {
 			s.npCalm = true
 		}
-		// 内容在窗体长到约三分之一后淡入，避免胶囊阶段就塞满整页布局；
-		// 结构本身始终构建（透明/裁剪），测试与无障碍读得到页签与列表。
-		contentK := max(0, min(1, (k-0.35)/0.45))
-		ui.Box(c).Absolute().Left(0).Top(0).FillWidth().FillHeight().Opacity(contentK).
+		// 顶栏/页签先出现；主体内容最后淡入，让飞行中的封面/标题/进度/
+		// 播放键落到位置后不出现重影。
+		chromeK := clamp01((k - 0.45) / 0.25)
+		bodyK := clamp01((k - 0.82) / 0.18)
+		ui.Box(c).Absolute().Left(0).Top(0).FillWidth().FillHeight().Opacity(chromeK).
 			Children(func() {
 				s.npTopBar(c, white)
 				if !s.npCalm {
@@ -125,15 +126,66 @@ func (s *Shell) nowPlayingView(c *ui.Context) {
 					// 评论抽屉占右侧，主体让出宽度。
 					s.npCommentDrawer(c, ww, hh, white)
 				}
-				bodyW := ww
-				if s.npComments {
-					bodyW = ww - npDrawerW(ww)
-				}
-				ui.Box(c.Key("np-body")).Absolute().Left(0).Top(96).Width(bodyW).Height(max(0, hh-96)).
-					Children(func() {
-						s.npBody(c, pos, accent, bodyW, max(hh, 96), white)
-					})
 			})
+		bodyW := ww
+		if s.npComments {
+			bodyW = ww - npDrawerW(ww)
+		}
+		// 结构本身始终构建（透明/裁剪），测试与无障碍读得到页签与列表。
+		ui.Box(c).Absolute().Left(0).Top(96).Width(bodyW).Height(max(0, hh-96)).
+			Opacity(bodyK).Children(func() {
+			s.npBody(c, pos, accent, bodyW, max(hh, 96), white)
+		})
+		s.npFlyLayer(c, x, y, ww, hh, w, h, k, pos, accent, white)
+	})
+}
+
+// npFlyLayer 画展开/收回时的飞行封面、标题、进度与播放键：各自从播放栏
+// 位置插值到歌词页左列的最终位置，最后 20% 淡出交给真实内容。
+func (s *Shell) npFlyLayer(c *ui.Context, x, y, ww, hh, w, h, k float32,
+	pos time.Duration, accent, white ui.Color) {
+	if k <= 0.001 || k >= 0.999 {
+		return
+	}
+	flyK := 1 - clamp01((k-0.80)/0.18)
+	if flyK <= 0.01 {
+		return
+	}
+	g := npFlyGeometry(w, h)
+	song := s.nowPlaying
+	ly := ui.Box(c).Absolute().Left(x).Top(y).Width(ww).Height(hh).Clip().PassThrough()
+	ly.Children(func() {
+		cover := npLerpRect(g.coverS, g.coverE, k)
+		ui.Box(c.Key("np-fly-cover")).Absolute().Left(cover.X - x).Top(cover.Y - y).
+			Width(cover.W).Height(cover.H).Label("封面飞行").Opacity(flyK).
+			Children(func() {
+				s.coverElem(c, song.CoverURL, cover.W, cover.H, CoverCard)
+			})
+
+		title := npLerpRect(g.titleS, g.titleE, k)
+		font := 13.5 + (22-13.5)*k
+		ui.Text(c, songTitle(song)).Absolute().Left(title.X - x).Top(title.Y - y).
+			Width(title.W).FontSize(font).FontWeight(700).TextColor(white).
+			SingleLine().Opacity(flyK)
+
+		scrub := npLerpRect(g.scrubS, g.scrubE, k)
+		dur := s.playerDuration()
+		frac := float32(0)
+		if dur > 0 {
+			frac = clamp01(float32(pos) / float32(dur))
+		}
+		ui.Box(c).Absolute().Left(scrub.X - x).Top(scrub.Y - y).
+			Width(scrub.W).Height(max(3, scrub.H)).Opacity(flyK).
+			Draw(func(p *ui.Painter, r ui.Rect) {
+				p.Fill(r, white.Alpha(0.20), r.H/2)
+				if frac > 0 {
+					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * frac, H: r.H}, accent, r.H/2)
+				}
+			})
+
+		play := npLerpRect(g.playS, g.playE, k)
+		accentPlayButton(c, s.npPlaying(), play.W).
+			Absolute().Left(play.X - x).Top(play.Y - y).Opacity(flyK)
 	})
 }
 

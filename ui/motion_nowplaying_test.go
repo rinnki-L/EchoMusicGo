@@ -85,3 +85,32 @@ func TestLyricDimByDistance(t *testing.T) {
 			lyricDimAt(1), lyricDimAt(2), lyricDimAt(3), lyricDimAt(4))
 	}
 }
+
+func TestNPFlyCoverMidpoint(t *testing.T) {
+	s, _ := npTestShell(t, ShellDeps{})
+	tt := ui.NewTester(ShellView(s), 1100, 720)
+	tt.Frame()
+	s.toggleNowPlaying()
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	mid, ok := tt.Find("封面飞行")
+	if !ok {
+		t.Fatalf("200ms 没有飞行封面：%q", tt.Texts())
+	}
+	start := npFlyCoverRect(1100, 720, 0)
+	end := npFlyCoverRect(1100, 720, 1)
+	near := func(a, b ui.Rect) bool {
+		return npAbs32(a.X-b.X) < 0.6 && npAbs32(a.Y-b.Y) < 0.6 &&
+			npAbs32(a.W-b.W) < 0.6 && npAbs32(a.H-b.H) < 0.6
+	}
+	if near(mid, start) || near(mid, end) {
+		t.Fatalf("200ms 封面在起点或终点：mid=%+v start=%+v end=%+v", mid, start, end)
+	}
+	if mid.X <= start.X || mid.X >= end.X || mid.W <= start.W || mid.W >= end.W {
+		t.Fatalf("200ms 封面矩形不在起终点之间：mid=%+v start=%+v end=%+v", mid, start, end)
+	}
+	if mid.Y >= start.Y || mid.Y <= end.Y {
+		t.Fatalf("200ms 封面 Y 不在起终点之间：mid=%+v start=%+v end=%+v", mid, start, end)
+	}
+}

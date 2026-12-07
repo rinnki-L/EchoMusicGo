@@ -104,3 +104,64 @@ func npMorphGeometry(w, h, k float32) (x, y, ww, hh, radius float32) {
 	radius = 40 * (1 - k)
 	return
 }
+
+// npFlyRects 是播放页展开时四件东西从播放栏到整页的起终点（窗口坐标）。
+// 终点按歌词页左列的实际排版公式估算；内容在最后一小段淡入，微小误差由
+// 交叉淡化吸收。
+type npFlyRects struct {
+	coverS, coverE ui.Rect
+	titleS, titleE ui.Rect
+	scrubS, scrubE ui.Rect
+	playS, playE   ui.Rect
+}
+
+func npFlyGeometry(w, h float32) npFlyRects {
+	barY := h - 92
+	sideW := float32(clampF((float64(w)-60)/3.5, 120, 320))
+	middleX := 14 + 16 + sideW + 10
+	middleW := w - 28 - 32 - 2*sideW - 20
+	start := npFlyRects{
+		coverS: ui.Rect{X: 30, Y: barY + 16, W: 48, H: 48},
+		titleS: ui.Rect{X: 88, Y: barY + 20, W: max(0, sideW-58), H: 18},
+		scrubS: ui.Rect{X: middleX + 48, Y: barY + 52, W: max(0, middleW-96), H: 4},
+		playS:  ui.Rect{X: middleX + middleW/2 - 20, Y: barY + 26, W: 40, H: 40},
+	}
+
+	bodyH := h - 96
+	side := min(npSideMax(w), w*0.32)
+	if side < 240 {
+		side = min(240, w*0.4)
+	}
+	padX := max(float32(40), w*0.05)
+	cover := min(side, h*0.42)
+	// 封面以下：6 个 14 gap + 标题/歌手/计数/进度/控件/音量约 237。
+	colTop := 96 + max(0, (bodyH-24-(cover+237))/2)
+	end := npFlyRects{
+		coverE: ui.Rect{X: padX, Y: colTop, W: cover, H: cover},
+		titleE: ui.Rect{X: padX, Y: colTop + cover + 14, W: side, H: 30},
+	}
+	scrubY := end.titleE.Y + 30 + 14 + 18 + 14 + 20 + 14
+	end.scrubE = ui.Rect{X: padX, Y: scrubY, W: side, H: 18}
+	end.playE = ui.Rect{X: padX + (side-52)/2, Y: scrubY + 18 + 14, W: 52, H: 52}
+	return npFlyRects{
+		coverS: start.coverS, coverE: end.coverE,
+		titleS: start.titleS, titleE: end.titleE,
+		scrubS: start.scrubS, scrubE: end.scrubE,
+		playS: start.playS, playE: end.playE,
+	}
+}
+
+// npFlyCoverRect 返回展开进度 k 时飞行封面的窗口矩形（测试用）。
+func npFlyCoverRect(w, h, k float32) ui.Rect {
+	g := npFlyGeometry(w, h)
+	return npLerpRect(g.coverS, g.coverE, k)
+}
+
+func npLerpRect(a, b ui.Rect, k float32) ui.Rect {
+	return ui.Rect{
+		X: a.X + (b.X-a.X)*k,
+		Y: a.Y + (b.Y-a.Y)*k,
+		W: a.W + (b.W-a.W)*k,
+		H: a.H + (b.H-a.H)*k,
+	}
+}
