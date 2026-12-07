@@ -376,6 +376,16 @@ type ShellDeps struct {
 	ResizeDesktopLyrics        func(w, h int)
 	SaveDesktopLyricWindowSize func(w, h int)
 
+	// DesktopLyricPosition / MoveDesktopLyrics 读写桌面歌词窗口左上角；
+	// 左/上边缩放需要边改位置边改尺寸。SaveDesktopLyricWindow 一起落盘
+	// 位置与尺寸；ResetDesktopLyricWindow 回到底部居中默认值。
+	DesktopLyricPosition    func() (int, int)
+	MoveDesktopLyrics       func(x, y int)
+	SaveDesktopLyricWindow  func(x, y, w, h int) error
+	ResetDesktopLyricWindow func() (int, int)
+	// SetDesktopLyricLock 应用锁定（鼠标穿透）并落盘。
+	SetDesktopLyricLock func(on bool) error
+
 	// LoadDesktopLyricStyle / SaveDesktopLyricStyle 读写桌面歌词的下一行预览、
 	// 加粗与对齐方式。
 	LoadDesktopLyricStyle func() (nextLine, bold bool, align int, err error)

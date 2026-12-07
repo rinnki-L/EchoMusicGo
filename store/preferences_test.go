@@ -347,7 +347,28 @@ func TestDesktopLyricWindowSizeClamped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.DesktopLyricWidth != 320 || got.DesktopLyricHeight != 600 {
+	if got.DesktopLyricWidth != 360 || got.DesktopLyricHeight != 600 {
 		t.Fatalf("尺寸未收敛: %dx%d", got.DesktopLyricWidth, got.DesktopLyricHeight)
+	}
+}
+
+func TestDesktopLyricWindowSizeAndLock(t *testing.T) {
+	st := openTemp(t)
+	prefs := DefaultPreferences()
+	prefs.DesktopLyricX = 120
+	prefs.DesktopLyricY = 240
+	prefs.DesktopLyricWidth = 1000
+	prefs.DesktopLyricHeight = 260
+	prefs.DesktopLyricLocked = true
+	if err := SavePreferences(st, prefs); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.DesktopLyricX != 120 || got.DesktopLyricY != 240 ||
+		got.DesktopLyricWidth != 1000 || got.DesktopLyricHeight != 260 || !got.DesktopLyricLocked {
+		t.Fatalf("位置/尺寸/锁定未读回: %+v", got)
 	}
 }

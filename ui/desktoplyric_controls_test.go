@@ -88,7 +88,7 @@ func TestLyricWindowSizeAfterDrag(t *testing.T) {
 		wantW, wantH int
 	}{
 		{900, 200, 100, 50, 1000, 250},
-		{100, 100, 0, 0, 320, 160},
+		{100, 100, 0, 0, 360, 96},
 		{1500, 550, 500, 500, 1600, 600},
 	}
 	for _, c := range cases {

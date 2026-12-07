@@ -65,14 +65,19 @@ type appServices struct {
 
 // shellHandlers 是 ShellDeps 里跨窗口/进程的回调，由 main() 的窗口装配提供。
 type shellHandlers struct {
-	toggleMini           func()
-	toggleDesktopLyrics  func()
-	showMain             func()
-	quit                 func()
-	applyGlobalShortcuts func(bool, map[string]string)
-	resizeDesktopLyrics  func(int, int)
-	saveDesktopLyricSize func(int, int)
-	closeChoice          func(bool)
+	toggleMini              func()
+	toggleDesktopLyrics     func()
+	showMain                func()
+	quit                    func()
+	applyGlobalShortcuts    func(bool, map[string]string)
+	resizeDesktopLyrics     func(int, int)
+	saveDesktopLyricSize    func(int, int)
+	desktopLyricPosition    func() (int, int)
+	moveDesktopLyrics       func(int, int)
+	saveDesktopLyricWindow  func(int, int, int, int) error
+	resetDesktopLyricWindow func() (int, int)
+	setDesktopLyricLock     func(bool) error
+	closeChoice             func(bool)
 }
 
 func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
@@ -92,6 +97,11 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	auth, loginMethods, accountSecurity := s.auth, s.loginMethods, s.accountSecurity
 	toggleMini, toggleDesktopLyrics := h.toggleMini, h.toggleDesktopLyrics
 	showMain, quit := h.showMain, h.quit
+	desktopLyricPosition := h.desktopLyricPosition
+	moveDesktopLyrics := h.moveDesktopLyrics
+	saveDesktopLyricWindow := h.saveDesktopLyricWindow
+	resetDesktopLyricWindow := h.resetDesktopLyricWindow
+	setDesktopLyricLock := h.setDesktopLyricLock
 	var reportMixID uint64
 	var reportDurMS uint64
 	return appui.ShellDeps{
@@ -992,6 +1002,11 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		ApplyGlobalShortcuts:       h.applyGlobalShortcuts,
 		ResizeDesktopLyrics:        h.resizeDesktopLyrics,
 		SaveDesktopLyricWindowSize: h.saveDesktopLyricSize,
+		DesktopLyricPosition:       desktopLyricPosition,
+		MoveDesktopLyrics:          moveDesktopLyrics,
+		SaveDesktopLyricWindow:     saveDesktopLyricWindow,
+		ResetDesktopLyricWindow:    resetDesktopLyricWindow,
+		SetDesktopLyricLock:        setDesktopLyricLock,
 		SaveShortcutOverrides: func(m map[string]string) error {
 			prefs, err := store.LoadPreferences(st)
 			if err != nil {

@@ -90,10 +90,15 @@ func placeWindow(width, height int, anchor windowAnchor) (int, int) {
 	return x, y
 }
 
+// isWaylandSession 判断当前会话是否为 Wayland（WAYLAND_DISPLAY 或 XDG_SESSION_TYPE）。
+func isWaylandSession() bool {
+	return os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("XDG_SESSION_TYPE") == "wayland"
+}
+
 // warnOverlaySupport 在 Wayland 且缺少 gtk-layer-shell 时提示一次：
 // 没有它，桌面歌词/迷你窗的“置顶”会被合成器忽略（MyGo 只有 overlay 层能压住其他窗口）。
 func warnOverlaySupport() {
-	isWayland := os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("XDG_SESSION_TYPE") == "wayland"
+	isWayland := isWaylandSession()
 	if msg, ok := overlaySupportHint(isWayland, layerShellPresent()); ok {
 		log.Printf("%s", msg)
 	}

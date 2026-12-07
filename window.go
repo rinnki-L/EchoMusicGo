@@ -27,11 +27,13 @@ import (
 type desktop struct {
 	svc *appServices
 
-	app           *appui.Shell
-	winMu         sync.Mutex
-	miniWin       *mygo.Window
-	lyricWin      *mygo.Window
-	newMainWindow func()
+	app      *appui.Shell
+	winMu    sync.Mutex
+	miniWin  *mygo.Window
+	lyricWin *mygo.Window
+	// lyricUnlockWin 是仅非 Wayland 的 32×32 悬浮解锁把手；锁定且歌词窗可见时存在。
+	lyricUnlockWin *mygo.Window
+	newMainWindow  func()
 	// closePrompting 防止首次关窗提示被重复点出。
 	closePrompting atomic.Bool
 }
@@ -121,6 +123,8 @@ func (d *desktop) toggleDesktopLyrics() {
 	if d.lyricWin == nil {
 		created = true
 		w, h := lyricsWidth, lyricsHeight
+		x, y := 0, 0
+		locked := false
 		if prefs, err := store.LoadPreferences(d.svc.st); err == nil {
 			if prefs.DesktopLyricWidth > 0 {
 				w = prefs.DesktopLyricWidth
@@ -128,21 +132,28 @@ func (d *desktop) toggleDesktopLyrics() {
 			if prefs.DesktopLyricHeight > 0 {
 				h = prefs.DesktopLyricHeight
 			}
+			if prefs.DesktopLyricX > 0 || prefs.DesktopLyricY > 0 {
+				x, y = prefs.DesktopLyricX, prefs.DesktopLyricY
+			}
+			locked = prefs.DesktopLyricLocked
 		}
-		lx, ly := placeWindow(w, h, anchorBottomCenter)
+		if x == 0 && y == 0 {
+			x, y = placeWindow(w, h, anchorBottomCenter)
+		}
 		d.lyricWin = mygo.NewWindow(mygo.WindowOptions{
 			Title:          "echo-music-go lyrics",
 			Width:          w,
 			Height:         h,
-			MinWidth:       320,
-			MinHeight:      160,
+			MinWidth:       360,
+			MinHeight:      96,
 			UseContentSize: true,
 			Frameless:      true,
 			Transparent:    true,
 			AlwaysOnTop:    true,
 			SkipTaskbar:    true,
-			X:              lx, Y: ly,
-			DisableResize: true,
+			X:              x, Y: y,
+			DisableResize:     true,
+			IgnoreMouseEvents: locked,
 			// 视图自带拖动区与关闭按钮，这里不再包一层。
 			Content: mygoui.View(appui.DesktopLyricsView(d.app)),
 		})
@@ -153,12 +164,106 @@ func (d *desktop) toggleDesktopLyrics() {
 	}
 	if d.lyricWin.IsVisible() {
 		d.lyricWin.Hide()
+		d.destroyLyricUnlockHandle()
 		return
 	}
 	d.lyricWin.Show()
 	// Wayland 下 keep-above 会被忽略，只有 gtk-layer-shell 的 overlay
 	// 层能真正压在其他窗口上；没有该库时每次显示都再声明一次。
 	d.lyricWin.SetAlwaysOnTop(true)
+	// 重建/重显时重新应用锁定：窗口可能被销毁后重建，ignore 状态不随窗口走。
+	d.applyLyricLockLocked()
+}
+
+// applyLyricLock 把当前锁定状态重新应用到这个歌词窗。
+func (d *desktop) applyLyricLock() {
+	d.winMu.Lock()
+	defer d.winMu.Unlock()
+	d.applyLyricLockLocked()
+}
+
+func (d *desktop) applyLyricLockLocked() {
+	prefs, err := store.LoadPreferences(d.svc.st)
+	locked := false
+	if err == nil {
+		locked = prefs.DesktopLyricLocked
+	}
+	if d.lyricWin != nil && !d.lyricWin.IsDestroyed() {
+		d.lyricWin.SetIgnoreMouseEvents(locked)
+	}
+	if d.app != nil {
+		d.app.SetDesktopLyricLockedState(locked)
+	}
+	if locked {
+		d.showLyricUnlockHandle()
+	} else {
+		d.destroyLyricUnlockHandle()
+	}
+}
+
+// setDesktopLyricLock 由 UI 的设置页/快捷键与托盘共用：落盘、应用穿透、
+// 同步界面状态与托盘文案，并在非 Wayland 下建/销毁悬浮解锁把手。
+func (d *desktop) setDesktopLyricLock(on bool) error {
+	prefs, err := store.LoadPreferences(d.svc.st)
+	if err != nil {
+		prefs = store.DefaultPreferences()
+	}
+	prefs.DesktopLyricLocked = on
+	saveErr := store.SavePreferences(d.svc.st, prefs)
+
+	d.winMu.Lock()
+	if d.lyricWin != nil && !d.lyricWin.IsDestroyed() {
+		d.lyricWin.SetIgnoreMouseEvents(on)
+	}
+	if on {
+		d.showLyricUnlockHandle()
+	} else {
+		d.destroyLyricUnlockHandle()
+	}
+	d.winMu.Unlock()
+
+	if d.app != nil {
+		d.app.SetDesktopLyricLockedState(on)
+	}
+	d.refreshTrayMenu()
+	return saveErr
+}
+
+// showLyricUnlockHandle 仅在非 Wayland 建 32×32 悬浮解锁把手（上游
+// FloatingPlayerController 也是 !wayland() 才启用）；Wayland 分支直接不建。
+func (d *desktop) showLyricUnlockHandle() {
+	if isWaylandSession() || d.lyricWin == nil || d.lyricWin.IsDestroyed() || !d.lyricWin.IsVisible() {
+		return
+	}
+	if d.lyricUnlockWin != nil {
+		return
+	}
+	// 放在歌词窗右上角内侧；X11/Windows/macOS 能定位，Wayland 不会走到这里。
+	x, y := d.lyricWin.Position()
+	w, _ := d.lyricWin.Size()
+	hx, hy := x+w-40, y+8
+	d.lyricUnlockWin = mygo.NewWindow(mygo.WindowOptions{
+		Title:       "echo-music-go unlock lyrics",
+		Width:       32,
+		Height:      32,
+		Frameless:   true,
+		Transparent: true,
+		AlwaysOnTop: true,
+		SkipTaskbar: true,
+		X:           hx, Y: hy,
+		DisableResize: true,
+		Content:       mygoui.View(appui.DesktopLyricUnlockHandle(d.app)),
+	})
+	wins.add(d.lyricUnlockWin)
+}
+
+func (d *desktop) destroyLyricUnlockHandle() {
+	if d.lyricUnlockWin != nil {
+		if !d.lyricUnlockWin.IsDestroyed() {
+			d.lyricUnlockWin.Destroy()
+		}
+		d.lyricUnlockWin = nil
+	}
 }
 
 // togglePlay 是面板/托盘共用的播放控制。播放用的 ctx 必须长生命周期（S1：
@@ -289,15 +394,27 @@ func (d *desktop) saveCloseChoice(toTray bool) {
 // buildShell 装配 Shell（依赖 buildShellDeps 与服务层）。
 func (d *desktop) buildShell() {
 	d.app = appui.NewShell(buildShellDeps(d.svc, shellHandlers{
-		toggleMini:           d.toggleMini,
-		toggleDesktopLyrics:  d.toggleDesktopLyrics,
-		showMain:             d.showMain,
-		quit:                 d.quit,
-		applyGlobalShortcuts: d.applyGlobalShortcuts,
-		resizeDesktopLyrics:  d.resizeDesktopLyrics,
-		closeChoice:          d.finishClosePrompt,
-		saveDesktopLyricSize: d.saveDesktopLyricSize,
+		toggleMini:              d.toggleMini,
+		toggleDesktopLyrics:     d.toggleDesktopLyrics,
+		showMain:                d.showMain,
+		quit:                    d.quit,
+		applyGlobalShortcuts:    d.applyGlobalShortcuts,
+		resizeDesktopLyrics:     d.resizeDesktopLyrics,
+		closeChoice:             d.finishClosePrompt,
+		saveDesktopLyricSize:    d.saveDesktopLyricSize,
+		desktopLyricPosition:    d.desktopLyricPosition,
+		moveDesktopLyrics:       d.moveDesktopLyrics,
+		saveDesktopLyricWindow:  d.saveDesktopLyricWindow,
+		resetDesktopLyricWindow: d.resetDesktopLyricWindow,
+		setDesktopLyricLock:     d.setDesktopLyricLock,
 	}))
+	// 本次版本新增的全局动作：旧偏好里没有这个键时补默认值（Ctrl+Alt+L）。
+	d.app.EnsureGlobalShortcutDefault("lock_desktop_lyrics", "CmdOrCtrl+Alt+L")
+	// 把持久化的窗口尺寸/位置与锁定状态同步给设置页与工具条。
+	if prefs, err := store.LoadPreferences(d.svc.st); err == nil {
+		d.app.SetDesktopLyricWindowSize(prefs.DesktopLyricWidth, prefs.DesktopLyricHeight)
+		d.app.SetDesktopLyricLockedState(prefs.DesktopLyricLocked)
+	}
 }
 
 // resizeDesktopLyrics 由 UI 的右下角拖动柄调用。
@@ -309,17 +426,58 @@ func (d *desktop) resizeDesktopLyrics(w, h int) {
 	}
 }
 
-// saveDesktopLyricSize 在拖动结束时记住窗口尺寸。
+// saveDesktopLyricSize 在拖动结束时记住窗口尺寸（旧入口，保留兼容）。
 func (d *desktop) saveDesktopLyricSize(w, h int) {
+	x, y := d.desktopLyricPosition()
+	_ = d.saveDesktopLyricWindow(x, y, w, h)
+}
+
+// desktopLyricPosition 返回歌词窗左上角；无窗口时 0,0（无窗口测试视图）。
+func (d *desktop) desktopLyricPosition() (int, int) {
+	d.winMu.Lock()
+	defer d.winMu.Unlock()
+	if d.lyricWin == nil || d.lyricWin.IsDestroyed() {
+		return 0, 0
+	}
+	return d.lyricWin.Position()
+}
+
+// moveDesktopLyrics 由左/上边缩放逐帧调用，同时改位置。
+func (d *desktop) moveDesktopLyrics(x, y int) {
+	d.winMu.Lock()
+	defer d.winMu.Unlock()
+	if d.lyricWin != nil && !d.lyricWin.IsDestroyed() {
+		d.lyricWin.SetPosition(x, y)
+	}
+}
+
+// saveDesktopLyricWindow 松手时落盘位置与尺寸。
+func (d *desktop) saveDesktopLyricWindow(x, y, w, h int) error {
 	prefs, err := store.LoadPreferences(d.svc.st)
 	if err != nil {
 		prefs = store.DefaultPreferences()
 	}
+	prefs.DesktopLyricX = x
+	prefs.DesktopLyricY = y
 	prefs.DesktopLyricWidth = w
 	prefs.DesktopLyricHeight = h
-	if err := store.SavePreferences(d.svc.st, prefs); err != nil {
-		log.Printf("保存桌面歌词尺寸失败: %v", err)
+	return store.SavePreferences(d.svc.st, prefs)
+}
+
+// resetDesktopLyricWindow 由设置页「重置」调用：回到 900×160 并底部居中。
+func (d *desktop) resetDesktopLyricWindow() (int, int) {
+	d.winMu.Lock()
+	w, h := lyricsWidth, lyricsHeight
+	x, y := placeWindow(w, h, anchorBottomCenter)
+	if d.lyricWin != nil && !d.lyricWin.IsDestroyed() {
+		d.lyricWin.SetSize(w, h)
+		d.lyricWin.SetPosition(x, y)
 	}
+	d.winMu.Unlock()
+	if err := d.saveDesktopLyricWindow(x, y, w, h); err != nil {
+		log.Printf("保存桌面歌词窗口位置失败: %v", err)
+	}
+	return w, h
 }
 
 // applyGlobalShortcuts 重注册全局快捷键：先全部注销，再按启用开关与绑定表注册。
@@ -444,7 +602,12 @@ func (d *desktop) whenReady() {
 	trayAvailable.Store(true)
 	trayPtr.Store(tray)
 	tray.OnClick(d.showMain)
-	tray.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
+	tray.SetMenu(mygo.NewMenu(d.trayMenu()))
+}
+
+// trayMenu 是托盘菜单；桌面歌词锁定项随状态改文案，装配点只此一处。
+func (d *desktop) trayMenu() []*mygo.MenuItem {
+	return []*mygo.MenuItem{
 		{ID: "show", Label: "显示主窗口", Click: func(*mygo.MenuItem, *mygo.Window) { d.showMain() }},
 		{Type: mygo.MenuItemSeparator},
 		{ID: "toggle", Label: "播放 / 暂停", Click: func(*mygo.MenuItem, *mygo.Window) {
@@ -461,8 +624,32 @@ func (d *desktop) whenReady() {
 		}},
 		{Type: mygo.MenuItemSeparator},
 		{ID: "mini", Label: "迷你播放器", Click: func(*mygo.MenuItem, *mygo.Window) { d.toggleMini() }},
-		{ID: "lyrics", Label: "桌面歌词", Click: func(*mygo.MenuItem, *mygo.Window) { d.toggleDesktopLyrics() }},
+		{ID: "lyrics", Label: "打开/关闭桌面歌词", Click: func(*mygo.MenuItem, *mygo.Window) { d.toggleDesktopLyrics() }},
+		{ID: "lyriclock", Label: d.lyricLockLabel(), Click: func(*mygo.MenuItem, *mygo.Window) { d.toggleLyricLock() }},
 		{Type: mygo.MenuItemSeparator},
 		{ID: "quit", Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) { d.quit() }},
-	}))
+	}
+}
+
+func (d *desktop) refreshTrayMenu() {
+	if tray := trayPtr.Load(); tray != nil {
+		tray.SetMenu(mygo.NewMenu(d.trayMenu()))
+	}
+}
+
+func (d *desktop) lyricLockLabel() string {
+	if prefs, err := store.LoadPreferences(d.svc.st); err == nil && prefs.DesktopLyricLocked {
+		return "解锁桌面歌词"
+	}
+	return "锁定桌面歌词"
+}
+
+func (d *desktop) toggleLyricLock() {
+	locked := false
+	if prefs, err := store.LoadPreferences(d.svc.st); err == nil {
+		locked = prefs.DesktopLyricLocked
+	}
+	if err := d.setDesktopLyricLock(!locked); err != nil {
+		log.Printf("切换桌面歌词锁定失败: %v", err)
+	}
 }

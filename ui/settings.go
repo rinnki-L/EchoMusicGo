@@ -369,7 +369,7 @@ func (s *Shell) chooseLyricSkin(key string) {
 	}
 }
 
-// desktopLyricSection 是桌面歌词字号设置，调整后立即生效并落盘。
+// desktopLyricSection 是桌面歌词：字号、锁定与窗口尺寸，调整后立即生效并落盘。
 func (s *Shell) desktopLyricSection(c *ui.Context, k *settingsKit) {
 	k.row(c, "桌面歌词字号", "", func() {
 		v := float64(s.desktopLyricSize)
@@ -387,6 +387,22 @@ func (s *Shell) desktopLyricSection(c *ui.Context, k *settingsKit) {
 			}
 		}
 		ui.Text(c, strconv.Itoa(s.desktopLyricSize)).TextColor(c.Theme().TextMuted).FontSize(CaptionSize)
+	})
+	if s.deps.SetDesktopLyricLock != nil {
+		k.row(c, "锁定桌面歌词", "锁定后鼠标穿透，从托盘、全局快捷键或这里解锁", func() {
+			if settingSwitch(c, &s.desktopLyricLocked).Changed() {
+				s.setDesktopLyricLocked(s.desktopLyricLocked)
+			}
+		})
+	}
+	k.row(c, "桌面歌词窗口", "", func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, desktopLyricSizeLabel(s.desktopLyricWidth, s.desktopLyricHeight)).
+				FontSize(14).TextColor(c.Theme().TextMuted).SingleLine()
+			if pillButton(c, nil, "重置", c.Theme().SurfaceHover, c.Theme().Text).Clicked() {
+				s.resetDesktopLyricWindow()
+			}
+		})
 	})
 }
 

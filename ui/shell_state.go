@@ -481,11 +481,17 @@ type shellSettings struct {
 	fontOpen   bool
 	// desktopLyricSize 是桌面歌词主行字号（0=默认 30）；另外三项是浮窗的
 	// 下一行预览、加粗与对齐（0 居中 / 1 左 / 2 右）。
-	desktopLyricSize     int
-	desktopLyricNextLine bool
-	desktopLyricBold     bool
-	desktopLyricAlign    int
-	desktopLyricResizing bool
+	desktopLyricSize      int
+	desktopLyricNextLine  bool
+	desktopLyricBold      bool
+	desktopLyricAlign     int
+	desktopLyricWidth     int
+	desktopLyricHeight    int
+	desktopLyricResizing  bool
+	desktopLyricResizeDir int
+	desktopLyricLocked    bool
+	// desktopLyricLockNotice 是锁定后胶囊提示的截止时间；零值表示不显示。
+	desktopLyricLockNotice time.Time
 	// lyricSkin 是歌词皮肤 key（cover/mono/gold/teal/rose）；
 	// lyricSkinPick 是设置页分段控件下标。
 	lyricSkin     string

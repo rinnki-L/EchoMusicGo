@@ -71,6 +71,11 @@ type Preferences struct {
 	DesktopLyricAlign    int  `json:"desktop_lyric_align,omitempty"`
 	DesktopLyricWidth    int  `json:"desktop_lyric_width,omitempty"`
 	DesktopLyricHeight   int  `json:"desktop_lyric_height,omitempty"`
+	// DesktopLyricX/Y 是拖动后记住的窗口左上角；0/0 表示按默认底部居中落位。
+	DesktopLyricX int `json:"desktop_lyric_x,omitempty"`
+	DesktopLyricY int `json:"desktop_lyric_y,omitempty"`
+	// DesktopLyricLocked 是浮窗锁定（鼠标穿透，只能从托盘/快捷键/设置解锁）。
+	DesktopLyricLocked bool `json:"desktop_lyric_locked,omitempty"`
 	// LyricSkin 是歌词皮肤（空串/cover=跟随封面；mono/gold/teal/rose）。
 	LyricSkin string `json:"lyric_skin,omitempty"`
 	// 播放行为：启动恢复上次播放（默认开）、切歌淡入淡出（默认关）。
@@ -123,6 +128,9 @@ type preferencesWire struct {
 	DesktopLyricAlign       *int               `json:"desktop_lyric_align,omitempty"`
 	DesktopLyricWidth       *int               `json:"desktop_lyric_width,omitempty"`
 	DesktopLyricHeight      *int               `json:"desktop_lyric_height,omitempty"`
+	DesktopLyricX           *int               `json:"desktop_lyric_x,omitempty"`
+	DesktopLyricY           *int               `json:"desktop_lyric_y,omitempty"`
+	DesktopLyricLocked      *bool              `json:"desktop_lyric_locked,omitempty"`
 	LyricSkin               *string            `json:"lyric_skin,omitempty"`
 	PlaybackResume          *bool              `json:"playback_resume,omitempty"`
 	PlaybackFade            *bool              `json:"playback_fade,omitempty"`
@@ -229,10 +237,19 @@ func LoadPreferences(st *Store) (Preferences, error) {
 		prefs.DesktopLyricAlign = align
 	}
 	if wire.DesktopLyricWidth != nil {
-		prefs.DesktopLyricWidth = clampLyricDim(*wire.DesktopLyricWidth, 320, 1600)
+		prefs.DesktopLyricWidth = clampLyricDim(*wire.DesktopLyricWidth, 360, 1600)
 	}
 	if wire.DesktopLyricHeight != nil {
-		prefs.DesktopLyricHeight = clampLyricDim(*wire.DesktopLyricHeight, 160, 600)
+		prefs.DesktopLyricHeight = clampLyricDim(*wire.DesktopLyricHeight, 96, 600)
+	}
+	if wire.DesktopLyricX != nil {
+		prefs.DesktopLyricX = *wire.DesktopLyricX
+	}
+	if wire.DesktopLyricY != nil {
+		prefs.DesktopLyricY = *wire.DesktopLyricY
+	}
+	if wire.DesktopLyricLocked != nil {
+		prefs.DesktopLyricLocked = *wire.DesktopLyricLocked
 	}
 	if wire.LyricSkin != nil {
 		prefs.LyricSkin = *wire.LyricSkin

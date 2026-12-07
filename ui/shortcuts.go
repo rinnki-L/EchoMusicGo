@@ -36,6 +36,7 @@ const (
 	shortcutToggleNowPlaying
 	shortcutToggleMini
 	shortcutToggleDesktopLyrics
+	shortcutLockDesktopLyrics
 	shortcutShowMain
 )
 
@@ -61,6 +62,7 @@ var shortcutBindings = []struct {
 	{ui.Ctrl, ui.KeyDown, shortcutVolumeDown, "Ctrl+↓"},
 	{ui.Ctrl, ui.Key1, shortcutToggleMini, "Ctrl+1"},
 	{ui.Ctrl, ui.Key2, shortcutToggleDesktopLyrics, "Ctrl+2"},
+	{0, ui.KeyUnknown, shortcutLockDesktopLyrics, ""},
 	{ui.Ctrl, ui.KeyComma, shortcutOpenSettings, "Ctrl+,"},
 	{ui.Ctrl, ui.KeyK, shortcutCommandPalette, "Ctrl+K"},
 	{ui.Ctrl, ui.KeyQ, shortcutQuit, "Ctrl+Q"},
@@ -130,6 +132,8 @@ func shortcutActionName(a shortcutAction) string {
 		return "toggle_mini"
 	case shortcutToggleDesktopLyrics:
 		return "toggle_desktop_lyrics"
+	case shortcutLockDesktopLyrics:
+		return "lock_desktop_lyrics"
 	case shortcutShowMain:
 		return "show_main"
 	case shortcutQuit:
@@ -235,6 +239,8 @@ func shortcutActionLabel(a shortcutAction) string {
 		return "打开/关闭迷你播放器"
 	case shortcutToggleDesktopLyrics:
 		return "打开/关闭桌面歌词"
+	case shortcutLockDesktopLyrics:
+		return "锁定/解锁桌面歌词"
 	case shortcutShowMain:
 		return "显示主界面"
 	case shortcutQuit:
@@ -251,6 +257,8 @@ func (s *Shell) shortcutAvailable(a shortcutAction) bool {
 		return s.deps.ToggleMini != nil
 	case shortcutToggleDesktopLyrics:
 		return s.deps.ToggleDesktopLyrics != nil
+	case shortcutLockDesktopLyrics:
+		return s.deps.SetDesktopLyricLock != nil
 	}
 	return true
 }
@@ -270,10 +278,11 @@ func shortcutActionFor(mods ui.Modifiers, key ui.Key) shortcutAction {
 // 其余动作默认没有全局键，用户可自行录制；显示主界面沿用旧默认。
 func defaultGlobalShortcutMap() map[string]string {
 	return map[string]string{
-		"toggle_play": "CmdOrCtrl+Shift+Space",
-		"prev":        "CmdOrCtrl+Shift+Left",
-		"next":        "CmdOrCtrl+Shift+Right",
-		"show_main":   "CmdOrCtrl+Shift+M",
+		"toggle_play":         "CmdOrCtrl+Shift+Space",
+		"prev":                "CmdOrCtrl+Shift+Left",
+		"next":                "CmdOrCtrl+Shift+Right",
+		"show_main":           "CmdOrCtrl+Shift+M",
+		"lock_desktop_lyrics": "CmdOrCtrl+Alt+L",
 	}
 }
 
@@ -352,7 +361,9 @@ func (s *Shell) setGlobalShortcut(a shortcutAction, accelerator string) {
 		s.globalShortcuts = map[string]string{}
 	}
 	if accelerator == "" {
-		delete(s.globalShortcuts, name)
+		// 存空串而不是删键：它在偏好里明确表示「用户清空了这一条」，
+		// 新版默认值不会在下次启动时又把它注册回来。
+		s.globalShortcuts[name] = ""
 	} else {
 		s.globalShortcuts[name] = accelerator
 	}
@@ -523,6 +534,10 @@ func (s *Shell) performShortcut(action shortcutAction) {
 		if s.deps.ToggleDesktopLyrics != nil {
 			s.deps.ToggleDesktopLyrics()
 		}
+	case shortcutLockDesktopLyrics:
+		if s.deps.SetDesktopLyricLock != nil {
+			s.setDesktopLyricLocked(!s.desktopLyricLocked)
+		}
 	case shortcutShowMain:
 		if s.deps.ShowMain != nil {
 			s.deps.ShowMain()
@@ -532,6 +547,22 @@ func (s *Shell) performShortcut(action shortcutAction) {
 			s.deps.Quit()
 		}
 	}
+}
+
+// EnsureGlobalShortcutDefault 在偏好里完全没有某个动作的键时补上默认值
+// （用于本次版本新增的全局动作；用户保存过的映射不动）。
+func (s *Shell) EnsureGlobalShortcutDefault(name, accelerator string) {
+	if name == "" || accelerator == "" {
+		return
+	}
+	if s.globalShortcuts == nil {
+		s.globalShortcuts = map[string]string{}
+	}
+	if _, ok := s.globalShortcuts[name]; ok {
+		return
+	}
+	s.globalShortcuts[name] = accelerator
+	s.applyGlobalShortcuts()
 }
 
 // stepVolume 按步长调整音量并落盘，供音量快捷键与各处复用。
