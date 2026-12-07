@@ -431,6 +431,7 @@ func (s *Shell) deckSheet(c *ui.Context, pg deckPage, back bool, cover string,
 	white := ui.Hex("#ffffff")
 	card := ui.ButtonBase(c.Key(pg)).Height(deckDailyHeight).Radius(deckDailyRadius).
 		FocusRing(false).Label(deckName(pg)).TextColor(white)
+	card = s.cardEnter(c, card, fmt.Sprintf("deck-%d", pg))
 	hovered := card.Hovered() && !back
 	s.deckGrip(card, pg)
 	var accent ui.Color

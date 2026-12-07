@@ -312,6 +312,7 @@ func (s *Shell) homePlaylistCard(c *ui.Context, t *ui.Theme, card playlistcard.P
 	col := ui.Column(c).Width(width).Height(height).Padding(0).Gap(0)
 	hovered := col.Hovered()
 	col = col.OnClick(func() { s.openTopPlaylist(card) })
+	col = s.cardEnter(c, col, "home-playlist-"+card.ID)
 
 	col.Children(func() {
 		art := ui.Box(c).Size(width, width).Radius(CardRadius)

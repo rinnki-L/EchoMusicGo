@@ -78,7 +78,7 @@ func (s *Shell) npHeart(c *ui.Context, white ui.Color, count string) ui.Element 
 	}
 	b := ui.ButtonBase(c).Padding(0, 4).Radius(8).Label("收藏").Children(func() {
 		ui.Icon(c, icon).Size(14, 14).TextColor(col)
-		ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(col)
+		s.rollCount(c, label, 12, 500, col)
 	})
 	if b.Hovered() {
 		b = b.Background(white.Alpha(0.08))

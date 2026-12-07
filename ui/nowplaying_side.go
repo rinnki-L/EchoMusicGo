@@ -47,8 +47,8 @@ func (s *Shell) queueHead(c *ui.Context, st queueStyle, items []domain.SearchSon
 	}
 	left = max(left, 0)
 	ui.Row(c).FillWidth().Height(40).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, fmt.Sprintf("共 %d 首 · 接下来 %d 首", len(items), left)).
-			FontSize(13).TextColor(st.muted).Grow(1).MinWidth(0).SingleLine().
+		s.rollCount(c, fmt.Sprintf("共 %d 首 · 接下来 %d 首", len(items), left),
+			13, 400, st.muted).Grow(1).MinWidth(0).SingleLine().
 			Tooltip("拖动歌曲可调整顺序")
 		add := iconButtonColor(c, iconPlus, "添加歌单", "添加歌单到播放队列", st.text)
 		if s.queueAdding {
@@ -342,7 +342,7 @@ func (s *Shell) npCommentDrawer(c *ui.Context, w, h float32, white ui.Color) {
 				if s.commentTotal > 0 {
 					title = "评论 · " + strconv.FormatUint(s.commentTotal, 10)
 				}
-				ui.Text(c, title).FontSize(16).FontWeight(700).TextColor(white).Grow(1)
+				s.rollCount(c, title, 16, 700, white).Grow(1)
 				if iconButtonColor(c, iconClose, "关闭评论", "关闭评论", white.Alpha(0.8)).Clicked() {
 					s.npComments = false
 					s.refresh()

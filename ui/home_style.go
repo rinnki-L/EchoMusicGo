@@ -55,9 +55,16 @@ func (s *Shell) homeStyleSection(c *ui.Context, t *ui.Theme) {
 		ui.Grid(c).Columns(cols).GapX(20).GapY(28).Children(func() {
 			for i := 0; i < shown; i++ {
 				idx := i
-				s.songCard(c, t, s.styleRows[i], width, func() {
-					s.playRows(s.styleRows, idx)
-				})
+				song := s.styleRows[i]
+				s.cardEnter(c, s.contentCard(c, t, ContentCard{
+					Title:    song.Title,
+					Subtitle: song.Artists,
+					CoverURL: song.Song.CoverURL,
+					Width:    width,
+					Cover:    CoverCard,
+					Playing:  song.Song.ID != "" && song.Song.ID == s.currentSongID(),
+					OnClick:  func() { s.playRows(s.styleRows, idx) },
+				}), "home-style-"+song.Song.ID+"\x00"+song.Title)
 			}
 		})
 	})

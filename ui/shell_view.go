@@ -3,6 +3,7 @@ package ui
 import (
 	"log"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -114,6 +115,7 @@ func (s *Shell) navigate(p page) {
 // 免得把栈里还该保留的层级一起清掉。
 func (s *Shell) switchPage(p page) {
 	s.page = p
+	s.resetCardEntrance()
 	s.notice = ""
 	switch p {
 	case pageHome, pageDaily, pageCharts:
@@ -202,8 +204,14 @@ func (s *Shell) sidebar(c *ui.Context) {
 	if s.sidebarCollapsed {
 		pad = 8
 	}
-	sidebar := ui.Column(c).Width(width).FillHeight().Padding(pad).Gap(6).
-		Background(s.pal.sidebar).DragWindow()
+	sidebar := ui.Column(c).Key("sidebar").Width(width).FillHeight().Padding(pad).Gap(6)
+	// 切歌/切页时底色（随封面强调色变化）700ms 渐变，不硬切。
+	sideBg := s.pal.sidebar
+	if motionEnabled {
+		sideBg = sidebar.AnimateColor("bg", s.pal.sidebar,
+			ui.Animation{Duration: 700 * time.Millisecond, Ease: ui.EaseInOut})
+	}
+	sidebar.Background(sideBg).DragWindow()
 	sidebar.Children(func() {
 		// 顶部不设品牌区：搜索框与折叠按钮同一行，和下方导航行共用
 		// 14px 侧边距与 6px 行距，视觉起点与内容区标题栏对齐。
@@ -266,10 +274,10 @@ func (s *Shell) sidebar(c *ui.Context) {
 				top := scrollFadeAmount(s.navScroll.Y, 0, 16)
 				bottom := scrollFadeAmount(s.navScroll.MaxY-s.navScroll.Y, 0, 16)
 				if top > 0 {
-					scrollEdge(c, s.pal.sidebar, false).Opacity(top)
+					scrollEdge(c, sideBg, false).Opacity(top)
 				}
 				if bottom > 0 {
-					scrollEdge(c, s.pal.sidebar, true).Opacity(bottom)
+					scrollEdge(c, sideBg, true).Opacity(bottom)
 				}
 			}
 		})
@@ -318,7 +326,14 @@ func (s *Shell) contentArea(c *ui.Context) {
 	// 左右留白 32（Theme.qml:92/99）。
 	// Cloudy 的主区是平铺的页面底色；播放栏浮在底部，所以内容给
 	// 84+12 的底部留白，滚动内容可以从它下面经过。
-	panel := ui.Box(c).Fill().Grow(1).Background(s.pal.bg)
+	panel := ui.Box(c).Key("content-panel").Fill().Grow(1)
+	// 切歌/切页时内容区底色跟着强调色 700ms 渐变。
+	bg := s.pal.bg
+	if motionEnabled {
+		bg = panel.AnimateColor("bg", s.pal.bg,
+			ui.Animation{Duration: 700 * time.Millisecond, Ease: ui.EaseInOut})
+	}
+	panel.Background(bg)
 	panel.Padding(20, PageInset, 84+12, PageInset).Gap(10).Children(func() {
 		switch s.page {
 		case pageHome:
