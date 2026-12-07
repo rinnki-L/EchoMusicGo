@@ -22,13 +22,13 @@ func TestDecideClose(t *testing.T) {
 	}
 }
 
-// 默认行为必须是「关主窗留在托盘」：偏好缺省值 true 时走隐藏。
-func TestDecideCloseDefaultHides(t *testing.T) {
-	if !store.DefaultPreferences().CloseToTray {
-		t.Fatal("store 的缺省偏好必须开启关闭到托盘")
+// 默认行为是「关主窗即退出」：首次关闭由主窗询问并记住选择。
+func TestDecideCloseDefaultQuits(t *testing.T) {
+	if store.DefaultPreferences().CloseToTray {
+		t.Fatal("store 的缺省偏好应关闭关闭到托盘")
 	}
-	if got := decideClose(store.DefaultPreferences().CloseToTray); got != closeToTray {
-		t.Fatalf("默认偏好应隐藏到托盘，得到 %v", got)
+	if got := decideClose(store.DefaultPreferences().CloseToTray); got != closeQuit {
+		t.Fatalf("默认偏好应直接退出，得到 %v", got)
 	}
 }
 

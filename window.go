@@ -12,6 +12,7 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -31,6 +32,8 @@ type desktop struct {
 	miniWin       *mygo.Window
 	lyricWin      *mygo.Window
 	newMainWindow func()
+	// closePrompting 防止首次关窗提示被重复点出。
+	closePrompting atomic.Bool
 }
 
 func newDesktop(svc *appServices) *desktop { return &desktop{svc: svc} }
@@ -200,8 +203,8 @@ func (d *desktop) quit() {
 func (d *desktop) closeToTrayPref() bool {
 	prefs, err := store.LoadPreferences(d.svc.st)
 	if err != nil {
-		// 读不到偏好按缺省值（开启）处理，但托盘不可用时仍然退出。
-		return trayAvailable.Load()
+		// 读不到偏好按缺省值（直接关闭）处理，但托盘不可用时仍然退出。
+		return false
 	}
 	return effectiveCloseToTray(prefs.CloseToTray, trayAvailable.Load())
 }
@@ -211,6 +214,12 @@ func (d *desktop) closeToTrayPref() bool {
 func (d *desktop) handleMainClose() bool {
 	if quitting.Load() {
 		return false // 退出流程中：放行默认关闭
+	}
+	// 第一次关闭且托盘可用：让用户选择「最小化到托盘 / 直接关闭」，并记住。
+	if trayAvailable.Load() {
+		if prefs, err := store.LoadPreferences(d.svc.st); err == nil && !prefs.CloseChoiceMade {
+			return d.promptCloseChoice()
+		}
 	}
 	switch decideClose(d.closeToTrayPref()) {
 	case closeToTray:
@@ -222,6 +231,53 @@ func (d *desktop) handleMainClose() bool {
 		// 不拦截：本次关闭照常销毁主窗，quit 负责停播放器并结束进程。
 		d.quit()
 		return false
+	}
+}
+
+// promptCloseChoice 弹出首次关窗询问；先拦下本次关闭，选择后隐藏或退出。
+// 对话框在后台跑（Dialog.Message 会 post 到主线程再等待），避免卡住 OnClose。
+func (d *desktop) promptCloseChoice() bool {
+	if !d.closePrompting.CompareAndSwap(false, true) {
+		return true
+	}
+	go func() {
+		defer d.closePrompting.Store(false)
+		res, err := mygo.Dialog.Message(mygo.MessageOptions{
+			Type:               mygo.MessageQuestion,
+			Title:              "关闭窗口",
+			Message:            "关闭主窗口时怎么处理？",
+			Detail:             "选择后会记住，可在设置里修改。",
+			Buttons:            []string{"最小化到托盘", "直接关闭"},
+			DefaultButton:      0,
+			CancelButton:       0,
+			DestructiveButtons: []int{1},
+		})
+		minimize := err != nil || res.Button != 1
+		d.saveCloseChoice(minimize)
+		if minimize {
+			if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
+				w.Hide()
+			}
+			return
+		}
+		d.quit()
+	}()
+	return true
+}
+
+// saveCloseChoice 记住首次关窗的选择，并同步设置页开关。
+func (d *desktop) saveCloseChoice(toTray bool) {
+	prefs, err := store.LoadPreferences(d.svc.st)
+	if err != nil {
+		prefs = store.DefaultPreferences()
+	}
+	prefs.CloseToTray = toTray
+	prefs.CloseChoiceMade = true
+	if err := store.SavePreferences(d.svc.st, prefs); err != nil {
+		log.Printf("保存关窗选择失败: %v", err)
+	}
+	if d.app != nil {
+		d.app.SetCloseToTray(toTray)
 	}
 }
 

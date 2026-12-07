@@ -248,14 +248,13 @@ func TestSettingsCloseToTrayReadsPersistedFalse(t *testing.T) {
 	}
 }
 
-// 读取失败按缺省（开启）显示，与 main.go 的关闭行为保持一致，
-// 不能出现「界面显示关、实际却留在托盘」。
-func TestSettingsCloseToTrayLoadErrorDefaultsOn(t *testing.T) {
+// 读取失败按缺省（关闭）显示，与 main.go 的关闭行为保持一致。
+func TestSettingsCloseToTrayLoadErrorDefaultsOff(t *testing.T) {
 	s := newTestShell(ShellDeps{
-		LoadCloseToTray: func() (bool, error) { return false, errors.New("磁盘只读") },
+		LoadCloseToTray: func() (bool, error) { return true, errors.New("磁盘只读") },
 	})
-	if !s.closeToTray {
-		t.Fatal("读取失败应显示为开启（缺省值）")
+	if s.closeToTray {
+		t.Fatal("读取失败应显示为关闭（缺省值）")
 	}
 }
 

@@ -1043,7 +1043,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		LoadCloseToTray: func() (bool, error) {
 			prefs, err := store.LoadPreferences(st)
 			if err != nil {
-				return true, err
+				return false, err
 			}
 			return prefs.CloseToTray, nil
 		},
@@ -1053,6 +1053,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				prefs = store.DefaultPreferences()
 			}
 			prefs.CloseToTray = on
+			prefs.CloseChoiceMade = true
 			return store.SavePreferences(st, prefs)
 		},
 		Update: updater,

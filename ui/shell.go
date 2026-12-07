@@ -675,7 +675,7 @@ func NewShell(deps ShellDeps) *Shell {
 	}
 	// 关闭到托盘默认开启：读取失败也按开启显示，与实际关闭行为一致
 	// （main.go 读不到偏好时同样按开启处理）。
-	s.closeToTray = true
+	s.closeToTray = false
 	if deps.LoadCloseToTray != nil {
 		if on, err := deps.LoadCloseToTray(); err == nil {
 			s.closeToTray = on

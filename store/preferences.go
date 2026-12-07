@@ -15,13 +15,13 @@ var errNilStore = errors.New("store: 缺少存储")
 // PreferencesFile 是偏好的数据集名。
 const PreferencesFile = "preferences"
 
-// 偏好缺省值。音量默认满格，音质默认标准档，播放模式默认顺序，
-// 关闭主窗默认留在托盘。
+// 偏好缺省值。音量默认满格，音质默认标准档，播放模式默认顺序；
+// 关闭主窗默认直接退出（首次关闭时由主窗询问用户选择并记住）。
 const (
 	defaultVolume      = 1.0
 	defaultQuality     = "standard"
 	defaultPlayMode    = "sequence"
-	defaultCloseToTray = true
+	defaultCloseToTray = false
 )
 
 // 播放模式取值，与 services.PlayMode* / ui.PlayMode* 逐字一致。
@@ -35,8 +35,7 @@ const (
 
 // Preferences 是用户可调设置。字段越少越稳定：新增字段时保持零值可解释。
 //
-// CloseToTray 的零值是 false，但缺省值是 true：零值 Preferences{} 表示
-// 「用户显式关掉了」，文件里缺这个键才取缺省值（见 preferencesWire）。
+// CloseToTray 的零值是 false，与缺省值一致；文件里缺这个键时也按 false。
 type Preferences struct {
 	Volume      float64 `json:"volume"`
 	Quality     string  `json:"quality"`
@@ -44,6 +43,8 @@ type Preferences struct {
 	LastPage    string  `json:"last_page,omitempty"`
 	PlayMode    string  `json:"play_mode"`
 	CloseToTray bool    `json:"close_to_tray"`
+	// CloseChoiceMade 记录用户是否已在首次关窗时选择过「关闭/托盘」。
+	CloseChoiceMade bool `json:"close_choice_made,omitempty"`
 	// ThemeAccent 是「外观」里用户选的强调色（#rrggbb；空串=用封面色或默认色）。
 	// 老文件没有该键时留空，无需迁移。
 	ThemeAccent string `json:"theme_accent,omitempty"`
@@ -99,6 +100,7 @@ type preferencesWire struct {
 	LastPage             *string            `json:"last_page,omitempty"`
 	PlayMode             *string            `json:"play_mode,omitempty"`
 	CloseToTray          *bool              `json:"close_to_tray,omitempty"`
+	CloseChoiceMade      *bool              `json:"close_choice_made,omitempty"`
 	ThemeAccent          *string            `json:"theme_accent,omitempty"`
 	SidebarWidth         *int               `json:"sidebar_width,omitempty"`
 	NpScene              *int               `json:"np_scene,omitempty"`
@@ -168,6 +170,9 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.CloseToTray != nil {
 		prefs.CloseToTray = *wire.CloseToTray
+	}
+	if wire.CloseChoiceMade != nil {
+		prefs.CloseChoiceMade = *wire.CloseChoiceMade
 	}
 	if wire.ThemeAccent != nil {
 		prefs.ThemeAccent = *wire.ThemeAccent

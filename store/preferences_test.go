@@ -105,16 +105,16 @@ func TestPreferencesCorruptFileFails(t *testing.T) {
 	}
 }
 
-// 关闭到托盘默认开启：老版本偏好文件里没有这个键时不能变成 false，
-// 否则升级后第一次关主窗就直接退出。
-func TestCloseToTrayDefaultsOn(t *testing.T) {
+// 关闭到托盘默认关闭：首次关窗由主窗询问用户，未选择前不应偷偷留在托盘。
+// 旧版本偏好文件缺少这两个键时同样按关闭处理。
+func TestCloseToTrayDefaultsOff(t *testing.T) {
 	st := openTemp(t)
 	prefs, err := LoadPreferences(st)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !prefs.CloseToTray {
-		t.Fatal("缺省偏好应开启关闭到托盘")
+	if prefs.CloseToTray || prefs.CloseChoiceMade {
+		t.Fatalf("缺省偏好应关闭且未做过选择，得到 %+v", prefs)
 	}
 
 	// 模拟旧版本写出的文件：只有音量与音质。
@@ -126,11 +126,28 @@ func TestCloseToTrayDefaultsOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !prefs.CloseToTray {
-		t.Fatalf("旧偏好文件缺键时应回落开启，得到 %+v", prefs)
+	if prefs.CloseToTray || prefs.CloseChoiceMade {
+		t.Fatalf("旧偏好文件缺键时应回落关闭，得到 %+v", prefs)
 	}
 	if prefs.Volume != 0.5 || prefs.Quality != "higher" {
 		t.Fatalf("旧字段读取错误: %+v", prefs)
+	}
+}
+
+func TestCloseChoiceRoundTrip(t *testing.T) {
+	st := openTemp(t)
+	prefs := DefaultPreferences()
+	prefs.CloseToTray = true
+	prefs.CloseChoiceMade = true
+	if err := SavePreferences(st, prefs); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.CloseToTray || !got.CloseChoiceMade {
+		t.Fatalf("关窗选择未持久化: %+v", got)
 	}
 }
 

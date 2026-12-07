@@ -586,6 +586,12 @@ func (s *Shell) traySection(c *ui.Context, k *settingsKit) {
 	})
 }
 
+// SetCloseToTray 由接线层在首次关窗选择后同步开关显示。
+func (s *Shell) SetCloseToTray(on bool) {
+	s.closeToTray = on
+	s.refresh()
+}
+
 // setCloseToTray 应用并保存开关；失败只提示，不改变已显示的状态。
 func (s *Shell) setCloseToTray(on bool) {
 	s.closeToTray = on
