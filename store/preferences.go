@@ -69,55 +69,66 @@ type Preferences struct {
 	DesktopLyricNextLine bool `json:"desktop_lyric_next_line"`
 	DesktopLyricBold     bool `json:"desktop_lyric_bold"`
 	DesktopLyricAlign    int  `json:"desktop_lyric_align,omitempty"`
+	DesktopLyricWidth    int  `json:"desktop_lyric_width,omitempty"`
+	DesktopLyricHeight   int  `json:"desktop_lyric_height,omitempty"`
 	// LyricSkin 是歌词皮肤（空串/cover=跟随封面；mono/gold/teal/rose）。
 	LyricSkin string `json:"lyric_skin,omitempty"`
 	// 播放行为：启动恢复上次播放（默认开）、切歌淡入淡出（默认关）。
 	PlaybackResume bool `json:"playback_resume"`
 	PlaybackFade   bool `json:"playback_fade,omitempty"`
-	// ShortcutOverrides 是窗口快捷键自定义：动作名 → 按键标签。
+	// ShortcutOverrides 是窗口快捷键自定义：动作名 → 编码后的按键。
 	ShortcutOverrides map[string]string `json:"shortcut_overrides,omitempty"`
+	// GlobalShortcutsEnabled 控制全局快捷键是否注册（默认开启）；
+	// GlobalShortcutOverrides 是动作名 → MyGo 加速器。
+	GlobalShortcutsEnabled  bool              `json:"global_shortcuts_enabled"`
+	GlobalShortcutOverrides map[string]string `json:"global_shortcut_overrides,omitempty"`
 }
 
 // DefaultPreferences 返回缺省偏好。
 func DefaultPreferences() Preferences {
 	return Preferences{
-		Volume:               defaultVolume,
-		Quality:              defaultQuality,
-		PlayMode:             defaultPlayMode,
-		CloseToTray:          defaultCloseToTray,
-		PlaybackResume:       true,
-		DesktopLyricNextLine: true,
-		DesktopLyricBold:     true,
+		Volume:                 defaultVolume,
+		Quality:                defaultQuality,
+		PlayMode:               defaultPlayMode,
+		CloseToTray:            defaultCloseToTray,
+		PlaybackResume:         true,
+		DesktopLyricNextLine:   true,
+		DesktopLyricBold:       true,
+		GlobalShortcutsEnabled: true,
 	}
 }
 
 // preferencesWire 用指针区分「文件里没有这个字段」与「显式写成 0/空串/false」：
 // 前者套缺省值，后者尊重用户选择（例如静音 volume=0、关掉关闭到托盘）。
 type preferencesWire struct {
-	Volume               *float64           `json:"volume"`
-	Quality              *string            `json:"quality"`
-	Theme                *string            `json:"theme,omitempty"`
-	LastPage             *string            `json:"last_page,omitempty"`
-	PlayMode             *string            `json:"play_mode,omitempty"`
-	CloseToTray          *bool              `json:"close_to_tray,omitempty"`
-	CloseChoiceMade      *bool              `json:"close_choice_made,omitempty"`
-	ThemeAccent          *string            `json:"theme_accent,omitempty"`
-	SidebarWidth         *int               `json:"sidebar_width,omitempty"`
-	NpScene              *int               `json:"np_scene,omitempty"`
-	NpStageStyle         *int               `json:"np_stage_style,omitempty"`
-	NpSparks             *bool              `json:"np_sparks,omitempty"`
-	GlassOff             *bool              `json:"glass_off,omitempty"`
-	MotionLevel          *int               `json:"motion_level,omitempty"`
-	FontFamily           *string            `json:"font_family,omitempty"`
-	PlaylistSort         *int               `json:"playlist_sort,omitempty"`
-	DesktopLyricSize     *int               `json:"desktop_lyric_size,omitempty"`
-	DesktopLyricNextLine *bool              `json:"desktop_lyric_next_line,omitempty"`
-	DesktopLyricBold     *bool              `json:"desktop_lyric_bold,omitempty"`
-	DesktopLyricAlign    *int               `json:"desktop_lyric_align,omitempty"`
-	LyricSkin            *string            `json:"lyric_skin,omitempty"`
-	PlaybackResume       *bool              `json:"playback_resume,omitempty"`
-	PlaybackFade         *bool              `json:"playback_fade,omitempty"`
-	ShortcutOverrides    *map[string]string `json:"shortcut_overrides,omitempty"`
+	Volume                  *float64           `json:"volume"`
+	Quality                 *string            `json:"quality"`
+	Theme                   *string            `json:"theme,omitempty"`
+	LastPage                *string            `json:"last_page,omitempty"`
+	PlayMode                *string            `json:"play_mode,omitempty"`
+	CloseToTray             *bool              `json:"close_to_tray,omitempty"`
+	CloseChoiceMade         *bool              `json:"close_choice_made,omitempty"`
+	ThemeAccent             *string            `json:"theme_accent,omitempty"`
+	SidebarWidth            *int               `json:"sidebar_width,omitempty"`
+	NpScene                 *int               `json:"np_scene,omitempty"`
+	NpStageStyle            *int               `json:"np_stage_style,omitempty"`
+	NpSparks                *bool              `json:"np_sparks,omitempty"`
+	GlassOff                *bool              `json:"glass_off,omitempty"`
+	MotionLevel             *int               `json:"motion_level,omitempty"`
+	FontFamily              *string            `json:"font_family,omitempty"`
+	PlaylistSort            *int               `json:"playlist_sort,omitempty"`
+	DesktopLyricSize        *int               `json:"desktop_lyric_size,omitempty"`
+	DesktopLyricNextLine    *bool              `json:"desktop_lyric_next_line,omitempty"`
+	DesktopLyricBold        *bool              `json:"desktop_lyric_bold,omitempty"`
+	DesktopLyricAlign       *int               `json:"desktop_lyric_align,omitempty"`
+	DesktopLyricWidth       *int               `json:"desktop_lyric_width,omitempty"`
+	DesktopLyricHeight      *int               `json:"desktop_lyric_height,omitempty"`
+	LyricSkin               *string            `json:"lyric_skin,omitempty"`
+	PlaybackResume          *bool              `json:"playback_resume,omitempty"`
+	PlaybackFade            *bool              `json:"playback_fade,omitempty"`
+	ShortcutOverrides       *map[string]string `json:"shortcut_overrides,omitempty"`
+	GlobalShortcutsEnabled  *bool              `json:"global_shortcuts_enabled,omitempty"`
+	GlobalShortcutOverrides *map[string]string `json:"global_shortcut_overrides,omitempty"`
 }
 
 // NormalizePlayMode 收敛到四种取值；空串与未知值回落顺序播放。
@@ -217,6 +228,12 @@ func LoadPreferences(st *Store) (Preferences, error) {
 		}
 		prefs.DesktopLyricAlign = align
 	}
+	if wire.DesktopLyricWidth != nil {
+		prefs.DesktopLyricWidth = clampLyricDim(*wire.DesktopLyricWidth, 320, 1600)
+	}
+	if wire.DesktopLyricHeight != nil {
+		prefs.DesktopLyricHeight = clampLyricDim(*wire.DesktopLyricHeight, 160, 600)
+	}
 	if wire.LyricSkin != nil {
 		prefs.LyricSkin = *wire.LyricSkin
 	}
@@ -228,6 +245,12 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.ShortcutOverrides != nil {
 		prefs.ShortcutOverrides = *wire.ShortcutOverrides
+	}
+	if wire.GlobalShortcutsEnabled != nil {
+		prefs.GlobalShortcutsEnabled = *wire.GlobalShortcutsEnabled
+	}
+	if wire.GlobalShortcutOverrides != nil {
+		prefs.GlobalShortcutOverrides = *wire.GlobalShortcutOverrides
 	}
 	return prefs, nil
 }
@@ -243,6 +266,20 @@ func SavePreferences(st *Store, prefs Preferences) error {
 	prefs.PlayMode = NormalizePlayMode(prefs.PlayMode)
 	prefs.Volume = clampVolume(prefs.Volume)
 	return st.Write(PreferencesFile, prefs, false)
+}
+
+// clampLyricDim 收敛桌面歌词窗口尺寸；非法/0 表示用默认。
+func clampLyricDim(v, lo, hi int) int {
+	if v <= 0 {
+		return 0
+	}
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
 }
 
 // clampVolume 把音量收敛到 [0,1]；越界值不报错，避免坏配置让播放不可用。

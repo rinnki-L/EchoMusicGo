@@ -317,3 +317,37 @@ func TestNormalizePlayModeStore(t *testing.T) {
 		}
 	}
 }
+
+func TestGlobalShortcutPreferencesRoundTrip(t *testing.T) {
+	st := openTemp(t)
+	prefs := DefaultPreferences()
+	prefs.GlobalShortcutsEnabled = false
+	prefs.GlobalShortcutOverrides = map[string]string{"toggle_play": "Ctrl+Alt+Space"}
+	if err := SavePreferences(st, prefs); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.GlobalShortcutsEnabled || got.GlobalShortcutOverrides["toggle_play"] != "Ctrl+Alt+Space" {
+		t.Fatalf("全局快捷键未往返: %+v", got)
+	}
+}
+
+func TestDesktopLyricWindowSizeClamped(t *testing.T) {
+	st := openTemp(t)
+	prefs := DefaultPreferences()
+	prefs.DesktopLyricWidth = 10
+	prefs.DesktopLyricHeight = 9999
+	if err := SavePreferences(st, prefs); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.DesktopLyricWidth != 320 || got.DesktopLyricHeight != 600 {
+		t.Fatalf("尺寸未收敛: %dx%d", got.DesktopLyricWidth, got.DesktopLyricHeight)
+	}
+}
