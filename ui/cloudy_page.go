@@ -200,12 +200,8 @@ func cloudySkeletonRowsLabeled(c *ui.Context, s cloudyShimmer, n int, label stri
 	})
 }
 
-// cloudySkeletonCards 是卡片网格的骨架：方形封面 + 两行文字，宽 150 与
+// cloudySkeletonCardsLabeled 是卡片网格的骨架：方形封面 + 两行文字，宽 150 与
 // contentCard 的默认卡宽一致，加载完成时布局不跳。
-func cloudySkeletonCards(c *ui.Context, s cloudyShimmer, n int) {
-	cloudySkeletonCardsLabeled(c, s, n, "")
-}
-
 func cloudySkeletonCardsLabeled(c *ui.Context, s cloudyShimmer, n int, label string) {
 	row := ui.Row(c).FillWidth().Wrap().Gap(10)
 	if label != "" {

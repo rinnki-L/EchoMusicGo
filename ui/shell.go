@@ -558,8 +558,6 @@ type Shell struct {
 
 	shellDiag
 
-	shellAccountSecurity
-
 	shellPlayerBar
 
 	shellLogin

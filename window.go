@@ -184,13 +184,7 @@ func (d *desktop) toggleDesktopLyrics() {
 	d.applyLyricLockLocked()
 }
 
-// applyLyricLock 把当前锁定状态重新应用到这个歌词窗。
-func (d *desktop) applyLyricLock() {
-	d.winMu.Lock()
-	defer d.winMu.Unlock()
-	d.applyLyricLockLocked()
-}
-
+// applyLyricLockLocked 把当前锁定状态重新应用到这个歌词窗（假定已持锁）。
 func (d *desktop) applyLyricLockLocked() {
 	prefs, err := store.LoadPreferences(d.svc.st)
 	locked := false
@@ -494,16 +488,6 @@ func (d *desktop) desktopLyricPosition() (int, int) {
 		return 0, 0
 	}
 	return d.lyricWin.Position()
-}
-
-// desktopLyricSize 返回歌词窗内容尺寸。
-func (d *desktop) desktopLyricSize() (int, int) {
-	d.winMu.Lock()
-	defer d.winMu.Unlock()
-	if d.lyricWin == nil || d.lyricWin.IsDestroyed() {
-		return 0, 0
-	}
-	return d.lyricWin.Size()
 }
 
 // moveDesktopLyrics 由左/上边缩放逐帧调用，同时改位置。

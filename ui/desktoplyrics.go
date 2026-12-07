@@ -460,7 +460,7 @@ func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, nex
 					if look.edge.A > 0 {
 						txt = txt.TextStroke(edgeWidth, look.edge)
 					}
-					txt = txt.Translate(moveMain, 0)
+					txt.Translate(moveMain, 0)
 				} else {
 					// 有逐字片段：已唱的字实色加粗，未唱的字暗色。
 					rt := ui.RichText(c,
@@ -470,7 +470,7 @@ func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, nex
 					if look.edge.A > 0 {
 						rt = rt.TextStroke(edgeWidth, look.edge)
 					}
-					rt = rt.Translate(moveMain, 0)
+					rt.Translate(moveMain, 0)
 				}
 				renderSecondary := func(text string, at ui.Align, shift float32) {
 					under := ui.Text(c, text).FontSize(nextSize).TextAlign(at).MaxLines(1).
@@ -478,7 +478,7 @@ func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, nex
 					if look.edge.A > 0 {
 						under = under.TextStroke(max(float32(1), nextSize*0.05), look.edge)
 					}
-					under = under.Translate(shift, 0)
+					under.Translate(shift, 0)
 				}
 				if translation != "" {
 					renderSecondary(translation, align, moveTranslation)
@@ -1099,30 +1099,11 @@ func desktopLyricSizeLabel(w, h int) string {
 
 // 桌面歌词工具条图标（24×24 viewBox，与全仓同一套描边）。
 var (
-	iconLyricPalette = iconSVG(`<circle cx="12" cy="12" r="9"/>` +
-		`<circle cx="8.5" cy="9" r="1.2" fill="currentColor" stroke="none"/>` +
-		`<circle cx="15.5" cy="9" r="1.2" fill="currentColor" stroke="none"/>` +
-		`<circle cx="12" cy="15.5" r="1.2" fill="currentColor" stroke="none"/>`)
-	iconNextLine  = iconSVG(`<path d="M4 8h16M4 14h10"/>`)
-	iconBold      = iconSVG(`<path d="M7 4h6a4 4 0 0 1 0 8H7z"/><path d="M7 12h7a4 4 0 0 1 0 8H7z"/>`)
 	iconLyricLock = iconSVG(`<rect x="5" y="10" width="14" height="10" rx="2"/>` +
 		`<path d="M8 10V7a4 4 0 0 1 8 0v3"/>`)
 	iconLyricUnlock = iconSVG(`<rect x="5" y="10" width="14" height="10" rx="2"/>` +
 		`<path d="M8 10V7a4 4 0 0 1 7.5-1.5"/>`)
-	iconAlignL = iconSVG(`<path d="M4 6h16M4 12h10M4 18h16"/>`)
-	iconAlignC = iconSVG(`<path d="M4 6h16M7 12h10M4 18h16"/>`)
-	iconAlignR = iconSVG(`<path d="M4 6h16M10 12h10M4 18h16"/>`)
 )
-
-func lyricAlignIcon(align int) *ui.SVG {
-	switch align {
-	case 1:
-		return iconAlignL
-	case 2:
-		return iconAlignR
-	}
-	return iconAlignC
-}
 
 const (
 	desktopLyricDefaultWidth  = 900

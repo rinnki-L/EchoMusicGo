@@ -195,7 +195,7 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 					Duration: 600 * time.Millisecond, Bounce: 0.1,
 				}})
 				if on && focusChanged {
-					fk = b.Jump("focus", 0)
+					b.Jump("focus", 0)
 					fk = b.AnimateTo("focus", 1, ui.Animation{Spring: ui.SpringOptions{
 						Duration: 600 * time.Millisecond, Bounce: 0.1,
 					}})

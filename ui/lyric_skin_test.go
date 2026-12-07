@@ -57,7 +57,7 @@ func TestLyricSkinColors(t *testing.T) {
 		t.Fatal("cover 不应指定固定高亮色")
 	}
 	// mono 用明度区分已唱/未唱。
-	if col, ok := lyricSkinSungColor("mono", white); !ok || col.A == 0 || col.A >= 255 {
+	if col, ok := lyricSkinSungColor("mono", white); !ok || col.A == 0 || col.A == 255 {
 		t.Fatalf("mono 高亮色 = %v, 应半透明", col)
 	}
 	// 固定色皮肤给出不透明颜色，深浅主题各一套。

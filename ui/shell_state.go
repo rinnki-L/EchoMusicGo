@@ -571,26 +571,6 @@ type shellDiag struct {
 	exportBusy   bool
 }
 
-// shellAccountSecurity 收纳 Shell 中「设置：账号与安全」领域的字段（匿名嵌入，s.field 访问不变）。
-type shellAccountSecurity struct {
-	// --- 设置：账号与安全 ---
-	devices           []DeviceSession
-	deviceState       searchState
-	deviceErr         string
-	deviceGen         uint64
-	deviceKickConfirm string
-	deviceKickBusy    bool
-	profileName       string
-	profileSignature  string
-	profileBirthday   string
-	profileBusy       bool
-	profileGen        uint64
-	avatarPath        string
-	avatarFile        string
-	avatarBusy        bool
-	avatarGen         uint64
-}
-
 // shellPlayerBar 收纳 Shell 中「播放栏」领域的字段（匿名嵌入，s.field 访问不变）。
 type shellPlayerBar struct {
 	// --- 播放栏 ---
