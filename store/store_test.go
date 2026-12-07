@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 )
 
 func openTemp(t *testing.T) *Store {
@@ -152,5 +153,42 @@ func TestOpenCreatesDirWith0700(t *testing.T) {
 	}
 	if info.Mode().Perm() != 0o700 {
 		t.Fatalf("目录权限 %o，期望 700", info.Mode().Perm())
+	}
+}
+
+// 内容未变时不重写文件（定时保存同一份播放现场最省）；内容变化时必须写。
+func TestWriteSkipsUnchangedContent(t *testing.T) {
+	st := openTemp(t)
+	v := map[string]any{"a": 1, "b": "x"}
+	if err := st.Write(DeviceFile, v, false); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(st.Dir(), DeviceFile+".json")
+	i1, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(15 * time.Millisecond)
+	if err := st.Write(DeviceFile, v, false); err != nil {
+		t.Fatal(err)
+	}
+	i2, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !i1.ModTime().Equal(i2.ModTime()) {
+		t.Fatalf("内容未变却重写了文件: %v -> %v", i1.ModTime(), i2.ModTime())
+	}
+	v["a"] = 2
+	time.Sleep(15 * time.Millisecond)
+	if err := st.Write(DeviceFile, v, false); err != nil {
+		t.Fatal(err)
+	}
+	i3, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i3.ModTime().Equal(i2.ModTime()) {
+		t.Fatal("内容变化却没有写文件")
 	}
 }

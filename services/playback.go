@@ -400,6 +400,18 @@ func (q *Queue) Items() []domain.SearchSong {
 	return out
 }
 
+// Summaries 一次性拷贝出队列歌曲摘要（存档用）。相比 Items() 全量拷贝
+// []SearchSong 再逐首抽 SongSummary，这里在锁内直接产出目标切片，只复制一次。
+func (q *Queue) Summaries() []domain.SongSummary {
+	q.mu.RLock()
+	defer q.mu.RUnlock()
+	out := make([]domain.SongSummary, len(q.items))
+	for i := range q.items {
+		out[i] = q.items[i].SongSummary
+	}
+	return out
+}
+
 // Append 追加曲目；空队列追加后当前索引指向第一首。随机模式的已播集合
 // 不清空（新追加的曲目自然属于未播集合）。
 func (q *Queue) Append(items ...domain.SearchSong) {
@@ -923,15 +935,12 @@ func (s *PlaybackService) SaveState() {
 	if s == nil || s.st == nil {
 		return
 	}
-	items := s.Queue().Items()
-	sums := make([]domain.SongSummary, len(items))
-	for i := range items {
-		sums[i] = items[i].SongSummary
-	}
+	q := s.Queue()
+	sums := q.Summaries()
 	state := store.PlaybackState{
 		Items:    sums,
-		Index:    s.Queue().Index(),
-		PlayMode: s.Queue().Mode(),
+		Index:    q.Index(),
+		PlayMode: q.Mode(),
 	}
 	if s.player != nil {
 		posMs := s.player.Position().Milliseconds()

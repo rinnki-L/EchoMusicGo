@@ -10,6 +10,7 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -95,13 +96,23 @@ func (s *Store) Write(name string, v any, private bool) error {
 	if err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(v, "", "  ")
+	// 紧凑编码：存档是机器读的，不需要缩进；1000 首的播放现场 JSON 因此约小 30%。
+	data, err := json.Marshal(v)
 	if err != nil {
 		return fmt.Errorf("store: 编码 %s 失败: %w", name, err)
 	}
 	mode := os.FileMode(0o644)
 	if private {
 		mode = 0o600
+	}
+
+	// 内容未变则跳过整轮原子写（临时文件 + fsync + rename）：定时保存同一份
+	// 内容（如暂停时的播放现场）时最省。权限也要一致才跳过，避免历史版本留下
+	// 的错误权限被一直保留。
+	if existing, rerr := os.ReadFile(path); rerr == nil && bytes.Equal(existing, data) {
+		if info, serr := os.Stat(path); serr == nil && info.Mode().Perm() == mode {
+			return nil
+		}
 	}
 
 	// CreateTemp 固定 0600；需要更宽权限时再显式 Chmod，避免先宽后窄的窗口。

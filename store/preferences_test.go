@@ -164,7 +164,7 @@ func TestCloseToTrayRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), `"close_to_tray": false`) {
+	if !strings.Contains(string(raw), `"close_to_tray":false`) {
 		t.Fatalf("显式 false 必须写进文件（不能用 omitempty 省掉），实际 %s", raw)
 	}
 
@@ -274,7 +274,7 @@ func TestPlayModeRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), `"play_mode": "sequence"`) {
+	if !strings.Contains(string(raw), `"play_mode":"sequence"`) {
 		t.Fatalf("播放模式必须写进文件（不能用 omitempty 省掉），实际 %s", raw)
 	}
 }
