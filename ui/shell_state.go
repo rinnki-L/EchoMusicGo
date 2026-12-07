@@ -477,6 +477,10 @@ type shellSettings struct {
 	fontOpen   bool
 	// desktopLyricSize 是桌面歌词主行字号（0=默认 30）。
 	desktopLyricSize int
+	// lyricSkin 是歌词皮肤 key（cover/mono/gold/teal/rose）；
+	// lyricSkinPick 是设置页分段控件下标。
+	lyricSkin     string
+	lyricSkinPick int
 	// 播放行为：启动恢复上次播放（默认开）/ 切歌淡入淡出（默认关）。
 	playbackResume bool
 	playbackFade   bool

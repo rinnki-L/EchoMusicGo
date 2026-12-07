@@ -42,6 +42,9 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 		nextColor = ui.RGBA(40, 40, 40, 0.6)
 		shadowColor = ui.RGBA(255, 255, 255, 0.75)
 	}
+	if col, ok := lyricSkinLineColor(s.lyricSkin, t.Dark); ok {
+		lineColor = col
+	}
 
 	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 		size := float32(s.desktopLyricSize)

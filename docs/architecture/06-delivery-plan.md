@@ -112,7 +112,7 @@ CI 已机器执行：
 
 - 登录态下红心写默认收藏歌单、评论发/回复/删等会改账号数据的操作需用户在场真网手验。
 - 头像上传依赖的外部 BSS/imgphp multipart 未接入，`user_avatar_upload` 返回 `KindUnsupported`。
-- 歌词皮肤、任务中心等 UI 长尾未做；MV/视频已决定不做，相关代码整体移除。
+- 任务中心明确不做；歌词皮肤已做（设置页五档，只改歌词高亮与桌面歌词配色）；MV/视频已决定不做，相关代码整体移除。
 - 只验 Linux（KDE Wayland）；Windows/macOS 与 X11 不做主动验证，按 issue 修。
 
 ---

@@ -373,6 +373,10 @@ type ShellDeps struct {
 	LoadDesktopLyricSize func() (int, error)
 	SaveDesktopLyricSize func(int) error
 
+	// LoadLyricSkin / SaveLyricSkin 读写歌词皮肤（跟随封面/素白/暖金/青碧/樱粉）。
+	LoadLyricSkin func() (string, error)
+	SaveLyricSkin func(string) error
+
 	// 播放行为：启动恢复上次播放 / 切歌淡入淡出。
 	LoadPlaybackBehavior func() (resume, fade bool, err error)
 	SavePlaybackBehavior func(resume, fade bool) error
@@ -641,6 +645,13 @@ func NewShell(deps ShellDeps) *Shell {
 			s.desktopLyricSize = v
 		}
 	}
+	s.lyricSkin = "cover"
+	if deps.LoadLyricSkin != nil {
+		if v, err := deps.LoadLyricSkin(); err == nil {
+			s.lyricSkin = normalizeLyricSkin(v)
+		}
+	}
+	s.lyricSkinPick = lyricSkinIndex(s.lyricSkin)
 	s.playbackResume = true
 	if deps.LoadPlaybackBehavior != nil {
 		if resume, fade, err := deps.LoadPlaybackBehavior(); err == nil {

@@ -111,7 +111,7 @@ go run ./tools/livecheck -smoke   # 真机冒烟，需登录态
 - **播放器**：WAV/mp3/flac/aac/mp4/vorbis；HTTP Range 分块 `io.ReadSeeker`（256 KiB 块、LRU、Seek 不从头下），`Preload`/`SetNext` 自动续播；`player/analysis.go` 旁路 PCM 供频谱/LUFS/BPM/调性分析。
 - **UI**：复用 Cloudy 设计系统，不再追求 EchoMusicNext QML 像素级对齐。默认页「为你推荐」（台历 deck + 今日推荐 + 官方榜单 + 新歌/新碟/风格/编辑精选）；左侧栏固定入口 + 可折叠歌单 + 账号菜单；`Ctrl+K` 命令面板；Now Playing 五页签（歌词/律动/分析/待播清单/选歌；分析页按 Cloudy 固定构图：旋转唱片、频谱+频率刻度、瀑布、响度、四路电平、十二项读数、悬停提示；待播清单按 Cloudy ui_queue.go：计数表头/添加歌单/空队列歌单/两行歌曲行；选歌页按 Cloudy ui_wall.go：任意方向拖动/滑行、搜索变暗、行摇摆、播放卡）+ 评论抽屉 + 八景 shader；另有设置、搜索、歌单/专辑/歌手、云盘、最近播放、评论、桌面歌词、托盘/迷你窗。全部歌曲列表（歌单/专辑/搜索/每日推荐/榜单与推荐歌单曲目/最近播放本机与云端/歌手热门歌曲）共用多选与批量操作条。Cloudy 专属但本仓库无后端的模块不搬，见 `docs/architecture/11-cloudy-only.md`。
 - **已真机验证**（KDE Wayland）：Cloudy 首页/侧栏/播放栏/歌曲行/菜单/对话框/toast；Now Playing 五页签/八景 GPU 截图；列表多选（歌单/专辑/搜索/每日推荐/曲目详情/最近播放/歌手歌曲）、歌单选择、自建歌单拖拽；队列抽屉/待播清单/清空/下一首插入。只读 livecheck 链路曾用真实登录态跑通（登录态不进 git/日志）。
-- **仍待验 / 已知缺口**：会改账号数据的操作（红心写默认收藏歌单、评论发/回复/删、批量收藏/移出/加入歌单）需用户在场真网手验；头像上传依赖的外部 BSS 传输未接入（返回 `KindUnsupported`）；歌词皮肤、任务中心未做；MV/视频已决定不做（2026-12-05 整体移除）；只验 Linux（KDE Wayland），Windows/macOS 与 X11 不主动验证，按 issue 修。
+- **仍待验 / 已知缺口**：会改账号数据的操作（红心写默认收藏歌单、评论发/回复/删、批量收藏/移出/加入歌单）需用户在场真网手验；头像上传依赖的外部 BSS 传输未接入（返回 `KindUnsupported`）；任务中心明确不做，歌词皮肤已做（设置页「歌词皮肤」五档，只改歌词高亮与桌面歌词配色）；MV/视频已决定不做（2026-12-05 整体移除）；只验 Linux（KDE Wayland），Windows/macOS 与 X11 不主动验证，按 issue 修。
 
 ## 本地文档
 

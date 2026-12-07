@@ -66,6 +66,8 @@ type Preferences struct {
 	PlaylistSort int `json:"playlist_sort,omitempty"`
 	// DesktopLyricSize 是桌面歌词主行字号（0=默认 30）。
 	DesktopLyricSize int `json:"desktop_lyric_size,omitempty"`
+	// LyricSkin 是歌词皮肤（空串/cover=跟随封面；mono/gold/teal/rose）。
+	LyricSkin string `json:"lyric_skin,omitempty"`
 	// 播放行为：启动恢复上次播放（默认开）、切歌淡入淡出（默认关）。
 	PlaybackResume bool `json:"playback_resume"`
 	PlaybackFade   bool `json:"playback_fade,omitempty"`
@@ -104,6 +106,7 @@ type preferencesWire struct {
 	FontFamily        *string            `json:"font_family,omitempty"`
 	PlaylistSort      *int               `json:"playlist_sort,omitempty"`
 	DesktopLyricSize  *int               `json:"desktop_lyric_size,omitempty"`
+	LyricSkin         *string            `json:"lyric_skin,omitempty"`
 	PlaybackResume    *bool              `json:"playback_resume,omitempty"`
 	PlaybackFade      *bool              `json:"playback_fade,omitempty"`
 	ShortcutOverrides *map[string]string `json:"shortcut_overrides,omitempty"`
@@ -192,6 +195,9 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.DesktopLyricSize != nil {
 		prefs.DesktopLyricSize = *wire.DesktopLyricSize
+	}
+	if wire.LyricSkin != nil {
+		prefs.LyricSkin = *wire.LyricSkin
 	}
 	if wire.PlaybackResume != nil {
 		prefs.PlaybackResume = *wire.PlaybackResume

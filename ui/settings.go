@@ -93,6 +93,7 @@ func (s *Shell) settingsPage(c *ui.Context) {
 				s.playbackBehaviorSection(c, k)
 			})
 			k.group(c, "歌词", func() {
+				s.lyricSkinSection(c, k)
 				s.convertSection(c, k)
 				if s.deps.ToggleDesktopLyrics != nil {
 					s.desktopLyricSection(c, k)
@@ -348,6 +349,32 @@ func (s *Shell) saveAppearance() {
 	if err := save(themeModeString(s.themeMode), s.accentHex); err != nil {
 		log.Printf("ui: 保存外观偏好失败: %v", err)
 		s.notice = "保存外观设置失败：" + briefReason(err)
+	}
+}
+
+// lyricSkinSection 是歌词皮肤：只改歌词高亮与桌面歌词配色，选中即保存。
+func (s *Shell) lyricSkinSection(c *ui.Context, k *settingsKit) {
+	k.row(c, "歌词皮肤", "只改歌词高亮与歌词窗口的配色，不影响主题。", func() {
+		if k.pick(c, "歌词皮肤", &s.lyricSkinPick, lyricSkinLabels()...) {
+			s.chooseLyricSkin(lyricSkinAt(s.lyricSkinPick).key)
+		}
+	})
+	k.stateRow(c, "当前状态", "当前："+lyricSkinLabel(s.lyricSkin))
+}
+
+// chooseLyricSkin 立即应用并保存歌词皮肤。
+func (s *Shell) chooseLyricSkin(key string) {
+	key = normalizeLyricSkin(key)
+	s.lyricSkin = key
+	s.lyricSkinPick = lyricSkinIndex(key)
+	save := s.deps.SaveLyricSkin
+	if save == nil {
+		s.notice = "歌词皮肤只在本次运行生效"
+		return
+	}
+	if err := save(key); err != nil {
+		log.Printf("ui: 保存歌词皮肤失败: %v", err)
+		s.notice = "保存歌词皮肤失败：" + briefReason(err)
 	}
 }
 

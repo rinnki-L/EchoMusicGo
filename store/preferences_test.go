@@ -39,7 +39,7 @@ func TestLoadPreferencesEmptyObjectUsesDefaults(t *testing.T) {
 
 func TestPreferencesRoundTrip(t *testing.T) {
 	st := openTemp(t)
-	want := Preferences{Volume: 0.35, Quality: "flac", Theme: "dark", LastPage: "library", PlayMode: "shuffle", NpScene: 6, NpStageStyle: 2, NpSparks: true, GlassOff: true, MotionLevel: 1, FontFamily: "Noto Sans CJK SC", PlaylistSort: 2, DesktopLyricSize: 36, PlaybackResume: true, PlaybackFade: true, ShortcutOverrides: map[string]string{"toggle_play": "Ctrl+空格"}}
+	want := Preferences{Volume: 0.35, Quality: "flac", Theme: "dark", LastPage: "library", PlayMode: "shuffle", NpScene: 6, NpStageStyle: 2, NpSparks: true, GlassOff: true, MotionLevel: 1, FontFamily: "Noto Sans CJK SC", PlaylistSort: 2, DesktopLyricSize: 36, LyricSkin: "gold", PlaybackResume: true, PlaybackFade: true, ShortcutOverrides: map[string]string{"toggle_play": "Ctrl+空格"}}
 	if err := SavePreferences(st, want); err != nil {
 		t.Fatal(err)
 	}

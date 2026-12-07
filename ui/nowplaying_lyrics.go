@@ -179,8 +179,12 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 					sung, unsung = s.convertText(sung), s.convertText(unsung)
 					hasWords := len(line.Words) > 0
 					if hasWords {
+						sungColor := accent.Mix(white, 0.4)
+						if col, ok := lyricSkinSungColor(s.lyricSkin, white); ok {
+							sungColor = col
+						}
 						spans = []ui.Span{
-							{Text: sung, Color: accent.Mix(white, 0.4), Weight: 800},
+							{Text: sung, Color: sungColor, Weight: 800},
 							{Text: unsung, Color: white, Weight: 800},
 						}
 					}
