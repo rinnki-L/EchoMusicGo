@@ -60,11 +60,9 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 	s.updateDesktopLyricToolSide(c)
 	look := s.desktopLyricLookColors(t)
 
-	// 整窗不铺底：背景样式由歌词胶囊承担；锁定只用一圈细描边提示。
+	// 整窗不铺底：背景样式由歌词胶囊承担；锁定不再画红框，避免和
+	// Wayland 合成器的焦点边框混在一起。
 	pane := ui.Box(c).Fill()
-	if locked {
-		pane = pane.Radius(CardRadius).Border(1, t.Accent.Alpha(0.35))
-	}
 	pane.Children(func() {
 		// 更多弹层打开时收起歌词，避免半透明面板后面的文字与面板叠成两层。
 		if !s.desktopLyricMore {
@@ -380,21 +378,23 @@ func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, nex
 		nextSize = 20
 	}
 
-	top, bottom := float32(6), float32(6)
+	top, bottom := float32(10), float32(10)
 	if s.desktopLyricToolsUnder {
 		bottom = 40
 	} else {
 		top = 40
 	}
-	body := ui.Column(c).Grow(1).Fill().Justify(ui.Center).AlignItems(ui.Center).
-		Padding(top, 18, bottom, 18).Gap(6)
+	// 胶囊铺满整扇窗，可见边/角就是窗口边/角，缩放的 8px 边、16px 角
+	// 命中区才和用户看到的边重合。
+	body := ui.Column(c).Grow(1).Fill().Justify(ui.Center).AlignItems(ui.Center)
 	if !s.desktopLyricLocked {
 		body = body.DragWindow()
 	}
 	body.Children(func() {
-		inner := ui.Column(c).FillWidth().Gap(3).AlignItems(ui.Center)
+		inner := ui.Column(c).FillWidth().FillHeight().Justify(ui.Center).
+			AlignItems(ui.Center).Gap(3).Padding(top, 28, bottom, 28)
 		if look.pill.A > 0 {
-			inner = inner.Padding(10, 28).Radius(26).Background(look.pill)
+			inner = inner.Radius(26).Background(look.pill)
 		}
 		inner.Children(func() {
 			switch {
