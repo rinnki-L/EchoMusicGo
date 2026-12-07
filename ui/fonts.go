@@ -82,7 +82,7 @@ func (s *Shell) fontPicker(c *ui.Context) {
 							row.Children(func() {
 								ui.Text(c, fontLabel(f)).Font(f).FontSize(15).
 									FontWeight(500).TextColor(ink.text).Grow(1)
-								ui.Text(c, "云音乐 EchoMusic 0123").Font(f).
+								ui.Text(c, "云音乐 0123").Font(f).
 									FontSize(11.5).TextColor(ink.muted)
 							})
 							if row.Clicked() {
