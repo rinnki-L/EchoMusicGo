@@ -30,7 +30,7 @@ func (s *Shell) playerBar(c *ui.Context) {
 	if s.glassOff {
 		bar.Background(s.pal.card)
 	} else {
-		bar.Material(glass.Glass{})
+		bar.Material(glass.Glass{Tint: s.glassTint(false)})
 	}
 	bar.Children(func() {
 		// ---- 左段：封面 48 + 单行「标题 - 歌手」----

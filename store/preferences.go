@@ -56,11 +56,13 @@ type Preferences struct {
 	// NpStageStyle 是律动页风格（0 流光 1 云阶 2 倾诉），NpSparks 是火花开关。
 	NpStageStyle int  `json:"np_stage_style,omitempty"`
 	NpSparks     bool `json:"np_sparks,omitempty"`
-	// GlassOff 关闭液态玻璃（面板改实色）；MotionLevel 动效档位 0/1/2；
+	// GlassOff 关闭液态玻璃（面板改实色）；GlassOpacity 是玻璃透明度
+	// 0..100（0=实色，越大越透）；MotionLevel 动效档位 0/1/2；
 	// FontFamily 应用字体族（空串=跟随系统）。
-	GlassOff    bool   `json:"glass_off,omitempty"`
-	MotionLevel int    `json:"motion_level,omitempty"`
-	FontFamily  string `json:"font_family,omitempty"`
+	GlassOff     bool   `json:"glass_off,omitempty"`
+	GlassOpacity int    `json:"glass_opacity,omitempty"`
+	MotionLevel  int    `json:"motion_level,omitempty"`
+	FontFamily   string `json:"font_family,omitempty"`
 	// PlaylistSort 是歌单详情的排序模式（0 默认 / 1 收藏时间 / 2 歌名 / 3 歌手）。
 	PlaylistSort int `json:"playlist_sort,omitempty"`
 	// DesktopLyricSize 是桌面歌词主行字号（0=默认 30）。
@@ -97,6 +99,7 @@ func DefaultPreferences() Preferences {
 		PlayMode:               defaultPlayMode,
 		CloseToTray:            defaultCloseToTray,
 		PlaybackResume:         true,
+		GlassOpacity:           60,
 		DesktopLyricNextLine:   true,
 		DesktopLyricBold:       true,
 		GlobalShortcutsEnabled: true,
@@ -119,6 +122,7 @@ type preferencesWire struct {
 	NpStageStyle            *int               `json:"np_stage_style,omitempty"`
 	NpSparks                *bool              `json:"np_sparks,omitempty"`
 	GlassOff                *bool              `json:"glass_off,omitempty"`
+	GlassOpacity            *int               `json:"glass_opacity,omitempty"`
 	MotionLevel             *int               `json:"motion_level,omitempty"`
 	FontFamily              *string            `json:"font_family,omitempty"`
 	PlaylistSort            *int               `json:"playlist_sort,omitempty"`
@@ -211,6 +215,12 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	if wire.GlassOff != nil {
 		prefs.GlassOff = *wire.GlassOff
 	}
+	if wire.GlassOpacity != nil {
+		prefs.GlassOpacity = clampGlassOpacity(*wire.GlassOpacity)
+	} else if prefs.GlassOff {
+		// 旧偏好只有 glass_off=true：迁移成透明度 0（实色）。
+		prefs.GlassOpacity = 0
+	}
 	if wire.MotionLevel != nil {
 		prefs.MotionLevel = *wire.MotionLevel
 	}
@@ -295,6 +305,17 @@ func clampLyricDim(v, lo, hi int) int {
 	}
 	if v > hi {
 		return hi
+	}
+	return v
+}
+
+// clampGlassOpacity 把液态玻璃透明度收敛到 0..100。
+func clampGlassOpacity(v int) int {
+	if v < 0 {
+		return 0
+	}
+	if v > 100 {
+		return 100
 	}
 	return v
 }

@@ -37,26 +37,54 @@ func (s *Shell) dialogPane(e ui.Element, radius float32, onDark bool) ui.Element
 	return s.paneSurface(e, radius, onDark)
 }
 
+// clampGlassOpacity 把透明度收敛到 0..100。
+func clampGlassOpacity(v int) int {
+	if v < 0 {
+		return 0
+	}
+	if v > 100 {
+		return 100
+	}
+	return v
+}
+
+// glassAlpha 把 0..100 的透明度映射成玻璃 tint 的不透明度：越高越透，
+// 但保留下限（深色 0.35 / 浅色 0.45）保证文字对比度。
+func (s *Shell) glassAlpha() float32 {
+	v := clampGlassOpacity(s.glassOpacity)
+	alpha := 0.35 + (1-float32(v)/100)*0.65
+	if !s.pal.dark && alpha < 0.45 {
+		alpha = 0.45
+	}
+	return alpha
+}
+
+// glassTint 返回当前主题/悬停态下的玻璃底色。
+func (s *Shell) glassTint(onDark bool) ui.Color {
+	dark := onDark || s.pal.dark
+	alpha := s.glassAlpha()
+	if onDark {
+		alpha = min(alpha+0.14, 0.95)
+	}
+	if dark {
+		return ui.RGBA(14, 14, 18, alpha)
+	}
+	return ui.RGBA(250, 250, 252, max(alpha, 0.45))
+}
+
 func (s *Shell) paneSurface(e ui.Element, radius float32, onDark bool) ui.Element {
 	if s.glassOff {
 		return s.plainPane(e, onDark).Radius(radius)
 	}
 	dark := onDark || s.pal.dark
 	e = e.Radius(radius)
-	var tint ui.Color
 	var line ui.Color
-	switch {
-	case dark && onDark:
-		tint = ui.RGBA(14, 14, 18, 0.86)
+	if dark {
 		line = ui.RGBA(255, 255, 255, 0.14)
-	case dark:
-		tint = ui.RGBA(14, 14, 18, 0.62)
-		line = ui.RGBA(255, 255, 255, 0.14)
-	default:
-		tint = ui.RGBA(250, 250, 252, 0.58)
+	} else {
 		line = ui.RGBA(0, 0, 0, 0.10)
 	}
-	return e.Material(glass.Glass{Tint: tint}).Border(0.5, line)
+	return e.Material(glass.Glass{Tint: s.glassTint(onDark)}).Border(0.5, line)
 }
 
 // plainPane 是不用玻璃时的实心面板（保留给性能/降级路径）。

@@ -917,6 +917,19 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.GlassOff, prefs.MotionLevel, prefs.FontFamily, prefs.PlaylistSort, err
 		},
+		LoadGlassOpacity: func() (int, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.GlassOpacity, err
+		},
+		SaveGlassOpacity: func(v int) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.GlassOpacity = v
+			prefs.GlassOff = v == 0
+			return store.SavePreferences(st, prefs)
+		},
 		SaveUiPrefs: func(glassOff bool, motionLevel int, fontFamily string, playlistSort int) error {
 			prefs, err := store.LoadPreferences(st)
 			if err != nil {

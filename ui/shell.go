@@ -367,6 +367,11 @@ type ShellDeps struct {
 	LoadUiPrefs func() (glassOff bool, motionLevel int, fontFamily string, playlistSort int, err error)
 	SaveUiPrefs func(glassOff bool, motionLevel int, fontFamily string, playlistSort int) error
 
+	// LoadGlassOpacity / SaveGlassOpacity 读写液态玻璃透明度 0..100；
+	// nil 时相关设置只在本次运行生效。
+	LoadGlassOpacity func() (int, error)
+	SaveGlassOpacity func(int) error
+
 	// LoadDesktopLyricSize / SaveDesktopLyricSize 读写桌面歌词主行字号。
 	LoadDesktopLyricSize func() (int, error)
 	SaveDesktopLyricSize func(int) error
@@ -650,6 +655,14 @@ func NewShell(deps ShellDeps) *Shell {
 				sort = detailSortDefault
 			}
 			s.detailSort = sort
+		}
+	}
+	s.glassOpacity = 60
+	if deps.LoadGlassOpacity != nil {
+		if v, err := deps.LoadGlassOpacity(); err == nil {
+			s.glassOpacity = clampGlassOpacity(v)
+		} else {
+			log.Printf("ui: 读取液态玻璃透明度失败: %v", err)
 		}
 	}
 	s.desktopLyricSize = 30

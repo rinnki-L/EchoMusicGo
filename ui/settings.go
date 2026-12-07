@@ -144,11 +144,13 @@ func (s *Shell) appearanceSection(c *ui.Context, k *settingsKit) {
 				}
 			}
 		})
-		k.row(c, "液态玻璃", "", func() {
-			if settingSwitch(c, &s.glassOff).Changed() {
-				s.saveUiPrefs()
-				s.refresh()
+		k.row(c, "液态玻璃透明度", "0=实色，100=最透；下限按可读性收敛", func() {
+			v := float64(s.glassOpacity)
+			sl := ui.Slider(c, &v, 0, 100).Width(180).Label("液态玻璃透明度")
+			if sl.Changed() {
+				s.setGlassOpacity(int(v + 0.5))
 			}
+			ui.Text(c, strconv.Itoa(s.glassOpacity)).TextColor(c.Theme().TextMuted).FontSize(CaptionSize)
 		})
 		k.row(c, "动效", "", func() {
 			if k.pick(c, "动效", &s.motionLevel, "完整", "简洁", "关闭") {
@@ -320,6 +322,24 @@ func (s *Shell) accentPicker(c *ui.Context) {
 }
 
 // saveUiPrefs 保存「液态玻璃 / 动效 / 字体 / 歌单排序」这组界面偏好。
+// setGlassOpacity 应用并保存液态玻璃透明度；0 同时表示关闭玻璃。
+func (s *Shell) setGlassOpacity(v int) {
+	v = clampGlassOpacity(v)
+	if v == s.glassOpacity && s.glassOff == (v == 0) {
+		return
+	}
+	s.glassOpacity = v
+	s.glassOff = v == 0
+	save := s.deps.SaveGlassOpacity
+	if save != nil {
+		if err := save(v); err != nil {
+			log.Printf("ui: 保存液态玻璃透明度失败: %v", err)
+			s.notice = "保存液态玻璃透明度失败：" + briefReason(err)
+		}
+	}
+	s.refresh()
+}
+
 func (s *Shell) saveUiPrefs() {
 	save := s.deps.SaveUiPrefs
 	if save == nil {

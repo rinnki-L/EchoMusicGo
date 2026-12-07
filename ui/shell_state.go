@@ -474,6 +474,8 @@ type shellSettings struct {
 	accentDirty bool
 	// glassOff 关闭液态玻璃（Cloudy 的 settings.opaque），面板改用实色。
 	glassOff bool
+	// glassOpacity 是液态玻璃透明度 0..100（0=实色，越大越透）。
+	glassOpacity int
 	// motionLevel 动效档位：0=完整 1=简洁 2=关闭（Cloudy docs/ui.md）。
 	motionLevel int
 	// 字体族（空串=跟随系统）与字体选择对话框。

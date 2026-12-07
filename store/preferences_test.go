@@ -372,3 +372,40 @@ func TestDesktopLyricWindowSizeAndLock(t *testing.T) {
 		t.Fatalf("位置/尺寸/锁定未读回: %+v", got)
 	}
 }
+
+func TestGlassOpacityDefaultAndClamp(t *testing.T) {
+	st := openTemp(t)
+	got, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.GlassOpacity != 60 {
+		t.Fatalf("默认透明度 = %d, want 60", got.GlassOpacity)
+	}
+	got.GlassOpacity = 999
+	if err := SavePreferences(st, got); err != nil {
+		t.Fatal(err)
+	}
+	back, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.GlassOpacity != 100 {
+		t.Fatalf("越界透明度未收敛: %d", back.GlassOpacity)
+	}
+}
+
+func TestGlassOpacityMigratesFromGlassOff(t *testing.T) {
+	st := openTemp(t)
+	// 旧文件只有 glass_off=true，没有 glass_opacity。
+	if err := st.Write(PreferencesFile, map[string]any{"glass_off": true}, false); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.GlassOpacity != 0 {
+		t.Fatalf("旧 glass_off 未迁移成 0: %d", got.GlassOpacity)
+	}
+}
