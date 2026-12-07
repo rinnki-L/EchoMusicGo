@@ -168,6 +168,12 @@
 **怎么断**：歌词区整块 `DragWindow()` 且只放纯文本；工具条与四边四角命中区做成绝对定位的**兄弟 chrome**，位于拖动区之上、按 hover/锁定状态显隐；锁定后两者一起撤掉。
 （2026-12-07 手验，依 `307ed7c` / `9ebfba9` / `0382376`）
 
+### 日志 `bound no keys to X` 不等于全局快捷键坏了，先查 Portal/桌面分配　复发：✕
+**现象**：全局快捷键注册调用没报错，但日志出现 `mygo: global shortcuts: the desktop bound no keys to Ctrl+Shift+…`，设置页显示冲突/未绑定，按虚拟键盘也没反应。
+**为什么**：KDE Wayland 走 xdg-desktop-portal 的 GlobalShortcuts；Portal 或桌面策略可能不分配按键，调用本身成功、回传的 keys 为空，MyGo 把它写成「桌面未绑定」。这是平台限制，不是映射表或注册代码坏了。
+**怎么断**：判断是否真的可用，用虚拟键盘**实际按一次**，不要只看注册成功；看到 `bound no keys` 就按 Portal 未分配处理，不追 Wayland 专有 workaround。锁定桌面歌词等操作有托盘菜单/设置页兜底，Windows/macOS/X11 另在真机验证（代码路径不依赖 Wayland 专有特性）。
+（2026-12-07 本机 KDE Wayland 观察；依 `0382376` 的托盘/设置页兜底）
+
 ---
 
 ## 五、UI 与状态机（ui）
