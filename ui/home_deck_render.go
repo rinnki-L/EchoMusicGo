@@ -73,6 +73,7 @@ func (s *Shell) homeDeck(c *ui.Context) {
 	var frontLift, leaveLift float32
 
 	deck := ui.Box(c.Key("home-deck")).Height(tall)
+	deck = s.entryEnter(c, deck, "home-deck")
 	d.bounds = deck.Bounds()
 	d.pointer = func() float32 {
 		_, y, _ := deck.PointerPosition()

@@ -1,0 +1,147 @@
+package ui
+
+// 切页动效（Cloudy ui_expand.go:256-275 / motion_kit.go:313-322 的移植）：
+// 新页按方向推入——前进 +34、后退 -24、同层 +10 从下浮入——340ms 贝塞尔。
+// 旧页直接让位（本仓库没有保留上一页快照）。
+//
+// 页内条目逐条上浮的 helper 也在这里；当前只接到本会话拥有文件的首页区块，
+// 其它页面要改各自 page 构建函数才能接入。
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+const (
+	pageSlideDuration = 340 * time.Millisecond
+	entryRise         = 4
+	entryDelay        = 40 * time.Millisecond
+)
+
+// pageSlideState 记录本页推入的起点、方向与条目批次。
+type pageSlideState struct {
+	init bool
+	page page
+
+	start time.Time
+	fromX float32
+	fromY float32
+
+	entries    map[string]*entryState
+	entryAt    time.Time
+	entryIndex int
+}
+
+type entryState struct {
+	start time.Time
+	delay time.Duration
+	done  bool
+}
+
+var pageSlides = map[*Shell]*pageSlideState{}
+
+func (s *Shell) pageSlide() *pageSlideState {
+	st := pageSlides[s]
+	if st == nil {
+		st = &pageSlideState{}
+		pageSlides[s] = st
+	}
+	return st
+}
+
+// pageLayer 给页面分层：详情页比列表/首页深一层。进入更深层从右推入，
+// 回到更浅层从左推入，同层从下浮入。
+func pageLayer(p page) int {
+	switch p {
+	case pagePlaylist, pageTracks, pageAlbum, pageArtist, pageSongInfo:
+		return 1
+	}
+	return 0
+}
+
+// pageSlideOffset 返回新页起点的 X/Y 位移。
+func pageSlideOffset(next, prev page) (float32, float32) {
+	switch a, b := pageLayer(next), pageLayer(prev); {
+	case a > b:
+		return 34, 0
+	case a < b:
+		return -24, 0
+	default:
+		return 0, 10
+	}
+}
+
+// pageSlideMotion 推进切页动画，返回本帧位移；没有切页时返回 0,0。
+// 同时重置条目批次，供 entryEnter 使用。
+func (s *Shell) pageSlideMotion(c *ui.Context) (float32, float32) {
+	st := s.pageSlide()
+	now := c.Now()
+	if !st.init {
+		st.init = true
+		st.page = s.page
+		return 0, 0
+	}
+	if s.page != st.page {
+		prev := st.page
+		st.page = s.page
+		st.start = now
+		st.fromX, st.fromY = pageSlideOffset(s.page, prev)
+		st.entries = map[string]*entryState{}
+		st.entryAt = now
+		st.entryIndex = 0
+		// 切页也重新播卡片入场（详情页不经过 switchPage 时同样生效）。
+		s.resetCardEntrance()
+	}
+	if !motionEnabled || st.start.IsZero() {
+		return 0, 0
+	}
+	elapsed := now.Sub(st.start)
+	if elapsed < 0 {
+		return 0, 0
+	}
+	if elapsed >= pageSlideDuration {
+		st.start = time.Time{}
+		return 0, 0
+	}
+	k := ui.EaseInOut(float32(elapsed) / float32(pageSlideDuration))
+	c.After(16 * time.Millisecond)
+	return st.fromX * (1 - k), st.fromY * (1 - k)
+}
+
+// entryEnter 给页内一个条目加入场：Y+4→0、透明度 0→1，第 n 条延迟 40ms。
+// 只在切页后的那一批里播放；首帧启动或稳定页面直接返回原元素。
+func (s *Shell) entryEnter(c *ui.Context, el ui.Element, key string) ui.Element {
+	if !motionEnabled {
+		return el
+	}
+	st := s.pageSlide()
+	if st.entryAt.IsZero() {
+		return el
+	}
+	e := st.entries[key]
+	if e == nil {
+		idx := st.entryIndex
+		st.entryIndex++
+		e = &entryState{
+			start: st.entryAt,
+			delay: time.Duration(idx) * entryDelay,
+		}
+		st.entries[key] = e
+	}
+	if e.done {
+		return el
+	}
+	now := c.Now()
+	elapsed := now.Sub(e.start) - e.delay
+	if elapsed >= pageSlideDuration {
+		e.done = true
+		return el
+	}
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	k := ui.EaseOut(float32(elapsed) / float32(pageSlideDuration))
+	c.After(16 * time.Millisecond)
+	return el.Opacity(k).Translate(0, (1-k)*entryRise)
+}

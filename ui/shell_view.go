@@ -337,44 +337,52 @@ func (s *Shell) contentArea(c *ui.Context) {
 	}
 	panel.Background(bg)
 	panel.Padding(20, PageInset, 84+12, PageInset).Gap(10).Children(func() {
-		switch s.page {
-		case pageHome:
-			s.homePage(c)
-		case pageDaily:
-			s.dailyPage(c)
-		case pageCharts:
-			s.chartsPage(c)
-		case pageProfile:
-			s.profilePage(c)
-		case pageSearch:
-			s.searchPage(c)
-		case pageLibrary:
-			s.libraryPage(c)
-		case pagePlaylist:
-			s.playlistPage(c)
-		case pageTracks:
-			s.tracksPage(c)
-		case pageRecent:
-			s.recentPage(c)
-		case pageAlbum:
-			s.albumPage(c)
-		case pageArtist:
-			s.artistPage(c)
-		case pageSettings:
-			s.settingsPage(c)
-		case pagePersonalFM:
-			s.personalFMPage(c)
-		case pageCloud:
-			s.cloudPage(c)
-		case pageArtists:
-			s.artistDirectoryPage(c)
-		case pageSongInfo:
-			s.songInfoPage(c)
-		case pagePlaylistTags:
-			s.playlistTagsPage(c)
-		case pageImportPlaylist:
-			s.importPlaylistPage(c)
+		// 切页推入：前进从右下 +34，后退从左边 -24，同层从下 +10，340ms。
+		dx, dy := s.pageSlideMotion(c)
+		host := ui.Box(c).Key("page-motion").Fill().Grow(1)
+		if dx != 0 || dy != 0 {
+			host = host.Translate(dx, dy)
 		}
+		host.Children(func() {
+			switch s.page {
+			case pageHome:
+				s.homePage(c)
+			case pageDaily:
+				s.dailyPage(c)
+			case pageCharts:
+				s.chartsPage(c)
+			case pageProfile:
+				s.profilePage(c)
+			case pageSearch:
+				s.searchPage(c)
+			case pageLibrary:
+				s.libraryPage(c)
+			case pagePlaylist:
+				s.playlistPage(c)
+			case pageTracks:
+				s.tracksPage(c)
+			case pageRecent:
+				s.recentPage(c)
+			case pageAlbum:
+				s.albumPage(c)
+			case pageArtist:
+				s.artistPage(c)
+			case pageSettings:
+				s.settingsPage(c)
+			case pagePersonalFM:
+				s.personalFMPage(c)
+			case pageCloud:
+				s.cloudPage(c)
+			case pageArtists:
+				s.artistDirectoryPage(c)
+			case pageSongInfo:
+				s.songInfoPage(c)
+			case pagePlaylistTags:
+				s.playlistTagsPage(c)
+			case pageImportPlaylist:
+				s.importPlaylistPage(c)
+			}
+		})
 	})
 }
 

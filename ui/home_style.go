@@ -18,7 +18,9 @@ import (
 
 // homeStyleSection 画首页底部的风格推荐：胶囊筛选 + 封面卡网格。
 func (s *Shell) homeStyleSection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(8).MarginTop(34).Children(func() {
+	col := ui.Column(c).FillWidth().Gap(8).MarginTop(34)
+	col = s.entryEnter(c, col, "home-style")
+	col.Children(func() {
 		cloudySectionTitle(c, "风格推荐")
 		// 标签可多选：改动即按当前选择重拉（上游 toggleTag 语义）。
 		// 即使歌曲区为空/出错，筛选行仍保留，便于换组合重试。

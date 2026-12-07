@@ -116,7 +116,9 @@ func rankID(r rankcatalog.Rank) uint64 {
 
 // officialChartsSection 是首页的「官方榜单」区块：Cloudy chartCard 形态。
 func (s *Shell) officialChartsSection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(8).MarginTop(34).Children(func() {
+	col := ui.Column(c).FillWidth().Gap(8).MarginTop(34)
+	col = s.entryEnter(c, col, "home-charts")
+	col.Children(func() {
 		// Cloudy 首页的 section 只有标题（ui_pages.go:31-33），「全部榜单」
 		// 入口留给左侧栏/命令面板与 deck 的「查看全部」。
 		cloudySectionTitle(c, "官方榜单")
@@ -282,7 +284,9 @@ func (s *Shell) playRankPreview(rank rankcatalog.Rank, i int) {
 // homeTodayPlaylists 是「今日为你推荐」：Cloudy recommendedGrid 的推荐歌单
 // 网格，复用既有 top_playlists（topCards），最多两排。
 func (s *Shell) homeTodayPlaylists(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(8).MarginTop(34).Children(func() {
+	col := ui.Column(c).FillWidth().Gap(8).MarginTop(34)
+	col = s.entryEnter(c, col, "home-today")
+	col.Children(func() {
 		cloudySectionTitle(c, "今日为你推荐")
 		if stateView(c, s.topState, s.topErr,
 			"推荐歌单为空：服务端没有返回歌单。可点「刷新」重试") {

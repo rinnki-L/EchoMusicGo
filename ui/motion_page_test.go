@@ -1,0 +1,111 @@
+package ui
+
+// 批次 3：切页方向推入的帧级断言。
+//
+// 同层切页从下 +10 浮入，340ms 后回到原位；前进/后退的位移方向单独钉住。
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestPageSlideOffsetDirections(t *testing.T) {
+	cases := []struct {
+		next, prev page
+		x, y       float32
+	}{
+		{pageAlbum, pageSearch, 34, 0},  // 进入详情：从右
+		{pageSearch, pageAlbum, -24, 0}, // 返回列表：从左
+		{pageCharts, pageHome, 0, 10},   // 同层：从下
+		{pageTracks, pagePlaylist, 0, 10},
+	}
+	for _, tc := range cases {
+		x, y := pageSlideOffset(tc.next, tc.prev)
+		if x != tc.x || y != tc.y {
+			t.Fatalf("%v→%v 位移 = (%.0f,%.0f)，want (%.0f,%.0f)",
+				tc.prev, tc.next, x, y, tc.x, tc.y)
+		}
+	}
+}
+
+func TestPageSlideSameLayerRisesThenSettles(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.page = pageHome
+	s.discoveryStarted = true
+	tt := ui.NewTester(ShellView(s), 1200, 800)
+	tt.Frame() // 首帧只记下当前页，不播放入场
+
+	s.navigate(pageSearch)
+	tt.Frame()
+	start, ok := tt.Find("搜索歌曲、歌手与专辑")
+	if !ok {
+		t.Fatalf("搜索页标题缺失：%q", tt.Texts())
+	}
+	// 同层从下 +10 开始：首帧应该比落定位置低。
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+	end, ok := tt.Find("搜索歌曲、歌手与专辑")
+	if !ok {
+		t.Fatal("落定后搜索页标题缺失")
+	}
+	if start.Y <= end.Y {
+		t.Fatalf("同层切页没有从下浮入：start.Y=%.1f end.Y=%.1f", start.Y, end.Y)
+	}
+	if d := start.Y - end.Y; d < 6 || d > 14 {
+		t.Fatalf("同层切页位移不符：%.1f", d)
+	}
+}
+
+func TestPageSlidePushFromRight(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.page = pageSearch
+	tt := ui.NewTester(ShellView(s), 1200, 800)
+	tt.Frame()
+
+	// 直接切到专辑详情（详情页高一层的规则由 pageSlideOffset 钉住；
+	// 这里验证真实页面确实向右偏）。
+	s.page = pageAlbum
+	tt.Frame()
+	start, ok := tt.Find("专辑")
+	if !ok {
+		t.Fatalf("专辑页标题缺失：%q", tt.Texts())
+	}
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+	end, ok := tt.Find("专辑")
+	if !ok {
+		t.Fatal("落定后专辑页标题缺失")
+	}
+	if start.X <= end.X {
+		t.Fatalf("进入详情页没有从右推入：start.X=%.1f end.X=%.1f", start.X, end.X)
+	}
+}
+
+func TestPageEntriesStaggerOnEnter(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.page = pageSearch
+	tt := ui.NewTester(ShellView(s), 1200, 800)
+	tt.Frame()
+
+	s.navigate(pageHome)
+	tt.Frame()
+	start, ok := tt.Find("今日为你推荐")
+	if !ok {
+		t.Fatalf("首页区块标题缺失：%q", tt.Texts())
+	}
+	// 页面自身 +10、条目 +4，首帧应明显低于落定位置。
+	tt.Advance(900 * time.Millisecond)
+	tt.Frame()
+	end, ok := tt.Find("今日为你推荐")
+	if !ok {
+		t.Fatal("落定后首页区块标题缺失")
+	}
+	if start.Y <= end.Y {
+		t.Fatalf("首页条目没有上浮：start.Y=%.1f end.Y=%.1f", start.Y, end.Y)
+	}
+	if d := start.Y - end.Y; d < 8 {
+		t.Fatalf("首页条目位移太小：%.1f", d)
+	}
+}
