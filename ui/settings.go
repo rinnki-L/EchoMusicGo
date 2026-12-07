@@ -107,9 +107,9 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			// 关于与诊断放在最后：既有测试的点击坐标依赖前面区块的位置，
 			// 追加在末尾不会把托盘/窗口开关挤出可视区。
 			s.privacySection(c, k)
-			s.diagnosticsSection(c, c.Theme())
-			k.group(c, "关于", func() { s.aboutSection(c, k) })
+			s.diagnosticsSection(c, k)
 			s.updateSection(c, c.Theme())
+			k.group(c, "关于", func() { s.aboutSection(c, k) })
 		})
 	})
 }
@@ -478,43 +478,44 @@ func (s *Shell) aboutSection(c *ui.Context, k *settingsKit) {
 
 // diagnosticsSection 对齐上游 CrashRecordsDialog / DiagnosticExportDialog 的
 // 语义：记录只留在本机、不自动上传；导出前脱敏并明确转储/限制。
-func (s *Shell) diagnosticsSection(c *ui.Context, t *ui.Theme) {
+func (s *Shell) diagnosticsSection(c *ui.Context, k *settingsKit) {
 	if !s.crashLoaded {
 		s.refreshCrashRecords()
 	}
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "日志").FontSize(SectionSize).Bold()
-
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+	k.group(c, "日志", func() {
+		k.row(c, "崩溃记录", "", func() {
 			if iconButton(c, iconRefresh, "刷新崩溃记录", "重新读取本地崩溃记录").Clicked() {
 				s.refreshCrashRecords()
 			}
-			count := "共 " + strconv.Itoa(len(s.crashRecords)) + " 条崩溃记录"
+			count := "共 " + strconv.Itoa(len(s.crashRecords)) + " 条"
 			if s.crashErr != "" {
 				count = "读取失败：" + briefText(s.crashErr)
 			}
-			ui.Text(c, count).TextColor(t.TextMuted).FontSize(CaptionSize).Grow(1)
-			label := "导出日志"
+			ui.Text(c, count).TextColor(k.t.TextMuted).FontSize(13).SingleLine()
+		})
+		k.row(c, "导出日志", "", func() {
 			if s.exportBusy {
-				label = "导出中…"
+				ui.Text(c, "导出中…").TextColor(k.t.TextMuted).FontSize(13)
+				return
 			}
-			if ui.Button(c, label).Label("导出日志").Clicked() && !s.exportBusy {
+			if pillButton(c, nil, "导出日志", k.t.SurfaceHover, k.t.Text).Clicked() {
 				s.exportDiagnostic()
 			}
 		})
-
 		for i, r := range s.crashRecords {
 			if i >= 3 {
 				break
 			}
-			line := r.KindText() + " · " + r.TimeText() + " · " + r.Version
-			if !r.HasDump {
-				line += " · 无崩溃转储，可导出已有材料"
-			}
-			ui.Text(c, line).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+			rr := r
+			label := rr.KindText() + " · " + rr.TimeText() + " · " + rr.Version
+			k.row(c, label, "", func() {
+				if !rr.HasDump {
+					ui.Text(c, "无崩溃转储").TextColor(k.t.TextMuted).FontSize(13).SingleLine()
+				}
+			})
 		}
 		if len(s.crashRecords) == 0 && s.crashErr == "" {
-			ui.Text(c, "暂无崩溃记录").TextColor(t.TextMuted).FontSize(CaptionSize)
+			k.row(c, "暂无崩溃记录", "", func() {})
 		}
 	})
 }
@@ -656,23 +657,17 @@ func (s *Shell) privacySection(c *ui.Context, k *settingsKit) {
 
 func (s *Shell) shortcutSection(c *ui.Context, k *settingsKit) {
 	k.group(c, "快捷键", func() {
-		// 窗口快捷键两列排，避免十几条把播放设置挤到首屏之外。
-		ui.Row(c).FillWidth().Wrap().Children(func() {
-			for i := range shortcutBindings {
-				i := i
-				b := shortcutBindings[i]
-				ui.Row(c).WidthPercent(50).MinHeight(40).Padding(2, 16, 2, 8).
-					Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, shortcutActionLabel(b.action)).FontSize(13).
-						TextColor(k.t.TextMuted).Grow(1).SingleLine()
-					var btn ui.Element
-					btn = settingChoose(c, b.label, func() {
-						bd := btn.Bounds()
-						s.openShortcutMenu(i, bd.X, bd.Y+bd.H+4)
-					})
+		for i := range shortcutBindings {
+			i := i
+			b := shortcutBindings[i]
+			k.row(c, shortcutActionLabel(b.action), "", func() {
+				var btn ui.Element
+				btn = settingChoose(c, b.label, func() {
+					bd := btn.Bounds()
+					s.openShortcutMenu(i, bd.X, bd.Y+bd.H+4)
 				})
-			}
-		})
+			})
+		}
 		k.row(c, "恢复默认快捷键", "", func() {
 			if pillButton(c, nil, "恢复默认", k.t.SurfaceHover, k.t.Text).Clicked() {
 				resetShortcutBindings()

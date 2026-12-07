@@ -129,7 +129,7 @@ func TestSettingsPageRender(t *testing.T) {
 	})
 	s.page = pageSettings
 
-	tt := ui.NewTester(ShellView(s), 960, 1200)
+	tt := ui.NewTester(ShellView(s), 960, 1500)
 	tt.Frame()
 
 	for _, want := range []string{
@@ -213,7 +213,7 @@ func TestSettingsCloseToTrayToggle(t *testing.T) {
 	}
 	s.page = pageSettings
 	// 同上：窗口类设置需要滚动到，测试取更高的窗口。
-	tt := ui.NewTester(ShellView(s), 960, 1600)
+	tt := ui.NewTester(ShellView(s), 960, 2200)
 	tt.Frame()
 	if !tt.HasText("关闭主窗口时最小化到托盘") {
 		t.Fatal("设置页缺少关闭到托盘开关")
