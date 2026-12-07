@@ -28,6 +28,10 @@ type pageSlideState struct {
 	start time.Time
 	fromX float32
 	fromY float32
+	// prevPage 是本次切页要退场的旧页；exitX/exitY 是它 0→1 的位移。
+	prevPage page
+	exitX    float32
+	exitY    float32
 
 	entries    map[string]*entryState
 	entryAt    time.Time
@@ -73,21 +77,43 @@ func pageSlideOffset(next, prev page) (float32, float32) {
 	}
 }
 
-// pageSlideMotion 推进切页动画，返回本帧位移；没有切页时返回 0,0。
+// pageExitOffset 返回旧页退场的目标位移：与新页方向相反。
+func pageExitOffset(next, prev page) (float32, float32) {
+	switch a, b := pageLayer(next), pageLayer(prev); {
+	case a > b:
+		return -24, 0
+	case a < b:
+		return 34, 0
+	default:
+		return 0, 10
+	}
+}
+
+// pageSlideFrame 是本帧新旧两页的位移。
+type pageSlideFrame struct {
+	dx, dy       float32
+	exitX, exitY float32
+	prev         page
+	exiting      bool
+}
+
+// pageSlideMotion 推进切页动画，返回本帧新页位移与旧页退场位移。
 // 同时重置条目批次，供 entryEnter 使用。
-func (s *Shell) pageSlideMotion(c *ui.Context) (float32, float32) {
+func (s *Shell) pageSlideMotion(c *ui.Context) pageSlideFrame {
 	st := s.pageSlide()
 	now := c.Now()
 	if !st.init {
 		st.init = true
 		st.page = s.page
-		return 0, 0
+		return pageSlideFrame{}
 	}
 	if s.page != st.page {
 		prev := st.page
 		st.page = s.page
 		st.start = now
 		st.fromX, st.fromY = pageSlideOffset(s.page, prev)
+		st.prevPage = prev
+		st.exitX, st.exitY = pageExitOffset(s.page, prev)
 		st.entries = map[string]*entryState{}
 		st.entryAt = now
 		st.entryIndex = 0
@@ -95,25 +121,33 @@ func (s *Shell) pageSlideMotion(c *ui.Context) (float32, float32) {
 		s.resetCardEntrance()
 	}
 	if !motionEnabled || st.start.IsZero() {
-		return 0, 0
+		return pageSlideFrame{}
 	}
 	elapsed := now.Sub(st.start)
 	if elapsed < 0 {
-		return 0, 0
+		return pageSlideFrame{}
 	}
 	if elapsed >= pageSlideDuration {
 		st.start = time.Time{}
-		return 0, 0
+		st.prevPage = 0
+		return pageSlideFrame{}
 	}
 	k := ui.EaseInOut(float32(elapsed) / float32(pageSlideDuration))
 	c.After(16 * time.Millisecond)
-	return st.fromX * (1 - k), st.fromY * (1 - k)
+	return pageSlideFrame{
+		dx: st.fromX * (1 - k), dy: st.fromY * (1 - k),
+		exitX: st.exitX * k, exitY: st.exitY * k,
+		prev: st.prevPage, exiting: true,
+	}
 }
+
+// pageExitBuilding 表示正在为退场构建旧页；此时不播条目/卡片入场。
+var pageExitBuilding bool
 
 // entryEnter 给页内一个条目加入场：Y+4→0、透明度 0→1，第 n 条延迟 40ms。
 // 只在切页后的那一批里播放；首帧启动或稳定页面直接返回原元素。
 func (s *Shell) entryEnter(c *ui.Context, el ui.Element, key string) ui.Element {
-	if !motionEnabled {
+	if !motionEnabled || pageExitBuilding {
 		return el
 	}
 	st := s.pageSlide()

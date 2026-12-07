@@ -190,3 +190,51 @@ func TestPlaylistEntriesRise(t *testing.T) {
 		t.Fatalf("歌单条目没有上浮：start.Y=%.1f end.Y=%.1f", start.Y, end.Y)
 	}
 }
+
+func TestPageExitOffsetDirections(t *testing.T) {
+	cases := []struct {
+		next, prev page
+		x, y       float32
+	}{
+		{pageAlbum, pageSearch, -24, 0}, // 前进：旧页向左
+		{pageSearch, pageAlbum, 34, 0},  // 后退：旧页向右
+		{pageCharts, pageHome, 0, 10},   // 同层：旧页向下
+	}
+	for _, tc := range cases {
+		x, y := pageExitOffset(tc.next, tc.prev)
+		if x != tc.x || y != tc.y {
+			t.Fatalf("%v→%v 旧页位移 = (%.0f,%.0f)，want (%.0f,%.0f)",
+				tc.prev, tc.next, x, y, tc.x, tc.y)
+		}
+	}
+}
+
+func TestPageExitMovesWhileNewPageEnters(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.page = pageSearch
+	tt := ui.NewTester(ShellView(s), 1200, 800)
+	tt.Frame()
+	base, ok := tt.Find("搜索歌曲、歌手与专辑")
+	if !ok {
+		t.Fatalf("搜索页标题缺失：%q", tt.Texts())
+	}
+
+	s.navigate(pageHome)
+	tt.Frame()
+	// 同层切页：旧页从 0 向 +10 退场、新页从 +10 进来。
+	tt.Advance(170 * time.Millisecond)
+	tt.Frame()
+	mid, ok := tt.Find("搜索歌曲、歌手与专辑")
+	if !ok {
+		t.Fatalf("退场中的旧页标题缺失：%q", tt.Texts())
+	}
+	dy := mid.Y - base.Y
+	if dy <= 0 || dy >= 10 {
+		t.Fatalf("旧页 170ms 位移不在 0 与目标 10 之间：dy=%.2f", dy)
+	}
+	tt.Advance(900 * time.Millisecond)
+	tt.Frame()
+	if _, ok := tt.Find("搜索歌曲、歌手与专辑"); ok {
+		t.Fatal("340ms 后旧页仍被构建")
+	}
+}
