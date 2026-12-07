@@ -19,6 +19,9 @@ func TestShortcutActionFor(t *testing.T) {
 		{ui.Ctrl, ui.KeyLeft, shortcutPrev},
 		{ui.Ctrl, ui.KeyRight, shortcutNext},
 		{ui.Ctrl, ui.KeyL, shortcutToggleLyrics},
+		{ui.Ctrl, ui.KeyP, shortcutToggleNowPlaying},
+		{ui.Ctrl, ui.KeyUp, shortcutVolumeUp},
+		{ui.Ctrl, ui.KeyDown, shortcutVolumeDown},
 		{ui.Ctrl, ui.KeyComma, shortcutOpenSettings},
 		{ui.Ctrl, ui.KeyQ, shortcutQuit},
 
@@ -168,5 +171,47 @@ func TestMiniVolumeAndProgressRender(t *testing.T) {
 	}
 	if !tt.HasText("0:30") || !tt.HasText("2:00") {
 		t.Fatalf("迷你窗缺少进度时间；已渲染：%v", tt.Texts())
+	}
+}
+
+func TestStepVolumeClampsAndSaves(t *testing.T) {
+	saved := make(chan float64, 2)
+	s := newTestShell(ShellDeps{SaveVolume: func(v float64) error { saved <- v; return nil }})
+	s.volume = 0.98
+	s.stepVolume(0.05)
+	if s.volume != 1 {
+		t.Fatalf("上越界应到 1，实际 %v", s.volume)
+	}
+	s.stepVolume(-5)
+	if s.volume != 0 {
+		t.Fatalf("下越界应到 0，实际 %v", s.volume)
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case <-saved:
+		case <-time.After(2 * time.Second):
+			t.Fatal("音量调整未落盘")
+		}
+	}
+}
+
+func TestResetShortcutBindings(t *testing.T) {
+	orig := shortcutBindings
+	defer func() { shortcutBindings = orig }()
+	// 复制一份，避免污染其他测试。
+	shortcutBindings = append([]struct {
+		mods   ui.Modifiers
+		key    ui.Key
+		action shortcutAction
+		label  string
+	}(nil), orig...)
+	idx := 0
+	setShortcutBinding(idx, shortcutChoices[shortcutBindings[idx].action][1])
+	if shortcutBindings[idx].label == shortcutChoices[shortcutBindings[idx].action][0].label {
+		t.Fatal("自定义未生效")
+	}
+	resetShortcutBindings()
+	if got, want := shortcutBindings[idx].label, shortcutChoices[shortcutBindings[idx].action][0].label; got != want {
+		t.Fatalf("恢复默认后 = %q, want %q", got, want)
 	}
 }

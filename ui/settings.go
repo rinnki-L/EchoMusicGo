@@ -87,6 +87,7 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			k := s.settingsKit(c)
 			// 外观 → 播放 → 歌词 → 窗口 → 关于，按 Cloudy 设置分类排列。
 			s.appearanceSection(c, k)
+			s.shortcutSection(c, k)
 			k.group(c, "播放", func() {
 				s.qualitySection(c, k)
 				s.volumeSection(c, k)
@@ -106,10 +107,9 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			// 关于与诊断放在最后：既有测试的点击坐标依赖前面区块的位置，
 			// 追加在末尾不会把托盘/窗口开关挤出可视区。
 			s.privacySection(c, k)
-			k.group(c, "关于", func() { s.aboutSection(c, k) })
 			s.diagnosticsSection(c, c.Theme())
+			k.group(c, "关于", func() { s.aboutSection(c, k) })
 			s.updateSection(c, c.Theme())
-			s.shortcutSection(c, c.Theme())
 		})
 	})
 }
@@ -483,7 +483,7 @@ func (s *Shell) diagnosticsSection(c *ui.Context, t *ui.Theme) {
 		s.refreshCrashRecords()
 	}
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, "诊断").FontSize(SectionSize).Bold()
+		ui.Text(c, "日志").FontSize(SectionSize).Bold()
 
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			if iconButton(c, iconRefresh, "刷新崩溃记录", "重新读取本地崩溃记录").Clicked() {
@@ -494,11 +494,11 @@ func (s *Shell) diagnosticsSection(c *ui.Context, t *ui.Theme) {
 				count = "读取失败：" + briefText(s.crashErr)
 			}
 			ui.Text(c, count).TextColor(t.TextMuted).FontSize(CaptionSize).Grow(1)
-			label := "导出诊断包"
+			label := "导出日志"
 			if s.exportBusy {
 				label = "导出中…"
 			}
-			if ui.Button(c, label).Label("导出诊断包").Clicked() && !s.exportBusy {
+			if ui.Button(c, label).Label("导出日志").Clicked() && !s.exportBusy {
 				s.exportDiagnostic()
 			}
 		})
@@ -547,7 +547,7 @@ func (s *Shell) exportDiagnostic() {
 	s.exportBusy = true
 	go func() {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-			Title:       "导出诊断包",
+			Title:       "导出日志",
 			DefaultPath: diag.SuggestedFileName(),
 			ButtonLabel: "导出",
 		})
@@ -562,11 +562,11 @@ func (s *Shell) exportDiagnostic() {
 			s.exportBusy = false
 			switch {
 			case err != nil:
-				s.notice = "导出诊断包失败：" + briefReason(err)
+				s.notice = "导出日志失败：" + briefReason(err)
 			case path == "":
-				s.notice = "已取消导出诊断包"
+				s.notice = "已取消导出日志"
 			default:
-				s.notice = "诊断包已导出：" + path
+				s.notice = "日志包已导出：" + path
 			}
 		})
 	}()
@@ -654,38 +654,47 @@ func (s *Shell) privacySection(c *ui.Context, k *settingsKit) {
 	})
 }
 
-func (s *Shell) shortcutSection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, "快捷键").FontSize(SectionSize).Bold()
-		for i := range shortcutBindings {
-			i := i
-			b := shortcutBindings[i]
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, shortcutActionLabel(b.action)).FontSize(13).TextColor(t.TextMuted).Grow(1)
-				var btn ui.Element
-				btn = settingChoose(c, b.label, func() {
-					bd := btn.Bounds()
-					s.openShortcutMenu(i, bd.X, bd.Y+bd.H+4)
+func (s *Shell) shortcutSection(c *ui.Context, k *settingsKit) {
+	k.group(c, "快捷键", func() {
+		// 窗口快捷键两列排，避免十几条把播放设置挤到首屏之外。
+		ui.Row(c).FillWidth().Wrap().Children(func() {
+			for i := range shortcutBindings {
+				i := i
+				b := shortcutBindings[i]
+				ui.Row(c).WidthPercent(50).MinHeight(40).Padding(2, 16, 2, 8).
+					Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, shortcutActionLabel(b.action)).FontSize(13).
+						TextColor(k.t.TextMuted).Grow(1).SingleLine()
+					var btn ui.Element
+					btn = settingChoose(c, b.label, func() {
+						bd := btn.Bounds()
+						s.openShortcutMenu(i, bd.X, bd.Y+bd.H+4)
+					})
 				})
-			})
-		}
+			}
+		})
+		k.row(c, "恢复默认快捷键", "", func() {
+			if pillButton(c, nil, "恢复默认", k.t.SurfaceHover, k.t.Text).Clicked() {
+				resetShortcutBindings()
+				s.saveShortcutOverrides(shortcutOverrideMap())
+				s.notice = "快捷键已恢复默认"
+				s.refresh()
+			}
+		})
 		if s.deps.GlobalShortcuts == nil {
 			return
 		}
-		global := s.deps.GlobalShortcuts()
-		if len(global) == 0 {
-			return
-		}
-		ui.Text(c, "全局快捷键（应用在后台也生效）：").
-			TextColor(t.TextMuted).FontSize(CaptionSize)
-		for _, g := range global {
-			line := g.Accelerator + "    " + g.Description
-			col := t.TextMuted
-			if g.Conflict != "" {
-				line += "    ⚠ " + g.Conflict
-				col = t.Danger
-			}
-			ui.Text(c, line).TextColor(col).FontSize(CaptionSize).Wrap()
+		for _, g := range s.deps.GlobalShortcuts() {
+			gg := g
+			k.row(c, gg.Description, "", func() {
+				col := k.t.TextMuted
+				txt := gg.Accelerator
+				if gg.Conflict != "" {
+					txt += "  ⚠ " + gg.Conflict
+					col = k.t.Danger
+				}
+				ui.Text(c, txt).FontSize(13).TextColor(col).SingleLine()
+			})
 		}
 	})
 }

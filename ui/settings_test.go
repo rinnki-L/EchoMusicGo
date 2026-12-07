@@ -129,7 +129,7 @@ func TestSettingsPageRender(t *testing.T) {
 	})
 	s.page = pageSettings
 
-	tt := ui.NewTester(ShellView(s), 960, 640)
+	tt := ui.NewTester(ShellView(s), 960, 1200)
 	tt.Frame()
 
 	for _, want := range []string{

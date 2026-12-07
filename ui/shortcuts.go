@@ -26,6 +26,9 @@ const (
 	shortcutQuit
 	shortcutCyclePlayMode
 	shortcutCommandPalette
+	shortcutVolumeUp
+	shortcutVolumeDown
+	shortcutToggleNowPlaying
 )
 
 const shortcutSeekStep = 5 * time.Second
@@ -44,7 +47,10 @@ var shortcutBindings = []struct {
 	{ui.Ctrl, ui.KeyLeft, shortcutPrev, "Ctrl+←"},
 	{ui.Ctrl, ui.KeyRight, shortcutNext, "Ctrl+→"},
 	{ui.Ctrl, ui.KeyL, shortcutToggleLyrics, "Ctrl+L"},
+	{ui.Ctrl, ui.KeyP, shortcutToggleNowPlaying, "Ctrl+P"},
 	{ui.Ctrl, ui.KeyM, shortcutCyclePlayMode, "Ctrl+M"},
+	{ui.Ctrl, ui.KeyUp, shortcutVolumeUp, "Ctrl+↑"},
+	{ui.Ctrl, ui.KeyDown, shortcutVolumeDown, "Ctrl+↓"},
 	{ui.Ctrl, ui.KeyComma, shortcutOpenSettings, "Ctrl+,"},
 	{ui.Ctrl, ui.KeyK, shortcutCommandPalette, "Ctrl+K"},
 	{ui.Ctrl, ui.KeyQ, shortcutQuit, "Ctrl+Q"},
@@ -67,16 +73,19 @@ type shortcutChoice struct {
 // shortcutChoices 是每个动作可选的按键（第一项是默认值）。窗口内快捷键的
 // 「自定义」就在这些预设里切换，避免自由捕获按键与输入法/系统冲突。
 var shortcutChoices = map[shortcutAction][]shortcutChoice{
-	shortcutTogglePlay:     {{0, ui.KeySpace, "空格"}, {ui.Ctrl, ui.KeySpace, "Ctrl+空格"}},
-	shortcutSeekBack:       {{0, ui.KeyLeft, "←"}, {0, ui.KeyJ, "J"}},
-	shortcutSeekForward:    {{0, ui.KeyRight, "→"}, {0, ui.KeyL, "L"}},
-	shortcutPrev:           {{ui.Ctrl, ui.KeyLeft, "Ctrl+←"}, {ui.Ctrl, ui.KeyB, "Ctrl+B"}},
-	shortcutNext:           {{ui.Ctrl, ui.KeyRight, "Ctrl+→"}, {ui.Ctrl, ui.KeyN, "Ctrl+N"}},
-	shortcutToggleLyrics:   {{ui.Ctrl, ui.KeyL, "Ctrl+L"}, {ui.Ctrl, ui.KeySlash, "Ctrl+/"}},
-	shortcutOpenSettings:   {{ui.Ctrl, ui.KeyComma, "Ctrl+,"}, {ui.Ctrl, ui.KeyS, "Ctrl+S"}},
-	shortcutCyclePlayMode:  {{ui.Ctrl, ui.KeyM, "Ctrl+M"}, {ui.Ctrl, ui.KeyO, "Ctrl+O"}},
-	shortcutCommandPalette: {{ui.Ctrl, ui.KeyK, "Ctrl+K"}, {ui.Ctrl, ui.KeyJ, "Ctrl+J"}},
-	shortcutQuit:           {{ui.Ctrl, ui.KeyQ, "Ctrl+Q"}, {ui.Ctrl, ui.KeyW, "Ctrl+W"}},
+	shortcutTogglePlay:       {{0, ui.KeySpace, "空格"}, {ui.Ctrl, ui.KeySpace, "Ctrl+空格"}},
+	shortcutSeekBack:         {{0, ui.KeyLeft, "←"}, {0, ui.KeyJ, "J"}},
+	shortcutSeekForward:      {{0, ui.KeyRight, "→"}, {0, ui.KeyL, "L"}},
+	shortcutPrev:             {{ui.Ctrl, ui.KeyLeft, "Ctrl+←"}, {ui.Ctrl, ui.KeyB, "Ctrl+B"}},
+	shortcutNext:             {{ui.Ctrl, ui.KeyRight, "Ctrl+→"}, {ui.Ctrl, ui.KeyN, "Ctrl+N"}},
+	shortcutToggleLyrics:     {{ui.Ctrl, ui.KeyL, "Ctrl+L"}, {ui.Ctrl, ui.KeySlash, "Ctrl+/"}},
+	shortcutToggleNowPlaying: {{ui.Ctrl, ui.KeyP, "Ctrl+P"}, {ui.Ctrl, ui.KeyEnter, "Ctrl+Enter"}},
+	shortcutVolumeUp:         {{ui.Ctrl, ui.KeyUp, "Ctrl+↑"}},
+	shortcutVolumeDown:       {{ui.Ctrl, ui.KeyDown, "Ctrl+↓"}},
+	shortcutOpenSettings:     {{ui.Ctrl, ui.KeyComma, "Ctrl+,"}, {ui.Ctrl, ui.KeyS, "Ctrl+S"}},
+	shortcutCyclePlayMode:    {{ui.Ctrl, ui.KeyM, "Ctrl+M"}, {ui.Ctrl, ui.KeyO, "Ctrl+O"}},
+	shortcutCommandPalette:   {{ui.Ctrl, ui.KeyK, "Ctrl+K"}, {ui.Ctrl, ui.KeyJ, "Ctrl+J"}},
+	shortcutQuit:             {{ui.Ctrl, ui.KeyQ, "Ctrl+Q"}, {ui.Ctrl, ui.KeyW, "Ctrl+W"}},
 }
 
 // shortcutActionName 返回动作的稳定键（持久化用），与枚举值解耦。
@@ -100,6 +109,12 @@ func shortcutActionName(a shortcutAction) string {
 		return "cycle_play_mode"
 	case shortcutCommandPalette:
 		return "command_palette"
+	case shortcutVolumeUp:
+		return "volume_up"
+	case shortcutVolumeDown:
+		return "volume_down"
+	case shortcutToggleNowPlaying:
+		return "toggle_now_playing"
 	case shortcutQuit:
 		return "quit"
 	}
@@ -140,6 +155,20 @@ func shortcutOverrideMap() map[string]string {
 	return out
 }
 
+// resetShortcutBindings 把所有窗口快捷键恢复到 shortcutChoices 的第一项（默认值）。
+func resetShortcutBindings() {
+	for i := range shortcutBindings {
+		choices := shortcutChoices[shortcutBindings[i].action]
+		if len(choices) == 0 {
+			continue
+		}
+		def := choices[0]
+		shortcutBindings[i].mods = def.mods
+		shortcutBindings[i].key = def.key
+		shortcutBindings[i].label = def.label
+	}
+}
+
 // setShortcutBinding 把第 idx 条窗口快捷键改为 ch，并返回最新覆盖表。
 func setShortcutBinding(idx int, ch shortcutChoice) map[string]string {
 	if idx < 0 || idx >= len(shortcutBindings) {
@@ -172,6 +201,12 @@ func shortcutActionLabel(a shortcutAction) string {
 		return "切换播放模式"
 	case shortcutCommandPalette:
 		return "命令面板"
+	case shortcutVolumeUp:
+		return "音量增大"
+	case shortcutVolumeDown:
+		return "音量减小"
+	case shortcutToggleNowPlaying:
+		return "打开/关闭播放页"
 	case shortcutQuit:
 		return "退出应用"
 	}
@@ -245,11 +280,26 @@ func (s *Shell) performShortcut(action shortcutAction) {
 		} else {
 			s.openCommandPalette()
 		}
+	case shortcutVolumeUp:
+		s.stepVolume(0.05)
+	case shortcutVolumeDown:
+		s.stepVolume(-0.05)
+	case shortcutToggleNowPlaying:
+		s.toggleNowPlaying()
 	case shortcutQuit:
 		if s.deps.Quit != nil {
 			s.deps.Quit()
 		}
 	}
+}
+
+// stepVolume 按步长调整音量并落盘，供音量快捷键与各处复用。
+func (s *Shell) stepVolume(delta float64) {
+	s.volume = clampUnit(s.volume + delta)
+	if s.player != nil {
+		s.player.SetVolume(s.volume)
+	}
+	s.saveVolume()
 }
 
 // seekBy 相对当前进度跳 delta，clamp 到 [0, Duration]；时长未知（0）时
