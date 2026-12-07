@@ -150,6 +150,24 @@
 （2026-11-30 手验，本机 CachyOS/Wayland 缺该库）
 （依 `d171a46` commit body）
 
+### Wayland layer 窗口不接受程序化 resize，「重置尺寸」要落盘后重建　复发：✕
+**现象**：设置页把歌词窗重置写回 900×160，偏好已是 900×160，但窗口实际尺寸不动；`SetSize` / `SetBounds` 从主窗线程、浮窗视图帧调用都不落定，只有指针拖动缩放时合成器才认。
+**为什么**：`AlwaysOnTop + SkipTaskbar + Frameless` 让窗口走 gtk-layer-shell 的 overlay surface，尺寸由合成器 configure 掌控；`internal/linux/layer.go` 的 `setLayerBounds` 只把请求交给 `gtkWindowResize`，没有指针拖拽上下文时不保证生效。
+**怎么断**：重置窗口尺寸 = 先落盘目标宽高，再销毁并用新偏好**重建**浮窗（`d.lyricWin=nil` 后走创建路径），不要在 layer 窗上硬顶程序化 resize。重建后窗口 ID 会变，属正常。
+（2026-12-07 手验，依 `0382376`；截图 `/tmp/opencode/verify/shots/locked-final.png`）
+
+### 锁定后浮窗自己收不到指针，解锁入口必须在浮窗之外　复发：✕
+**现象**：锁定后工具条上的按钮和浮窗内任何点击都收不到；想"点浮窗里的解锁按钮"永远点不到。
+**为什么**：锁定走 `SetIgnoreMouseEvents(true)`，是**整扇窗**退出命中，不是只让歌词区穿透；指针事件直接落到下层窗口。上游 `FloatingPlayerController` 在 Wayland 上连 32×32 悬浮解锁把手都不建。
+**怎么断**：锁定后只保留浮窗之外的入口——托盘菜单项、全局快捷键（`Ctrl+Alt+L`）、设置页开关；非 Wayland 才额外建 32×32 悬浮解锁把手（`!wayland()`）。浮窗内不要再画解锁控件。
+（2026-12-07 手验，依 `0382376`；穿透证据见 `LESSON` 同批 `/tmp/opencode/clicktest.log`）
+
+### 桌面歌词的 chrome 不能放进拖动区　复发：✕
+**现象**：工具条或缩放命中区若作为歌词拖动区的子元素，指针落在它们上面就拖不动窗口；它们若盖满拖区，则整窗都拖不动。
+**为什么**：MyGo 只在「指针下第一个可交互元素只负责拖动」时启动 `DragWindow`（见上一条拖窗判定）。工具条按钮是 clickable，8/16px 缩放命中区是 draggable+cursor，都会抢在歌词拖动区前面。
+**怎么断**：歌词区整块 `DragWindow()` 且只放纯文本；工具条与四边四角命中区做成绝对定位的**兄弟 chrome**，位于拖动区之上、按 hover/锁定状态显隐；锁定后两者一起撤掉。
+（2026-12-07 手验，依 `307ed7c` / `9ebfba9` / `0382376`）
+
 ---
 
 ## 五、UI 与状态机（ui）
