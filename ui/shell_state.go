@@ -511,11 +511,16 @@ type shellSettings struct {
 	desktopLyricLockBounds ui.Rect
 	desktopLyricInputSet   bool
 	desktopLyricInputRect  ui.Rect
-	desktopLyricWidth      int
-	desktopLyricHeight     int
-	desktopLyricResizing   bool
-	desktopLyricResizeDir  int
-	desktopLyricLocked     bool
+	// desktopLyricInputAt 是上次真正重申小锁窗位置/置顶的时间：矩形与显隐未变
+	// 时不再每帧重申，只按固定间隔兜底重申一次（防被下层窗口盖住/被销毁）。
+	desktopLyricInputAt time.Time
+	// desktopLyricWidths 缓存交替滑移动画期间各行测量宽度，换行时只测一次。
+	desktopLyricWidths    desktopLyricWidthCache
+	desktopLyricWidth     int
+	desktopLyricHeight    int
+	desktopLyricResizing  bool
+	desktopLyricResizeDir int
+	desktopLyricLocked    bool
 	// desktopLyricReset 置位后由浮窗自己的视图下一帧执行「重置尺寸」。
 	desktopLyricReset bool
 	// desktopLyricLockNotice 是锁定后胶囊提示的截止时间；零值表示不显示。

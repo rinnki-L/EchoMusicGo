@@ -96,7 +96,7 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 	if !s.desktopLyricAltAt.IsZero() && desktopLyricAltProgress(c.Now(), s.desktopLyricAltAt) < 1 {
 		c.After(16 * time.Millisecond)
 	}
-	s.syncDesktopLyricInputRegion()
+	s.syncDesktopLyricInputRegion(c.Now())
 	c.Invalidate()
 }
 
@@ -358,6 +358,46 @@ func desktopLyricLineWidth(c *ui.Context, text string, size float32, weight int)
 	return w
 }
 
+// desktopLyricWidthCache 缓存交替滑移动画期间主行/译文/下一行的测量宽度。
+// 键是（文案集合/字号/粗体/窗口宽），换行或这些参数变化时才重新测量；同一行
+// 的动画各帧直接复用，省掉每帧 2–3 次 MeasureText。
+type desktopLyricWidthCache struct {
+	valid       bool
+	line        string
+	translation string
+	next        string
+	size        float32
+	nextSize    float32
+	weight      int
+	winW        float32
+	main        float32
+	trans       float32
+	nextW       float32
+}
+
+// desktopLyricWidths 返回交替动画需要的三处宽度，命中缓存则不测量。
+func (s *Shell) desktopLyricWidthsFor(c *ui.Context, line, translation, next string, size, nextSize float32, weight int, winW float32) (wMain, wTrans, wNext float32) {
+	cache := &s.desktopLyricWidths
+	if cache.valid && cache.line == line && cache.translation == translation &&
+		cache.next == next && cache.size == size && cache.nextSize == nextSize &&
+		cache.weight == weight && cache.winW == winW {
+		return cache.main, cache.trans, cache.nextW
+	}
+	wMain = desktopLyricLineWidth(c, line, size, weight)
+	if translation != "" {
+		wTrans = desktopLyricLineWidth(c, translation, nextSize, weight)
+	}
+	if next != "" {
+		wNext = desktopLyricLineWidth(c, next, nextSize, weight)
+	}
+	*cache = desktopLyricWidthCache{
+		valid: true, line: line, translation: translation, next: next,
+		size: size, nextSize: nextSize, weight: weight, winW: winW,
+		main: wMain, trans: wTrans, nextW: wNext,
+	}
+	return wMain, wTrans, wNext
+}
+
 // desktopLyricShowNext 按 Cloudy 规则决定下一行：有翻译时只显示翻译，
 // 打开「译+下行」后才同时追加下一行。
 func desktopLyricShowNext(translation, next string, preview, nextAlways bool) bool {
@@ -438,17 +478,16 @@ func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, nex
 				fromMain := desktopLyricAlignFor(3, s.desktopLyricAltFrom)
 				moveMain, moveTranslation, moveNext := float32(0), float32(0), float32(0)
 				if animateAlt {
-					moveMain = desktopLyricSlideOffset(fromMain, align,
-						desktopLyricLineWidth(c, line, size, weight), areaW, k)
+					// 动画各帧复用同一组测量宽度：只有换行/字号/粗体/窗宽变化才重测。
+					wMain, wTrans, wNext := s.desktopLyricWidthsFor(c, line, translation, next, size, nextSize, weight, winW)
+					moveMain = desktopLyricSlideOffset(fromMain, align, wMain, areaW, k)
 					if translation != "" {
-						moveTranslation = desktopLyricSlideOffset(fromMain, align,
-							desktopLyricLineWidth(c, translation, nextSize, weight), areaW, k)
+						moveTranslation = desktopLyricSlideOffset(fromMain, align, wTrans, areaW, k)
 					}
 					if desktopLyricShowNext(translation, next, s.desktopLyricNextLine, s.desktopLyricNextAlways) {
 						fromSecondary := desktopLyricSecondaryAlign(fromMain, true)
 						toSecondary := desktopLyricSecondaryAlign(align, true)
-						moveNext = desktopLyricSlideOffset(fromSecondary, toSecondary,
-							desktopLyricLineWidth(c, next, nextSize, weight), areaW, k)
+						moveNext = desktopLyricSlideOffset(fromSecondary, toSecondary, wNext, areaW, k)
 					}
 				}
 				if !hasWords {
@@ -593,7 +632,7 @@ func (s *Shell) desktopLyricCapsuleIcon(c *ui.Context, icon *ui.SVG, label strin
 // 不画任何东西（图标透明度 0），鼠标移进去才淡入锁图标、移开淡出，解锁
 // 就点它。歌词窗其余部分整窗穿透，只有这一小块始终接收指针。解锁后销毁
 // 小窗并恢复整窗命中。
-func (s *Shell) syncDesktopLyricInputRegion() {
+func (s *Shell) syncDesktopLyricInputRegion(now time.Time) {
 	if !s.desktopLyricLocked {
 		if s.desktopLyricInputSet && s.deps.ClearDesktopLyricLockHotspot != nil {
 			s.deps.ClearDesktopLyricLockHotspot()
@@ -606,11 +645,16 @@ func (s *Shell) syncDesktopLyricInputRegion() {
 	if b.W <= 0 || b.H <= 0 || s.deps.SetDesktopLyricLockHotspot == nil {
 		return
 	}
-	// 每帧（本帧）重申位置与置顶：小窗在 KWin 上可能被后点到的下层窗口盖住，
-	// 也可能随歌词窗重建被销毁，靠这一处幂等地重建/重定位，始终只有一个热点。
+	// 脏检查：小锁矩形与显隐都没变时，不再每帧调 SetAlwaysOnTop/SetPosition/
+	// SetSize（三条窗口请求 × 每帧）。但每秒兜底重申一次：小窗可能被后点到的
+	// 下层窗口盖住，也可能随歌词窗重建被销毁，间隔重申把它重新置顶/重建。
+	if s.desktopLyricInputSet && s.desktopLyricInputRect == b && now.Sub(s.desktopLyricInputAt) < time.Second {
+		return
+	}
 	s.deps.SetDesktopLyricLockHotspot(int(b.X+0.5), int(b.Y+0.5), int(b.W+0.5), int(b.H+0.5))
 	s.desktopLyricInputSet = true
 	s.desktopLyricInputRect = b
+	s.desktopLyricInputAt = now
 }
 
 // desktopLyricMorePanel 是「更多」弹层：双栏紧凑布局。样式/配色/对齐一栏，
