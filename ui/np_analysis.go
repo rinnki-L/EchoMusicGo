@@ -11,6 +11,7 @@ import (
 	"math"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -141,6 +142,12 @@ type npAnalysisView struct {
 	turn  float64
 	spin  float32
 	recAt time.Time
+
+	// 音源 chips 缓存：键覆盖所有影响输出的输入（音源类型/采样率/位数/已测响度
+	// 与均衡），相同时直接复用上一帧结果，避免每帧 fmt.Sprintf 重建。
+	chipsKey   string
+	chipsCache []string
+	chipsMore  bool
 }
 
 func npExpf(x float32) float32 { return float32(math.Exp(float64(x))) }
@@ -442,6 +449,7 @@ func (s *Shell) anReadings() [12]string {
 }
 
 // anSourceChips 是「正在播放」一行右侧的音源标签：格式、采样率、已测响度。
+// 结果按输入做键缓存：音源类型/采样率/位数/响度/均衡不变时不再每帧重建。
 func (s *Shell) anSourceChips(pl npAnalyzer) (chips []string, more bool) {
 	kind := "在线音源"
 	if src := s.playerSource(); src != "" {
@@ -449,8 +457,19 @@ func (s *Shell) anSourceChips(pl npAnalyzer) (chips []string, more bool) {
 			kind = strings.ToUpper(ext)
 		}
 	}
-	chips = append(chips, kind)
 	rate, bits := pl.SourceFormat()
+	v := &s.an
+	key := kind + "|" + strconv.Itoa(rate) + "|" + strconv.Itoa(bits)
+	if v.songOK {
+		key += "|L" + strconv.FormatFloat(v.songLUFS, 'g', -1, 64) +
+			"|G" + strconv.FormatFloat(v.songGain, 'g', -1, 64)
+	} else {
+		key += "|no"
+	}
+	if v.chipsKey == key {
+		return v.chipsCache, v.chipsMore
+	}
+	chips = append(chips, kind)
 	switch {
 	case rate > 0 && bits > 0:
 		chips = append(chips, fmt.Sprintf("%.1f kHz · %d bit", float64(rate)/1000, bits))
@@ -459,7 +478,7 @@ func (s *Shell) anSourceChips(pl npAnalyzer) (chips []string, more bool) {
 	default:
 		more = true
 	}
-	if v := &s.an; v.songOK {
+	if v.songOK {
 		t := fmt.Sprintf("已测 %.1f LUFS", v.songLUFS)
 		if math.Abs(v.songGain) >= 0.05 {
 			t += fmt.Sprintf(" · 均衡 %+.1f dB", v.songGain)
@@ -468,6 +487,9 @@ func (s *Shell) anSourceChips(pl npAnalyzer) (chips []string, more bool) {
 	} else {
 		more = true
 	}
+	v.chipsKey = key
+	v.chipsCache = chips
+	v.chipsMore = more
 	return chips, more
 }
 

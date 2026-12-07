@@ -115,7 +115,7 @@ func (s *Shell) npAnalysisPane(c *ui.Context, pos time.Duration, accent ui.Color
 			s.anDraw(p, r, scale, W, accent)
 		})
 		card.Children(func() {
-			s.anHints(c, scale, W)
+			s.anHints(c, card, scale, W)
 		})
 
 		// 够高时在两卡下显示歌词；紧凑构图让位（歌词页已有歌词）。
@@ -183,23 +183,51 @@ func (s *Shell) anLyricPair(pos time.Duration) (main, next string) {
 	return main, next
 }
 
-// anHints 在下卡上铺透明提示框，指针停留时说明每个区块。
-func (s *Shell) anHints(c *ui.Context, scale, W float32) {
+// anHints 在下卡上铺透明提示框，指针停留时说明每个区块。指针不在卡片上时
+// 一个提示框都不构建；在卡片上时只构建指针所在的那个区域，避免每帧无谓地
+// 创建一批带 Tooltip 的元素。card 是下卡元素，用来取指针的卡片局部坐标
+// （来自上一帧布局，本帧构建时读取）。
+func (s *Shell) anHints(c *ui.Context, card ui.Element, scale, W float32) {
+	px, py, over := card.PointerPosition()
+	if !over {
+		return
+	}
 	_, rc, lw := anCols(W)
+	hit := func(x, y, w, h float32) bool {
+		return px >= x*scale && px <= (x+w)*scale && py >= y*scale && py <= (y+h)*scale
+	}
 	box := func(key string, x, y, w, h float32, hint string) {
 		ui.Box(c.Key(key)).Absolute().Left(x * scale).Top(y * scale).
 			Width(w * scale).Height(h * scale).Tooltip(hint)
 	}
-	box("an-h-spec", anLX, 26, lw, 168, "立体声频谱：每根柱子是一段频率，向上是左声道、向下是右声道，横线是刚才的峰值，左边低音、右边高音")
-	box("an-h-gram", anLX, 204, lw, 84, "频谱瀑布：最近 6 秒的频谱从右往左流过，越亮越响，下面低音、上面高音")
-	box("an-h-loud", anLX, 294, lw, 100, "响度：最近 30 秒的短期响度（LUFS），虚线是从开始听到现在的平均响度")
-	box("an-h-bpm", rc, 26, 150, 80, "速度：每分钟多少拍，从低音的节奏里估出来，圆点随拍子闪")
-	box("an-h-key", rc+165, 26, 150, 80, "调性：从各个音出现得多少推测的调；转调、无调性或鼓为主的音乐会不准")
+	if hit(anLX, 26, lw, 168) {
+		box("an-h-spec", anLX, 26, lw, 168, "立体声频谱：每根柱子是一段频率，向上是左声道、向下是右声道，横线是刚才的峰值，左边低音、右边高音")
+	}
+	if hit(anLX, 204, lw, 84) {
+		box("an-h-gram", anLX, 204, lw, 84, "频谱瀑布：最近 6 秒的频谱从右往左流过，越亮越响，下面低音、上面高音")
+	}
+	if hit(anLX, 294, lw, 100) {
+		box("an-h-loud", anLX, 294, lw, 100, "响度：最近 30 秒的短期响度（LUFS），虚线是从开始听到现在的平均响度")
+	}
+	if hit(rc, 26, 150, 80) {
+		box("an-h-bpm", rc, 26, 150, 80, "速度：每分钟多少拍，从低音的节奏里估出来，圆点随拍子闪")
+	}
+	if hit(rc+165, 26, 150, 80) {
+		box("an-h-key", rc+165, 26, 150, 80, "调性：从各个音出现得多少推测的调；转调、无调性或鼓为主的音乐会不准")
+	}
 	for i, m := range anMeterHints {
-		box("an-h-m"+m.name, rc, float32(anMeterY+anMeterGap*i)-14, W-41-rc, 24, m.hint)
+		x := rc
+		y := float32(anMeterY+anMeterGap*i) - 14
+		if hit(x, y, W-41-rc, 24) {
+			box("an-h-m"+m.name, x, y, W-41-rc, 24, m.hint)
+		}
 	}
 	for i, rd := range anReadHints {
-		box("an-h-r"+rd.name, rc+anReadX[i%4], float32(anReadY+anReadGap*(i/4)), 78, 46, rd.hint)
+		x := rc + anReadX[i%4]
+		y := float32(anReadY + anReadGap*(i/4))
+		if hit(x, y, 78, 46) {
+			box("an-h-r"+rd.name, x, y, 78, 46, rd.hint)
+		}
 	}
 }
 
