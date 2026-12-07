@@ -150,21 +150,3 @@ func TestAssetOverviewRequiresLogin(t *testing.T) {
 		t.Fatal("未登录不应发请求")
 	}
 }
-
-func TestAssetReportGradeProgress(t *testing.T) {
-	c := assetClient()
-	svc := NewAsset(loginStore(t), c)
-	if err := svc.ReportGradeProgress(context.Background(), 3600, 60); err != nil {
-		t.Fatalf("上报失败: %v", err)
-	}
-	if len(c.endpoints) != 1 || c.endpoints[0].Path != "/v2/get_grade_info" {
-		t.Fatalf("上报端点不符: %+v", c.endpoints)
-	}
-	if len(c.modes) != 1 || !c.modes[0].Cloud || !c.modes[0].ClearDefaults {
-		t.Fatalf("上报应走 request_grade: %+v", c.modes)
-	}
-	st, _ := store.Open(t.TempDir())
-	if err := NewAsset(st, assetClient()).ReportGradeProgress(context.Background(), 0, 0); err == nil {
-		t.Fatal("未登录上报应报错")
-	}
-}

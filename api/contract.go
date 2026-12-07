@@ -20,13 +20,13 @@ const (
 	OpSearch           Operation = "search"
 	OpSongUrlAuthMerge Operation = "song_url_auth_merge"
 
-	// L1-P0：登录 6 + 用户信息 3 + 歌词 1 + 歌单链路 6。
+	// L1-P0：二维码登录 3（token/qr_key/qr_check）+ 用户信息 3 + 歌词 1 + 歌单链路 6。
+	// 密码/验证码登录（login / login_cellphone / captcha_sent）与独立取址用的
+	// get_verify_info / user_verify 已随死代码清理删除：生产登录只走二维码链路，
+	// 取址链在 api/playback 内部拼装，不依赖这两个独立端点包（见 03-api-catalog.md）。
 	OpLoginQrKey          Operation = "login_qr_key"
 	OpLoginQrCheck        Operation = "login_qr_check"
 	OpLoginToken          Operation = "login_token"
-	OpLoginCellphone      Operation = "login_cellphone"
-	OpCaptchaSent         Operation = "captcha_sent"
-	OpLogin               Operation = "login"
 	OpUserDetail          Operation = "user_detail"
 	OpUserInfo            Operation = "user_info"
 	OpUserVipDetail       Operation = "user_vip_detail"
@@ -35,14 +35,15 @@ const (
 	OpPlaylistDetail      Operation = "playlist_detail"
 	OpPlaylistTrackAllNew Operation = "playlist_track_all_new"
 	OpPlaylistTrackAll    Operation = "playlist_track_all"
-	OpGetVerifyInfo       Operation = "get_verify_info"
-	OpUserVerify          Operation = "user_verify"
 	// 登录验证码（CAPTCHA）确认链路：verify_user_info 提交验证码，
 	// sidedt 是它在 QML 侧的 operation（本地指纹 + 提交，lib.rs:255-258/615/741）。
 	OpVerifyUserInfo Operation = "verify_user_info"
 	OpSidedt         Operation = "sidedt"
 
-	// L1-P1：45 个端点（operation 值对齐上游 lib.rs Request 枚举）。
+	// L1-P1：保留的端点（operation 值对齐上游 lib.rs Request 枚举）。
+	// 概念卡片 3 + ai_recommend_song、评论读 6、弹幕 2、歌曲长尾 5
+	// （album_dycover / images_audio / privilege_lite / song_climax /
+	// song_ranking_filter）已随死代码清理删除，见 03-api-catalog.md。
 	OpTopSong                Operation = "top_song"
 	OpTopAlbum               Operation = "top_album"
 	OpTopPlaylist            Operation = "top_playlist"
@@ -54,58 +55,38 @@ const (
 	OpRankTop                Operation = "rank_top"
 	OpRankList               Operation = "rank_list"
 	OpRankAudio              Operation = "rank_audio"
-	OpDiscoveryCardRecommend Operation = "discovery_card_recommend"
-	OpDiscoveryCardSingle    Operation = "discovery_card_single"
-	OpDiscoveryCardTag       Operation = "discovery_card_tag"
-	OpAiRecommendSong        Operation = "ai_recommend_song"
 	OpAlbumDetail            Operation = "album_detail"
 	OpAlbumSongs             Operation = "album_songs"
-	OpAlbumDycover           Operation = "album_dycover"
 	OpArtistDetail           Operation = "artist_detail"
 	OpArtistSongs            Operation = "artist_songs" // 上游 operation=artist_songs，module=artist_audios_new.rs
 	OpArtistAlbums           Operation = "artist_albums"
 	OpArtistLists            Operation = "artist_lists"
-	OpImagesAudio            Operation = "images_audio"
-	OpCommentMusic           Operation = "comment_music"
-	OpCommentAlbum           Operation = "comment_album"
-	OpCommentPlaylist        Operation = "comment_playlist"
-	OpCommentFloor           Operation = "comment_floor"
-	OpCommentMusicClassify   Operation = "comment_music_classify"
-	OpCommentMusicHotword    Operation = "comment_music_hotword"
 	OpCommentCount           Operation = "comment_count"
 	OpFavoriteCount          Operation = "favorite_count"
-	OpSongBarrage            Operation = "song_barrage"
-	OpSongBarrageSend        Operation = "song_barrage_send"
 	OpSearchHot              Operation = "search_hot"
 	OpSearchDefault          Operation = "search_default"
 	OpSearchSuggest          Operation = "search_suggest"
 	OpSearchLyric            Operation = "search_lyric"
 	OpKrmAudio               Operation = "krm_audio"
-	OpPrivilegeLite          Operation = "privilege_lite"
-	OpSongClimax             Operation = "song_climax"
 	OpSongRanking            Operation = "song_ranking"
-	OpSongRankingFilter      Operation = "song_ranking_filter"
 
 	// S0 先行：设备注册（原 P2，但他是所有真机请求的前置，提到 L0 之后）。
 	OpRegisterDev Operation = "register_dev"
 
-	// P2 写操作（S4 第二批，cloud 传输）：歌单增删改/曲目增删序/历史/偏好。
-	OpPlaylistAdd          Operation = "playlist_add"
-	OpPlaylistDel          Operation = "playlist_del"
-	OpPlaylistUpdate       Operation = "playlist_update"
-	OpPlaylistTracksAdd    Operation = "playlist_tracks_add"
-	OpPlaylistTracksDel    Operation = "playlist_tracks_del"
-	OpPlaylistTracksSort   Operation = "playlist_tracks_sort"
-	OpUserHistory          Operation = "user_history"
-	OpUserPreference       Operation = "user_preference"
-	OpUserPreferenceUpdate Operation = "user_preference_update"
+	// P2 写操作（S4 第二批，cloud 传输）：歌单增删改/曲目增删序/历史。
+	// user_preference / user_preference_update 已随死代码清理删除（无生产调用）。
+	OpPlaylistAdd        Operation = "playlist_add"
+	OpPlaylistDel        Operation = "playlist_del"
+	OpPlaylistUpdate     Operation = "playlist_update"
+	OpPlaylistTracksAdd  Operation = "playlist_tracks_add"
+	OpPlaylistTracksDel  Operation = "playlist_tracks_del"
+	OpPlaylistTracksSort Operation = "playlist_tracks_sort"
+	OpUserHistory        Operation = "user_history"
 
-	// P2 云盘（user_cloud*）：列表/取址/删除/匹配/上传（BSS + add_files）。
-	OpUserCloud       Operation = "user_cloud"
-	OpUserCloudURL    Operation = "user_cloud_url"
-	OpUserCloudDel    Operation = "user_cloud_del"
-	OpUserCloudMatch  Operation = "user_cloud_match"
-	OpUserCloudUpload Operation = "user_cloud_upload"
+	// P2 云盘（user_cloud*）：列表/取址/删除。匹配/上传（BSS）无生产调用，已删除。
+	OpUserCloud    Operation = "user_cloud"
+	OpUserCloudURL Operation = "user_cloud_url"
+	OpUserCloudDel Operation = "user_cloud_del"
 
 	// 方向 B（账号安全与资料管理）：登录设备列表/踢线 + 资料编辑/头像上传与更新。
 	OpLoginDevice      Operation = "login_device"
@@ -136,13 +117,6 @@ const (
 	OpLoginQqQrCheck  Operation = "login_qq_qr_check"
 	OpLoginWxCreate   Operation = "login_wx_create"
 	OpLoginWxCheck    Operation = "login_wx_check"
-
-	// B4（可分发版）：评论写 5 端点。
-	OpCommentMusicSend    Operation = "comment_music_send"
-	OpCommentAlbumSend    Operation = "comment_album_send"
-	OpCommentPlaylistSend Operation = "comment_playlist_send"
-	OpCommentFloorSend    Operation = "comment_floor_send"
-	OpCommentMusicDel     Operation = "comment_music_del"
 
 	// 补齐：歌单封面上传 / 听歌上报（CSCC）。
 	OpPlaylistPicUpload Operation = "playlist_pic_upload"

@@ -192,9 +192,6 @@ type ShellDeps struct {
 	// Asset 拉「我的」页会员/资产（services.AssetService.Overview 适配）。
 	// nil 时资产区块显示「未接入会员资产服务」，歌单列表照常可用。
 	Asset func(ctx context.Context) (*AssetInfo, error)
-	// ReportGradeProgress 上报听歌时长（services.AssetService.ReportGradeProgress 适配）。
-	// 界面目前不主动调用，留给播放/同步层接线；nil 不做任何事。
-	ReportGradeProgress func(ctx context.Context, baselineSeconds, incrementSeconds uint64) error
 
 	// --- 歌单写操作（services.PlaylistWriteService 适配）---
 	// PlaylistTracksDetailed 读取曲目并附带 file_id 与 revision，供自建歌单的
@@ -311,8 +308,6 @@ type ShellDeps struct {
 	OpenExternal func(url string) error
 	// StorageInfo 返回只读展示用的存储目录与资料库文件路径；可为 nil。
 	StorageInfo func() (dir string, library string)
-	// CopyText 把文本写入系统剪贴板（设置页「复制路径」用）；可为 nil。
-	CopyText func(text string) error
 	// GlobalShortcuts 返回已注册的全局快捷键及其冲突状态（设置页展示）；可为 nil。
 	GlobalShortcuts func() []ShortcutInfo
 	// About 返回版本/构建信息；可为空。
@@ -376,10 +371,8 @@ type ShellDeps struct {
 	LoadDesktopLyricSize func() (int, error)
 	SaveDesktopLyricSize func(int) error
 
-	// ResizeDesktopLyrics 调整桌面歌词窗口尺寸；SaveDesktopLyricWindowSize
-	// 在拖动结束时持久化。两者可为 nil（无窗口的测试视图）。
-	ResizeDesktopLyrics        func(w, h int)
-	SaveDesktopLyricWindowSize func(w, h int)
+	// ResizeDesktopLyrics 调整桌面歌词窗口尺寸；可为 nil（无窗口的测试视图）。
+	ResizeDesktopLyrics func(w, h int)
 
 	// DesktopLyricPosition / MoveDesktopLyrics 读写桌面歌词窗口左上角；
 	// 左/上边缩放需要边改位置边改尺寸。SaveDesktopLyricWindow 一起落盘

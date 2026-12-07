@@ -13,10 +13,6 @@ import (
 	"probe/apiutil"
 
 	// 空导入触发各端点的 init() 注册。
-	_ "probe/api/captcha_sent"
-	_ "probe/api/get_verify_info"
-	_ "probe/api/login"
-	_ "probe/api/login_cellphone"
 	_ "probe/api/login_qr_check"
 	_ "probe/api/login_qr_key"
 	_ "probe/api/login_token"
@@ -27,19 +23,7 @@ import (
 	_ "probe/api/playlist_track_all_new"
 	_ "probe/api/register_dev"
 
-	// S4 第一批（2026-11-30）
-	_ "probe/api/ai_recommend_song"
-
-	// S4 第二批：特殊传输（2026-11-30）
-	_ "probe/api/album_dycover"
-	_ "probe/api/discovery_card_recommend"
-	_ "probe/api/discovery_card_single"
-	_ "probe/api/discovery_card_tag"
-	_ "probe/api/images_audio"
-	_ "probe/api/song_barrage"
-	_ "probe/api/song_barrage_send"
-
-	// S4 第二批：P2 写操作与历史/偏好（2026-11-30）
+	// S4 第二批：P2 写操作与历史（2026-11-30）
 	_ "probe/api/album_songs"
 	_ "probe/api/artist_albums"
 	_ "probe/api/artist_lists"
@@ -53,7 +37,6 @@ import (
 	_ "probe/api/playlist_tracks_del"
 	_ "probe/api/playlist_tracks_sort"
 	_ "probe/api/playlist_update"
-	_ "probe/api/privilege_lite"
 	_ "probe/api/rank_audio"
 	_ "probe/api/search"
 	_ "probe/api/sidedt"
@@ -63,17 +46,12 @@ import (
 	_ "probe/api/user_history"
 	_ "probe/api/user_info"
 	_ "probe/api/user_playlist"
-	_ "probe/api/user_preference"
-	_ "probe/api/user_preference_update"
-	_ "probe/api/user_verify"
 	_ "probe/api/user_vip_detail"
 	_ "probe/api/verify_user_info"
 
 	// P2 云盘（user_cloud*）
 	_ "probe/api/user_cloud"
 	_ "probe/api/user_cloud_del"
-	_ "probe/api/user_cloud_match"
-	_ "probe/api/user_cloud_upload"
 	_ "probe/api/user_cloud_url"
 
 	// 方向 B（账号安全与资料管理）
@@ -104,13 +82,6 @@ import (
 	_ "probe/api/login_wx_check"
 	_ "probe/api/login_wx_create"
 
-	// B4（可分发版）：评论写 5 端点
-	_ "probe/api/comment_album_send"
-	_ "probe/api/comment_floor_send"
-	_ "probe/api/comment_music_del"
-	_ "probe/api/comment_music_send"
-	_ "probe/api/comment_playlist_send"
-
 	// 补齐：歌单封面上传 / 听歌上报（CSCC）
 	_ "probe/api/playlist_pic_upload"
 	_ "probe/api/user_listen_report"
@@ -118,13 +89,7 @@ import (
 	// L1-P1（逐批登记）
 	_ "probe/api/album_detail"
 	_ "probe/api/artist_detail"
-	_ "probe/api/comment_album"
 	_ "probe/api/comment_count"
-	_ "probe/api/comment_floor"
-	_ "probe/api/comment_music"
-	_ "probe/api/comment_music_classify"
-	_ "probe/api/comment_music_hotword"
-	_ "probe/api/comment_playlist"
 	_ "probe/api/everyday_recommend"
 	_ "probe/api/everyday_style_recommend"
 	_ "probe/api/favorite_count"
@@ -134,9 +99,7 @@ import (
 	_ "probe/api/search_hot"
 	_ "probe/api/search_lyric"
 	_ "probe/api/search_suggest"
-	_ "probe/api/song_climax"
 	_ "probe/api/song_ranking"
-	_ "probe/api/song_ranking_filter"
 	_ "probe/api/top_ip"
 	_ "probe/api/top_playlist"
 )
@@ -187,31 +150,25 @@ func TestRegistryInvariants(t *testing.T) {
 func TestLookupKnownOperations(t *testing.T) {
 	for _, op := range []api.Operation{
 		api.OpSearch, api.OpSongUrlAuthMerge,
-		api.OpLoginQrKey, api.OpLoginQrCheck, api.OpLoginToken, api.OpLoginCellphone,
-		api.OpCaptchaSent, api.OpLogin,
+		api.OpLoginQrKey, api.OpLoginQrCheck, api.OpLoginToken,
 		api.OpUserDetail, api.OpUserInfo, api.OpUserVipDetail, api.OpLyric,
 		api.OpUserPlaylist, api.OpPlaylistDetail, api.OpPlaylistTrackAllNew,
-		api.OpPlaylistTrackAll, api.OpGetVerifyInfo, api.OpUserVerify,
+		api.OpPlaylistTrackAll,
 		api.OpVerifyUserInfo, api.OpSidedt,
 		api.OpSearchHot, api.OpSearchSuggest, api.OpSearchLyric,
-		api.OpSongRanking, api.OpSongRankingFilter,
-		api.OpCommentMusic, api.OpCommentAlbum, api.OpCommentPlaylist, api.OpCommentFloor,
-		api.OpCommentMusicClassify, api.OpCommentMusicHotword, api.OpCommentCount, api.OpFavoriteCount,
-		api.OpSearchDefault, api.OpSongClimax, api.OpAlbumDetail, api.OpArtistDetail,
+		api.OpSongRanking,
+		api.OpCommentCount, api.OpFavoriteCount,
+		api.OpSearchDefault, api.OpAlbumDetail, api.OpArtistDetail,
 		api.OpRankTop, api.OpRankList, api.OpTopIp, api.OpTopPlaylist,
 		api.OpEverydayRecommend, api.OpEverydayStyleRecommend,
 		api.OpRegisterDev,
 		api.OpAlbumSongs, api.OpArtistSongs, api.OpArtistAlbums, api.OpRankAudio,
 		api.OpHomeDiscover, api.OpTopSong, api.OpTopAlbum, api.OpPersonalFm,
-		api.OpKrmAudio, api.OpPrivilegeLite, api.OpArtistLists,
-		api.OpAiRecommendSong,
-		api.OpAlbumDycover, api.OpImagesAudio,
-		api.OpDiscoveryCardRecommend, api.OpDiscoveryCardSingle, api.OpDiscoveryCardTag,
-		api.OpSongBarrage, api.OpSongBarrageSend,
+		api.OpKrmAudio, api.OpArtistLists,
 		api.OpPlaylistAdd, api.OpPlaylistDel, api.OpPlaylistUpdate,
 		api.OpPlaylistTracksAdd, api.OpPlaylistTracksDel, api.OpPlaylistTracksSort,
-		api.OpUserHistory, api.OpUserPreference, api.OpUserPreferenceUpdate,
-		api.OpUserCloud, api.OpUserCloudURL, api.OpUserCloudDel, api.OpUserCloudMatch, api.OpUserCloudUpload,
+		api.OpUserHistory,
+		api.OpUserCloud, api.OpUserCloudURL, api.OpUserCloudDel,
 		api.OpLoginDevice, api.OpLoginDeviceKick, api.OpUserUpdate,
 		api.OpUserAvatarUpload, api.OpUserUpdateAvatar,
 		api.OpUserBatchUnionVipinfo, api.OpUserPurchasedSongs, api.OpUserPurchasedAlbums,
@@ -219,8 +176,6 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpPlaylistTags, api.OpImportPlaylist, api.OpPlaylistSort,
 		api.OpLoginQq, api.OpLoginOpenplat, api.OpLoginQqQrCreate, api.OpLoginQqQrCheck,
 		api.OpLoginWxCreate, api.OpLoginWxCheck,
-		api.OpCommentMusicSend, api.OpCommentAlbumSend, api.OpCommentPlaylistSend,
-		api.OpCommentFloorSend, api.OpCommentMusicDel,
 		api.OpPlaylistPicUpload, api.OpUserListenReport,
 	} {
 		if _, ok := api.Lookup(op); !ok {

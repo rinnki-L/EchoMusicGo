@@ -46,10 +46,10 @@
 | `api/cloudlist` | 178 | 24（playlist_* 与 user_cloud*） |
 | `api/comment` | — | 14 |
 | `api/commentwrite` | 267 | 12 |
-| `api/barrage` | — | 12 |
+| ~~`api/barrage`~~ | — | ~~12~~（2026-12-08 随 song_barrage* 删除） |
 | `api/apivalidate` | 56 | 11 |
 | `api/catalog` | 260 | 9 |
-| `api/discoverycards` | 732 | 7 |
+| ~~`api/discoverycards`~~ | 732 | ~~7~~（2026-12-08 随发现卡片+ai_recommend_song 删除） |
 | `api/playlistsong` | 500 | 7 |
 | `api/songfacts` | 37 | 6 |
 | `api/recommend` | 330 | 4 |
@@ -60,14 +60,18 @@
 少数端点直接复用同域兄弟包的 DTO/转换，均为单向、同业务域：
 
 - `user_update_avatar → user_update`
-- `user_preference_update → user_preference`
+- ~~`user_preference_update → user_preference`~~（两者 2026-12-08 删除）
 - `login_qq_qr_check → login_qq_qr_create`
 - `user_grade_progress → user_grade_info`（上游本就共用 `module/user_grade_info.rs`）
-- `user_cloud_match → user_cloud_upload`
+- ~~`user_cloud_match → user_cloud_upload`~~（两者 2026-12-08 删除）
 - `user_cloud → playlistsong`
 - `sidedt → verify_user_info`（`sidedt` 复用 `verify_user_info` 的指纹构造）
-- `ai_recommend_song → discoverycards`
+- ~~`ai_recommend_song → discoverycards`~~（两者 2026-12-08 删除）
 - `commentwrite → comment`
+
+> 2026-12-08 死代码清理删除了上述横线项及 §2.2 的 `barrage`/`discoverycards`，
+> 详见 `03-api-catalog.md` 文首清理说明。本节其余数字是 2026-12-03 的审计快照，
+> 当前包数以 `bash scripts/ci-stats.sh` 为准。
 
 这些是「同模块多 operation」的自然结果（对齐上游一个 `module/*.rs` 出多个
 Request），**建议保留**，不强行拉平。

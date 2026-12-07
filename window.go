@@ -446,7 +446,6 @@ func (d *desktop) buildShell() {
 		applyGlobalShortcuts:     d.applyGlobalShortcuts,
 		resizeDesktopLyrics:      d.resizeDesktopLyrics,
 		closeChoice:              d.finishClosePrompt,
-		saveDesktopLyricSize:     d.saveDesktopLyricSize,
 		desktopLyricPosition:     d.desktopLyricPosition,
 		moveDesktopLyrics:        d.moveDesktopLyrics,
 		saveDesktopLyricWindow:   d.saveDesktopLyricWindow,
@@ -472,12 +471,6 @@ func (d *desktop) resizeDesktopLyrics(w, h int) {
 	if d.lyricWin != nil && !d.lyricWin.IsDestroyed() {
 		d.lyricWin.SetSize(w, h)
 	}
-}
-
-// saveDesktopLyricSize 在拖动结束时记住窗口尺寸（旧入口，保留兼容）。
-func (d *desktop) saveDesktopLyricSize(w, h int) {
-	x, y := d.desktopLyricPosition()
-	_ = d.saveDesktopLyricWindow(x, y, w, h)
 }
 
 // desktopLyricPosition 返回歌词窗左上角；无窗口时 0,0（无窗口测试视图）。

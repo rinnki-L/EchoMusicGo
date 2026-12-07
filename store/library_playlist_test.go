@@ -6,10 +6,10 @@ import "testing"
 func TestPlaylistCacheUpsertAndRead(t *testing.T) {
 	lib := openTempLibrary(t)
 	count := uint32(3)
-	if err := lib.UpsertPlaylist(PlaylistRecord{ID: "p1", Title: "旧名", CoverURL: "c1", SongCount: &count, Kind: "owned", UpdatedAtUnix: 10}); err != nil {
+	if err := lib.UpsertPlaylists([]PlaylistRecord{{ID: "p1", Title: "旧名", CoverURL: "c1", SongCount: &count, Kind: "owned", UpdatedAtUnix: 10}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := lib.UpsertPlaylist(PlaylistRecord{ID: "p1", Title: "新名", CoverURL: "c2", Kind: "collected", UpdatedAtUnix: 20}); err != nil {
+	if err := lib.UpsertPlaylists([]PlaylistRecord{{ID: "p1", Title: "新名", CoverURL: "c2", Kind: "collected", UpdatedAtUnix: 20}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := lib.UpsertPlaylists([]PlaylistRecord{

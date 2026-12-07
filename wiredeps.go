@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/transfer"
 
 	"probe/api/playlist_sort"
 	"probe/api/playlist_update"
@@ -71,7 +70,6 @@ type shellHandlers struct {
 	quit                     func()
 	applyGlobalShortcuts     func(bool, map[string]string)
 	resizeDesktopLyrics      func(int, int)
-	saveDesktopLyricSize     func(int, int)
 	desktopLyricPosition     func() (int, int)
 	desktopLyricSize         func() (int, int)
 	moveDesktopLyrics        func(int, int)
@@ -517,8 +515,6 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return info, nil
 		},
-		// 等级时长上报：由播放/同步层按需调用，界面不自动写服务端。
-		ReportGradeProgress: asset.ReportGradeProgress,
 		// 云端播放历史（最近播放页「云端」页签）。
 		CloudHistory: func(ctx context.Context, cursor string) (*appui.CloudHistoryPage, error) {
 			page, err := cloudHistory.Page(ctx, cursor)
@@ -1033,7 +1029,6 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		},
 		ApplyGlobalShortcuts:         h.applyGlobalShortcuts,
 		ResizeDesktopLyrics:          h.resizeDesktopLyrics,
-		SaveDesktopLyricWindowSize:   h.saveDesktopLyricSize,
 		DesktopLyricPosition:         desktopLyricPosition,
 		DesktopLyricSize:             desktopLyricSize,
 		MoveDesktopLyrics:            moveDesktopLyrics,
@@ -1075,10 +1070,6 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		OpenExternal: func(url string) error { return mygo.Shell.OpenExternal(url) },
 		StorageInfo: func() (string, string) {
 			return st.Dir(), filepath.Join(st.Dir(), store.LibraryFileName)
-		},
-		CopyText: func(text string) error {
-			// 剪贴板写入对任意 goroutine 安全；在点击回调里直接调用即可。
-			return mygo.Clipboard.Write(transfer.TextData(text))
 		},
 		GlobalShortcuts: func() []appui.ShortcutInfo {
 			globalShortcutMu.Lock()

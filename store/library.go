@@ -142,11 +142,6 @@ func (l *Library) UpsertSongs(songs []domain.SongSummary) error {
 	}, "store: 无法写入歌曲缓存")
 }
 
-// UpsertPlaylist 写入/更新单个歌单。
-func (l *Library) UpsertPlaylist(p PlaylistRecord) error {
-	return l.UpsertPlaylists([]PlaylistRecord{p})
-}
-
 // UpsertPlaylists 批量写入/更新歌单（单事务）。
 func (l *Library) UpsertPlaylists(playlists []PlaylistRecord) error {
 	if l == nil || l.db == nil {

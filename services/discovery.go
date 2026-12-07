@@ -66,13 +66,6 @@ func (d *DiscoveryService) SetTTL(ttl time.Duration) {
 	d.ttl = ttl
 }
 
-// ClearCache 清空内存缓存。
-func (d *DiscoveryService) ClearCache() {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.cache = make(map[string]discoveryEntry)
-}
-
 func (d *DiscoveryService) ready() error {
 	if d == nil || d.st == nil {
 		return fmt.Errorf("services: 缺少存储")

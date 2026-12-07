@@ -10,26 +10,20 @@ import (
 	"fmt"
 	"strconv"
 
-	"probe/api/ai_recommend_song"
-	"probe/api/album_dycover"
 	"probe/api/album_songs"
 	"probe/api/artist_albums"
 	"probe/api/artist_lists"
 	"probe/api/artist_songs"
 	"probe/api/home_discover"
-	"probe/api/images_audio"
 	"probe/api/krm_audio"
 	"probe/api/personal_fm"
-	"probe/api/privilege_lite"
 	"probe/api/rank_audio"
 	"probe/api/rankcatalog"
-	"probe/api/song_barrage"
 	"probe/api/top_album"
 	"probe/api/top_song"
 	"probe/api/user_cloud"
 	"probe/api/user_cloud_url"
 	"probe/api/user_history"
-	"probe/api/user_preference"
 	"probe/apiutil"
 	"probe/domain"
 )
@@ -159,36 +153,6 @@ func runS4(run stepRunner, client *apiutil.Client, id apiutil.Identity, s s4Samp
 		})
 	})
 
-	run("privilege_lite", func(ctx context.Context) (string, error) {
-		if s.song == nil || len(s.song.Hash) != 32 {
-			return "", skipError("搜索样本缺 hash")
-		}
-		albumID, ok := songAlbumID(s.song)
-		var albumPtr *uint64
-		if ok {
-			albumPtr = &albumID
-		}
-		return withTimeout(ctx, func(ctx context.Context) (string, error) {
-			res, err := privilege_lite.Execute(ctx, client, id, privilege_lite.Query{
-				Resources: []privilege_lite.ResourceQuery{{Hash: s.song.Hash, AlbumID: albumPtr}},
-			})
-			if err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("%d 条权益", len(res)), nil
-		})
-	})
-
-	run("ai_recommend_song", func(ctx context.Context) (string, error) {
-		return withTimeout(ctx, func(ctx context.Context) (string, error) {
-			res, err := ai_recommend_song.Execute(ctx, client, id, ai_recommend_song.Query{Page: 1, PageSize: 10, Source: 2})
-			if err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("%d 首", len(res.Songs)), nil
-		})
-	})
-
 	run("personal_fm", func(ctx context.Context) (string, error) {
 		if !s.logged {
 			return "", skipError("未登录")
@@ -240,59 +204,6 @@ func runS4(run stepRunner, client *apiutil.Client, id apiutil.Identity, s s4Samp
 		})
 	})
 
-	run("album_dycover", func(ctx context.Context) (string, error) {
-		mixID, ok := songMixID(s.song)
-		if !ok {
-			return "", skipError("搜索样本缺 mixsongid")
-		}
-		albumID, _ := songAlbumID(s.song)
-		return withTimeout(ctx, func(ctx context.Context) (string, error) {
-			res, err := album_dycover.Execute(ctx, client, id, album_dycover.Query{AlbumAudioID: mixID, AlbumID: albumID})
-			if err != nil {
-				return "", err
-			}
-			if res == nil {
-				return "无动态封面", nil
-			}
-			return fmt.Sprintf("album %s：%d 个地址", res.AlbumID, len(res.URLs)), nil
-		})
-	})
-
-	run("images_audio", func(ctx context.Context) (string, error) {
-		audioID, ok := songAudioID(s.song)
-		if !ok || s.song == nil {
-			return "", skipError("搜索样本缺 audio_id")
-		}
-		mixID, _ := songMixID(s.song)
-		resource := images_audio.Resource{
-			AudioID: audioID, Hash: s.song.Hash, AlbumAudioID: mixID, Filename: s.song.Title,
-		}
-		return withTimeout(ctx, func(ctx context.Context) (string, error) {
-			res, err := images_audio.Execute(ctx, client, id, images_audio.Query{
-				Resources: []images_audio.Resource{resource}, Count: 5,
-			})
-			if err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("%d 组歌手图片", len(res)), nil
-		})
-	})
-
-	run("song_barrage", func(ctx context.Context) (string, error) {
-		if s.song == nil || len(s.song.Hash) != 32 {
-			return "", skipError("搜索样本缺 hash")
-		}
-		return withTimeout(ctx, func(ctx context.Context) (string, error) {
-			res, err := song_barrage.Execute(ctx, client, id, song_barrage.Query{
-				Hash: s.song.Hash, Page: 1, PageSize: 10,
-			})
-			if err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("%d 条弹幕（total %s）", len(res.Comments), countText(res.Total)), nil
-		})
-	})
-
 	run("user_history", func(ctx context.Context) (string, error) {
 		if !s.logged {
 			return "", skipError("未登录")
@@ -303,19 +214,6 @@ func runS4(run stepRunner, client *apiutil.Client, id apiutil.Identity, s s4Samp
 				return "", err
 			}
 			return fmt.Sprintf("%d 条历史", len(res.Items)), nil
-		})
-	})
-
-	run("user_preference", func(ctx context.Context) (string, error) {
-		if !s.logged {
-			return "", skipError("未登录")
-		}
-		return withTimeout(ctx, func(ctx context.Context) (string, error) {
-			res, err := user_preference.Execute(ctx, client, id)
-			if err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("mode=%s", orDash(derefString(res.RecommendationMode))), nil
 		})
 	})
 }
@@ -344,21 +242,13 @@ func songAlbumID(song *domain.SearchSong) (uint64, bool) {
 	return id, err == nil && id != 0
 }
 
-// songMixID 是 album_audio_id（mixsongid）；krm_audio /
-// album_dycover 都用它，而不是 audio_id。
+// songMixID 是 album_audio_id（mixsongid）；krm_audio 用它，而不是 audio_id。
 func songMixID(song *domain.SearchSong) (uint64, bool) {
 	if song == nil {
 		return 0, false
 	}
 	id, err := strconv.ParseUint(song.ID, 10, 64)
 	return id, err == nil && id != 0
-}
-
-func songAudioID(song *domain.SearchSong) (uint64, bool) {
-	if song == nil || song.AudioID == nil || *song.AudioID == 0 {
-		return 0, false
-	}
-	return *song.AudioID, true
 }
 
 func firstArtistID(song *domain.SearchSong) (uint64, bool) {
@@ -371,11 +261,4 @@ func firstArtistID(song *domain.SearchSong) (uint64, bool) {
 		}
 	}
 	return 0, false
-}
-
-func derefString(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
 }

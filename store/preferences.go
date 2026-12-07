@@ -40,7 +40,6 @@ type Preferences struct {
 	Volume      float64 `json:"volume"`
 	Quality     string  `json:"quality"`
 	Theme       string  `json:"theme,omitempty"`
-	LastPage    string  `json:"last_page,omitempty"`
 	PlayMode    string  `json:"play_mode"`
 	CloseToTray bool    `json:"close_to_tray"`
 	// CloseChoiceMade 记录用户是否已在首次关窗时选择过「关闭/托盘」。
@@ -191,9 +190,9 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	if wire.Theme != nil {
 		prefs.Theme = *wire.Theme
 	}
-	if wire.LastPage != nil {
-		prefs.LastPage = *wire.LastPage
-	}
+	// last_page 是旧版本页面记忆键：读入后忽略（不再迁移到 Preferences），
+	// 只是让已有偏好文件继续可读、不因未知旧字段报错。
+	_ = wire.LastPage
 	if wire.PlayMode != nil {
 		prefs.PlayMode = NormalizePlayMode(*wire.PlayMode)
 	}

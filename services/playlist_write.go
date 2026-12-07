@@ -377,50 +377,6 @@ func (s *PlaylistWriteService) ImportLink(ctx context.Context, url string) (*imp
 	return task, nil
 }
 
-// ImportScreenshot 用截图任务号 + 目标歌单发起导入任务（导入流程的截图阶段）。
-func (s *PlaylistWriteService) ImportScreenshot(ctx context.Context, taskSN string, cloudListID uint64, title string) (*import_playlist.ImportTask, error) {
-	if err := s.ready(); err != nil {
-		return nil, err
-	}
-	id, err := Identity(s.st)
-	if err != nil {
-		return nil, err
-	}
-	got, apiErr := import_playlist.Execute(ctx, s.client, id, import_playlist.Query{
-		Action: import_playlist.ActionScreenshot, TaskSN: taskSN, CloudListID: cloudListID, Title: title,
-	})
-	if apiErr != nil {
-		return nil, apiErr
-	}
-	task, ok := got.(*import_playlist.ImportTask)
-	if !ok {
-		return nil, apierr.New(apierr.KindInternal, "导入歌单响应类型异常")
-	}
-	return task, nil
-}
-
-// ImportSubmitImage 上传截图（base64，JSON body）。返回固定确认（uploaded=true）。
-func (s *PlaylistWriteService) ImportSubmitImage(ctx context.Context, taskSN, imageBase64 string) (*import_playlist.ImportUpload, error) {
-	if err := s.ready(); err != nil {
-		return nil, err
-	}
-	id, err := Identity(s.st)
-	if err != nil {
-		return nil, err
-	}
-	got, apiErr := import_playlist.Execute(ctx, s.client, id, import_playlist.Query{
-		Action: import_playlist.ActionSubmitImage, TaskSN: taskSN, ImageBase64: imageBase64,
-	})
-	if apiErr != nil {
-		return nil, apiErr
-	}
-	upload, ok := got.(*import_playlist.ImportUpload)
-	if !ok {
-		return nil, apierr.New(apierr.KindInternal, "导入歌单响应类型异常")
-	}
-	return upload, nil
-}
-
 // ImportStatus 查询一批导入任务的状态（1..=100 个，由 api 层校验）。
 func (s *PlaylistWriteService) ImportStatus(ctx context.Context, taskIDs []uint64) ([]import_playlist.ImportTask, error) {
 	if err := s.ready(); err != nil {
@@ -439,48 +395,6 @@ func (s *PlaylistWriteService) ImportStatus(ctx context.Context, taskIDs []uint6
 		return nil, apierr.New(apierr.KindInternal, "导入歌单响应类型异常")
 	}
 	return tasks, nil
-}
-
-// ImportResult 读取导入明细（按歌单 + 分页）。
-func (s *PlaylistWriteService) ImportResult(ctx context.Context, cloudListID uint64, page, pageSize uint32) (*import_playlist.ImportResult, error) {
-	if err := s.ready(); err != nil {
-		return nil, err
-	}
-	id, err := Identity(s.st)
-	if err != nil {
-		return nil, err
-	}
-	got, apiErr := import_playlist.Execute(ctx, s.client, id, import_playlist.Query{
-		Action: import_playlist.ActionResult, CloudListID: cloudListID, Page: page, PageSize: pageSize,
-	})
-	if apiErr != nil {
-		return nil, apiErr
-	}
-	result, ok := got.(*import_playlist.ImportResult)
-	if !ok {
-		return nil, apierr.New(apierr.KindInternal, "导入歌单响应类型异常")
-	}
-	return result, nil
-}
-
-// ImportCount 读取导入任务计数。
-func (s *PlaylistWriteService) ImportCount(ctx context.Context) (*import_playlist.ImportCount, error) {
-	if err := s.ready(); err != nil {
-		return nil, err
-	}
-	id, err := Identity(s.st)
-	if err != nil {
-		return nil, err
-	}
-	got, apiErr := import_playlist.Execute(ctx, s.client, id, import_playlist.Query{Action: import_playlist.ActionCount})
-	if apiErr != nil {
-		return nil, apiErr
-	}
-	count, ok := got.(*import_playlist.ImportCount)
-	if !ok {
-		return nil, apierr.New(apierr.KindInternal, "导入歌单响应类型异常")
-	}
-	return count, nil
 }
 
 // SortLibrary 重排歌单库（playlist_sort）：先「新鲜读取」user_playlist 的 total_ver

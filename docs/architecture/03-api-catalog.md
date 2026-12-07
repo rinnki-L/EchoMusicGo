@@ -15,6 +15,25 @@
 > `ArtistSongs` ↔ `module/artist_audios_new.rs`），表中已标注。Go 版目录名**以 module 文件名为准**
 > （见 `02-endpoint-template.md` §1 硬规则 5）。
 
+> **2026-12-08 死代码清理**：审计确认以下 31 个 operation 包从未进入生产依赖闭包
+> （`go list -deps .` 不含），已全部删除，并同步删掉两个仅供它们使用的 helper
+> （`api/barrage`、`api/discoverycards`）。本文对应条目改标「不搬」，无 ✅ 假象。
+>
+> - 评论读 6：`comment_music` / `comment_album` / `comment_playlist` / `comment_floor`
+>   / `comment_music_classify` / `comment_music_hotword`（生产读走 `api/comment`）
+> - 评论写 5：`comment_music_send` / `comment_album_send` / `comment_playlist_send`
+>   / `comment_floor_send` / `comment_music_del`（生产写走 `api/commentwrite`）
+> - 概念卡片 3 + `ai_recommend_song`：`discovery_card_recommend` / `discovery_card_single`
+>   / `discovery_card_tag` / `ai_recommend_song`（仅被 `discoverycards` 与 livecheck 引用）
+> - 登录验证 5：`captcha_sent` / `login` / `login_cellphone` / `get_verify_info` / `user_verify`
+>   （生产登录只走二维码链路；取址链在 `api/playback` 内部拼装，不依赖这两个独立包）
+> - 云盘 2：`user_cloud_match` / `user_cloud_upload`（BSS 上传未接入、无生产调用）
+> - 偏好 2：`user_preference` / `user_preference_update`
+> - 弹幕 2：`song_barrage` / `song_barrage_send`
+> - 歌曲长尾 5：`song_climax` / `song_ranking_filter` / `images_audio` / `album_dycover` / `privilege_lite`
+>
+> 附带删除的 0 调用服务/存储符号见 `13-api-coupling-audit.md` 与提交说明。
+
 ---
 
 ## 1. 状态图例
@@ -34,9 +53,9 @@
 | 3 | `LoginQrKey` | `api/login_qr_key` ✅ | `login_qr_key` | 二维码 key（主登录方式） |
 | 4 | `LoginQrCheck` | `api/login_qr_check` ✅ | `login_qr_check` | 二维码轮询 |
 | 5 | `LoginToken` | `api/login_token` ✅ | `login_token` | token 登录 |
-| 6 | `LoginCellphone` | `api/login_cellphone` ✅ | `login_cellphone` | 验证码登录 |
-| 7 | `CaptchaSent` | `api/captcha_sent` ✅ | `captcha_sent` | 发送验证码 |
-| 8 | `Login` | `api/login` ✅ | `login` | 密码登录 |
+| 6 | `LoginCellphone` | ~~`api/login_cellphone` ✅~~ 不搬 | `login_cellphone` | 验证码登录（2026-12-08 删：生产只走二维码） |
+| 7 | `CaptchaSent` | ~~`api/captcha_sent` ✅~~ 不搬 | `captcha_sent` | 发送验证码（2026-12-08 删） |
+| 8 | `Login` | ~~`api/login` ✅~~ 不搬 | `login` | 密码登录（2026-12-08 删） |
 | 9 | `UserDetail` | `api/user_detail` ✅ | `user_detail` | 用户信息 |
 | 10 | `UserInfo` | `api/user_info` ✅ | `user_info` | 用户详情 |
 | 11 | `UserVipDetail` | `api/user_vip_detail` ✅ | `user_vip_detail` | 会员态（决定音质） |
@@ -45,30 +64,35 @@
 | 14 | `PlaylistDetail` | `api/playlist_detail` ✅ | `playlist_detail` | 歌单详情 |
 | 15 | `PlaylistTrackAllNew` | `api/playlist_track_all_new` ✅ | `playlist_track_all_new` | 歌单歌曲（新） |
 | 16 | `PlaylistTrackAll` | `api/playlist_track_all` ✅ | `playlist_track_all` | 歌单歌曲（旧） |
-| 17 | `GetVerifyInfo` | `api/get_verify_info` ✅ | `get_verify_info` | 验证配置（取址链也复用） |
-| 18 | `UserVerify` | `api/user_verify` ✅ | `user_verify` | 用户播放授权（取址链也复用） |
+| 17 | `GetVerifyInfo` | ~~`api/get_verify_info` ✅~~ 不搬 | `get_verify_info` | 验证配置（2026-12-08 删：取址链在 api/playback 内部，不依赖独立包） |
+| 18 | `UserVerify` | ~~`api/user_verify` ✅~~ 不搬 | `user_verify` | 用户播放授权（2026-12-08 删，同上） |
 
-> `GetVerifyInfo`/`UserVerify` 既有独立目录，也被 `api/playback` 取址链复用。
+> 取址链在 `api/playback` 内部自行拼装请求，不 import 这两个独立端点包；
+> `go list -deps .` 证实它们从未进入生产闭包，故 2026-12-08 一并删除。
 
 ---
 
 ## 3. P1 · 常用（发现 / 专辑歌手 / 评论 / 搜索完善）
 
-> 当前 P1 清单全部标 ✅（注册表 `SnakeName` 实测齐备）；其中 9 个依赖 `apiutil` 的 cloud/clear_defaults 变体与 kmrcdn origin，已于 2026-11-30 补齐。
+> 保留的 P1 清单标 ✅（注册表 `SnakeName` 实测齐备）；依赖 `apiutil` 的 cloud/clear_defaults 变体与 kmrcdn origin 的已于 2026-11-30 补齐。
+> 2026-12-08 已删除本组 17 个未进生产闭包的端点（见 §3 各组「不搬」与文首清理说明）。
 > 注：`ArtistSongs` 的 Go 目录是 `api/artist_songs`，上游 module 文件名为 `artist_audios_new.rs`（见 §6 ⚠）。
 
-### 3.1 发现与推荐（15）
+### 3.1 发现与推荐（保留 11；概念卡片 3 + AiRecommendSong 不搬 2026-12-08）
 `TopSong`✅ `TopAlbum`✅ `TopPlaylist`✅ `TopIp`✅ `EverydayRecommend`✅ `EverydayStyleRecommend`✅
-`PersonalFm`✅ `HomeDiscover`✅ `RankTop`✅ `RankList`✅ `RankAudio`✅ `DiscoveryCardRecommend`✅
-`DiscoveryCardSingle`✅ `DiscoveryCardTag`✅ `AiRecommendSong`✅
+`PersonalFm`✅ `HomeDiscover`✅ `RankTop`✅ `RankList`✅ `RankAudio`✅
+~~`DiscoveryCardRecommend`~~ ❌ ~~`DiscoveryCardSingle`~~ ❌ ~~`DiscoveryCardTag`~~ ❌ ~~`AiRecommendSong`~~ ❌（不搬）
 
-### 3.2 专辑与歌手（8）
-`AlbumDetail`✅ `AlbumSongs`✅ `AlbumDycover`✅ `ArtistDetail`✅ `ArtistSongs`✅*(module: `artist_audios_new`)*
-`ArtistAlbums`✅ `ArtistLists`✅ `ImagesAudio`✅
+### 3.2 专辑与歌手（保留 6；AlbumDycover / ImagesAudio 不搬 2026-12-08）
+`AlbumDetail`✅ `AlbumSongs`✅ `ArtistDetail`✅ `ArtistSongs`✅*(module: `artist_audios_new`)*
+`ArtistAlbums`✅ `ArtistLists`✅
+~~`AlbumDycover`~~ ❌ ~~`ImagesAudio`~~ ❌（不搬）
 
-### 3.3 评论与收藏（10）
-`CommentMusic`✅ `CommentAlbum`✅ `CommentPlaylist`✅ `CommentFloor`✅ `CommentMusicClassify`✅
-`CommentMusicHotword`✅ `CommentCount`✅ `FavoriteCount`✅ `SongBarrage`✅ `SongBarrageSend`✅
+### 3.3 评论与收藏（保留 2；评论读 6 + 弹幕 2 不搬 2026-12-08）
+`CommentCount`✅ `FavoriteCount`✅
+~~`CommentMusic`~~ ❌ ~~`CommentAlbum`~~ ❌ ~~`CommentPlaylist`~~ ❌ ~~`CommentFloor`~~ ❌
+~~`CommentMusicClassify`~~ ❌ ~~`CommentMusicHotword`~~ ❌ ~~`SongBarrage`~~ ❌ ~~`SongBarrageSend`~~ ❌（不搬）
+> 评论读生产走 `api/comment` 聚合包，这些独立端点包从未进入生产闭包。
 
 > MV/视频相关端点（`VideoBarrage`、`VideoBarrageSend`、`KmrAudioMv` 及 §5 的 6 个视频端点）
 > 已随功能整体移除，Go 版不再实现；上游清单仍保留它们在 §6 的映射表中以便对照。
@@ -76,9 +100,9 @@
 ### 3.4 搜索完善（4）
 `SearchHot`✅ `SearchDefault`✅ `SearchSuggest`✅ `SearchLyric`✅
 
-### 3.5 歌曲元数据（5）
-`KrmAudio`✅*(module: `krm_audio`)* `PrivilegeLite`✅ `SongClimax`✅ `SongRanking`✅
-`SongRankingFilter`✅
+### 3.5 歌曲元数据（保留 2；PrivilegeLite / SongClimax / SongRankingFilter 不搬 2026-12-08）
+`KrmAudio`✅*(module: `krm_audio`)* `SongRanking`✅
+~~`PrivilegeLite`~~ ❌ ~~`SongClimax`~~ ❌ ~~`SongRankingFilter`~~ ❌（不搬）
 
 ---
 
@@ -89,13 +113,15 @@
 `PlaylistAdd`✅ `PlaylistDel`✅ `PlaylistUpdate`✅ `PlaylistSort`✅ `PlaylistTracksAdd`✅
 `PlaylistTracksDel`✅ `PlaylistTracksSort`✅ `PlaylistPicUpload`✅ `ImportPlaylist`✅ `PlaylistTags`✅
 
-### 4.2 云盘（5）
-`UserCloud`✅ `UserCloudUrl`✅ `UserCloudMatch`✅ `UserCloudUpload`✅ `UserCloudDel`✅
+### 4.2 云盘（保留 3；UserCloudMatch / UserCloudUpload 不搬 2026-12-08）
+`UserCloud`✅ `UserCloudUrl`✅ `UserCloudDel`✅
+~~`UserCloudMatch`~~ ❌ ~~`UserCloudUpload`~~ ❌（BSS 上传未接入、无生产调用，不搬）
 
-### 4.3 历史 / 已购 / 偏好（9）
+### 4.3 历史 / 已购 / 偏好（保留 7；UserPreference / UserPreferenceUpdate 不搬 2026-12-08）
 
-`UserHistory`✅ `UserPurchasedSongs`✅ `UserPurchasedAlbums`✅ `UserPreference`✅ `UserPreferenceUpdate`✅
+`UserHistory`✅ `UserPurchasedSongs`✅ `UserPurchasedAlbums`✅
 `UserListenReport`✅ `UserGradeInfo`✅ `UserGradeProgress`✅ `YouthListenLevelRank`✅
+~~`UserPreference`~~ ❌ ~~`UserPreferenceUpdate`~~ ❌（不搬）
 
 ### 4.4 社交（14）
 `ArtistFollow` `ArtistUnfollow` `UserFollow` `UserFollowAdd` `UserFollowDel`
@@ -110,11 +136,12 @@
 > `user_avatar_upload` 的 BSS 外部传输未接入，运行期返回 `KindUnsupported`。
 > `verify_user_info` 在上游无独立 `Request` 枚举、本次按任务注册，见头部计数说明。
 
-### 4.6 评论写操作（5）
+### 4.6 评论写操作（5 个全部不搬 2026-12-08）
 
-> 5 个评论写 operation 均已落地；错误/日志不写 token/URL，成功只代表“已受理”，真网写操作需用户在场确认。
+> 5 个评论写 operation 从未进入生产闭包（生产写走 `api/commentwrite`），已于
+> 2026-12-08 删除，不再实现。
 
-`CommentMusicSend`✅ `CommentAlbumSend`✅ `CommentPlaylistSend`✅ `CommentFloorSend`✅ `CommentMusicDel`✅
+~~`CommentMusicSend`~~ ❌ ~~`CommentAlbumSend`~~ ❌ ~~`CommentPlaylistSend`~~ ❌ ~~`CommentFloorSend`~~ ❌ ~~`CommentMusicDel`~~ ❌（不搬）
 
 ---
 
@@ -136,6 +163,7 @@
 > 从 `lib.rs:31-541` 的 `Request` 枚举按声明顺序实测提取，共 **134 条**。⚠ 标记表示
 > operation 名与 module 文件名不一致（上游历史遗留，Go 版目录名以 module 文件名为准）。
 > 已实现状态见 §2/§3/§4/§5 的 ✅；本节只做上游 operation → Go 目录映射，不重复状态。未实现项按需搬；当前数量与状态以注册表和 `scripts/ci-stats.sh` 为准。
+> **2026-12-08**：文首列出的 31 个 operation 包对应的 Go 目录已删除（不搬），本节仍保留其上游→module 映射以便对照，但 Go 侧不再有对应包。
 
 | 1 | AudioMatch | audio_match |
 | 2 | TopSong | top_song |
@@ -284,5 +312,5 @@
 - **已实现**：以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test` 或 `bash scripts/ci-stats.sh` 为准；本文 §2–§6 只保留上游映射与批次，不再维护逐端点状态表。
 - **明确不做**：社交关系 12、投屏、插件系统；见 `06-delivery-plan.md` §5.1。
 - **暂缓 / 能力受阻**：一起听 3、音效与耳机目录 5（等 MyGo `audio.NewOutput`）、听歌识曲 `audio_match`（需系统音频采集）。
-- **传输未接入**：头像上传（imgphp multipart）与云盘上传（BSS），对应 operation 返回 `KindUnsupported`，界面显示“暂不支持”，不伪装成功。
+- **传输未接入**：头像上传（imgphp multipart）对应 operation 返回 `KindUnsupported`，界面显示“暂不支持”，不伪装成功；云盘上传（BSS）的 `user_cloud_upload` 已随 2026-12-08 清理删除（本就不在生产闭包）。
 - **界面入口**：是否“有端点没入口”随 UI 迭代变化，不在 API 目录里抄；当前可用页面与缺口见 `AGENTS.md`「当前状态」、`11-cloudy-only.md`、`12-home-sidebar.md`。

@@ -861,14 +861,6 @@ func (s *PlaybackService) Queue() *Queue {
 	return s.queue
 }
 
-// SetQueue 替换播放队列（例如从歌单构造好后接入）。
-func (s *PlaybackService) SetQueue(q *Queue) {
-	if q == nil {
-		q = NewQueue()
-	}
-	s.queue = q
-}
-
 // Resolve 按偏好音质取址，并把 api 的 PlaybackSource 映射成 player.Source。
 // 偏好文件损坏时回落到 standard：设置错误不应阻断播放。
 func (s *PlaybackService) Resolve(ctx context.Context, song domain.SearchSong) (player.Source, error) {

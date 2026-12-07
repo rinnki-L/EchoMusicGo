@@ -38,8 +38,6 @@ import (
 // 键是 shellHandlers 字段名，值是它必须落到的 ShellDeps 字段名。
 // 未登记的一律按「首字母大写后同名」校验。
 var shellHandlerTargets = map[string]string{
-	// 窗口尺寸落盘：handler 是「保存尺寸」，ShellDeps 侧叫 SaveDesktopLyricWindowSize。
-	"saveDesktopLyricSize": "SaveDesktopLyricWindowSize",
 	// 锁定热点：ShellDeps 侧带 Lock 前缀。
 	"setDesktopLyricHotspot":   "SetDesktopLyricLockHotspot",
 	"clearDesktopLyricHotspot": "ClearDesktopLyricLockHotspot",

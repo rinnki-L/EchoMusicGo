@@ -2,7 +2,8 @@ package services
 
 // 「我的」页会员 / 资产编排：批量会员（user_batch_union_vipinfo）+ 已购单曲/专辑
 // + 等级信息（user_grade_info）+ 听歌等级榜（youth_listen_level_rank）。
-// 另有 user_grade_progress 作为写端点暴露给同步/播放层，不在本页自动触发。
+// 听歌时长上报（user_grade_progress）在 services/listening.go 的同步链路里完成，
+// 本页只展示等级、不自动上报。
 //
 // 五个区块互相独立：任一失败只写进 Failures，其余照常展示；全部失败才整体报错。
 // 错误文案沿用 firstLine，只保留首行，不含 URL/query/token（apierr 也不带凭证）。
@@ -15,7 +16,6 @@ import (
 
 	"probe/api/user_batch_union_vipinfo"
 	"probe/api/user_grade_info"
-	"probe/api/user_grade_progress"
 	"probe/api/user_purchased_albums"
 	"probe/api/user_purchased_songs"
 	"probe/api/youth_listen_level_rank"
@@ -211,26 +211,6 @@ func (s *AssetService) Overview(ctx context.Context) (*AssetOverview, error) {
 		return nil, firstErr
 	}
 	return out, nil
-}
-
-// ReportGradeProgress 上报听歌时长（user_grade_progress 写端点）。
-// 由播放/同步层在适当时机调用；「我的」页只展示等级，不自动上报，
-// 以免把一次页面浏览误当真实听歌时长。
-func (s *AssetService) ReportGradeProgress(ctx context.Context, baseline, increment uint64) error {
-	if err := s.ready(); err != nil {
-		return err
-	}
-	id, err := Identity(s.st)
-	if err != nil {
-		return err
-	}
-	if id.UserID == 0 || id.Token == "" {
-		return apierr.New(apierr.KindAuthentication, "请先登录")
-	}
-	_, err = user_grade_progress.Execute(ctx, s.client, id, user_grade_progress.Query{
-		BaselineSeconds: baseline, IncrementSeconds: increment,
-	})
-	return err
 }
 
 // joinArtistNames 把歌手引用拼成展示文本；空名字跳过，顺序沿用服务端返回。

@@ -146,25 +146,6 @@ func (s *LoginMethodsService) WXPoll(ctx context.Context, key string) (*domain.Q
 	return status, nil
 }
 
-// QQLogin 直接用已获得的 QQ 授权凭证换取登录态（无需二维码）。
-func (s *LoginMethodsService) QQLogin(ctx context.Context, auth loginkit.Authorization) (*domain.LoginAuthorization, error) {
-	if err := s.ready(); err != nil {
-		return nil, err
-	}
-	id, err := Identity(s.st)
-	if err != nil {
-		return nil, err
-	}
-	result, err := login_qq.Execute(ctx, s.client, id, login_qq.Query{Authorization: auth})
-	if err != nil {
-		return nil, err
-	}
-	if err := s.saveAuthorization(result); err != nil {
-		return nil, err
-	}
-	return result, nil
-}
-
 func (s *LoginMethodsService) saveAuthorization(auth *domain.LoginAuthorization) error {
 	if auth == nil {
 		return apierr.New(apierr.KindAuthentication, "服务未返回有效登录凭证")
