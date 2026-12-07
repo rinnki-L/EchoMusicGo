@@ -22,5 +22,9 @@ Third-party notices
   Copyright nya-owo and contributors, licensed under AGPL-3.0. See the file
   headers and the upstream repository for the full notices.
 
+- ui/pinyin_table.bin is derived from the Unicode Unihan database
+  (https://www.unicode.org/charts/unihan.html), Copyright © Unicode, Inc.,
+  used under the Unicode License V3 (full text: LICENSES/UNICODE.txt).
+
 - Other Go dependencies are listed in go.mod and go.sum; their licenses remain
   with their respective copyright holders.

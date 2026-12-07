@@ -4,15 +4,14 @@ package ui
 //
 // 排序只重排界面上的行，不写回云端（云端顺序仍由拖动排序或「默认顺序」维持）。
 // 「按收藏时间」用服务端下发的 collected_at_seconds，倒序（新收藏在前）；
-// 歌名/歌手用 collate 的中文排序，纯 codepoint 比较会把「阿」排到「不」后面。
+// 歌名/歌手用 pinyinCompare 的中文排序，纯 codepoint 比较会把「阿」排到「不」后面。
+// 拼音表见 pinyin_table.go（55KB，替代 x/text/collate 的 1.43MB 词表）。
 
 import (
 	"sort"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"golang.org/x/text/collate"
-	"golang.org/x/text/language"
 )
 
 // 详情页排序模式。detailSortDefault 是云端原顺序。
@@ -34,14 +33,9 @@ func playlistSortLabel(mode int) string {
 	return playlistSortLabels[mode]
 }
 
-// playlistCollator 是歌名/歌手排序用的中文排序器；懒建，避免包初始化开销。
-var playlistCollator *collate.Collator
-
+// collateString 是歌名/歌手排序的比较函数：按拼音排序，同名再按原文。
 func collateString(a, b string) int {
-	if playlistCollator == nil {
-		playlistCollator = collate.New(language.Chinese)
-	}
-	return playlistCollator.CompareString(a, b)
+	return pinyinCompare(a, b)
 }
 
 // sortPlaylistRows 按 mode 返回 base 的重排副本；detailSortDefault 原样返回。

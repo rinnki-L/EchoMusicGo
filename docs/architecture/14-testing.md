@@ -35,6 +35,7 @@
 | `api/comment_floor_send` | 补契约测试 | 楼层回复容易走成主评论；断言 `commentsv2/reply`、tid/pid、music code |
 | `api/comment_playlist_send` | 补契约测试 | 断言 playlist code 与歌单资源解析，避免混用 album/music |
 | `tools/livecheck` | **书面豁免** | 这是对真实酷狗账号/网络的手工探测工具（设备注册、登录态、真实签名、线上响应形态），没有确定性离线断言；用假响应测试只会重复 api 层单测，无法证明 live 链路。正确性由 `go run ./tools/livecheck -smoke/-full/-write` 在登录态下人工验收，结论写进 commit/验收记录 |
+| `tools/genpinyin` | **书面豁免** | `pinyin_gen` 构建标签下的数据生成器，不进默认构建与 `./...`（`go list ./...` 看不到它）。产物 `ui/pinyin_table.bin` 由 `ui/pinyin_table_test.go` 断言布局、覆盖与排序语义；生成器只在换 Unicode 版本时手动跑，正确性由「重新生成后 `git diff` 为空」保证 |
 
 ## 4. 关键路径 benchmark 与内存断言
 
