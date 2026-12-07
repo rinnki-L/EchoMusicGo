@@ -64,6 +64,10 @@ type Preferences struct {
 	PlaylistSort int `json:"playlist_sort,omitempty"`
 	// DesktopLyricSize 是桌面歌词主行字号（0=默认 30）。
 	DesktopLyricSize int `json:"desktop_lyric_size,omitempty"`
+	// 桌面歌词的显示方式：下一行预览、加粗、对齐（0 居中 / 1 左 / 2 右）。
+	DesktopLyricNextLine bool `json:"desktop_lyric_next_line"`
+	DesktopLyricBold     bool `json:"desktop_lyric_bold"`
+	DesktopLyricAlign    int  `json:"desktop_lyric_align,omitempty"`
 	// LyricSkin 是歌词皮肤（空串/cover=跟随封面；mono/gold/teal/rose）。
 	LyricSkin string `json:"lyric_skin,omitempty"`
 	// 播放行为：启动恢复上次播放（默认开）、切歌淡入淡出（默认关）。
@@ -76,37 +80,42 @@ type Preferences struct {
 // DefaultPreferences 返回缺省偏好。
 func DefaultPreferences() Preferences {
 	return Preferences{
-		Volume:         defaultVolume,
-		Quality:        defaultQuality,
-		PlayMode:       defaultPlayMode,
-		CloseToTray:    defaultCloseToTray,
-		PlaybackResume: true,
+		Volume:               defaultVolume,
+		Quality:              defaultQuality,
+		PlayMode:             defaultPlayMode,
+		CloseToTray:          defaultCloseToTray,
+		PlaybackResume:       true,
+		DesktopLyricNextLine: true,
+		DesktopLyricBold:     true,
 	}
 }
 
 // preferencesWire 用指针区分「文件里没有这个字段」与「显式写成 0/空串/false」：
 // 前者套缺省值，后者尊重用户选择（例如静音 volume=0、关掉关闭到托盘）。
 type preferencesWire struct {
-	Volume            *float64           `json:"volume"`
-	Quality           *string            `json:"quality"`
-	Theme             *string            `json:"theme,omitempty"`
-	LastPage          *string            `json:"last_page,omitempty"`
-	PlayMode          *string            `json:"play_mode,omitempty"`
-	CloseToTray       *bool              `json:"close_to_tray,omitempty"`
-	ThemeAccent       *string            `json:"theme_accent,omitempty"`
-	SidebarWidth      *int               `json:"sidebar_width,omitempty"`
-	NpScene           *int               `json:"np_scene,omitempty"`
-	NpStageStyle      *int               `json:"np_stage_style,omitempty"`
-	NpSparks          *bool              `json:"np_sparks,omitempty"`
-	GlassOff          *bool              `json:"glass_off,omitempty"`
-	MotionLevel       *int               `json:"motion_level,omitempty"`
-	FontFamily        *string            `json:"font_family,omitempty"`
-	PlaylistSort      *int               `json:"playlist_sort,omitempty"`
-	DesktopLyricSize  *int               `json:"desktop_lyric_size,omitempty"`
-	LyricSkin         *string            `json:"lyric_skin,omitempty"`
-	PlaybackResume    *bool              `json:"playback_resume,omitempty"`
-	PlaybackFade      *bool              `json:"playback_fade,omitempty"`
-	ShortcutOverrides *map[string]string `json:"shortcut_overrides,omitempty"`
+	Volume               *float64           `json:"volume"`
+	Quality              *string            `json:"quality"`
+	Theme                *string            `json:"theme,omitempty"`
+	LastPage             *string            `json:"last_page,omitempty"`
+	PlayMode             *string            `json:"play_mode,omitempty"`
+	CloseToTray          *bool              `json:"close_to_tray,omitempty"`
+	ThemeAccent          *string            `json:"theme_accent,omitempty"`
+	SidebarWidth         *int               `json:"sidebar_width,omitempty"`
+	NpScene              *int               `json:"np_scene,omitempty"`
+	NpStageStyle         *int               `json:"np_stage_style,omitempty"`
+	NpSparks             *bool              `json:"np_sparks,omitempty"`
+	GlassOff             *bool              `json:"glass_off,omitempty"`
+	MotionLevel          *int               `json:"motion_level,omitempty"`
+	FontFamily           *string            `json:"font_family,omitempty"`
+	PlaylistSort         *int               `json:"playlist_sort,omitempty"`
+	DesktopLyricSize     *int               `json:"desktop_lyric_size,omitempty"`
+	DesktopLyricNextLine *bool              `json:"desktop_lyric_next_line,omitempty"`
+	DesktopLyricBold     *bool              `json:"desktop_lyric_bold,omitempty"`
+	DesktopLyricAlign    *int               `json:"desktop_lyric_align,omitempty"`
+	LyricSkin            *string            `json:"lyric_skin,omitempty"`
+	PlaybackResume       *bool              `json:"playback_resume,omitempty"`
+	PlaybackFade         *bool              `json:"playback_fade,omitempty"`
+	ShortcutOverrides    *map[string]string `json:"shortcut_overrides,omitempty"`
 }
 
 // NormalizePlayMode 收敛到四种取值；空串与未知值回落顺序播放。
@@ -189,6 +198,19 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.DesktopLyricSize != nil {
 		prefs.DesktopLyricSize = *wire.DesktopLyricSize
+	}
+	if wire.DesktopLyricNextLine != nil {
+		prefs.DesktopLyricNextLine = *wire.DesktopLyricNextLine
+	}
+	if wire.DesktopLyricBold != nil {
+		prefs.DesktopLyricBold = *wire.DesktopLyricBold
+	}
+	if wire.DesktopLyricAlign != nil {
+		align := *wire.DesktopLyricAlign
+		if align < 0 || align > 2 {
+			align = 0
+		}
+		prefs.DesktopLyricAlign = align
 	}
 	if wire.LyricSkin != nil {
 		prefs.LyricSkin = *wire.LyricSkin

@@ -22,6 +22,8 @@ func TestShortcutActionFor(t *testing.T) {
 		{ui.Ctrl, ui.KeyP, shortcutToggleNowPlaying},
 		{ui.Ctrl, ui.KeyUp, shortcutVolumeUp},
 		{ui.Ctrl, ui.KeyDown, shortcutVolumeDown},
+		{ui.Ctrl, ui.Key1, shortcutToggleMini},
+		{ui.Ctrl, ui.Key2, shortcutToggleDesktopLyrics},
 		{ui.Ctrl, ui.KeyComma, shortcutOpenSettings},
 		{ui.Ctrl, ui.KeyQ, shortcutQuit},
 

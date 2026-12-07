@@ -660,7 +660,16 @@ func (s *Shell) shortcutSection(c *ui.Context, k *settingsKit) {
 		for i := range shortcutBindings {
 			i := i
 			b := shortcutBindings[i]
+			if !s.shortcutAvailable(b.action) {
+				continue
+			}
 			k.row(c, shortcutActionLabel(b.action), "", func() {
+				if def := shortcutChoices[b.action]; len(def) > 0 && b.label != def[0].label {
+					if iconButton(c, iconRefresh, "重置"+shortcutActionLabel(b.action), "恢复默认按键").Clicked() {
+						s.saveShortcutOverrides(setShortcutBinding(i, def[0]))
+						s.refresh()
+					}
+				}
 				var btn ui.Element
 				btn = settingChoose(c, b.label, func() {
 					bd := btn.Bounds()

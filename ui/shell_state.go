@@ -473,8 +473,12 @@ type shellSettings struct {
 	// 字体族（空串=跟随系统）与字体选择对话框。
 	fontFamily string
 	fontOpen   bool
-	// desktopLyricSize 是桌面歌词主行字号（0=默认 30）。
-	desktopLyricSize int
+	// desktopLyricSize 是桌面歌词主行字号（0=默认 30）；另外三项是浮窗的
+	// 下一行预览、加粗与对齐（0 居中 / 1 左 / 2 右）。
+	desktopLyricSize     int
+	desktopLyricNextLine bool
+	desktopLyricBold     bool
+	desktopLyricAlign    int
 	// lyricSkin 是歌词皮肤 key（cover/mono/gold/teal/rose）；
 	// lyricSkinPick 是设置页分段控件下标。
 	lyricSkin     string

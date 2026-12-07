@@ -65,19 +65,33 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 					ui.Text(c, "还没有歌词").FontSize(TitleSize).TextColor(nextColor).
 						TextShadow(0, 2, 10, shadowColor)
 				default:
+					align := ui.Center
+					switch s.desktopLyricAlign {
+					case 1:
+						align = ui.Start
+					case 2:
+						align = ui.End
+					}
+					weight := 400
+					if s.desktopLyricBold {
+						weight = 700
+					}
 					if !hasWords {
 						// 没有逐字片段（纯 LRC）：整行大字高亮，与旧行为一致。
-						ui.Text(c, line).FontSize(size).Bold().TextAlign(ui.Center).MaxLines(2).
+						txt := ui.Text(c, line).FontSize(size).TextAlign(align).MaxLines(2).
 							TextColor(lineColor).TextShadow(0, 2, 10, shadowColor)
+						if s.desktopLyricBold {
+							txt = txt.Bold()
+						}
 					} else {
 						// 有逐字片段：已唱的字实色加粗，未唱的字暗色。
 						ui.RichText(c,
-							ui.Span{Text: sung, Weight: 700, Color: lineColor, Shadow: ui.NewTextShadow(0, 2, 10, shadowColor)},
-							ui.Span{Text: unsung, Color: nextColor, Shadow: ui.NewTextShadow(0, 2, 10, shadowColor)},
-						).FontSize(size).TextAlign(ui.Center).MaxLines(2)
+							ui.Span{Text: sung, Weight: weight, Color: lineColor, Shadow: ui.NewTextShadow(0, 2, 10, shadowColor)},
+							ui.Span{Text: unsung, Weight: weight, Color: nextColor, Shadow: ui.NewTextShadow(0, 2, 10, shadowColor)},
+						).FontSize(size).TextAlign(align).MaxLines(2)
 					}
-					if next != "" {
-						ui.Text(c, next).FontSize(nextSize).TextAlign(ui.Center).MaxLines(1).
+					if next != "" && s.desktopLyricNextLine {
+						ui.Text(c, next).FontSize(nextSize).TextAlign(align).MaxLines(1).
 							TextColor(nextColor).TextShadow(0, 2, 8, shadowColor)
 					}
 				}
@@ -109,15 +123,40 @@ func (s *Shell) desktopLyricControls(c *ui.Context, ink ui.Color) {
 		Gap(2).Radius(999).Background(ui.RGBA(0, 0, 0, 0.34)).
 		AlignItems(ui.Center)
 	bar.Children(func() {
-		desktopLyricBarButton(c, "A−", "缩小字号", ink, func() { s.desktopLyricAdjustSize(-2) })
-		desktopLyricBarButton(c, "A+", "放大字号", ink, func() { s.desktopLyricAdjustSize(2) })
-		label := "配色·" + lyricSkinLabel(s.lyricSkin)
-		desktopLyricBarButton(c, label, "切换歌词配色", ink, func() { s.desktopLyricCycleSkin() })
+		desktopLyricBarIcon(c, iconPrev, "上一首", ink, func() { s.prevSong() })
 		playLabel := "播放"
 		if s.npPlaying() {
 			playLabel = "暂停"
 		}
 		desktopLyricBarButton(c, playLabel, playLabel, ink, func() { s.togglePlay() })
+		desktopLyricBarIcon(c, iconNext, "下一首", ink, func() { s.nextSong() })
+		desktopLyricBarButton(c, "A−", "缩小字号", ink, func() { s.desktopLyricAdjustSize(-2) })
+		desktopLyricBarButton(c, "A+", "放大字号", ink, func() { s.desktopLyricAdjustSize(2) })
+		nextLabel := "下一行"
+		if s.desktopLyricNextLine {
+			nextLabel = "✓下一行"
+		}
+		desktopLyricBarButton(c, nextLabel, "显示/隐藏下一行预览", ink, func() {
+			s.setDesktopLyricStyle(!s.desktopLyricNextLine, s.desktopLyricBold, s.desktopLyricAlign)
+		})
+		boldLabel := "粗体"
+		if s.desktopLyricBold {
+			boldLabel = "✓粗体"
+		}
+		desktopLyricBarButton(c, boldLabel, "加粗歌词", ink, func() {
+			s.setDesktopLyricStyle(s.desktopLyricNextLine, !s.desktopLyricBold, s.desktopLyricAlign)
+		})
+		alignLabel := "对齐·中"
+		switch s.desktopLyricAlign {
+		case 1:
+			alignLabel = "对齐·左"
+		case 2:
+			alignLabel = "对齐·右"
+		}
+		desktopLyricBarButton(c, alignLabel, "切换对齐方式", ink, func() {
+			s.setDesktopLyricStyle(s.desktopLyricNextLine, s.desktopLyricBold, (s.desktopLyricAlign+1)%3)
+		})
+		desktopLyricBarButton(c, "配色·"+lyricSkinLabel(s.lyricSkin), "切换歌词配色", ink, func() { s.desktopLyricCycleSkin() })
 	})
 }
 
@@ -134,6 +173,36 @@ func desktopLyricBarButton(c *ui.Context, text, tip string, ink ui.Color, do fun
 	b.Children(func() {
 		ui.Text(c, text).FontSize(12).FontWeight(500).SingleLine().TextColor(ink)
 	})
+}
+
+// desktopLyricBarIcon 是调节条上的小图标按钮（上一首/下一首）。
+func desktopLyricBarIcon(c *ui.Context, icon *ui.SVG, tip string, ink ui.Color, do func()) {
+	b := ui.ButtonBase(c).Size(24, 24).Radius(12).Label(tip).Tooltip(tip)
+	if b.Hovered() {
+		b = b.Background(ui.RGBA(255, 255, 255, 0.18))
+	}
+	if do != nil {
+		b = b.OnClick(do)
+	}
+	b.Children(func() {
+		ui.Icon(c, icon).Size(14, 14).TextColor(ink)
+	})
+}
+
+// setDesktopLyricStyle 应用并保存下一行预览/加粗/对齐。
+func (s *Shell) setDesktopLyricStyle(nextLine, bold bool, align int) {
+	if align < 0 || align > 2 {
+		align = 0
+	}
+	s.desktopLyricNextLine = nextLine
+	s.desktopLyricBold = bold
+	s.desktopLyricAlign = align
+	if save := s.deps.SaveDesktopLyricStyle; save != nil {
+		if err := save(nextLine, bold, align); err != nil {
+			log.Printf("ui: 保存桌面歌词样式失败: %v", err)
+		}
+	}
+	s.refresh()
 }
 
 // desktopLyricAdjustSize 调整浮窗主行字号并落盘；范围与设置页滑块一致 16..72。

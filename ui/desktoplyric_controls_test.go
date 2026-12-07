@@ -50,12 +50,32 @@ func TestDesktopLyricCycleSkin(t *testing.T) {
 	}
 }
 
+func TestSetDesktopLyricStyle(t *testing.T) {
+	var gotNext, gotBold bool
+	var gotAlign int
+	s := newTestShell(ShellDeps{SaveDesktopLyricStyle: func(next, bold bool, align int) error {
+		gotNext, gotBold, gotAlign = next, bold, align
+		return nil
+	}})
+	s.setDesktopLyricStyle(false, false, 2)
+	if s.desktopLyricNextLine || s.desktopLyricBold || s.desktopLyricAlign != 2 {
+		t.Fatalf("应用失败: next=%v bold=%v align=%d", s.desktopLyricNextLine, s.desktopLyricBold, s.desktopLyricAlign)
+	}
+	if gotNext || gotBold || gotAlign != 2 {
+		t.Fatalf("未落盘: %v %v %d", gotNext, gotBold, gotAlign)
+	}
+	s.setDesktopLyricStyle(true, true, 9)
+	if s.desktopLyricAlign != 0 {
+		t.Fatalf("越界对齐应收敛到 0，实际 %d", s.desktopLyricAlign)
+	}
+}
+
 func TestDesktopLyricControlsVisible(t *testing.T) {
 	s := newTestShell(ShellDeps{})
 	s.page = pageHome
 	tt := ui.NewTester(DesktopLyricsView(s), 640, 200)
 	tt.Frame()
-	for _, want := range []string{"A−", "A+", "配色·跟随封面", "播放"} {
+	for _, want := range []string{"A−", "A+", "配色·跟随封面", "播放", "下一行", "粗体"} {
 		if !tt.HasText(want) {
 			t.Fatalf("浮窗缺少调节项 %q：%v", want, tt.Texts())
 		}

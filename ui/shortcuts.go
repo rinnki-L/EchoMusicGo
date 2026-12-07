@@ -29,6 +29,8 @@ const (
 	shortcutVolumeUp
 	shortcutVolumeDown
 	shortcutToggleNowPlaying
+	shortcutToggleMini
+	shortcutToggleDesktopLyrics
 )
 
 const shortcutSeekStep = 5 * time.Second
@@ -51,6 +53,8 @@ var shortcutBindings = []struct {
 	{ui.Ctrl, ui.KeyM, shortcutCyclePlayMode, "Ctrl+M"},
 	{ui.Ctrl, ui.KeyUp, shortcutVolumeUp, "Ctrl+↑"},
 	{ui.Ctrl, ui.KeyDown, shortcutVolumeDown, "Ctrl+↓"},
+	{ui.Ctrl, ui.Key1, shortcutToggleMini, "Ctrl+1"},
+	{ui.Ctrl, ui.Key2, shortcutToggleDesktopLyrics, "Ctrl+2"},
 	{ui.Ctrl, ui.KeyComma, shortcutOpenSettings, "Ctrl+,"},
 	{ui.Ctrl, ui.KeyK, shortcutCommandPalette, "Ctrl+K"},
 	{ui.Ctrl, ui.KeyQ, shortcutQuit, "Ctrl+Q"},
@@ -115,6 +119,10 @@ func shortcutActionName(a shortcutAction) string {
 		return "volume_down"
 	case shortcutToggleNowPlaying:
 		return "toggle_now_playing"
+	case shortcutToggleMini:
+		return "toggle_mini"
+	case shortcutToggleDesktopLyrics:
+		return "toggle_desktop_lyrics"
 	case shortcutQuit:
 		return "quit"
 	}
@@ -207,10 +215,26 @@ func shortcutActionLabel(a shortcutAction) string {
 		return "音量减小"
 	case shortcutToggleNowPlaying:
 		return "打开/关闭播放页"
+	case shortcutToggleMini:
+		return "打开/关闭迷你播放器"
+	case shortcutToggleDesktopLyrics:
+		return "打开/关闭桌面歌词"
 	case shortcutQuit:
 		return "退出应用"
 	}
 	return ""
+}
+
+// shortcutAvailable 报告动作在本次接线里是否可执行：窗口类动作没接线时
+// 不在设置页列出，避免出现按了没反应的入口。
+func (s *Shell) shortcutAvailable(a shortcutAction) bool {
+	switch a {
+	case shortcutToggleMini:
+		return s.deps.ToggleMini != nil
+	case shortcutToggleDesktopLyrics:
+		return s.deps.ToggleDesktopLyrics != nil
+	}
+	return true
 }
 
 // shortcutActionFor 把修饰键+按键映射为动作。只接受表里登记的组合；
@@ -286,6 +310,14 @@ func (s *Shell) performShortcut(action shortcutAction) {
 		s.stepVolume(-0.05)
 	case shortcutToggleNowPlaying:
 		s.toggleNowPlaying()
+	case shortcutToggleMini:
+		if s.deps.ToggleMini != nil {
+			s.deps.ToggleMini()
+		}
+	case shortcutToggleDesktopLyrics:
+		if s.deps.ToggleDesktopLyrics != nil {
+			s.deps.ToggleDesktopLyrics()
+		}
 	case shortcutQuit:
 		if s.deps.Quit != nil {
 			s.deps.Quit()

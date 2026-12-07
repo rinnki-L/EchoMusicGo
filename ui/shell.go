@@ -369,6 +369,11 @@ type ShellDeps struct {
 	LoadDesktopLyricSize func() (int, error)
 	SaveDesktopLyricSize func(int) error
 
+	// LoadDesktopLyricStyle / SaveDesktopLyricStyle 读写桌面歌词的下一行预览、
+	// 加粗与对齐方式。
+	LoadDesktopLyricStyle func() (nextLine, bold bool, align int, err error)
+	SaveDesktopLyricStyle func(nextLine, bold bool, align int) error
+
 	// LoadLyricSkin / SaveLyricSkin 读写歌词皮肤（跟随封面/素白/暖金/青碧/樱粉）。
 	LoadLyricSkin func() (string, error)
 	SaveLyricSkin func(string) error
@@ -629,6 +634,19 @@ func NewShell(deps ShellDeps) *Shell {
 	if deps.LoadDesktopLyricSize != nil {
 		if v, err := deps.LoadDesktopLyricSize(); err == nil && v >= 16 && v <= 72 {
 			s.desktopLyricSize = v
+		}
+	}
+	s.desktopLyricNextLine = true
+	s.desktopLyricBold = true
+	s.desktopLyricAlign = 0
+	if deps.LoadDesktopLyricStyle != nil {
+		if next, bold, align, err := deps.LoadDesktopLyricStyle(); err == nil {
+			s.desktopLyricNextLine = next
+			s.desktopLyricBold = bold
+			if align < 0 || align > 2 {
+				align = 0
+			}
+			s.desktopLyricAlign = align
 		}
 	}
 	s.lyricSkin = "cover"

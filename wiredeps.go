@@ -924,6 +924,20 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			prefs.DesktopLyricSize = size
 			return store.SavePreferences(st, prefs)
 		},
+		LoadDesktopLyricStyle: func() (bool, bool, int, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.DesktopLyricNextLine, prefs.DesktopLyricBold, prefs.DesktopLyricAlign, err
+		},
+		SaveDesktopLyricStyle: func(nextLine, bold bool, align int) error {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				prefs = store.DefaultPreferences()
+			}
+			prefs.DesktopLyricNextLine = nextLine
+			prefs.DesktopLyricBold = bold
+			prefs.DesktopLyricAlign = align
+			return store.SavePreferences(st, prefs)
+		},
 		LoadLyricSkin: func() (string, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.LyricSkin, err
