@@ -172,7 +172,17 @@ func cloudyBoneWidth(i int) float32 { return cloudyBoneWidths[i%len(cloudyBoneWi
 
 // cloudySkeletonRows 是 Cloudy 的列表骨架：54 高行，序号 + 封面 + 两行文字。
 func cloudySkeletonRows(c *ui.Context, s cloudyShimmer, n int) {
-	ui.Column(c).FillWidth().Gap(2).Children(func() {
+	cloudySkeletonRowsLabeled(c, s, n, "")
+}
+
+// cloudySkeletonRowsLabeled 给骨架容器加一条无障碍说明（如「曲目加载中…」），
+// 视觉上仍是占位块，读屏与帧测试能读到加载状态。
+func cloudySkeletonRowsLabeled(c *ui.Context, s cloudyShimmer, n int, label string) {
+	col := ui.Column(c).FillWidth().Gap(2)
+	if label != "" {
+		col = col.Label(label)
+	}
+	col.Children(func() {
 		for i := 0; i < n; i++ {
 			ui.Row(c.Key(i)).FillWidth().Height(54).Shrink(0).
 				PaddingX(12).Gap(14).AlignItems(ui.Center).Children(func() {
@@ -185,6 +195,28 @@ func cloudySkeletonRows(c *ui.Context, s cloudyShimmer, n int) {
 					s.text(c, 12.5, 1.3).WidthPercent(cloudyBoneWidth(i+5) * 0.55)
 				})
 				ui.Box(c).Size(32, 32)
+			})
+		}
+	})
+}
+
+// cloudySkeletonCards 是卡片网格的骨架：方形封面 + 两行文字，宽 150 与
+// contentCard 的默认卡宽一致，加载完成时布局不跳。
+func cloudySkeletonCards(c *ui.Context, s cloudyShimmer, n int) {
+	cloudySkeletonCardsLabeled(c, s, n, "")
+}
+
+func cloudySkeletonCardsLabeled(c *ui.Context, s cloudyShimmer, n int, label string) {
+	row := ui.Row(c).FillWidth().Wrap().Gap(10)
+	if label != "" {
+		row = row.Label(label)
+	}
+	row.Children(func() {
+		for i := 0; i < n; i++ {
+			ui.Column(c.Key(i)).Width(150).Gap(6).Children(func() {
+				s.bone(c, CardRadius).Size(150, 150)
+				s.text(c, 13, 1.3).WidthPercent(cloudyBoneWidth(i) * 0.8)
+				s.text(c, 12, 1.2).WidthPercent(cloudyBoneWidth(i+3) * 0.55)
 			})
 		}
 	})

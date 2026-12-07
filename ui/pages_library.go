@@ -103,6 +103,10 @@ func (s *Shell) libraryPage(c *ui.Context) {
 		// 会员 / 资产区块（批量会员 / 已购 / 等级 / 等级榜）。独立三态。
 		s.assetSection(c, t)
 
+		if s.libraryState == stateLoading {
+			cloudySkeletonRowsLabeled(c, pageShimmer(c), 6, "歌单加载中…")
+			return
+		}
 		if msg, show := stateMessage(s.libraryState, s.libraryErr, "账号下没有歌单：可在酷狗 App 创建或收藏歌单，然后点「刷新」"); show {
 			ui.Text(c, msg).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 			return
@@ -112,16 +116,18 @@ func (s *Shell) libraryPage(c *ui.Context) {
 		ui.List(c, &s.libraryList, len(rows), func(i int) {
 			row := rows[i]
 			idx := i
-			ui.Row(c).FillWidth().Gap(8).Children(func() {
+			kind := "自建"
+			if row.Collected() {
+				kind = "收藏"
+			}
+			line := fmt.Sprintf("%s  ·  %s  ·  %d 首", row.Title, kind, row.SongCount)
+			body := ui.Row(c).FillWidth().Gap(8).Padding(2, 6).
+				Radius(CardRadius).Label(line)
+			body = body.Background(rowHoverBackground(t, false, body.Hovered()))
+			body = body.OnClick(func() { s.openPlaylist(rows[idx]) })
+			body.Children(func() {
 				s.coverElem(c, row.CoverURL, 40, 40, CoverMedia)
-				kind := "自建"
-				if row.Collected() {
-					kind = "收藏"
-				}
-				line := fmt.Sprintf("%s  ·  %s  ·  %d 首", row.Title, kind, row.SongCount)
-				if ui.Text(c, line).FillWidth().Padding(6, 8).RowClicked() {
-					s.openPlaylist(rows[idx])
-				}
+				ui.Text(c, line).FillWidth().Padding(6, 8)
 			})
 		}).Grow(1)
 	})

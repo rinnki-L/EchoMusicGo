@@ -158,6 +158,10 @@ func (s *Shell) recentPage(c *ui.Context) {
 			return
 		}
 
+		if s.recentState == stateLoading {
+			cloudySkeletonRowsLabeled(c, pageShimmer(c), 8, "最近播放加载中")
+			return
+		}
 		if stateView(c, s.recentState, s.recentErr,
 			"还没有播放记录：去搜索或首页听一首") {
 			return

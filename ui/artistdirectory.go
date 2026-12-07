@@ -154,6 +154,10 @@ func (s *Shell) artistDirectoryPage(c *ui.Context) {
 			}
 		})
 
+		if s.artistDirState == stateLoading {
+			cloudySkeletonCardsLabeled(c, pageShimmer(c), 10, "歌手列表加载中")
+			return
+		}
 		if stateView(c, s.artistDirState, s.artistDirErr,
 			"这个筛选组合没有歌手：换个性别或曲风试试") {
 			return

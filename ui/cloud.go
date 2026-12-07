@@ -244,6 +244,10 @@ func (s *Shell) cloudPage(c *ui.Context) {
 		}
 
 		p := &s.cloudRows
+		if p.state == stateLoading {
+			cloudySkeletonRowsLabeled(c, pageShimmer(c), 8, "云盘加载中…")
+			return
+		}
 		if stateView(c, p.state, p.err, "云盘里还没有歌曲：可在酷狗 App 上传后点「刷新」", stateViewText{
 			loading:     "云盘加载中…",
 			errorMsg:    "云盘加载失败：" + p.err + "。可点「刷新」重试",

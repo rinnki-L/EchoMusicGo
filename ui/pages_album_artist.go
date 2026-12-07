@@ -369,15 +369,27 @@ func (s *Shell) albumPage(c *ui.Context) {
 			if iconButton(c, iconBack, s.backLabel(), s.backLabel()).Clicked() {
 				s.goBack()
 			}
-			s.coverElem(c, cover, 88, 88, CoverMedia)
-			ui.Column(c).Gap(pageHeadingGap).Grow(1).Children(func() {
-				cloudyDetailHeading(c, "专辑", title, "")
-				s.albumArtistRow(c, t)
-				if meta := s.albumMeta(); meta != "" {
-					ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
-				}
-				s.albumInfoStateLine(c, t)
-			})
+			if s.albumInfoState == stateLoading {
+				// 详情未回来：保留已知的专辑名，封面与元数据用扫光骨架占位。
+				sk := pageShimmer(c)
+				sk.bone(c, CoverMedia.radius(88)).Size(88, 88)
+				ui.Column(c).Gap(pageHeadingGap).Grow(1).
+					Label("专辑信息加载中…").Children(func() {
+					cloudyDetailHeading(c, "专辑", title, "")
+					sk.text(c, 13, 1.3).Width(180)
+					sk.text(c, 12, 1.3).WidthPercent(38)
+				})
+			} else {
+				s.coverElem(c, cover, 88, 88, CoverMedia)
+				ui.Column(c).Gap(pageHeadingGap).Grow(1).Children(func() {
+					cloudyDetailHeading(c, "专辑", title, "")
+					s.albumArtistRow(c, t)
+					if meta := s.albumMeta(); meta != "" {
+						ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
+					}
+					s.albumInfoStateLine(c, t)
+				})
+			}
 			if s.albumSongs.state == stateLoaded {
 				if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
 					s.playRows(s.albumSongs.rows, 0)
@@ -446,6 +458,10 @@ func (s *Shell) albumMeta() string {
 
 // albumInfoStateLine 只渲染元数据的加载/失败提示；成功时不占位。
 func (s *Shell) albumInfoStateLine(c *ui.Context, t *ui.Theme) {
+	if s.albumInfoState == stateLoading {
+		// 加载中由头部扫光骨架表达，不再叠一行文字。
+		return
+	}
 	stateView(c, s.albumInfoState, s.albumInfoErr,
 		"没有找到这张专辑的详情：可能已下架。曲目仍可尝试加载", stateViewText{
 			loading:     "专辑信息加载中…",
@@ -457,6 +473,10 @@ func (s *Shell) albumInfoStateLine(c *ui.Context, t *ui.Theme) {
 func (s *Shell) albumSongsSection(c *ui.Context, t *ui.Theme) {
 	p := &s.albumSongs
 	ui.Column(c).FillWidth().Grow(1).Gap(8).Children(func() {
+		if p.state == stateLoading {
+			cloudySkeletonRowsLabeled(c, pageShimmer(c), 8, "曲目加载中…")
+			return
+		}
 		if stateView(c, p.state, p.err,
 			"这张专辑没有返回曲目：可以返回换一张，或稍后再看", stateViewText{
 				loading:     "曲目加载中…",
@@ -674,15 +694,27 @@ func (s *Shell) artistPage(c *ui.Context) {
 			if iconButton(c, iconBack, s.backLabel(), s.backLabel()).Clicked() {
 				s.goBack()
 			}
-			s.coverElem(c, avatar, 88, 88, CoverCircle)
-			ui.Column(c).Gap(pageHeadingGap).Grow(1).Children(func() {
-				cloudyDetailHeading(c, "歌手", name, s.artistMeta())
-				if s.artistInfo != nil && s.artistInfo.Description != "" {
-					ui.Text(c, s.artistInfo.Description).TextColor(t.TextMuted).
-						FontSize(CaptionSize).MaxLines(3).Wrap()
-				}
-				s.artistInfoStateLine(c, t)
-			})
+			if s.artistInfoState == stateLoading {
+				// 详情未回来：保留已知的歌手名，头像与简介用扫光骨架占位。
+				sk := pageShimmer(c)
+				sk.bone(c, CoverCircle.radius(88)).Size(88, 88)
+				ui.Column(c).Gap(pageHeadingGap).Grow(1).
+					Label("歌手信息加载中…").Children(func() {
+					cloudyDetailHeading(c, "歌手", name, "")
+					sk.text(c, 13, 1.3).Width(200)
+					sk.text(c, 12, 1.3).WidthPercent(46)
+				})
+			} else {
+				s.coverElem(c, avatar, 88, 88, CoverCircle)
+				ui.Column(c).Gap(pageHeadingGap).Grow(1).Children(func() {
+					cloudyDetailHeading(c, "歌手", name, s.artistMeta())
+					if s.artistInfo != nil && s.artistInfo.Description != "" {
+						ui.Text(c, s.artistInfo.Description).TextColor(t.TextMuted).
+							FontSize(CaptionSize).MaxLines(3).Wrap()
+					}
+					s.artistInfoStateLine(c, t)
+				})
+			}
 		})
 		ui.Divider(c)
 		if cloudySegmentedNamed(c, "歌手内容", &s.artistTab, "热门歌曲", "专辑") {
@@ -717,6 +749,10 @@ func (s *Shell) artistMeta() string {
 }
 
 func (s *Shell) artistInfoStateLine(c *ui.Context, t *ui.Theme) {
+	if s.artistInfoState == stateLoading {
+		// 加载中由头部扫光骨架表达，不再叠一行文字。
+		return
+	}
 	stateView(c, s.artistInfoState, s.artistInfoErr,
 		"没有找到这位歌手的详情：可能已下架。歌曲与专辑仍可尝试加载", stateViewText{
 			loading:     "歌手信息加载中…",
@@ -728,6 +764,10 @@ func (s *Shell) artistInfoStateLine(c *ui.Context, t *ui.Theme) {
 func (s *Shell) artistSongsSection(c *ui.Context, t *ui.Theme) {
 	p := &s.artistSongs
 	ui.Column(c).FillWidth().Grow(1).Gap(8).Children(func() {
+		if p.state == stateLoading {
+			cloudySkeletonRowsLabeled(c, pageShimmer(c), 8, "歌曲加载中…")
+			return
+		}
 		if stateView(c, p.state, p.err,
 			"这位歌手没有返回歌曲：可以切到「专辑」，或稍后再看", stateViewText{
 				loading:     "歌曲加载中…",
@@ -760,6 +800,10 @@ func (s *Shell) artistSongsSection(c *ui.Context, t *ui.Theme) {
 func (s *Shell) artistAlbumsSection(c *ui.Context, t *ui.Theme) {
 	p := &s.artistAlbums
 	ui.Column(c).FillWidth().Grow(1).Gap(8).Children(func() {
+		if p.state == stateLoading {
+			cloudySkeletonCardsLabeled(c, pageShimmer(c), 8, "专辑加载中…")
+			return
+		}
 		if stateView(c, p.state, p.err,
 			"这位歌手没有返回专辑：可以切回「热门歌曲」，或稍后再看", stateViewText{
 				loading:     "专辑加载中…",

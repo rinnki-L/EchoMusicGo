@@ -130,6 +130,10 @@ func (s *Shell) songInfoPage(c *ui.Context) {
 			}
 		})
 
+		if s.songInfoState == stateLoading {
+			cloudySkeletonRowsLabeled(c, pageShimmer(c), 4, "歌曲资料加载中")
+			return
+		}
 		if stateView(c, s.songInfoState, s.songInfoErr,
 			"服务端没有返回这首歌的资料") {
 			return
