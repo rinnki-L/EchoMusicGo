@@ -278,8 +278,12 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 			}
 		})
 
+		if s.commentState == stateLoading {
+			cloudySkeletonRowsLabeled(c, pageShimmer(c), 4, "评论加载中…")
+			return
+		}
 		if stateView(c, s.commentState, s.commentErr, "还没有评论，来发第一条吧",
-			stateViewText{loading: "评论加载中…", errorMsg: "评论加载失败：" + s.commentErr, unavailable: s.commentErr}) {
+			stateViewText{errorMsg: "评论加载失败：" + s.commentErr, unavailable: s.commentErr}) {
 			return
 		}
 

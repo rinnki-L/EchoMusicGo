@@ -121,6 +121,10 @@ func (s *Shell) cloudHistorySection(c *ui.Context, t *ui.Theme) {
 		return
 	}
 
+	if s.cloudHistoryState == stateLoading {
+		cloudySkeletonRowsLabeled(c, pageShimmer(c), 8, "最近播放加载中")
+		return
+	}
 	if stateView(c, s.cloudHistoryState, s.cloudHistoryErr,
 		"云端还没有听歌记录：登录状态下听几首歌，稍后回来刷新") {
 		return
