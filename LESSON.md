@@ -293,6 +293,18 @@
 **怎么断**：接受 staticcheck 为「CI-only 门禁」，提交后看 `gh run list` 的 verify 结果，红了先修再继续；确需本地复现时临时 `GOBIN=/tmp/scbin go install honnef.co/go/tools/cmd/staticcheck@v0.8.2 && /tmp/scbin/staticcheck ./...`，用完即弃，不常驻 PATH。`Border` 这类方法原地改节点并返回同一 Element，不要 `x = x.Method()` 造成无效赋值。
 （依 2026-12-07 run 47497697725 与 `.github/workflows/build.yml` staticcheck 步）
 
+### `go vet` 覆盖不到 staticcheck 的 SA6003（`[]rune(string)`），本地只跑 vet 会漏　复发：✕（2026-12-08）
+**现象**：本地 `go build`/`go vet`/`go test` 全绿，CI `verify` 的 staticcheck 步报 SA6003（如 `for _, r := range []rune(s)` 可优化成直接 `range s`），推上去才被 CI 抓（`0fdfc42` 修）。
+**为什么**：`go vet` 不实现 staticcheck 的 `SA*` 规则集，本地又不常驻 staticcheck，所以这类惯用法/性能告警只能靠 CI 兜底。
+**怎么断**：改 `ui/`（尤其字符串/字符遍历）前后本地临时跑一次 staticcheck v0.8.2：`GOBIN=/tmp/scbin go install honnef.co/go/tools/cmd/staticcheck@v0.8.2 && /tmp/scbin/staticcheck ./ui/`，把 `[]rune(s)` 直接写成 `range s`；用完即弃，不常驻 PATH。
+（依 `0fdfc42` commit body）
+
+### `store.Write` 改紧凑 JSON 后，"含缩进"的字符串断言会红　复发：✕（2026-12-08）
+**现象**：存档紧凑化（去掉缩进、内容未变跳过写）后，偏好/存档测试里形如 `strings.Contains(raw, "\"close_to_tray\": false")`（带一个空格缩进）的断言失败，本机才暴露。
+**为什么**：此前用 `json.MarshalIndent` 写文件，测试顺手断言了字面排版；紧凑化后同一 JSON 语义不变，只是没有空格/换行。
+**怎么断**：断言键存在或反序列化后的字段值，不要断言字面缩进；要确认“显式 false 也写进文件”就 `json.Unmarshal` 后看字段，或断言无空格的 `"key":false` 结构。
+（依 `00ba181` commit body）
+
 ### `go tool mygo vet ./...` 在 Windows 假绿、Linux 直接失败　复发：✕（2026-11-30）
 **现象**：CI `verify` 在 ubuntu 报 `chdir ./...: no such file or directory`；同一命令在 Windows 上退出码 0 且无输出。
 **为什么**：`mygo vet` 的参数是「一个 app 目录」，内部才执行 `go vet ./...`；Windows 会把路径末尾的点归一化，`./...` 意外落到当前目录，Linux 不会。

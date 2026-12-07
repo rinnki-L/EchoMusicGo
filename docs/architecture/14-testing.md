@@ -20,20 +20,17 @@
   - 协议/解析/加密/存储层：实测 − 2pp
   - 业务层：实测 − 3pp
   - UI / 装配层：实测 − 8pp
-- 共享核心层的基线 → 补强契约测试后实测：`apiutil` 35.9% → 77.2%，`domain/jsonutil` 28.8% → 78.9%，`store` 67.3% → 73.8%，`domain` 68.9% → 70.5%，`apierr` 84.2%，`ui` 75.7%。因此阈值表中核心共享层为 68.5–82.2，**高于 `ui` 的 67.7**；薄端点 wrapper（如 `comment_*_send`）主要是注册 + 一行转发，按各自实测 − 2pp，不为数字堆测试。
+- 共享核心层的基线 → 补强契约测试后实测：`apiutil` 35.9% → 77.2%，`domain/jsonutil` 28.8% → 78.9%，`store` 67.3% → 73.8%，`domain` 68.9% → 70.5%，`apierr` 84.2%，`ui` 75.7%。因此阈值表中核心共享层为 68.5–82.2，**高于 `ui` 的 67.7**；薄端点 wrapper 主要是注册 + 一行转发，按各自实测 − 2pp，不为数字堆测试。
 - 新增有测试的包必须登记；未登记直接失败。无测试文件的包不产生 coverage 行，按 §3 豁免。
 - 调整阈值用 `scripts/coverage-gate.sh --suggest <输出>` 打印建议值，**人工确认后**再写入阈值文件；不要手写一个“看起来合理”的数。
 - 总覆盖率另有 68.8% 的兜底门禁（只防整体倒退）。`ui` 覆盖丢失会让总量跌破门禁，风险见 §5。
 
 ## 3. 无测试文件的包：逐个结论
 
-2026-12-03 盘点时全仓有 7 个包没有 `_test.go`；2026-12-05 移除 MV/视频后剩 4 个。处理结论：
+2026-12-03 盘点时全仓有 7 个包没有 `_test.go`；2026-12-05 移除 MV/视频后剩 4 个；2026-12-08 死代码清理（`ef3b500`）删掉 `api/comment_{album,floor,playlist}_send` 等 33 个未进生产闭包的包后，`go list ./...` 里无测试文件的包只剩 `tools/livecheck`（`tools/genpinyin` 有构建标签、不进 `./...`）。处理结论：
 
 | 包 | 结论 | 理由 / 防的回归 |
 | --- | --- | --- |
-| `api/comment_album_send` | 补契约测试 | 薄 wrapper 容易误用 music 的 resource code 或 reply 路由；断言 album code、`commentsv3/add`、childrenid/name |
-| `api/comment_floor_send` | 补契约测试 | 楼层回复容易走成主评论；断言 `commentsv2/reply`、tid/pid、music code |
-| `api/comment_playlist_send` | 补契约测试 | 断言 playlist code 与歌单资源解析，避免混用 album/music |
 | `tools/livecheck` | **书面豁免** | 这是对真实酷狗账号/网络的手工探测工具（设备注册、登录态、真实签名、线上响应形态），没有确定性离线断言；用假响应测试只会重复 api 层单测，无法证明 live 链路。正确性由 `go run ./tools/livecheck -smoke/-full/-write` 在登录态下人工验收，结论写进 commit/验收记录 |
 | `tools/genpinyin` | **书面豁免** | `pinyin_gen` 构建标签下的数据生成器，不进默认构建与 `./...`（`go list ./...` 看不到它）。产物 `ui/pinyin_table.bin` 由 `ui/pinyin_table_test.go` 断言布局、覆盖与排序语义；生成器只在换 Unicode 版本时手动跑，正确性由「重新生成后 `git diff` 为空」保证 |
 
