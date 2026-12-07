@@ -156,6 +156,15 @@ func (s *Shell) selectPrev() (domain.SearchSong, bool) {
 	return s.queue.Prev()
 }
 
+// playerHasSource 报告播放器是否真的已装载音源；实现方没有该能力时按已装载
+// 处理，保持与原行为一致。
+func (s *Shell) playerHasSource() bool {
+	if h, ok := s.player.(interface{ HasSource() bool }); ok {
+		return h.HasSource()
+	}
+	return true
+}
+
 // togglePlay 播放/暂停切换；空队列时先尝试播当前项。
 func (s *Shell) togglePlay() {
 	if s.player == nil {
@@ -167,7 +176,11 @@ func (s *Shell) togglePlay() {
 		s.refresh()
 		return
 	}
-	if !s.hasPlaying {
+	// hasPlaying 只表示「界面上有一首当前曲」——启动恢复（Restore）会把它设成
+	// true，但播放器当时并没有 Open 过音源。此时直接 player.Play() 在 player.go
+	// 里对 inner==nil 是静默无操作，用户按空格/播放键就「没反应」。所以只要
+	// 播放器还没装载音源，就走一次完整取址 + Open + Play。
+	if !s.hasPlaying || !s.playerHasSource() {
 		if s.queue != nil {
 			if song, ok := s.queue.Current(); ok {
 				s.playSong(song)
@@ -180,6 +193,20 @@ func (s *Shell) togglePlay() {
 	}
 	s.player.Play()
 	s.refresh()
+}
+
+// ResumeRestored 在启动恢复后按上次播放/暂停态起播：调用方已确认上次是播放中
+// 时，对尚未装载音源的恢复曲目走一次完整播放（取址 + Open + Play）。暂停态
+// 不调用本方法，恢复后保持暂停、等用户按键起播。
+func (s *Shell) ResumeRestored() {
+	if !s.hasPlaying || s.playerHasSource() || s.queue == nil {
+		return
+	}
+	song, ok := s.queue.Current()
+	if !ok {
+		return
+	}
+	s.playSong(song)
 }
 
 // prevSong / nextSong 是播放栏按钮的动作。

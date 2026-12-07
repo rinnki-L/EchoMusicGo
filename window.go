@@ -664,6 +664,12 @@ func (d *desktop) whenReady() {
 	}
 	d.newMainWindow()
 
+	// 上次退出时正在播放：窗口就绪后自动续播恢复出来的当前曲（上次是暂停
+	// 则不自动开播，恢复后保持暂停等用户起播）。
+	if d.svc.playback != nil && d.svc.playback.RestoreAutoPlay() {
+		d.app.ResumeRestored()
+	}
+
 	// 全局快捷键由 UI 的设置页决定：这里按当前偏好注册一次，之后设置变化
 	// 通过 ShellDeps.ApplyGlobalShortcuts 回到这里重注册。
 	d.app.ReapplyGlobalShortcuts()
@@ -690,6 +696,9 @@ func (d *desktop) whenReady() {
 	// 所有窗口已关闭、事件循环即将停止：这里才停播放器并销毁托盘，
 	// 早于此刻退出仍可能被取消，不该提前停掉音乐。
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		// 退出前落一次最终播放现场：5 秒定时保存可能错过退出瞬间，
+		// 尤其是「退出时是播还是停」，下次启动据此决定是否自动续播。
+		d.svc.playback.SaveState()
 		d.svc.p.Close()
 		if tray := trayPtr.Load(); tray != nil {
 			tray.Destroy()

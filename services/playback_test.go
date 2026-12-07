@@ -151,6 +151,7 @@ type fakePlayer struct {
 	stopped   bool
 	volume    float64
 	err       error
+	lastSeek  time.Duration
 }
 
 func (p *fakePlayer) Open(_ context.Context, src player.Source) error {
@@ -167,7 +168,7 @@ func (p *fakePlayer) Playing() bool           { return p.playCalls > 0 }
 func (p *fakePlayer) SetVolume(v float64)     { p.volume = v }
 func (p *fakePlayer) Position() time.Duration { return 0 }
 func (p *fakePlayer) Duration() time.Duration { return 0 }
-func (p *fakePlayer) Seek(_ time.Duration)    {}
+func (p *fakePlayer) Seek(t time.Duration)    { p.lastSeek = t }
 
 func TestPlaybackResolveUsesPreferencesAndMapsSource(t *testing.T) {
 	st := loggedInStore(t)
@@ -552,5 +553,124 @@ func TestQueueEditOutOfRangeIsSafe(t *testing.T) {
 	assertQueueIDs(t, q, "a", "b")
 	if q.Index() != 0 {
 		t.Fatalf("越界操作不应改变索引，实际 %d", q.Index())
+	}
+}
+
+// 启动恢复：上次在播放应记录为自动续播，暂停则保持暂停；队列与进度都要还原。
+func TestPlaybackRestoreAutoPlayFlag(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		playing bool
+	}{
+		{"上次在播放", true},
+		{"上次暂停", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := loggedInStore(t)
+			lib := openLibrary(t)
+			song := testSong()
+			if err := store.SavePlaybackState(st, store.PlaybackState{
+				Items:      []domain.SongSummary{song.SongSummary},
+				Index:      0,
+				PositionMs: 42000,
+				Playing:    tc.playing,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			s := NewPlayback(st, lib, nil, &fakePlayer{})
+			s.Restore()
+			if got := s.RestoreAutoPlay(); got != tc.playing {
+				t.Fatalf("RestoreAutoPlay = %v, want %v", got, tc.playing)
+			}
+			if cur, ok := s.Queue().Current(); !ok || cur.ID != song.ID {
+				t.Fatalf("恢复后当前曲目不符: %+v ok=%v", cur, ok)
+			}
+			if s.resumePos != 42*time.Second || s.resumeSongID != song.ID {
+				t.Fatalf("恢复进度未记录: pos=%v id=%q", s.resumePos, s.resumeSongID)
+			}
+		})
+	}
+}
+
+// SaveState 应把「退出瞬间是否在播放」写盘，供下次启动决定是否自动续播。
+func TestPlaybackSaveStateCapturesPlaying(t *testing.T) {
+	st := loggedInStore(t)
+	lib := openLibrary(t)
+	p := &fakePlayer{playCalls: 1} // 模拟正在播放
+	s := NewPlayback(st, lib, nil, p)
+	s.Queue().Replace([]domain.SearchSong{testSong()})
+	s.SaveState()
+
+	got, found, err := store.LoadPlaybackState(st)
+	if err != nil || !found {
+		t.Fatalf("读取状态失败: found=%v err=%v", found, err)
+	}
+	if !got.Playing {
+		t.Fatal("正在播放时 SaveState 应记 Playing=true")
+	}
+
+	p.playCalls = 0 // 模拟已暂停
+	s.SaveState()
+	got, _, err = store.LoadPlaybackState(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Playing {
+		t.Fatal("暂停时 SaveState 应记 Playing=false")
+	}
+}
+
+// 恢复后首次播放当前曲：应取址 + Open + Play，并把进度 Seek 回上次位置。
+func TestPlaybackFirstPlayAfterRestoreSeeksAndPlays(t *testing.T) {
+	st := loggedInStore(t)
+	lib := openLibrary(t)
+	song := testSong()
+	if err := store.SavePlaybackState(st, store.PlaybackState{
+		Items:      []domain.SongSummary{song.SongSummary},
+		Index:      0,
+		PositionMs: 42000,
+		Playing:    false,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c := &fakeClient{responses: playbackChain()}
+	p := &fakePlayer{}
+	s := NewPlayback(st, lib, c, p)
+	s.Restore()
+
+	if err := s.Play(context.Background(), song); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.opened) != 1 || p.playCalls != 1 {
+		t.Fatalf("首次播放应 Open 一次并 Play 一次: opened=%d play=%d", len(p.opened), p.playCalls)
+	}
+	if p.lastSeek != 42*time.Second {
+		t.Fatalf("应 Seek 回上次进度 42s，实际 %v", p.lastSeek)
+	}
+	if s.resumeSongID != "" || s.resumePos != 0 {
+		t.Fatalf("恢复进度应在首次播放后清空: id=%q pos=%v", s.resumeSongID, s.resumePos)
+	}
+}
+
+// 恢复后尚未起播时，定时 SaveState 不能用 0 覆盖恢复出的进度。
+func TestPlaybackSaveStatePreservesRestorePosition(t *testing.T) {
+	st := loggedInStore(t)
+	lib := openLibrary(t)
+	song := testSong()
+	if err := store.SavePlaybackState(st, store.PlaybackState{
+		Items: []domain.SongSummary{song.SongSummary}, Index: 0, PositionMs: 42000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p := &fakePlayer{} // Position() 恒为 0，模拟播放器未装载音源
+	s := NewPlayback(st, lib, nil, p)
+	s.Restore()
+	s.SaveState() // 模拟 5 秒定时保存
+	got, _, err := store.LoadPlaybackState(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.PositionMs != 42000 {
+		t.Fatalf("未起播时不应清零恢复进度，实际 %d", got.PositionMs)
 	}
 }

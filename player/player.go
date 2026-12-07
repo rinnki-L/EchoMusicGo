@@ -706,3 +706,13 @@ func (p *Player) Source() Source {
 	defer p.mu.Unlock()
 	return p.source
 }
+
+// HasSource 报告当前是否已打开音源（Open 成功后为 true，Close 后为 false）。
+// 播放栏据此判断「恢复出来的曲目」是否只停在 UI 状态、播放器尚未装载音源：
+// 这种情况下直接调用 Play() 是静默无操作（见 Play 对 inner==nil 的处理），
+// 必须先走一次取址 + Open 才能出声。
+func (p *Player) HasSource() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.inner != nil
+}

@@ -828,6 +828,9 @@ type PlaybackService struct {
 	// 启动恢复：上次播放的当前曲目与进度；首次 Play 到这首时 Seek 过去后清空。
 	resumeSongID string
 	resumePos    time.Duration
+	// resumeAutoPlay 记录上次退出时是否正在播放：true 时主程序在窗口就绪后
+	// 自动续播当前曲，false 时恢复为暂停态等待用户起播。
+	resumeAutoPlay bool
 }
 
 // NewPlayback 构造播放服务；client 用于取址，player 可为 nil（只做取址时）。
@@ -878,7 +881,10 @@ func (s *PlaybackService) Resolve(ctx context.Context, song domain.SearchSong) (
 	return s.ResolveQuality(ctx, song, quality)
 }
 
-// Restore 从上次播放状态恢复队列、下标、模式与进度（暂停态）。偏好关闭
+// Restore 从上次播放状态恢复队列、下标、模式与进度。队列恢复到「暂停态」：
+// 播放器此时尚未装载音源，用户按播放键/空格时由 UI 触发一次完整取址 + Open
+// 才会真正出声（见 Shell.togglePlay）。若上次退出时正在播放（state.Playing），
+// 主程序在窗口就绪后自动续播当前曲；否则保持暂停等待用户起播。偏好关闭
 // 「启动恢复上次播放」时直接返回，不动队列。
 func (s *PlaybackService) Restore() {
 	if s == nil || s.st == nil {
@@ -902,6 +908,7 @@ func (s *PlaybackService) Restore() {
 	q := s.Queue()
 	q.Replace(items)
 	q.SetMode(state.PlayMode)
+	s.resumeAutoPlay = state.Playing
 	if state.Index >= 0 && state.Index < len(items) {
 		q.SetIndex(state.Index)
 		if state.PositionMs > 0 {
@@ -909,6 +916,14 @@ func (s *PlaybackService) Restore() {
 			s.resumePos = time.Duration(state.PositionMs) * time.Millisecond
 		}
 	}
+}
+
+// RestoreAutoPlay 报告上次退出时是否正在播放，供主程序决定恢复后是否自动续播。
+func (s *PlaybackService) RestoreAutoPlay() bool {
+	if s == nil {
+		return false
+	}
+	return s.resumeAutoPlay
 }
 
 // SaveState 把队列、下标、模式与当前进度写盘。辅助数据，失败只记日志。
@@ -927,7 +942,19 @@ func (s *PlaybackService) SaveState() {
 		PlayMode: s.Queue().Mode(),
 	}
 	if s.player != nil {
-		state.PositionMs = s.player.Position().Milliseconds()
+		posMs := s.player.Position().Milliseconds()
+		// 播放器尚未装载音源（启动恢复后用户还没起播）时 Position() 恒为 0：
+		// 别用 0 覆盖恢复出来的进度，否则定时保存 5 秒后就把「上次听到哪」
+		// 抹掉了。保留内存里的 resumePos，等首次起播 Seek 用。
+		if posMs == 0 && s.resumePos > 0 && s.resumeSongID != "" {
+			if cur, ok := s.Queue().Current(); ok && cur.ID == s.resumeSongID {
+				posMs = s.resumePos.Milliseconds()
+			}
+		}
+		state.PositionMs = posMs
+		// 只有真正开着音源时 Playing 才有意义；未打开时按暂停存取，
+		// 避免「恢复出来的暂停队列」被误标成正在播放而自动续播。
+		state.Playing = s.player.Playing()
 	}
 	if err := store.SavePlaybackState(s.st, state); err != nil {
 		log.Printf("services: 保存上次播放状态失败: %v", err)

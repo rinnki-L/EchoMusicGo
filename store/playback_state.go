@@ -13,6 +13,9 @@ type PlaybackState struct {
 	Index      int                  `json:"index"`
 	PositionMs int64                `json:"position_ms"`
 	PlayMode   string               `json:"play_mode,omitempty"`
+	// Playing 记录退出瞬间是否正在播放：true 表示下次启动恢复后自动续播，
+	// false（含旧版本无此字段的缺省值）表示恢复为暂停态、等用户起播。
+	Playing bool `json:"playing,omitempty"`
 }
 
 // LoadPlaybackState 读取上次播放状态；文件不存在返回 found=false。
