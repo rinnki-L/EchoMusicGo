@@ -82,7 +82,7 @@ func (s *Shell) chooseQuality(q string) {
 
 func (s *Shell) settingsPage(c *ui.Context) {
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		cloudyHeadingActions(c, "设置", "音质、音量、账号与窗口")
+		cloudyHeadingActions(c, "设置", "音质、音量、歌词与外观")
 		pageScroll(c, 4, func() {
 			k := s.settingsKit(c)
 			// 外观 → 播放 → 歌词 → 窗口 → 关于，按 Cloudy 设置分类排列。
@@ -101,10 +101,7 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			if s.deps.LoadCloseToTray != nil || s.deps.SaveCloseToTray != nil {
 				k.group(c, "窗口行为", func() {
 					s.traySection(c, k)
-					s.windowSection(c, k)
 				})
-			} else if s.deps.ToggleMini != nil || s.deps.ToggleDesktopLyrics != nil {
-				k.group(c, "窗口", func() { s.windowSection(c, k) })
 			}
 			// 关于与诊断放在最后：既有测试的点击坐标依赖前面区块的位置，
 			// 追加在末尾不会把托盘/窗口开关挤出可视区。
@@ -606,22 +603,6 @@ func (s *Shell) setCloseToTray(on bool) {
 		return
 	}
 	s.notice = "已关闭：关闭主窗口将退出应用"
-}
-
-// windowSection 只在接线层提供了窗口动作时出现，避免假入口。
-func (s *Shell) windowSection(c *ui.Context, k *settingsKit) {
-	k.row(c, "独立窗口", "", func() {
-		if s.deps.ToggleMini != nil {
-			if iconButton(c, iconPictureInPicture, "迷你播放器", "打开迷你播放器").Clicked() {
-				s.deps.ToggleMini()
-			}
-		}
-		if s.deps.ToggleDesktopLyrics != nil {
-			if iconButton(c, iconLyrics, "桌面歌词", "打开桌面歌词").Clicked() {
-				s.deps.ToggleDesktopLyrics()
-			}
-		}
-	})
 }
 
 func percentText(v float64) string {

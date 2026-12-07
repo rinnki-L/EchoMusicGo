@@ -108,6 +108,16 @@ func (s *Shell) playerBar(c *ui.Context) {
 				if playerIconButton(c, iconLyrics, "歌词", "显示歌词").Clicked() {
 					s.toggleLyrics()
 				}
+				if s.deps.ToggleMini != nil {
+					if playerIconButton(c, iconPictureInPicture, "迷你播放器", "打开迷你播放器").Clicked() {
+						s.deps.ToggleMini()
+					}
+				}
+				if s.deps.ToggleDesktopLyrics != nil {
+					if playerIconButton(c, iconLyrics, "桌面歌词", "打开桌面歌词").Clicked() {
+						s.deps.ToggleDesktopLyrics()
+					}
+				}
 				if playerIconButton(c, iconNote, "播放页", "打开 Now Playing").Clicked() {
 					s.toggleNowPlaying()
 				}
