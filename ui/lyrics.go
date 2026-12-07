@@ -162,9 +162,9 @@ func (s *Shell) CurrentLyricLine(position time.Duration) (line string, next stri
 		return "", "", false
 	}
 	lines := s.lyricDoc.Lines
-	line = s.convertText(lines[idx].Text)
+	line = lines[idx].Text
 	if idx+1 < len(lines) {
-		next = s.convertText(lines[idx+1].Text)
+		next = lines[idx+1].Text
 	}
 	return line, next, true
 }
@@ -197,8 +197,6 @@ func (s *Shell) CurrentLyricHighlight(position time.Duration) (sung, unsung stri
 	}
 	line := s.lyricDoc.Lines[idx]
 	sung, unsung = lyricLineSpans(line, position)
-	// 桌面歌词/主面板按已唱/未唱分段显示；分段后转换，保持逐字高亮结构。
-	sung, unsung = s.convertText(sung), s.convertText(unsung)
 	return sung, unsung, len(line.Words) > 0, true
 }
 
@@ -250,12 +248,12 @@ func (s *Shell) lyricsPanel(c *ui.Context) {
 				ui.Column(c).FillWidth().Gap(8).Children(func() {
 					for i, ln := range s.lyricDoc.Lines {
 						if i != current {
-							ui.Text(c, s.convertText(ln.Text)).FontSize(BodySize).Wrap().
+							ui.Text(c, ln.Text).FontSize(BodySize).Wrap().
 								LineHeight(1.6).TextColor(t.TextMuted)
 							continue
 						}
 						if !curHasWords {
-							ui.Text(c, s.convertText(ln.Text)).FontSize(BodySize).Wrap().
+							ui.Text(c, ln.Text).FontSize(BodySize).Wrap().
 								LineHeight(1.6).Bold().TextColor(t.Text)
 							continue
 						}

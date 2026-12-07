@@ -305,10 +305,6 @@ type ShellDeps struct {
 	Quality func() (string, error)
 	// SetQuality 写默认音质；下一次取址生效。
 	SetQuality func(string) error
-	// GetConvertProfile / SetConvertProfile 读/写简繁转换 profile（空=关闭）；
-	// 取值见 services.ConvertProfiles（s2t/t2s/s2tw/s2hk/s2t-variants）。
-	GetConvertProfile func() (string, error)
-	SetConvertProfile func(string) error
 	// CheckUpdate 查询 GitHub Releases 最新版本（services.UpdateService.Check 适配）。
 	CheckUpdate func(ctx context.Context) (*UpdateInfo, error)
 	// OpenExternal 用系统默认程序打开 URL（下载页）。
@@ -593,16 +589,6 @@ func NewShell(deps ShellDeps) *Shell {
 		}
 	}
 	s.qualityPick = qualityIndex(s.quality)
-	// 简繁转换：默认关闭；读取失败也按关闭。
-	s.convertProfile = ""
-	if deps.GetConvertProfile != nil {
-		if p, err := deps.GetConvertProfile(); err == nil {
-			s.convertProfile = normalizeConvertProfile(p)
-		} else {
-			log.Printf("ui: 读取简繁转换偏好失败: %v", err)
-		}
-	}
-	s.convertPick = convertIndex(s.convertProfile)
 	// 外观：跟随系统为缺省；accent 空串表示跟随封面/默认色。
 	if deps.LoadAppearance != nil {
 		theme, accent, err := deps.LoadAppearance()

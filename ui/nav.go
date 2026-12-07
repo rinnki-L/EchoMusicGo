@@ -96,8 +96,6 @@ func (s *Shell) refreshPage() {
 		s.showAlbum(s.albumID, s.albumTitle)
 	case pageArtist:
 		s.showArtist(s.artistID, s.artistName)
-	case pageSettings:
-		s.loadAccountSecurity()
 	case pagePersonalFM:
 		s.loadPersonalFM()
 	case pageCloud:

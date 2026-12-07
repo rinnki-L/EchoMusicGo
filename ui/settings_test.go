@@ -134,9 +134,7 @@ func TestSettingsPageRender(t *testing.T) {
 
 	for _, want := range []string{
 		"设置", "默认音质", "标准",
-		"音量", "存储目录", "/tmp/echo-store", "资料库文件",
-		"/tmp/echo-store/library.db", "当前账号", "阿林",
-		"版本", "echo-music-go test-build",
+		"音量", "版本", "echo-music-go test-build",
 	} {
 		if !tt.HasText(want) {
 			t.Errorf("设置页缺少 %q", want)
@@ -175,9 +173,6 @@ func TestSettingsShowsNotWired(t *testing.T) {
 	s.page = pageSettings
 	tt := ui.NewTester(ShellView(s), 960, 640)
 	tt.Frame()
-	if !tt.HasText("存储目录") || !tt.HasText("未接入") {
-		t.Fatal("nil 依赖的存储/账号信息应显示「未接入」")
-	}
 	if tt.HasText("迷你播放器") || tt.HasText("桌面歌词") {
 		t.Fatal("窗口动作未接线时不应出现入口")
 	}
@@ -299,28 +294,5 @@ func TestSidebarOpensSettings(t *testing.T) {
 	tt.Frame()
 	if s.page != pageSettings || !tt.HasText("默认音质") {
 		t.Fatalf("设置页未打开：page=%v", s.page)
-	}
-}
-
-// 设置页「存储目录 / 资料库文件」可复制到剪贴板（P2）。
-func TestSettingsCopyStoragePath(t *testing.T) {
-	var copied []string
-	s := newTestShell(ShellDeps{
-		StorageInfo: func() (string, string) { return "/data/echo", "/data/echo/library.db" },
-		CopyText:    func(text string) error { copied = append(copied, text); return nil },
-	})
-	s.page = pageSettings
-
-	tt := ui.NewTester(ShellView(s), 960, 1600)
-	tt.Frame()
-	if err := tt.Click("复制存储目录"); err != nil {
-		t.Fatalf("点击复制存储目录失败: %v", err)
-	}
-	tt.Frame()
-	if len(copied) != 1 || copied[0] != "/data/echo" {
-		t.Fatalf("复制内容不符: %v", copied)
-	}
-	if !strings.Contains(s.notice, "已复制存储目录") {
-		t.Fatalf("notice=%q", s.notice)
 	}
 }

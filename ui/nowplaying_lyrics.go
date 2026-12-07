@@ -176,7 +176,6 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 					size = 30
 					weight = 800
 					sung, unsung := lyricLineSpans(line, pos)
-					sung, unsung = s.convertText(sung), s.convertText(unsung)
 					hasWords := len(line.Words) > 0
 					if hasWords {
 						sungColor := accent.Mix(white, 0.4)
@@ -189,7 +188,7 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 						}
 					}
 				}
-				b := ui.ButtonBase(c).Padding(8, 12).Radius(12).AlignItems(ui.Start).Label(s.convertText(line.Text))
+				b := ui.ButtonBase(c).Padding(8, 12).Radius(12).AlignItems(ui.Start).Label(line.Text)
 				if b.Hovered() && !on {
 					b = b.Background(white.Alpha(0.06))
 				}
@@ -197,7 +196,7 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 					if len(spans) > 0 {
 						ui.RichText(c, spans...).FontSize(size).FontWeight(weight).Wrap()
 					} else {
-						ui.Text(c, s.convertText(line.Text)).FontSize(size).FontWeight(weight).
+						ui.Text(c, line.Text).FontSize(size).FontWeight(weight).
 							TextColor(col).Wrap()
 					}
 				})

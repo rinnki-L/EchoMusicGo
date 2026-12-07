@@ -94,15 +94,10 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			})
 			k.group(c, "歌词", func() {
 				s.lyricSkinSection(c, k)
-				s.convertSection(c, k)
 				if s.deps.ToggleDesktopLyrics != nil {
 					s.desktopLyricSection(c, k)
 				}
 			})
-			s.infoSection(c, k)
-			if s.hasAccountSecurityDeps() {
-				s.accountSecuritySection(c, c.Theme())
-			}
 			if s.deps.LoadCloseToTray != nil || s.deps.SaveCloseToTray != nil {
 				k.group(c, "窗口行为", func() {
 					s.traySection(c, k)
@@ -377,15 +372,6 @@ func (s *Shell) chooseLyricSkin(key string) {
 	}
 }
 
-// convertSection 是简繁转换设置：一个档位选择（关闭/简→繁/…），选中即保存。
-func (s *Shell) convertSection(c *ui.Context, k *settingsKit) {
-	k.row(c, "简繁转换", "", func() {
-		if k.pick(c, "简繁转换", &s.convertPick, convertLabels...) {
-			s.chooseConvertPick(s.convertPick)
-		}
-	})
-}
-
 // desktopLyricSection 是桌面歌词字号设置，调整后立即生效并落盘。
 func (s *Shell) desktopLyricSection(c *ui.Context, k *settingsKit) {
 	k.row(c, "桌面歌词字号", "", func() {
@@ -479,58 +465,6 @@ func (s *Shell) volumeSection(c *ui.Context, k *settingsKit) {
 			s.saveVolume()
 		}
 		ui.Text(c, percentText(s.volume)).TextColor(c.Theme().TextMuted).FontSize(CaptionSize)
-	})
-}
-
-func (s *Shell) infoSection(c *ui.Context, k *settingsKit) {
-	dir, library := "未接入", "未接入"
-	if s.deps.StorageInfo != nil {
-		if s.storageDir != "" {
-			dir = s.storageDir
-		}
-		if s.storageLib != "" {
-			library = s.storageLib
-		}
-	}
-	account := "未接入"
-	if s.accountKnown {
-		account = "未登录"
-		if s.loggedIn {
-			account = s.nickname
-			if account == "" {
-				account = "已登录"
-			}
-		}
-	}
-	k.group(c, "存储与账号", func() {
-		s.infoRowCopy(c, k.t, "存储目录", dir)
-		s.infoRowCopy(c, k.t, "资料库文件", library)
-		s.infoRow(c, k.t, "当前账号", account)
-	})
-}
-
-func (s *Shell) infoRow(c *ui.Context, t *ui.Theme, label, value string) {
-	ui.Row(c).FillWidth().Gap(12).Children(func() {
-		ui.Text(c, label).Width(96).TextColor(t.TextMuted).FontSize(CaptionSize)
-		ui.Text(c, value).FontSize(CaptionSize).Wrap().Grow(1)
-	})
-}
-
-// infoRowCopy 与 infoRow 相同，但在接入 CopyText 且值是真实路径时多一个「复制」按钮。
-func (s *Shell) infoRowCopy(c *ui.Context, t *ui.Theme, label, value string) {
-	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, label).Width(96).TextColor(t.TextMuted).FontSize(CaptionSize)
-		ui.Text(c, value).FontSize(CaptionSize).Wrap().Grow(1)
-		if s.deps.CopyText != nil && value != "" && value != "未接入" {
-			if iconButton(c, iconImport, "复制"+label, "复制"+label).Clicked() {
-				if err := s.deps.CopyText(value); err != nil {
-					s.notice = "复制" + label + "失败：" + briefReason(err)
-				} else {
-					s.notice = "已复制" + label
-				}
-				s.refresh()
-			}
-		}
 	})
 }
 

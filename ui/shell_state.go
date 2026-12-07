@@ -455,10 +455,8 @@ type shellNowPlaying struct {
 // shellSettings 收纳 Shell 中「设置」领域的字段（匿名嵌入，s.field 访问不变）。
 type shellSettings struct {
 	// --- 设置 ---
-	quality        string
-	qualityPick    int
-	convertProfile string
-	convertPick    int
+	quality     string
+	qualityPick int
 	// 外观：themeMode 0=跟随系统 1=亮 2=暗；accentHex 空串=网易云红，
 	// cover=跟随封面，system=跟随桌面，其余为 #RRGGBB。
 	themeMode int

@@ -176,9 +176,9 @@ func (s *Shell) anLyricPair(pos time.Duration) (main, next string) {
 	if i < 0 || i >= len(s.lyricDoc.Lines) {
 		return "", ""
 	}
-	main = s.convertText(s.lyricDoc.Lines[i].Text)
+	main = s.lyricDoc.Lines[i].Text
 	if i+1 < len(s.lyricDoc.Lines) {
-		next = s.convertText(s.lyricDoc.Lines[i+1].Text)
+		next = s.lyricDoc.Lines[i+1].Text
 	}
 	return main, next
 }

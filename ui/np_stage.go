@@ -220,7 +220,7 @@ func npStageNext(c *ui.Context, s *Shell, pos time.Duration, lineEnd time.Durati
 		return
 	}
 	ui.Column(c).Absolute().Left(0).Right(0).Bottom(20).AlignItems(ui.Center).PassThrough().Children(func() {
-		ui.Text(c, s.convertText(s.lyricDoc.Lines[cur+1].Text)).FontSize(14).
+		ui.Text(c, s.lyricDoc.Lines[cur+1].Text).FontSize(14).
 			TextColor(ui.Hex("#ffffff").Alpha(0.32)).TextAlign(ui.Center).SingleLine()
 	})
 	_ = lineEnd

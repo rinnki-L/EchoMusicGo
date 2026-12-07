@@ -44,8 +44,6 @@ type Preferences struct {
 	LastPage    string  `json:"last_page,omitempty"`
 	PlayMode    string  `json:"play_mode"`
 	CloseToTray bool    `json:"close_to_tray"`
-	// ConvertProfile 是简繁转换 profile（空串=关闭；s2t/t2s/s2tw/s2hk/s2t-variants）。
-	ConvertProfile string `json:"convert_profile,omitempty"`
 	// ThemeAccent 是「外观」里用户选的强调色（#rrggbb；空串=用封面色或默认色）。
 	// 老文件没有该键时留空，无需迁移。
 	ThemeAccent string `json:"theme_accent,omitempty"`
@@ -95,7 +93,6 @@ type preferencesWire struct {
 	LastPage          *string            `json:"last_page,omitempty"`
 	PlayMode          *string            `json:"play_mode,omitempty"`
 	CloseToTray       *bool              `json:"close_to_tray,omitempty"`
-	ConvertProfile    *string            `json:"convert_profile,omitempty"`
 	ThemeAccent       *string            `json:"theme_accent,omitempty"`
 	SidebarWidth      *int               `json:"sidebar_width,omitempty"`
 	NpScene           *int               `json:"np_scene,omitempty"`
@@ -162,9 +159,6 @@ func LoadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.CloseToTray != nil {
 		prefs.CloseToTray = *wire.CloseToTray
-	}
-	if wire.ConvertProfile != nil {
-		prefs.ConvertProfile = *wire.ConvertProfile
 	}
 	if wire.ThemeAccent != nil {
 		prefs.ThemeAccent = *wire.ThemeAccent

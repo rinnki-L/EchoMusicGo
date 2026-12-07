@@ -61,10 +61,6 @@ func (s *Shell) View(c *ui.Context) {
 	if s.page == pageSongInfo {
 		s.ensureSongInfo()
 	}
-	if s.page == pageSettings {
-		s.ensureAccountSecurity()
-	}
-
 	// Cloudy 的壳：侧栏从窗口顶一直到脚，主区在右侧（标题栏 + 页面 +
 	// 浮动播放栏）。这样顶部条只压在内容区上，不会横穿侧栏。
 	ui.Row(c).Fill().Children(func() {
@@ -138,8 +134,6 @@ func (s *Shell) switchPage(p page) {
 		s.ensureCloud()
 	case pageArtists:
 		s.ensureArtistDirectory()
-	case pageSettings:
-		s.ensureAccountSecurity()
 	case pagePlaylistTags:
 		s.ensurePlaylistTags()
 	}
