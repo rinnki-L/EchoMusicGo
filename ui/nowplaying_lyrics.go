@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -149,10 +150,21 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 		return
 	}
 	cur := s.lyricIndexAt(pos)
+	now := c.Now()
+	focus := lyricFocusStates[s]
+	focusChanged := false
+	if focus == nil || focus.index != cur || focus.song != s.nowPlaying.ID {
+		focus = &lyricFocusState{song: s.nowPlaying.ID, index: cur, start: now}
+		lyricFocusStates[s] = focus
+		focusChanged = true
+	}
 	if cur != s.npLyricAt {
 		s.npLyricAt = cur
 	}
-	now := c.Now()
+	focusElapsed := now.Sub(focus.start)
+	if focusElapsed < 0 {
+		focusElapsed = 0
+	}
 	// 用户自己动了滚动（滚轮、拖动滚动条、键盘）：Y 与上一帧我们放的位置不同，
 	// 就先别抢——这正是旧实现「强制拖回当前行」的原因。
 	if npAbs32(s.npLyricScroll.Y-s.npLyricSeen) > 0.5 {
@@ -167,28 +179,56 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 				i := i
 				line := s.lyricDoc.Lines[i]
 				on := i == cur
-				col := white.Alpha(0.28)
 				size := float32(24)
 				weight := 700
+				if on {
+					size, weight = 30, 800
+				}
+				b := ui.ButtonBase(c.Key("lyric-line-"+strconv.Itoa(i))).
+					Padding(8, 12).Radius(12).AlignItems(ui.Start).Label(line.Text)
+				// 当前行从 0.94 弹到 1；非当前行按距离变淡、加模糊（300ms）。
+				focusTo := float32(0)
+				if on {
+					focusTo = 1
+				}
+				fk := b.AnimateTo("focus", focusTo, ui.Animation{Spring: ui.SpringOptions{
+					Duration: 600 * time.Millisecond, Bounce: 0.1,
+				}})
+				if on && focusChanged {
+					fk = b.Jump("focus", 0)
+					fk = b.AnimateTo("focus", 1, ui.Animation{Spring: ui.SpringOptions{
+						Duration: 600 * time.Millisecond, Bounce: 0.1,
+					}})
+				}
+				if on && fk < 1 {
+					scale := 0.94 + 0.06*min(fk, 1)
+					b = b.Scale(scale, scale)
+				}
+				dimTo, blurTo := float32(0.28), float32(0)
+				if on {
+					dimTo = 1
+				} else if cur >= 0 {
+					d := i - cur
+					if d < 0 {
+						d = -d
+					}
+					dimTo = lyricDimAt(d)
+					blurTo = min(float32(d)*0.5, 1.8)
+				}
+				dim := b.AnimateTo("dim", dimTo, ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.EaseOut})
+				blur := b.AnimateTo("blur", blurTo, ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.EaseOut})
+				b = b.Opacity(dim)
+				if blur > 0.02 {
+					b = b.Blur(blur)
+				}
 				var spans []ui.Span
 				if on {
-					col = white
-					size = 30
-					weight = 800
-					sung, unsung := lyricLineSpans(line, pos)
-					hasWords := len(line.Words) > 0
-					if hasWords {
-						sungColor := accent.Mix(white, 0.4)
-						if col, ok := lyricSkinSungColor(s.lyricSkin, white); ok {
-							sungColor = col
-						}
-						spans = []ui.Span{
-							{Text: sung, Color: sungColor, Weight: 800},
-							{Text: unsung, Color: white, Weight: 800},
-						}
+					spans = lyricFocusSpans(line, pos, white, accent, focusElapsed, s.lyricSkin)
+					if n := len([]rune(line.Text)); n > 0 &&
+						focusElapsed < time.Duration(n)*lyricFocusStep {
+						c.After(lyricFocusStep)
 					}
 				}
-				b := ui.ButtonBase(c).Padding(8, 12).Radius(12).AlignItems(ui.Start).Label(line.Text)
 				if b.Hovered() && !on {
 					b = b.Background(white.Alpha(0.06))
 				}
@@ -197,7 +237,7 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 						ui.RichText(c, spans...).FontSize(size).FontWeight(weight).Wrap()
 					} else {
 						ui.Text(c, line.Text).FontSize(size).FontWeight(weight).
-							TextColor(col).Wrap()
+							TextColor(white).Wrap()
 					}
 				})
 				if b.Clicked() && s.player != nil {
@@ -239,4 +279,56 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 	}
 	// 记下这一帧我们把滚动放到的位置，供下一帧判断 Y 的变化是不是用户动的手。
 	s.npLyricSeen = s.npLyricScroll.Y
+}
+
+// lyricFocusStep 是当前行逐字点亮的步进。
+const lyricFocusStep = 40 * time.Millisecond
+
+// lyricFocusState 记住当前行为哪一句、从何时开始点亮。
+type lyricFocusState struct {
+	song  string
+	index int
+	start time.Time
+}
+
+var lyricFocusStates = map[*Shell]*lyricFocusState{}
+
+// lyricDimAt 返回距当前行 d 行时的目标透明度。
+func lyricDimAt(d int) float32 {
+	switch {
+	case d <= 1:
+		return 0.28
+	case d == 2:
+		return 0.20
+	case d == 3:
+		return 0.13
+	default:
+		return 0.08
+	}
+}
+
+// lyricFocusSpans 把当前行按字符拆成 spans：第 j 个字符在 j*40ms 后点亮，
+// 点亮后按逐字歌词的已唱/未唱取色。
+func lyricFocusSpans(line LyricLine, pos time.Duration, white, accent ui.Color,
+	elapsed time.Duration, skin string) []ui.Span {
+	sung, _ := lyricLineSpans(line, pos)
+	hasWords := len(line.Words) > 0
+	sungColor := accent.Mix(white, 0.4)
+	if col, ok := lyricSkinSungColor(skin, white); ok {
+		sungColor = col
+	}
+	sungCount := len([]rune(sung))
+	runes := []rune(line.Text)
+	spans := make([]ui.Span, 0, len(runes))
+	for j, r := range runes {
+		col := white
+		if hasWords && j < sungCount {
+			col = sungColor
+		}
+		if elapsed < time.Duration(j)*lyricFocusStep {
+			col = white.Alpha(0.24)
+		}
+		spans = append(spans, ui.Span{Text: string(r), Color: col, Weight: 800})
+	}
+	return spans
 }

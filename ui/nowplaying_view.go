@@ -43,94 +43,97 @@ func (s *Shell) nowPlayingView(c *ui.Context) {
 	s.npStepBackdrop(c, accent)
 	s.npEnsureCounts()
 
+	if s.npClosing && !motionEnabled {
+		s.npOpen, s.npClosing = false, false
+		player.SetAnalyzing(false)
+		return
+	}
+	open := s.npOpen && !s.npClosing
+	k := s.npMorphProgress(c, open)
+
 	ui.Overlay(c, func() {
-		root := ui.Box(c.Key("now-playing")).Absolute().Left(0).Top(0).Width(w).Height(h).
-			Background(ui.Hex("#0b0b0d")).TextColor(white)
+		// 播放页展开时把主界面压暗到 0.4，收回时还原。
+		ui.Box(c).Absolute().Left(0).Top(0).Width(w).Height(h).
+			Background(ui.RGBA(0, 0, 0, 0.4*(1-k)))
+
+		x, y, ww, hh, radius := npMorphGeometry(w, h, k)
+		root := ui.Box(c.Key("now-playing")).Absolute().Left(x).Top(y).Width(ww).Height(hh).
+			Radius(radius).Clip().Background(ui.Hex("#0b0b0d")).TextColor(white)
 		root.Draw(func(p *ui.Painter, r ui.Rect) {
-			if s.npBackground < len(npSceneLabels) && p.Accelerated() {
-				cw, ch := int(r.W/2)+1, int(r.H/2)+1
-				if s.npBgCanvas == nil || s.npBgScene != s.npBackground || s.npBgAccent != accent {
-					s.npBgCanvas = ui.NewCanvas(cw, ch)
-					s.npBgScene = s.npBackground
-					s.npBgAccent = accent
-					s.npBgAt = time.Time{}
-				} else if bw, bh := s.npBgCanvas.Size(); bw != cw || bh != ch {
-					s.npBgCanvas = ui.NewCanvas(cw, ch)
-					s.npBgAt = time.Time{}
+			p.Clip(r, max(radius, 0), func() {
+				if s.npBackground < len(npSceneLabels) && p.Accelerated() {
+					cw, ch := int(r.W/2)+1, int(r.H/2)+1
+					if s.npBgCanvas == nil || s.npBgScene != s.npBackground || s.npBgAccent != accent {
+						s.npBgCanvas = ui.NewCanvas(cw, ch)
+						s.npBgScene = s.npBackground
+						s.npBgAccent = accent
+						s.npBgAt = time.Time{}
+					} else if bw, bh := s.npBgCanvas.Size(); bw != cw || bh != ch {
+						s.npBgCanvas = ui.NewCanvas(cw, ch)
+						s.npBgAt = time.Time{}
+					}
+					now := p.Now()
+					playing := s.npPlaying()
+					due := s.npBgAt.IsZero() || now.Sub(s.npBgAt) >= 33*time.Millisecond
+					if due && (playing || s.npBgAt.IsZero()) {
+						s.npBgAt = now
+						drift, bass := float32(s.npDrift), s.npBass
+						scene := s.npBackground
+						s.npBgCanvas.Draw(p, func(cp *ui.Painter) {
+							drawBackdropScene(cp, ui.Rect{W: float32(cw), H: float32(ch)}, scene, accent, drift, bass, 1)
+						})
+					}
+					p.ImageRegion(s.npBgCanvas.Bitmap(), ui.Rect{}, r, ui.ImageOptions{})
+					if playing {
+						p.After(33 * time.Millisecond)
+					}
+				} else {
+					// 封面色静态背景，或无 GPU（含测试）：便宜的两段渐层。
+					top, foot := npFallbackGradient(accent)
+					p.FillGradient(r, ui.LinearGradient{Angle: 160, Stops: []ui.GradientStop{
+						{Color: top, At: 0}, {Color: foot, At: 1},
+					}}, 0)
 				}
-				now := p.Now()
-				playing := s.npPlaying()
-				due := s.npBgAt.IsZero() || now.Sub(s.npBgAt) >= 33*time.Millisecond
-				if due && (playing || s.npBgAt.IsZero()) {
-					s.npBgAt = now
-					drift, bass := float32(s.npDrift), s.npBass
-					scene := s.npBackground
-					s.npBgCanvas.Draw(p, func(cp *ui.Painter) {
-						drawBackdropScene(cp, ui.Rect{W: float32(cw), H: float32(ch)}, scene, accent, drift, bass, 1)
-					})
-				}
-				p.ImageRegion(s.npBgCanvas.Bitmap(), ui.Rect{}, r, ui.ImageOptions{})
-				if playing {
-					p.After(33 * time.Millisecond)
-				}
-			} else {
-				// 封面色静态背景，或无 GPU（含测试）：便宜的两段渐层。
-				top, foot := npFallbackGradient(accent)
-				p.FillGradient(r, ui.LinearGradient{Angle: 160, Stops: []ui.GradientStop{
-					{Color: top, At: 0}, {Color: foot, At: 1},
+				// 底部压暗，保证控件可读。
+				p.FillGradient(r, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+					{Color: ui.RGBA(0, 0, 0, 0), At: 0.6}, {Color: ui.RGBA(0, 0, 0, 0.35), At: 1},
 				}}, 0)
-			}
-			// 底部压暗，保证控件可读。
-			p.FillGradient(r, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-				{Color: ui.RGBA(0, 0, 0, 0), At: 0.6}, {Color: ui.RGBA(0, 0, 0, 0.35), At: 1},
-			}}, 0)
+			})
 		})
-		if s.npClosing && !motionEnabled {
+		if s.npClosing && k <= 0.001 {
 			s.npOpen, s.npClosing = false, false
 			player.SetAnalyzing(false)
 			return
 		}
-		if motionEnabled {
-			target := float32(1)
-			if s.npClosing {
-				target = 0
-			}
-			k := root.AnimateTo("np-open", target, ui.Animation{Duration: 260 * time.Millisecond, Ease: ui.EaseOut})
-			root.Opacity(0.08 + 0.92*k)
-			if s.npClosing && k <= 0.02 {
-				s.npOpen, s.npClosing = false, false
-				player.SetAnalyzing(false)
-				return
-			}
-			if s.npClosing && k > 0.02 || !s.npClosing && k < 0.999 {
-				c.After(16 * time.Millisecond)
-			}
-		}
-		open := root.Hovered()
-		if open {
+		hovering := root.Hovered()
+		if hovering {
 			s.npLastMove = c.Now()
 			s.npCalm = false
 		} else if !s.npLastMove.IsZero() && c.Now().Sub(s.npLastMove) > 2500*time.Millisecond {
 			s.npCalm = true
 		}
-		root.Children(func() {
-			s.npTopBar(c, white)
-			if !s.npCalm {
-				s.npTabsBar(c, w, white)
-			}
-			if s.npComments {
-				// 评论抽屉占右侧，主体让出宽度。
-				s.npCommentDrawer(c, w, h, white)
-			}
-			bodyW := w
-			if s.npComments {
-				bodyW = w - npDrawerW(w)
-			}
-			ui.Box(c.Key("np-body")).Absolute().Left(0).Top(96).Width(bodyW).Height(h - 96).
-				Children(func() {
-					s.npBody(c, pos, accent, bodyW, h, white)
-				})
-		})
+		// 内容在窗体长到约三分之一后淡入，避免胶囊阶段就塞满整页布局；
+		// 结构本身始终构建（透明/裁剪），测试与无障碍读得到页签与列表。
+		contentK := max(0, min(1, (k-0.35)/0.45))
+		ui.Box(c).Absolute().Left(0).Top(0).FillWidth().FillHeight().Opacity(contentK).
+			Children(func() {
+				s.npTopBar(c, white)
+				if !s.npCalm {
+					s.npTabsBar(c, ww, white)
+				}
+				if s.npComments {
+					// 评论抽屉占右侧，主体让出宽度。
+					s.npCommentDrawer(c, ww, hh, white)
+				}
+				bodyW := ww
+				if s.npComments {
+					bodyW = ww - npDrawerW(ww)
+				}
+				ui.Box(c.Key("np-body")).Absolute().Left(0).Top(96).Width(bodyW).Height(max(0, hh-96)).
+					Children(func() {
+						s.npBody(c, pos, accent, bodyW, max(hh, 96), white)
+					})
+			})
 	})
 }
 

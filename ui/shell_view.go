@@ -20,6 +20,7 @@ func (s *Shell) View(c *ui.Context) {
 	// 每帧重建时挂上 Cloudy 主题：MyGo 每次构建前会把主题重置为系统
 	// 外观，所以不能只在首次进入时设；dark 读的就是系统外观。
 	s.pal = s.applyTheme(c)
+	s.npMorphInit()
 	// 背景氛围跟当前播放封面走：每帧只查缓存（主色在封面解码时已算好）。
 	s.atmoColor, s.atmoOn = s.coverAtmosphere()
 	s.syncQueueCurrent()
