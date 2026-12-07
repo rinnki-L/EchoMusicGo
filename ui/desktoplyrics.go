@@ -442,6 +442,13 @@ func (s *Shell) saveDesktopLyricGeometry(c *ui.Context) {
 	if pos := s.deps.DesktopLyricPosition; pos != nil {
 		x, y = pos()
 	}
+	// c.Size 在松手那一帧可能还是上一帧的尺寸（GTK configure 异步）；
+	// 窗口自己报的尺寸才是最终落盘值。
+	if size := s.deps.DesktopLyricSize; size != nil {
+		if aw, ah := size(); aw > 0 && ah > 0 {
+			w, h = float32(aw), float32(ah)
+		}
+	}
 	s.desktopLyricWidth = int(w + 0.5)
 	s.desktopLyricHeight = int(h + 0.5)
 	if save := s.deps.SaveDesktopLyricWindow; save != nil {

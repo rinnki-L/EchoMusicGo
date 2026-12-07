@@ -73,6 +73,7 @@ type shellHandlers struct {
 	resizeDesktopLyrics     func(int, int)
 	saveDesktopLyricSize    func(int, int)
 	desktopLyricPosition    func() (int, int)
+	desktopLyricSize        func() (int, int)
 	moveDesktopLyrics       func(int, int)
 	saveDesktopLyricWindow  func(int, int, int, int) error
 	resetDesktopLyricWindow func() (int, int)
@@ -98,6 +99,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	toggleMini, toggleDesktopLyrics := h.toggleMini, h.toggleDesktopLyrics
 	showMain, quit := h.showMain, h.quit
 	desktopLyricPosition := h.desktopLyricPosition
+	desktopLyricSize := h.desktopLyricSize
 	moveDesktopLyrics := h.moveDesktopLyrics
 	saveDesktopLyricWindow := h.saveDesktopLyricWindow
 	resetDesktopLyricWindow := h.resetDesktopLyricWindow
@@ -1003,6 +1005,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		ResizeDesktopLyrics:        h.resizeDesktopLyrics,
 		SaveDesktopLyricWindowSize: h.saveDesktopLyricSize,
 		DesktopLyricPosition:       desktopLyricPosition,
+		DesktopLyricSize:           desktopLyricSize,
 		MoveDesktopLyrics:          moveDesktopLyrics,
 		SaveDesktopLyricWindow:     saveDesktopLyricWindow,
 		ResetDesktopLyricWindow:    resetDesktopLyricWindow,

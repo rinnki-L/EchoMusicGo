@@ -33,7 +33,11 @@ type desktop struct {
 	lyricWin *mygo.Window
 	// lyricUnlockWin 是仅非 Wayland 的 32×32 悬浮解锁把手；锁定且歌词窗可见时存在。
 	lyricUnlockWin *mygo.Window
-	newMainWindow  func()
+	// lyricPendingW/H 是最近一次缩放请求的目标尺寸；GTK configure 异步，
+	// 松手落盘用它而不是当帧的窗口尺寸。
+	lyricPendingW int
+	lyricPendingH int
+	newMainWindow func()
 	// closePrompting 防止首次关窗提示被重复点出。
 	closePrompting atomic.Bool
 }
@@ -417,10 +421,11 @@ func (d *desktop) buildShell() {
 	}
 }
 
-// resizeDesktopLyrics 由 UI 的右下角拖动柄调用。
+// resizeDesktopLyrics 由 UI 缩放逐帧调用；记下目标尺寸，松手落盘用。
 func (d *desktop) resizeDesktopLyrics(w, h int) {
 	d.winMu.Lock()
 	defer d.winMu.Unlock()
+	d.lyricPendingW, d.lyricPendingH = w, h
 	if d.lyricWin != nil && !d.lyricWin.IsDestroyed() {
 		d.lyricWin.SetSize(w, h)
 	}
@@ -442,6 +447,16 @@ func (d *desktop) desktopLyricPosition() (int, int) {
 	return d.lyricWin.Position()
 }
 
+// desktopLyricSize 返回歌词窗内容尺寸。
+func (d *desktop) desktopLyricSize() (int, int) {
+	d.winMu.Lock()
+	defer d.winMu.Unlock()
+	if d.lyricWin == nil || d.lyricWin.IsDestroyed() {
+		return 0, 0
+	}
+	return d.lyricWin.Size()
+}
+
 // moveDesktopLyrics 由左/上边缩放逐帧调用，同时改位置。
 func (d *desktop) moveDesktopLyrics(x, y int) {
 	d.winMu.Lock()
@@ -451,8 +466,23 @@ func (d *desktop) moveDesktopLyrics(x, y int) {
 	}
 }
 
-// saveDesktopLyricWindow 松手时落盘位置与尺寸。
+// saveDesktopLyricWindow 松手时落盘位置与尺寸；窗口自己报的最终值优先，
+// 因为 GTK configure 在松手那一帧可能还没落地。
 func (d *desktop) saveDesktopLyricWindow(x, y, w, h int) error {
+	d.winMu.Lock()
+	if d.lyricWin != nil && !d.lyricWin.IsDestroyed() {
+		if ax, ay := d.lyricWin.Position(); ax != 0 || ay != 0 {
+			x, y = ax, ay
+		}
+		if aw, ah := d.lyricWin.Size(); aw > 0 && ah > 0 {
+			w, h = aw, ah
+		}
+	}
+	if d.lyricPendingW > 0 && d.lyricPendingH > 0 {
+		w, h = d.lyricPendingW, d.lyricPendingH
+	}
+	d.lyricPendingW, d.lyricPendingH = 0, 0
+	d.winMu.Unlock()
 	prefs, err := store.LoadPreferences(d.svc.st)
 	if err != nil {
 		prefs = store.DefaultPreferences()
@@ -473,6 +503,7 @@ func (d *desktop) resetDesktopLyricWindow() (int, int) {
 		d.lyricWin.SetSize(w, h)
 		d.lyricWin.SetPosition(x, y)
 	}
+	d.lyricPendingW, d.lyricPendingH = w, h
 	d.winMu.Unlock()
 	if err := d.saveDesktopLyricWindow(x, y, w, h); err != nil {
 		log.Printf("保存桌面歌词窗口位置失败: %v", err)

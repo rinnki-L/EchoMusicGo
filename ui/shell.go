@@ -380,6 +380,7 @@ type ShellDeps struct {
 	// 左/上边缩放需要边改位置边改尺寸。SaveDesktopLyricWindow 一起落盘
 	// 位置与尺寸；ResetDesktopLyricWindow 回到底部居中默认值。
 	DesktopLyricPosition    func() (int, int)
+	DesktopLyricSize        func() (int, int)
 	MoveDesktopLyrics       func(x, y int)
 	SaveDesktopLyricWindow  func(x, y, w, h int) error
 	ResetDesktopLyricWindow func() (int, int)
