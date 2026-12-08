@@ -15,7 +15,7 @@
 ## 谁的判断优先
 
 1. 当前源码、`go.mod`、上游 `470c938`。
-2. `docs/architecture/01~14`。
+2. `docs/architecture/`（01 架构 / 02 端点模板 / 03 清单 / 05 规范 / 09 手验 / 11 Cloudy 取舍 / 14 测试）。
 3. `LESSON.md`。
 4. 仓库外备份 `/home/rinnki/项目/EchoMusicGo-devdocs-backup/`（历史参考；与源码冲突按源码）。
 
@@ -117,16 +117,17 @@ go run ./tools/livecheck -smoke   # 真机冒烟，需登录态
 
 ## 本地文档
 
-- 随仓库走：`AGENTS.md`、`LESSON.md`、`docs/architecture/01~14`、`scripts/`、`tools/e2e/README.md`。
+- 随仓库走：`AGENTS.md`、`LESSON.md`、`docs/architecture/`（01/02/03/05/09/11/14）、`scripts/`、`tools/e2e/README.md`。
 - 仓库外历史备份：`/home/rinnki/项目/EchoMusicGo-devdocs-backup/`。
 
 | 情形 | 读 |
 | --- | --- |
-| 架构 / 端点怎么写 / 跟进上游 / 进度 | `docs/architecture/01~06`（01 架构 / 02 端点模板 / 03 清单 / 04 上游同步 / 05 规范 / 06 交付） |
+| 架构 / 端点怎么写 / 跟进上游 | `docs/architecture/01-architecture.md`（含 §8 上游对照与基线）、`02-endpoint-template.md` |
+| 端点清单与去向 | `docs/architecture/03-api-catalog.md` |
+| 命名与工程规范 | `docs/architecture/05-conventions.md` |
 | 测试分层、覆盖率、基准、无测试包豁免 | `docs/architecture/14-testing.md` + `scripts/coverage-gate.sh` + `scripts/coverage-thresholds.txt` |
 | 真机手验（窗口/播放/登录/托盘/Now Playing） | `docs/architecture/09-manual-checklist.md` |
-| Cloudy UI 哪些搬了/没搬 | `docs/architecture/11-cloudy-only.md`、`12-home-sidebar.md` |
-| api 耦合审计 | `docs/architecture/13-api-coupling-audit.md` |
+| Cloudy UI 哪些搬了/没搬 | `docs/architecture/11-cloudy-only.md` |
 | 具体踩过的坑（解码 panic、签名、播放器、UI 状态） | `LESSON.md` 对应分节 |
 | 要不要立规 / 两难取舍 | dev skill《决策规则》§六（观察 → 记录 → 三次晋升 → 机器固化） |
 

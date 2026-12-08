@@ -318,6 +318,7 @@
 **现状（2026-11-30）**：`docs/architecture/01~14`、`AGENTS.md`、`LESSON.md` 均已入库，随 clone 走
 （`.gitignore` 只挡 `/docs/*` 并放行 `/docs/architecture/`）。原“入库”表述已按此修正。
 （依 `03dbbb8` commit body）
+（2026-12-08 文档清理后，`docs/architecture/` 现存 01/02/03/05/09/11/14，不再连续编号）
 
 ### 图标从 PNG 换 WebP 别改文件名引用　复发：✕（2026-11-29）
 **现象**：软件图标替换为 WebP，担心代码里引用了旧文件名。

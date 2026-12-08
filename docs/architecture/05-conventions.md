@@ -33,7 +33,7 @@ ui / services / player → api → apiutil / domain / apierr
 
 - 禁止反向 import；`api/` 不得 import 上层。
 - `api/` 只做网络请求 + 解码，**不写文件、不读配置、不碰全局时钟**（时间通过参数注入）。
-- 用 `tools/check-imports.sh`（可选）扫描 `api/` 的 import 白名单；或 `go list -deps` 机检。
+- 依赖方向由 `api/architecture_test.go` 机检（禁止反向 import）；也可用 `go list -deps` 复查。
 
 ---
 
@@ -65,8 +65,9 @@ ui / services / player → api → apiutil / domain / apierr
 - **测试现状**：`57e44fc` 曾删除全部 `_test.go`；架构阶段起已恢复。数字口径的唯一来源是
   `bash scripts/ci-stats.sh`（CI 的 `verify` job 把它写进 `$GITHUB_STEP_SUMMARY`），本文不抄具体计数。
   `go test -race ./...` 是有效门禁，CI `verify` job 同跑。每个新端点必须带测试；`api/search`、
-  `api/playback`、`apierr`、`domain` 主体等目前仍是"无测试文件的包"，这份清单会随并行开发变化。
-  `domain` 主体测试见 `domain/*_test.go`。
+  `api/playback`、`apierr`、`domain` 均已有测试文件（`api/search/convert_test.go`、
+  `api/playback/playback_test.go`、`apierr/apierr_test.go`、`domain/discovery_test.go` 等），
+  未带测试的包按 `14-testing.md` 登记豁免。
 - 验证命令（在 `/home/rinnki/项目/EchoMusicGo` 跑，Go 在 `~/.local/go/bin`）：
   ```bash
   go build ./...

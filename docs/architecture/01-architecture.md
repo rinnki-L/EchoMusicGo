@@ -4,7 +4,7 @@
 > `470c938`（对应版本 `0.1.10`，2026-11-29 的快照）。本文中的"上游"均指该基准。
 >
 > 配套文档：`02-endpoint-template.md`（端点模板）、`03-api-catalog.md`（134 端点清单与分批）、
-> `04-upstream-sync.md`（跟进上游更新的机制）、`05-conventions.md`（命名与工程规范）。
+> `05-conventions.md`（命名与工程规范）。跟进上游的对照面与基线机制见本文 §8。
 
 ---
 
@@ -96,7 +96,7 @@ echo-music-go/
 │   ├── request.go              # Client / Endpoint / Origin / Identity / 请求装配
 │   ├── signature.go            # 5 个签名常量与函数
 │   ├── crypto.go               # AES/RSA
-│   ├── response.go             # = 上游 util/response 的容错解码工具箱
+│   ├── fingerprint.go          # SID-EDT 指纹（响应容错解码在 domain/jsonutil 与 apiutil/request.go 的 Decode）
 │   └── verification.go
 ├── domain/                     # 稳定 DTO（跨端点共享）；每端点独有 DTO 放 api/<op>/
 │   ├── search.go
@@ -116,8 +116,7 @@ echo-music-go/
 ├── store/                      # ★ 新增：SQLite 持久化（设置/账号/历史/缓存）
 ├── docs/architecture/          # 本文及配套规范（随仓库走）
 └── tools/
-    ├── check-upstream.sh       # ★ 上游增量检查（见 04-upstream-sync.md）
-    └── gen-registry.sh         # ★ 由端点目录生成注册表骨架（可选）
+    └── check-upstream.sh       # ★ 上游增量检查（见 §8 上游对照与基线）
 ```
 
 ---
@@ -172,7 +171,7 @@ func Lookup(op Operation) (Entry, bool) { ... }
 | --- | --- | --- |
 | 某端点 wire 字段改名/类型变 | 仅 `api/<op>/wire.go` + `convert.go` | 改一个目录，`jsonutil` 容错层吸收大部分；跑该端点 `convert_test.go` |
 | 新增端点 | `lib.rs` 加变体 + `module/` 加文件 + `tests/` 加用例 | Go 版新建 `api/<op>/` 四件套 + 注册表 `init()`；跑全表机检 |
-| 签名/Origin/传输策略变 | `apiutil/{signature,request}.go` | 改底座（对照 `04-upstream-sync.md` 的哈希基线）；受影响的端点测试回归 |
+| 签名/Origin/传输策略变 | `apiutil/{signature,request}.go` | 改底座（对照本文 §8 的哈希基线）；受影响的端点测试回归 |
 
 **关键设计**：`convert` 是纯函数，输入原始 JSON bytes，输出稳定 DTO。上游响应字段怎么变，
 都只影响 wire 结构与 convert 内部，**不会渗透到 ui/services/player**。这是"90% 更新只落在 api/"的制度化保证。
@@ -206,4 +205,24 @@ func Lookup(op Operation) (Entry, bool) { ... }
 
 > 进度（2026-12-01）：B（L0 接线）、C（L1-P0 16 端点）、S0–S5 已全部完成（含 S5 收尾：设置页/托盘/快捷键/迷你播放器/桌面歌词）。
 > Go 版已注册 operation 以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test | wc -l` 或 `bash scripts/ci-stats.sh` 为准；上游 `Request` 枚举仍为 134 条，未实现的长尾按需搬，不再在文档里写“已实现/剩余”快照。`verify_user_info` 在上游无独立 `Request` 枚举、按任务注册。真窗口手验项见 `09-manual-checklist.md`。
-> `search`/`playback` 仍用 `decode.go`/`register.go` 旧布局，四件套化未做。以 `06-delivery-plan.md` 进度表为准。
+> `search`/`playback` 仍用 `decode.go`/`register.go` 旧布局，四件套化未做。
+
+---
+
+## 8. 上游对照与基线
+
+跟进上游时只盯下面这张「最小对照面」表（按改动概率 × 影响面排序），不是逐文件通读：
+
+| 优先级 | 上游文件 | 盯什么 | 对应 Go 侧 |
+| --- | --- | --- | --- |
+| P0 | `util/signature.rs` | 5 个签名常量/函数 | `apiutil/signature.go` |
+| P0 | `util/request.rs` | `Origin` 枚举、Origin→host 表、默认 baseURL、签名/query 组装顺序 | `apiutil/request.go` |
+| P0 | `lib.rs` | `Request` 枚举总清单（134 operation） | `api/registry.go` + `api/contract.go` |
+| P1 | `module/*.rs` + `module/mod.rs` | 单端点 Query/wire/convert 变化；新增/删除端点 | `api/<op>/` 四件套 |
+| P1 | `tests/*.rs` | 测试注释里的上游 JS 语义路标（如 `tests/protocol.rs:32,39,71`） | `api/<op>/*_test.go` 固定向量 |
+| P2 | `util/crypto.rs`、`util/verification.rs` | 加解密 / 挑战校验 | `apiutil/crypto.go`、`verification.go` |
+| P2 | `docs/lyrics-ttml.md`、`docs/plugin-sdk.md` | 歌词 TTML profile、插件 SDK 协议 | 歌词 / 插件模块 |
+
+基线坐标与 `watch_files` 哈希固化在 `api/API_BASELINE.json`（`upstream_repo` / `baseline_commit` / `baseline_version` / `sampled_at` / `watch_files` / `counts_at_baseline`）。`tools/check-upstream.sh` 读它，对每个 `watch_files` 算 SHA-256 与记录比对，并列出 `module/` 文件数差异；`--diff` 额外输出协议增量文件清单。退出码：0 = 无变化，1 = 有变化需人工评估，2 = 上游副本缺失/不可用。发现变化后按 `02-endpoint-template.md` 建/改 `api/<op>/` 四件套，最后单独一个 chore commit 刷新 `api/API_BASELINE.json` 的 commit 与哈希。
+
+**现状**：本机当前没有 `../EchoMusicNext` 副本，`tools/check-upstream.sh` 现在 `exit 2`；副本恢复到该约定路径后，这套检查流程才可用。

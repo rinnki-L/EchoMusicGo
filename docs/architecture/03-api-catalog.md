@@ -32,7 +32,7 @@
 > - 弹幕 2：`song_barrage` / `song_barrage_send`
 > - 歌曲长尾 5：`song_climax` / `song_ranking_filter` / `images_audio` / `album_dycover` / `privilege_lite`
 >
-> 附带删除的 0 调用服务/存储符号见 `13-api-coupling-audit.md` 与提交说明。
+> 附带删除的 0 调用服务/存储符号见对应提交说明。
 
 ---
 
@@ -310,7 +310,7 @@
 ## 7. 状态与去向
 
 - **已实现**：以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test` 或 `bash scripts/ci-stats.sh` 为准；本文 §2–§6 只保留上游映射与批次，不再维护逐端点状态表。
-- **明确不做**：社交关系 12、投屏、插件系统；见 `06-delivery-plan.md` §5.1。
+- **明确不做**：社交关系 12、投屏、插件系统（本仓库不再排期）。
 - **暂缓 / 能力受阻**：一起听 3、音效与耳机目录 5（等 MyGo `audio.NewOutput`）、听歌识曲 `audio_match`（需系统音频采集）。
 - **传输未接入**：头像上传（imgphp multipart）对应 operation 返回 `KindUnsupported`，界面显示“暂不支持”，不伪装成功；云盘上传（BSS）的 `user_cloud_upload` 已随 2026-12-08 清理删除（本就不在生产闭包）。
-- **界面入口**：是否“有端点没入口”随 UI 迭代变化，不在 API 目录里抄；当前可用页面与缺口见 `AGENTS.md`「当前状态」、`11-cloudy-only.md`、`12-home-sidebar.md`。
+- **界面入口**：是否“有端点没入口”随 UI 迭代变化，不在 API 目录里抄；当前可用页面与缺口见 `AGENTS.md`「当前状态」与 `11-cloudy-only.md`。
