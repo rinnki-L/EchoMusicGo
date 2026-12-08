@@ -1,11 +1,49 @@
-package services
+package player
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"testing"
 
 	"probe/domain"
 )
+
+// 这两条从 services 的队列测试迁来：它们需要访问 Queue 的随机内部状态，
+// 而实现已收敛到 player，故与实现同包。
+
+func TestQueueShuffleHistoryIsBounded(t *testing.T) {
+	items := make([]domain.SearchSong, 0, 8)
+	for i := 0; i < 8; i++ {
+		items = append(items, domain.SearchSong{ID: string(rune('a' + i))})
+	}
+	q := NewQueue(items...)
+	q.SetMode(PlayModeShuffle)
+	q.SetRand(rand.New(rand.NewPCG(31, 32)))
+	for i := 0; i < shuffleHistoryMax*3; i++ {
+		if _, ok := q.Next(); !ok {
+			t.Fatal("随机 Next 不应提前到头")
+		}
+	}
+	q.mu.RLock()
+	n := len(q.history)
+	q.mu.RUnlock()
+	if n > shuffleHistoryMax {
+		t.Fatalf("历史长度 = %d，超过上限 %d", n, shuffleHistoryMax)
+	}
+}
+
+func TestQueueMoveKeepsPlayedAndHistory(t *testing.T) {
+	items := []domain.SearchSong{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}}
+	q := NewQueue(items...)
+	q.SetMode(PlayModeShuffle)
+	q.SetIndex(2) // c：played/history 都是 2
+	if !q.Move([]int{0}, 3) {
+		t.Fatal("Move 应返回 true")
+	}
+	if !q.played[1] || len(q.history) == 0 || q.history[len(q.history)-1] != 1 {
+		t.Fatalf("随机已播集合/历史应随曲目重映射：played=%v history=%v", q.played, q.history)
+	}
+}
 
 func modeSongs() []domain.SearchSong {
 	return []domain.SearchSong{
@@ -228,13 +266,25 @@ func TestQueueSetModeClearsShuffleState(t *testing.T) {
 	q.Next()
 	q.Next()
 	q.SetMode(PlayModeSequence)
-	if q.played != nil || q.history != nil {
-		t.Fatalf("换模式应清空随机状态: played=%v history=%v", q.played, q.history)
-	}
-	// 换回随机：从头开始一轮，能再次随机到前面播过的曲目。
+	// 换回随机：历史随模式切换清空，从头开始一轮（Prev 在历史不足时返回 false）。
 	q.SetMode(PlayModeShuffle)
 	if q.Mode() != PlayModeShuffle {
 		t.Fatalf("模式 = %q", q.Mode())
+	}
+	if _, ok := q.Prev(); ok {
+		t.Fatal("换回随机后历史应已清空，Prev 应返回 false")
+	}
+	// 新一轮仍应覆盖全部 4 首。
+	seen := map[string]int{q.Items()[q.Index()].ID: 1}
+	for i := 0; i < 3; i++ {
+		got, ok := q.Next()
+		if !ok {
+			t.Fatalf("换回随机后第 %d 次 Next 提前到头", i+1)
+		}
+		seen[got.ID]++
+	}
+	if len(seen) != 4 {
+		t.Fatalf("换回随机后新一轮应覆盖全部 4 首: %v", seen)
 	}
 }
 
@@ -305,23 +355,209 @@ func TestQueueShuffleRoundResetKeepsPrev(t *testing.T) {
 	}
 }
 
-func TestQueueShuffleHistoryIsBounded(t *testing.T) {
-	items := make([]domain.SearchSong, 0, 8)
-	for i := 0; i < 8; i++ {
-		items = append(items, domain.SearchSong{ID: string(rune('a' + i))})
+// 以下是共享实现的包内回归：覆盖 Append/InsertAfterNext/RemoveAt/Clear/
+// Summaries 与 detached、循环/单曲边界，确保收敛后的单一实现仍全绿。
+
+func TestQueueAppendReplaceSummaries(t *testing.T) {
+	q := NewQueue()
+	if q.Len() != 0 || q.Index() != -1 {
+		t.Fatalf("空队列状态不符: len=%d index=%d", q.Len(), q.Index())
 	}
-	q := NewQueue(items...)
-	q.SetMode(PlayModeShuffle)
-	q.SetRand(rand.New(rand.NewPCG(31, 32)))
-	for i := 0; i < shuffleHistoryMax*3; i++ {
-		if _, ok := q.Next(); !ok {
-			t.Fatal("随机 Next 不应提前到头")
+	if cur, ok := q.Current(); ok {
+		t.Fatalf("空队列 Current 应为 false: %+v", cur)
+	}
+	if q.Items() == nil {
+		t.Fatal("空队列 Items 不应返回 nil")
+	}
+	q.Append(queueSongs("a")...)
+	if q.Len() != 1 || q.Index() != 0 {
+		t.Fatalf("空队列 Append 后应指向第 0 首: len=%d index=%d", q.Len(), q.Index())
+	}
+	q.Append(queueSongs("b", "c")...)
+	if q.Len() != 3 || q.Index() != 0 {
+		t.Fatalf("Append 不应移动当前索引: len=%d index=%d", q.Len(), q.Index())
+	}
+	if cur, ok := q.Current(); !ok || cur.ID != "a" {
+		t.Fatalf("Current = %+v ok=%v, want a", cur, ok)
+	}
+	sums := q.Summaries()
+	if len(sums) != 3 || sums[0].ID != "a" || sums[2].ID != "c" {
+		t.Fatalf("Summaries = %+v", sums)
+	}
+	sums[0].ID = "changed"
+	if q.Summaries()[0].ID != "a" {
+		t.Fatal("改摘要副本影响了队列")
+	}
+	items := q.Items()
+	items[0].Title = "changed"
+	if q.Items()[0].Title == "changed" {
+		t.Fatal("Items 应返回副本")
+	}
+	q.Replace(nil)
+	if q.Len() != 0 || q.Index() != -1 {
+		t.Fatalf("空 Replace 后索引应为 -1: len=%d index=%d", q.Len(), q.Index())
+	}
+}
+
+func TestQueueInsertAfterNextVariants(t *testing.T) {
+	// 空队列：等同 Append，当前曲是插入项。
+	q := NewQueue()
+	if !q.InsertAfterNext(queueSongs("x")...) {
+		t.Fatal("空队列 InsertAfterNext 应返回 true")
+	}
+	if q.Len() != 1 || q.Index() != 0 {
+		t.Fatalf("空队列插入后状态: len=%d index=%d", q.Len(), q.Index())
+	}
+	if _, ok := q.Next(); ok {
+		t.Fatal("顺序模式单曲队列 Next 应到头")
+	}
+	if q.InsertAfterNext() {
+		t.Fatal("空 InsertAfterNext 应返回 false")
+	}
+
+	// 常规插入与一次性强制下一首。
+	q = NewQueue(queueSongs("a", "b", "c")...)
+	q.SetIndex(0)
+	if !q.InsertAfterNext(queueSongs("x", "y")...) {
+		t.Fatal("InsertAfterNext 应返回 true")
+	}
+	if got := queueIDs(q); len(got) != 5 || got[1] != "x" || got[2] != "y" {
+		t.Fatalf("插入顺序 %v", got)
+	}
+	for _, want := range []string{"x", "y", "b"} {
+		got, ok := q.Next()
+		if !ok || got.ID != want {
+			t.Fatalf("Next = %+v ok=%v, want %s", got, ok, want)
 		}
 	}
-	q.mu.RLock()
-	n := len(q.history)
-	q.mu.RUnlock()
-	if n > shuffleHistoryMax {
-		t.Fatalf("历史长度 = %d，超过上限 %d", n, shuffleHistoryMax)
+
+	// detached：插在 index 指向的下一首之前。
+	q = NewQueue(queueSongs("a", "b", "c")...)
+	q.SetIndex(1)
+	q.RemoveAt(1)
+	q.InsertAfterNext(queueSongs("x")...)
+	if got := queueIDs(q); len(got) != 3 || got[1] != "x" {
+		t.Fatalf("detached 插入顺序 %v", got)
 	}
+	if got, ok := q.Next(); !ok || got.ID != "x" {
+		t.Fatalf("detached 后强制下一首 = %+v ok=%v, want x", got, ok)
+	}
+}
+
+func TestQueueRemoveAtVariants(t *testing.T) {
+	// 非当前曲：索引跟随原曲目左移。
+	q := NewQueue(queueSongs("a", "b", "c", "d")...)
+	q.SetIndex(2)
+	q.RemoveAt(0)
+	if got := queueIDs(q); len(got) != 3 || got[1] != "c" {
+		t.Fatalf("移除前项后顺序 %v", got)
+	}
+	if q.Index() != 1 || q.Detached() {
+		t.Fatalf("索引应跟随 c: index=%d detached=%v", q.Index(), q.Detached())
+	}
+	// 当前曲：detached，Next 只消费一次不跳格。
+	if !q.RemoveAt(1) {
+		t.Fatal("移除当前曲失败")
+	}
+	if !q.Detached() || q.Index() != 1 {
+		t.Fatalf("detached 后状态: index=%d detached=%v", q.Index(), q.Detached())
+	}
+	if got, ok := q.Next(); !ok || got.ID != "d" {
+		t.Fatalf("detached Next = %+v ok=%v, want d", got, ok)
+	}
+	if q.Detached() {
+		t.Fatal("消费 detached 后应恢复")
+	}
+	// 空队列 RemoveAt 越界。
+	if q.RemoveAt(9) || q.RemoveAt(-1) {
+		t.Fatal("越界 RemoveAt 应返回 false")
+	}
+	// 删到空：索引 -1。
+	q2 := NewQueue(queueSongs("a")...)
+	q2.RemoveAt(0)
+	if q2.Len() != 0 || q2.Index() != -1 || q2.Detached() {
+		t.Fatalf("删空后状态: len=%d index=%d detached=%v", q2.Len(), q2.Index(), q2.Detached())
+	}
+	// detached 在首曲时 Prev 到头。
+	q3 := NewQueue(queueSongs("a", "b")...)
+	q3.RemoveAt(0)
+	if _, ok := q3.Prev(); ok {
+		t.Fatal("detached 首曲 Prev 应返回 false")
+	}
+}
+
+func TestQueueLoopAndSingleBounds(t *testing.T) {
+	q := NewQueue(queueSongs("a", "b")...)
+	q.SetMode(PlayModeLoop)
+	if _, ok := q.Prev(); !ok || q.Index() != 1 {
+		t.Fatalf("列表循环首曲 Prev 应回到末曲: index=%d", q.Index())
+	}
+	if _, ok := q.Next(); !ok || q.Index() != 0 {
+		t.Fatalf("列表循环末曲 Next 应回到首曲: index=%d", q.Index())
+	}
+
+	q.SetMode(PlayModeSingle)
+	if got, ok := q.Next(); !ok || got.ID != "a" || q.Index() != 0 {
+		t.Fatalf("单曲循环 Next = %+v ok=%v index=%d", got, ok, q.Index())
+	}
+	if got, ok := q.Prev(); !ok || got.ID != "a" || q.Index() != 0 {
+		t.Fatalf("单曲循环 Prev = %+v ok=%v index=%d", got, ok, q.Index())
+	}
+}
+
+func TestQueueClearNotifiesOnce(t *testing.T) {
+	q := NewQueue(queueSongs("a", "b")...)
+	calls := 0
+	q.OnChange(func() { calls++ })
+	q.Clear()
+	if q.Len() != 0 || q.Index() != -1 || q.Detached() {
+		t.Fatalf("Clear 后状态: len=%d index=%d detached=%v", q.Len(), q.Index(), q.Detached())
+	}
+	if calls != 1 {
+		t.Fatalf("非空 Clear 应通知一次: %d", calls)
+	}
+	q.Clear()
+	if calls != 1 {
+		t.Fatalf("空 Clear 不应再通知: %d", calls)
+	}
+	q.OnChange(nil)
+	if err := func() (err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				err = fmt.Errorf("panic: %v", r)
+			}
+		}()
+		q.Clear()
+		return nil
+	}(); err != nil {
+		t.Fatalf("nil 回调下 Clear 不应 panic: %v", err)
+	}
+}
+
+func TestQueueSetRandNilRestoresDefault(t *testing.T) {
+	q := NewQueue(modeSongs()...)
+	q.SetMode(PlayModeShuffle)
+	q.SetRand(nil)
+	q.SetRand(rand.New(rand.NewPCG(1, 1)))
+	q.SetRand(nil)
+	if _, ok := q.Next(); !ok {
+		t.Fatal("恢复默认随机源后 Next 应可用")
+	}
+}
+
+func queueSongs(ids ...string) []domain.SearchSong {
+	out := make([]domain.SearchSong, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, domain.SearchSong{SongSummary: domain.SongSummary{ID: id, Title: "歌" + id}})
+	}
+	return out
+}
+
+func queueIDs(q *Queue) []string {
+	items := q.Items()
+	out := make([]string, len(items))
+	for i, item := range items {
+		out[i] = item.ID
+	}
+	return out
 }

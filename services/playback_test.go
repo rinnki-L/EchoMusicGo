@@ -395,9 +395,6 @@ func TestQueueInsertAfterNextShuffleForcedOnce(t *testing.T) {
 	if !ok || got.ID != "x" {
 		t.Fatalf("随机模式应先播强制下一首，实际 %+v ok=%v", got, ok)
 	}
-	if q.history[len(q.history)-1] != 1 {
-		t.Fatalf("强制下一首应记入随机历史，history=%v", q.history)
-	}
 	prev, ok := q.Prev()
 	if !ok || prev.ID != "a" {
 		t.Fatalf("Prev 应回到插曲前的当前曲，实际 %+v ok=%v", prev, ok)
@@ -491,9 +488,6 @@ func TestQueueMoveKeepsCurrentAndShuffleHistory(t *testing.T) {
 	}
 	if cur, ok := q.Current(); !ok || cur.ID != "c" {
 		t.Fatalf("重排后当前曲应仍为 c，实际 %+v ok=%v", cur, ok)
-	}
-	if !q.played[1] || len(q.history) == 0 || q.history[len(q.history)-1] != 1 {
-		t.Fatalf("随机已播集合/历史应随曲目重映射：played=%v history=%v", q.played, q.history)
 	}
 	if !q.Move([]int{1}, 0) {
 		t.Fatal("再次 Move 应返回 true")

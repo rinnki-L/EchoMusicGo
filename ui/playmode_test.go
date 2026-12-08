@@ -270,7 +270,7 @@ func TestLocalQueueShuffleDeterministic(t *testing.T) {
 	order := func() []string {
 		q := newLocalQueue(song("0", "零"), song("1", "一"), song("2", "二"), song("3", "三"))
 		q.SetMode(PlayModeShuffle)
-		q.setRand(rand.New(rand.NewPCG(5, 6)))
+		q.SetRand(rand.New(rand.NewPCG(5, 6)))
 		out := []string{q.Items()[q.Index()].ID}
 		for i := 0; i < 3; i++ {
 			s, ok := q.Next()
