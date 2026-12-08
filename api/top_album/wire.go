@@ -1,4 +1,3 @@
-// Package top_album 对应上游 module/top_album.rs（新专辑推荐）。
 package top_album
 
 import "encoding/json"

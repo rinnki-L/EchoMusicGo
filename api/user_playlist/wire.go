@@ -1,5 +1,4 @@
-// Package user_playlist 对应上游 crates/echo-api/src/module/user_playlist.rs，
-// 实现「我的歌单」端点。wire 字段照抄上游响应，容错交给 jsonutil。
+// Package user_playlist 实现「我的歌单」端点（上游 crates/echo-api/src/module/user_playlist.rs）。
 package user_playlist
 
 // 信封用 domain/jsonutil 的 Envelope[any]：status/error_code 严格解码，

@@ -7,7 +7,7 @@ import (
 
 // 样本形状对齐 domain.rs:3-18（VerificationConfiguration）、domain.rs:249-282
 // （LibraryPlaylistChange / TrackWriteOutcome / CloudTrackChange）的 Serialize
-// 输出；取值参照 api/get_verify_info/convert_test.go、api/playlist_update/convert_test.go、
+// 输出；取值参照 api/playlist_update/convert_test.go、
 // api/playlist_tracks_add/convert_test.go 的真机样本。
 
 // TestVerificationConfigurationDecode 对齐 get_verify_info 的 provider/vendor

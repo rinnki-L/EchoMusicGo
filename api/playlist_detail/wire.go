@@ -1,5 +1,4 @@
-// Package playlist_detail 对应上游 crates/echo-api/src/module/playlist_detail.rs，
-// 实现公开歌单详情端点。wire 字段照抄上游响应，容错交给 jsonutil。
+// Package playlist_detail 实现公开歌单详情端点（上游 crates/echo-api/src/module/playlist_detail.rs）。
 package playlist_detail
 
 // 信封用 jsonutil.Envelope[any]：Envelope 对齐 playlist_detail.rs:11 Wire。

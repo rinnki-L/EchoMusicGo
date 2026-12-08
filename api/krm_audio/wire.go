@@ -1,4 +1,3 @@
-// Package krm_audio 对应上游 module/krm_audio.rs（歌曲资料展示）。
 package krm_audio
 
 import "encoding/json"

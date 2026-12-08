@@ -1,4 +1,3 @@
-// Package artist_lists 对应上游 module/artist_lists.rs（歌手分类目录）。
 package artist_lists
 
 import "encoding/json"

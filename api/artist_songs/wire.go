@@ -1,4 +1,3 @@
-// Package artist_songs 对应上游 module/artist_audios_new.rs（歌手歌曲）。
 package artist_songs
 
 import "encoding/json"

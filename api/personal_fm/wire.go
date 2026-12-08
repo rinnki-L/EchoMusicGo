@@ -1,4 +1,3 @@
-// Package personal_fm 对应上游 module/personal_fm.rs（私人 FM）。
 package personal_fm
 
 import "encoding/json"

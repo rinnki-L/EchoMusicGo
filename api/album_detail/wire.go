@@ -1,4 +1,3 @@
-// Package album_detail 对应上游 module/album_detail.rs（专辑详情）。
 package album_detail
 
 import "encoding/json"

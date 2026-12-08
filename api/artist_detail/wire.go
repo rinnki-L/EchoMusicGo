@@ -1,4 +1,3 @@
-// Package artist_detail 对应上游 module/artist_detail.rs（歌手详情）。
 package artist_detail
 
 import "encoding/json"

@@ -1,4 +1,3 @@
-// Package comment_count 对应上游 module/comment_count.rs（评论数）。
 package comment_count
 
 import "encoding/json"

@@ -1,4 +1,3 @@
-// Package top_ip 对应上游 module/top_ip.rs（每日推荐 IP 歌单）。
 package top_ip
 
 import "encoding/json"

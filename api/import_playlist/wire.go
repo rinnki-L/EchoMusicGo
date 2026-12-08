@@ -1,4 +1,3 @@
-// Package import_playlist 对应上游 crates/echo-api/src/module/import_playlist.rs：
 // 外部歌单导入的「分享链接 / 截图」阶段与任务结果。Asset 服务的 ID 在状态行里是
 // 字符串、在确认与结果里是数字，逐字对齐上游 wire。
 package import_playlist

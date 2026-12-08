@@ -1,4 +1,3 @@
-// Package playlist_tags 对应上游 crates/echo-api/src/module/playlist_tags.rs：
 // 歌单分类标签。保留字符串 ID 与 provider 顺序；children 是分组下的子标签。
 //
 // wire 字段照抄上游 playlist_tags.rs:11-43，容错交给 jsonutil：

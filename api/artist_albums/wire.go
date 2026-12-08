@@ -1,4 +1,3 @@
-// Package artist_albums 对应上游 module/artist_albums.rs（歌手专辑）。
 package artist_albums
 
 import "encoding/json"

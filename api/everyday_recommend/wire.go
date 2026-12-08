@@ -1,4 +1,3 @@
-// Package everyday_recommend 对应上游 module/everyday_recommend.rs（每日推荐）。
 package everyday_recommend
 
 import "encoding/json"

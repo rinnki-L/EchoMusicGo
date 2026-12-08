@@ -1,4 +1,3 @@
-// Package rank_audio 对应上游 module/rank_audio.rs（排行榜歌曲）。
 package rank_audio
 
 import "encoding/json"

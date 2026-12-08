@@ -1,4 +1,3 @@
-// Package playlist_sort 对应上游 crates/echo-api/src/module/playlist_sort.rs：
 // 歌单库顺序（不同于曲目顺序）。逐字移植 cloudlist 加密传输与可选 ID/位置解码。
 package playlist_sort
 

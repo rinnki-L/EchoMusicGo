@@ -6,7 +6,7 @@ import (
 )
 
 // 样本形状对齐上游 domain/discovery.rs:6-171 的 Serialize 输出，取值参照
-// api/top_song/convert_test.go 与 api/discoverycards/convert_test.go 的真机样本
+// api/top_song/convert_test.go 的真机样本
 // （trans_param/cpy_attr0 的 u64::MAX、{size} 封面模板、sizable_avatar 等）。
 
 // TestDiscoverySongFlatten：DiscoverySong 同样用嵌入表达 flatten，

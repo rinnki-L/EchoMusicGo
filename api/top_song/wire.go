@@ -1,4 +1,3 @@
-// Package top_song 对应上游 module/top_song.rs（新歌推荐）。
 package top_song
 
 import "encoding/json"

@@ -1,6 +1,4 @@
-// Package playlist_track_all 对应上游
-// crates/echo-api/src/module/playlist_track_all.rs，实现公开歌单曲目端点。
-// wire 字段照抄上游响应，容错交给 jsonutil。
+// Package playlist_track_all 实现公开歌单曲目端点（上游 crates/echo-api/src/module/playlist_track_all.rs）。
 package playlist_track_all
 
 // 信封用 jsonutil.Envelope[any]（对齐 playlist_track_all.rs:13 Wire）。

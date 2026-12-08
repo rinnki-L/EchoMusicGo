@@ -1,4 +1,3 @@
-// Package search_suggest 对应上游 crates/echo-api/src/module/search_suggest.rs（搜索建议）。
 package search_suggest
 
 import "encoding/json"

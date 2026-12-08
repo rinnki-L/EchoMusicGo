@@ -1,5 +1,4 @@
 // Package user_detail 对应上游 crates/echo-api/src/module/user_detail.rs。
-// wire 字段照抄上游响应，不按 Go 直觉改名；容错交给 jsonutil。
 package user_detail
 
 // wireData 对齐 user_detail.rs:14-67 的 Data。

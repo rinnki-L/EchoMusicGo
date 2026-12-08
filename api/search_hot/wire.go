@@ -1,4 +1,3 @@
-// Package search_hot 对应上游 crates/echo-api/src/module/search_hot.rs（热搜 Tab）。
 package search_hot
 
 // wireEnvelope 对齐 search_hot.rs:9 的 ErrcodeEnvelope<Value>。

@@ -1,4 +1,3 @@
-// Package home_discover 对应上游 module/home_discover.rs（首页歌曲推荐）。
 package home_discover
 
 import "encoding/json"

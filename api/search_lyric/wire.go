@@ -1,4 +1,3 @@
-// Package search_lyric 对应上游 crates/echo-api/src/module/search_lyric.rs（歌词候选搜索）。
 package search_lyric
 
 type wire struct {

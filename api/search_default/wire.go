@@ -1,4 +1,3 @@
-// Package search_default 对应上游 module/search_default.rs（默认搜索词）。
 package search_default
 
 import "encoding/json"

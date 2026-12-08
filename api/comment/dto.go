@@ -135,7 +135,7 @@ type Page struct {
 	Extension      map[string]json.RawMessage `json:"extension"`
 }
 
-// --- wire 结构（照抄上游字段名，容错交给 jsonutil） ---
+// --- wire 结构（字段名与上游一致，容错交给 jsonutil） ---
 
 type wirePage struct {
 	Status       *uint32                    `json:"status"`

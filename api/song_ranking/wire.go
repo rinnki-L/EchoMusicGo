@@ -1,4 +1,3 @@
-// Package song_ranking 对应上游 module/song_ranking.rs（歌曲排行榜信息）。
 package song_ranking
 
 import "encoding/json"

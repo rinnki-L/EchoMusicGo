@@ -1,4 +1,3 @@
-// Package favorite_count 对应上游 module/favorite_count.rs（收藏数）。
 package favorite_count
 
 type wire struct {

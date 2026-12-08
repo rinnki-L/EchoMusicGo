@@ -1,5 +1,3 @@
-// Package album_songs 对应上游 module/album_songs.rs（专辑曲目）。
-// wire 字段照抄上游响应，容错交给 jsonutil。
 package album_songs
 
 import "encoding/json"

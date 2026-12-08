@@ -1,5 +1,4 @@
 // Package login_qr_key 对应上游 crates/echo-api/src/module/login_qr_key.rs。
-// wire 字段照抄上游响应，不按 Go 直觉改名；容错交给 jsonutil。
 package login_qr_key
 
 // wireSession 对齐 module/login_qr_key.rs:9-15（WireSession）。

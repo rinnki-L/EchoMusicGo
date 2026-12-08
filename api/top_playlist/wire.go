@@ -1,4 +1,3 @@
-// Package top_playlist 对应上游 module/top_playlist.rs（推荐歌单）。
 package top_playlist
 
 import "encoding/json"
