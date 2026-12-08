@@ -30,6 +30,8 @@ const (
 // Store 绑定一个存储目录；零值不可用，必须用 Open。
 type Store struct {
 	dir string
+	// writeObserver 在每次进入 Write 时回调数据集名（诊断/测试用）。
+	writeObserver func(name string)
 }
 
 // DefaultDir 返回应用默认存储目录（$XDG_CONFIG_HOME/echo-music-go 或
@@ -67,6 +69,16 @@ func Open(dir string) (*Store, error) {
 // Dir 返回存储目录（只读用途）。
 func (s *Store) Dir() string { return s.dir }
 
+// ObserveWrites 挂一个写入观察钩子：每次进入 Write 时以数据集名回调一次，
+// 内容未变而被 Write 跳过时同样算一次（因为调用方仍发起了一次写请求）。
+// 只供诊断与测试；nil 清除。钩子不在实例锁内，实现不要回调本 Store。
+func (s *Store) ObserveWrites(fn func(name string)) {
+	if s == nil {
+		return
+	}
+	s.writeObserver = fn
+}
+
 // Read 读取一个数据集；文件不存在时返回 found=false, err=nil。
 // 已存在但内容损坏时返回错误，调用方自行决定是否重置——绝不静默覆盖。
 func (s *Store) Read(name string, v any) (found bool, err error) {
@@ -92,6 +104,9 @@ func (s *Store) Read(name string, v any) (found bool, err error) {
 
 // Write 原子写入一个数据集。private=true 时文件权限 0600（凭证），否则 0644。
 func (s *Store) Write(name string, v any, private bool) error {
+	if s.writeObserver != nil {
+		s.writeObserver(name)
+	}
 	path, err := s.path(name)
 	if err != nil {
 		return err

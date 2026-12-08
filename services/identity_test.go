@@ -166,3 +166,58 @@ func TestIdentityOfRequiresCompleteCredentials(t *testing.T) {
 		t.Fatal("设备字段丢失")
 	}
 }
+
+// TestEnsureDeviceOnlyWritesWhenChanged：首次建身份必须落盘一次；之后同一
+// 存储再读到的值完全一致，不再发起写（API 每次请求都调 EnsureDevice）。
+func TestEnsureDeviceOnlyWritesWhenChanged(t *testing.T) {
+	st := openStore(t)
+	deviceWrites := 0
+	st.ObserveWrites(func(name string) {
+		if name == store.DeviceFile {
+			deviceWrites++
+		}
+	})
+
+	first, err := EnsureDevice(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deviceWrites != 1 {
+		t.Fatalf("首次创建应写 1 次，实际 %d", deviceWrites)
+	}
+	second, err := EnsureDevice(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deviceWrites != 1 {
+		t.Fatalf("读到相同身份却再次发起了写，累计 %d 次", deviceWrites)
+	}
+	if first != second {
+		t.Fatalf("两次读到的身份不一致: %+v vs %+v", first, second)
+	}
+
+	// 快照损坏（MID 与 GUID 不符）时需要修正并落盘一次，语义不变。
+	var raw store.Device
+	found, err := st.Read(store.DeviceFile, &raw)
+	if err != nil || !found {
+		t.Fatalf("found=%v err=%v", found, err)
+	}
+	raw.MID = "0"
+	if err := st.Write(store.DeviceFile, raw, false); err != nil {
+		t.Fatal(err)
+	}
+	deviceWrites = 0
+	fixed, err := EnsureDevice(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deviceWrites != 1 {
+		t.Fatalf("损坏字段修正应写 1 次，实际 %d", deviceWrites)
+	}
+	if fixed.MID != MIDForGUID(fixed.GUID) {
+		t.Fatalf("MID 未按 GUID 修正: %+v", fixed)
+	}
+	if fixed.GUID != first.GUID {
+		t.Fatalf("修正不该换 GUID: %q -> %q", first.GUID, fixed.GUID)
+	}
+}

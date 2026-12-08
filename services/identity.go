@@ -68,6 +68,8 @@ func EnsureDevice(st *store.Store) (store.Device, error) {
 	if err != nil {
 		return store.Device{}, err
 	}
+	// 记下读到的快照：normalize 之后若一字未变，本次请求无需落盘。
+	persisted := device
 	if !found {
 		device = newTemporaryDevice()
 	}
@@ -77,6 +79,11 @@ func EnsureDevice(st *store.Store) (store.Device, error) {
 		device.DFID = "-"
 	}
 	device = normalizeDevice(device)
+	// 只有首次创建（!found）或被 normalize 修正过才写；读到的值完全一样时
+	// 直接返回，避免每次 API 请求都重复动盘。写入本身仍是临时文件 + rename。
+	if found && device == persisted {
+		return device, nil
+	}
 	if err := st.Write(store.DeviceFile, device, false); err != nil {
 		return store.Device{}, err
 	}
