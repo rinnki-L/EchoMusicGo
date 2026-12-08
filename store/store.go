@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 )
 
 // 固定数据集名。新增数据集时在此登记，避免散落的字符串。
@@ -28,8 +29,13 @@ const (
 )
 
 // Store 绑定一个存储目录；零值不可用，必须用 Open。
+//
+// prefsMu 只串行化「偏好读 → 改 → 写」整段（UpdatePreferences / SavePreferences），
+// 让并发调用不会各读旧值再整份覆盖回去。Read/Write 本身不加锁：单次读取靠
+// rename 原子性拿到旧文件或新文件，不读半截。
 type Store struct {
-	dir string
+	dir     string
+	prefsMu sync.Mutex
 	// writeObserver 在每次进入 Write 时回调数据集名（诊断/测试用）。
 	writeObserver func(name string)
 }

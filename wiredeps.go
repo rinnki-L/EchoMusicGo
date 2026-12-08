@@ -858,60 +858,50 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			return prefs.Volume, err
 		},
 		SaveVolume: func(volume float64) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.Volume = volume
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.Volume = volume
+				return nil
+			})
 		},
 		LoadPlayMode: func() (string, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.PlayMode, err
 		},
 		SavePlayMode: func(mode string) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.PlayMode = mode
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.PlayMode = mode
+				return nil
+			})
 		},
 		LoadAppearance: func() (string, string, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.Theme, prefs.ThemeAccent, err
 		},
 		SaveAppearance: func(theme, accent string) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.Theme, prefs.ThemeAccent = theme, accent
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.Theme, prefs.ThemeAccent = theme, accent
+				return nil
+			})
 		},
 		LoadNpScene: func() (int, int, bool, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.NpScene, prefs.NpStageStyle, prefs.NpSparks, err
 		},
 		SaveNpScene: func(scene, stageStyle int, sparks bool) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.NpScene, prefs.NpStageStyle, prefs.NpSparks = scene, stageStyle, sparks
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.NpScene, prefs.NpStageStyle, prefs.NpSparks = scene, stageStyle, sparks
+				return nil
+			})
 		},
 		LoadSidebarWidth: func() (int, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.SidebarWidth, err
 		},
 		SaveSidebarWidth: func(width int) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.SidebarWidth = width
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.SidebarWidth = width
+				return nil
+			})
 		},
 		LoadUiPrefs: func() (bool, int, string, int, error) {
 			prefs, err := store.LoadPreferences(st)
@@ -922,36 +912,30 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			return prefs.GlassOpacity, err
 		},
 		SaveGlassOpacity: func(v int) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.GlassOpacity = v
-			prefs.GlassOff = v == 0
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.GlassOpacity = v
+				prefs.GlassOff = v == 0
+				return nil
+			})
 		},
 		SaveUiPrefs: func(glassOff bool, motionLevel int, fontFamily string, playlistSort int) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.GlassOff = glassOff
-			prefs.MotionLevel = motionLevel
-			prefs.FontFamily = fontFamily
-			prefs.PlaylistSort = playlistSort
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.GlassOff = glassOff
+				prefs.MotionLevel = motionLevel
+				prefs.FontFamily = fontFamily
+				prefs.PlaylistSort = playlistSort
+				return nil
+			})
 		},
 		LoadDesktopLyricSize: func() (int, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.DesktopLyricSize, err
 		},
 		SaveDesktopLyricSize: func(size int) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.DesktopLyricSize = size
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.DesktopLyricSize = size
+				return nil
+			})
 		},
 		LoadDesktopLyricStyle: func() (bool, bool, int, error) {
 			prefs, err := store.LoadPreferences(st)
@@ -962,48 +946,40 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			return prefs.DesktopLyricLook, prefs.DesktopLyricNextAlways, err
 		},
 		SaveDesktopLyricLook: func(look string, nextAlways bool) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.DesktopLyricLook = look
-			prefs.DesktopLyricNextAlways = nextAlways
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.DesktopLyricLook = look
+				prefs.DesktopLyricNextAlways = nextAlways
+				return nil
+			})
 		},
 		SaveDesktopLyricStyle: func(nextLine, bold bool, align int) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.DesktopLyricNextLine = nextLine
-			prefs.DesktopLyricBold = bold
-			prefs.DesktopLyricAlign = align
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.DesktopLyricNextLine = nextLine
+				prefs.DesktopLyricBold = bold
+				prefs.DesktopLyricAlign = align
+				return nil
+			})
 		},
 		LoadLyricSkin: func() (string, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.LyricSkin, err
 		},
 		SaveLyricSkin: func(skin string) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.LyricSkin = skin
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.LyricSkin = skin
+				return nil
+			})
 		},
 		LoadPlaybackBehavior: func() (bool, bool, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.PlaybackResume, prefs.PlaybackFade, err
 		},
 		SavePlaybackBehavior: func(resume, fade bool) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.PlaybackResume = resume
-			prefs.PlaybackFade = fade
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.PlaybackResume = resume
+				prefs.PlaybackFade = fade
+				return nil
+			})
 		},
 		SetPlaybackFade: func(on bool) {
 			if p != nil {
@@ -1019,13 +995,11 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			return prefs.GlobalShortcutsEnabled, prefs.GlobalShortcutOverrides, err
 		},
 		SaveGlobalShortcuts: func(enabled bool, m map[string]string) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.GlobalShortcutsEnabled = enabled
-			prefs.GlobalShortcutOverrides = m
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.GlobalShortcutsEnabled = enabled
+				prefs.GlobalShortcutOverrides = m
+				return nil
+			})
 		},
 		ApplyGlobalShortcuts:         h.applyGlobalShortcuts,
 		ResizeDesktopLyrics:          h.resizeDesktopLyrics,
@@ -1038,24 +1012,20 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		SetDesktopLyricLockHotspot:   setDesktopLyricHotspot,
 		ClearDesktopLyricLockHotspot: clearDesktopLyricHotspot,
 		SaveShortcutOverrides: func(m map[string]string) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.ShortcutOverrides = m
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.ShortcutOverrides = m
+				return nil
+			})
 		},
 		Quality: func() (string, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.Quality, err
 		},
 		SetQuality: func(quality string) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.Quality = quality
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.Quality = quality
+				return nil
+			})
 		},
 		CheckUpdate: func(ctx context.Context) (*appui.UpdateInfo, error) {
 			info, err := updateSvc.Check(ctx)
@@ -1114,13 +1084,11 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			return prefs.CloseToTray, nil
 		},
 		SaveCloseToTray: func(on bool) error {
-			prefs, err := store.LoadPreferences(st)
-			if err != nil {
-				prefs = store.DefaultPreferences()
-			}
-			prefs.CloseToTray = on
-			prefs.CloseChoiceMade = true
-			return store.SavePreferences(st, prefs)
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.CloseToTray = on
+				prefs.CloseChoiceMade = true
+				return nil
+			})
 		},
 		Update: updater,
 	}

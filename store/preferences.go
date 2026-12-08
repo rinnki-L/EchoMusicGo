@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 )
 
@@ -166,6 +167,10 @@ func NormalizePlayMode(mode string) string {
 // LoadPreferences 读取偏好；文件不存在时返回缺省值。内容损坏时报错，
 // 不静默覆盖用户数据。
 func LoadPreferences(st *Store) (Preferences, error) {
+	return loadPreferences(st)
+}
+
+func loadPreferences(st *Store) (Preferences, error) {
 	if st == nil {
 		return Preferences{}, errNilStore
 	}
@@ -300,16 +305,55 @@ func LoadPreferences(st *Store) (Preferences, error) {
 }
 
 // SavePreferences 原子写入偏好，权限 0644。非法音量收敛到 [0,1]。
+// 这是「整份覆盖」入口，只该用于真正重置/替换整份偏好；字段级修改请用
+// UpdatePreferences，否则并发调用会把别人刚改的字段覆盖回旧值。
 func SavePreferences(st *Store, prefs Preferences) error {
 	if st == nil {
 		return errNilStore
 	}
+	st.prefsMu.Lock()
+	defer st.prefsMu.Unlock()
+	return savePreferences(st, prefs)
+}
+
+// savePreferences 是 SavePreferences 的无锁实现，调用方须已持 prefsMu。
+func savePreferences(st *Store, prefs Preferences) error {
 	if prefs.Quality == "" {
 		prefs.Quality = defaultQuality
 	}
 	prefs.PlayMode = NormalizePlayMode(prefs.PlayMode)
 	prefs.Volume = clampVolume(prefs.Volume)
 	return st.Write(PreferencesFile, prefs, false)
+}
+
+// UpdatePreferences 在 store 实例锁内读取当前偏好、交给 mutate 只改需要的字段、
+// 内容真的变了才原子写回。并发调用因此串行化：后一个调用读到前一个的结果，
+// 不会各读旧快照再整份覆盖而丢字段。
+//
+// mutate 返回错误即放弃本次修改（不落盘）；读取失败也不写，绝不把损坏的偏好
+// 静默重置成缺省值。内容未变（mutate 无实际改动）时跳过写，保持 00ba181 的
+// 「未变不写」优化。
+func (st *Store) UpdatePreferences(mutate func(prefs *Preferences) error) error {
+	if st == nil {
+		return errNilStore
+	}
+	if mutate == nil {
+		return errors.New("store: UpdatePreferences 缺少变更函数")
+	}
+	st.prefsMu.Lock()
+	defer st.prefsMu.Unlock()
+	prefs, err := loadPreferences(st)
+	if err != nil {
+		return err
+	}
+	before := prefs
+	if err := mutate(&prefs); err != nil {
+		return err
+	}
+	if reflect.DeepEqual(before, prefs) {
+		return nil
+	}
+	return savePreferences(st, prefs)
 }
 
 // clampLyricDim 收敛桌面歌词窗口尺寸；非法/0 表示用默认。

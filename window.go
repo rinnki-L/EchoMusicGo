@@ -241,12 +241,10 @@ func (d *desktop) clearDesktopLyricLockHotspot() {
 // setDesktopLyricLock 由 UI 的设置页/快捷键与托盘共用：落盘、应用穿透、
 // 同步界面状态与托盘文案，并在非 Wayland 下建/销毁悬浮解锁把手。
 func (d *desktop) setDesktopLyricLock(on bool) error {
-	prefs, err := store.LoadPreferences(d.svc.st)
-	if err != nil {
-		prefs = store.DefaultPreferences()
-	}
-	prefs.DesktopLyricLocked = on
-	saveErr := store.SavePreferences(d.svc.st, prefs)
+	saveErr := d.svc.st.UpdatePreferences(func(prefs *store.Preferences) error {
+		prefs.DesktopLyricLocked = on
+		return nil
+	})
 
 	d.winMu.Lock()
 	if d.lyricWin != nil && !d.lyricWin.IsDestroyed() {
@@ -422,13 +420,12 @@ func (d *desktop) finishClosePrompt(minimize bool) {
 
 // saveCloseChoice 记住首次关窗的选择，并同步设置页开关。
 func (d *desktop) saveCloseChoice(toTray bool) {
-	prefs, err := store.LoadPreferences(d.svc.st)
+	err := d.svc.st.UpdatePreferences(func(prefs *store.Preferences) error {
+		prefs.CloseToTray = toTray
+		prefs.CloseChoiceMade = true
+		return nil
+	})
 	if err != nil {
-		prefs = store.DefaultPreferences()
-	}
-	prefs.CloseToTray = toTray
-	prefs.CloseChoiceMade = true
-	if err := store.SavePreferences(d.svc.st, prefs); err != nil {
 		log.Printf("保存关窗选择失败: %v", err)
 	}
 	if d.app != nil {
@@ -509,15 +506,13 @@ func (d *desktop) saveDesktopLyricWindow(x, y, w, h int) error {
 	}
 	d.lyricPendingW, d.lyricPendingH = 0, 0
 	d.winMu.Unlock()
-	prefs, err := store.LoadPreferences(d.svc.st)
-	if err != nil {
-		prefs = store.DefaultPreferences()
-	}
-	prefs.DesktopLyricX = x
-	prefs.DesktopLyricY = y
-	prefs.DesktopLyricWidth = w
-	prefs.DesktopLyricHeight = h
-	return store.SavePreferences(d.svc.st, prefs)
+	return d.svc.st.UpdatePreferences(func(prefs *store.Preferences) error {
+		prefs.DesktopLyricX = x
+		prefs.DesktopLyricY = y
+		prefs.DesktopLyricWidth = w
+		prefs.DesktopLyricHeight = h
+		return nil
+	})
 }
 
 // resetDesktopLyricWindow 由设置页「重置」调用：回到 900×160 并底部居中。
@@ -526,15 +521,15 @@ func (d *desktop) saveDesktopLyricWindow(x, y, w, h int) error {
 func (d *desktop) resetDesktopLyricWindow() (int, int) {
 	w, h := lyricsWidth, lyricsHeight
 	x, y := placeWindow(w, h, anchorBottomCenter)
-	prefs, err := store.LoadPreferences(d.svc.st)
-	if err != nil {
-		prefs = store.DefaultPreferences()
-	}
-	prefs.DesktopLyricX = x
-	prefs.DesktopLyricY = y
-	prefs.DesktopLyricWidth = w
-	prefs.DesktopLyricHeight = h
-	if err := store.SavePreferences(d.svc.st, prefs); err != nil {
+	// 只重置窗口几何这四个字段，其它偏好（主题、音质、歌词样式等）原样保留：
+	// 这是字段级更新，不是整份偏好重置。
+	if err := d.svc.st.UpdatePreferences(func(prefs *store.Preferences) error {
+		prefs.DesktopLyricX = x
+		prefs.DesktopLyricY = y
+		prefs.DesktopLyricWidth = w
+		prefs.DesktopLyricHeight = h
+		return nil
+	}); err != nil {
 		log.Printf("保存桌面歌词窗口位置失败: %v", err)
 	}
 	d.winMu.Lock()
