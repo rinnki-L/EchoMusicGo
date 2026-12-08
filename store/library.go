@@ -49,8 +49,11 @@ func libErr(msg string, cause error) error {
 // 资料库连接参数：
 //   - busy_timeout 让并发写入等待锁而不是立刻 SQLITE_BUSY；
 //   - journal_mode=WAL 允许读与写并行（-wal/-shm 是正常产物）；
-//   - foreign_keys=ON 遵循 SQLite 的显式开关，当前表未声明外键。
-const libraryDSNSuffix = "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+//   - foreign_keys=ON 遵循 SQLite 的显式开关，当前表未声明外键；
+//   - cache_size=-1024 把页缓存压到 1 MiB，资料库是缓存，宁可变慢一点也不多占；
+//   - mmap_size=0 不用内存映射，避免把库页算进常驻。
+const libraryDSNSuffix = "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)" +
+	"&_pragma=foreign_keys(1)&_pragma=cache_size(-1024)&_pragma=mmap_size(0)"
 
 // OpenLibrary 打开（必要时创建并迁移）<dir>/library.db。
 // dir 为空时用 DefaultDir()。目录 0700，库文件 0600。重复打开幂等。
@@ -78,6 +81,10 @@ func OpenLibrary(dir string) (*Library, error) {
 	if err != nil {
 		return nil, libErr("store: 无法打开资料库", err)
 	}
+	// 资料库是缓存：单连接串行化，避免并发路径各开一份页缓存与一条 WAL 读事务。
+	// 页缓存大小由 DSN 的 client cache_size 钉住（见 libraryDSNSuffix）。
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
 	if err := applyMigrations(db); err != nil {
 		db.Close()
 		return nil, err

@@ -10,6 +10,7 @@ package main
 import (
 	"context"
 	"log"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -358,6 +359,12 @@ func (d *desktop) quit() {
 	mygo.App.Quit()
 }
 
+// trimMemory 把 Go 运行时里已空闲的页还给系统。窗口藏到托盘或最小化时调用：
+// 此刻没人看得见重绘，只回收空闲页，不丢任何缓存与播放状态。
+func trimMemory() {
+	debug.FreeOSMemory()
+}
+
 // closeToTrayPref 是「用户设置」与「托盘可用」的合成结果；没有托盘时
 // 一律按关闭即退出，避免把窗口藏进不存在的地方。
 func (d *desktop) closeToTrayPref() bool {
@@ -386,6 +393,7 @@ func (d *desktop) handleMainClose() bool {
 		if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
 			w.Hide()
 		}
+		trimMemory()
 		return true
 	default:
 		// 不拦截：本次关闭照常销毁主窗，quit 负责停播放器并结束进程。
@@ -413,6 +421,7 @@ func (d *desktop) finishClosePrompt(minimize bool) {
 		if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
 			w.Hide()
 		}
+		trimMemory()
 		return
 	}
 	d.quit()
@@ -611,7 +620,10 @@ func (d *desktop) whenReady() {
 		// 自绘的最大化按钮要跟着窗口状态换图标（最大化 ↔ 还原）。
 		w.OnMaximize(func() { d.app.SetWindowMaximized(true) })
 		w.OnUnmaximize(func() { d.app.SetWindowMaximized(false) })
-		w.OnMinimize(func() { d.app.SetWindowMaximized(w.IsMaximized()) })
+		w.OnMinimize(func() {
+			d.app.SetWindowMaximized(w.IsMaximized())
+			trimMemory()
+		})
 		// OnClose 是「关主窗」的唯一入口（关闭按钮、Ctrl+W、wmctrl 等
 		// 都走它）：PreventDefault 即取消销毁，改隐藏到托盘。
 		w.OnClose(func(e *mygo.CloseEvent) {

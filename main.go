@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"log"
 	"runtime"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 
@@ -111,6 +112,11 @@ func mainWindowOptions(content mygo.Content) mygo.WindowOptions {
 }
 
 func main() {
+	// 常驻内存策略：封面位图首帧后释放 CPU 像素（ui/cover.go），常驻堆只剩
+	// 小对象；这里把 GC 目标收到 1.5×live，并用 96 MiB 软上限兜底。两者只改
+	// 回收时机，不改任何渲染结果；窗口藏到托盘/最小化时另有一次 FreeOSMemory。
+	debug.SetGCPercent(50)
+	debug.SetMemoryLimit(96 << 20)
 	svc, cleanup := newAppServices()
 	defer cleanup()
 	d := newDesktop(svc)

@@ -3,11 +3,18 @@ package ui
 // 封面缓存：按 URL 缓存 Bitmap，后台下载 + 解码，失败静默退化为占位。
 // View 每帧只查缓存，缓存未命中时最多起一次下载，不会每帧重复请求。
 //
+// 内存约定：小图（<= coverMaxSide）用 DecodeBitmap 建，保留编码字节；首帧
+// 之后由 releaseReady 释放 CPU 像素，渲染器继续用已上传的纹理，画面与
+// 命中行为都不变，Go 堆里每张只剩编码字节。大图仍走 DecodeBitmapScaled。
+// 下载/解码并发有上界（coverFetchWorkers）。
+//
 // 凭证纪律：日志里不写 URL（封面 URL 可能带签名参数），只写原因。
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"image"
 	"io"
 	"log"
 	"net/http"
@@ -25,6 +32,13 @@ const (
 	// 每帧 request 一次、失败后立刻重绘再请求，404/403 的封面能把请求放大到
 	// 每秒上百次（阶段三真机验收时实测到过一次）。
 	coverRetryAfter = 5 * time.Minute
+	// coverFetchWorkers 限定同时下载/解码的封面数。首页一次要上百张，
+	// 原来每张各起一个 goroutine 同时解，峰值能到几十 MiB；排队只改先后，
+	// 不改最终结果（见 request）。
+	coverFetchWorkers = 6
+	// coverReleaseAfter 是「位图首帧后再留多久就释放 CPU 像素」。留出余量
+	// 让渲染器先把像素上传成纹理，之后 Go 堆里只留编码字节（见 releaseReady）。
+	coverReleaseAfter = 900 * time.Millisecond
 )
 
 type coverEntry struct {
@@ -33,6 +47,12 @@ type coverEntry struct {
 	// 灰/纯色封面没有可用主色时 hasAccent 为 false，调用方回退主题 accent。
 	accent    ui.Color
 	hasAccent bool
+	// loadedAt 是写进缓存的时间，释放 CPU 像素前要留够 coverReleaseAfter。
+	loadedAt time.Time
+	// releasable 表示这张位图由 DecodeBitmap 建成、保留着编码字节，
+	// 释放像素后渲染器仍能从数据重建；DecodeBitmapScaled 建的图不能重建。
+	releasable bool
+	released   bool
 }
 
 type coverCache struct {
@@ -41,6 +61,9 @@ type coverCache struct {
 	order   []string // 插入顺序，用于简单淘汰
 	loading map[string]struct{}
 	failed  map[string]time.Time // 失败退避，见 coverRetryAfter
+
+	// sem 是下载/解码的并发闸门，容量 coverFetchWorkers。
+	sem chan struct{}
 
 	fetch  func(ctx context.Context, url string) ([]byte, error)
 	update func(func())
@@ -57,6 +80,7 @@ func newCoverCache(fetch func(ctx context.Context, url string) ([]byte, error), 
 		bitmaps: make(map[string]*coverEntry),
 		loading: make(map[string]struct{}),
 		failed:  make(map[string]time.Time),
+		sem:     make(chan struct{}, coverFetchWorkers),
 		fetch:   fetch,
 		update:  update,
 	}
@@ -115,7 +139,9 @@ func (cc *coverCache) request(url string) {
 	cc.mu.Unlock()
 
 	go func() {
+		cc.sem <- struct{}{}
 		cc.load(context.Background(), url)
+		<-cc.sem
 		cc.update(func() {})
 	}()
 }
@@ -128,7 +154,7 @@ func (cc *coverCache) load(ctx context.Context, url string) {
 		log.Printf("ui: 封面加载失败: %v", err)
 		return
 	}
-	bm, err := ui.DecodeBitmapScaled(data, coverMaxSide)
+	bm, releasable, err := decodeCover(data)
 	if err != nil {
 		cc.fail(url)
 		log.Printf("ui: 封面解码失败: %v", err)
@@ -140,7 +166,13 @@ func (cc *coverCache) load(ctx context.Context, url string) {
 	cc.mu.Lock()
 	delete(cc.loading, url)
 	delete(cc.failed, url)
-	cc.bitmaps[url] = &coverEntry{bitmap: bm, accent: accent, hasAccent: hasAccent}
+	cc.bitmaps[url] = &coverEntry{
+		bitmap:     bm,
+		accent:     accent,
+		hasAccent:  hasAccent,
+		loadedAt:   time.Now(),
+		releasable: releasable,
+	}
 	cc.order = append(cc.order, url)
 	for len(cc.order) > coverCacheSize {
 		old := cc.order[0]
@@ -150,6 +182,57 @@ func (cc *coverCache) load(ctx context.Context, url string) {
 		}
 	}
 	cc.mu.Unlock()
+	if releasable {
+		// 延时请求一帧，让主线程在 releaseReady 里把已经上传过纹理的位图
+		// 释放掉 CPU 像素；这时画面与命中行为都不变。
+		time.AfterFunc(coverReleaseAfter+100*time.Millisecond, func() {
+			cc.update(func() {})
+		})
+	}
+}
+
+// decodeCover 解一张缩略封面：不超过 coverMaxSide 的小图用 DecodeBitmap，
+// 它保留编码字节、首帧后能从数据重建，因而可以释放 CPU 像素；更大的图
+// 仍用 DecodeBitmapScaled 保今天的缩放结果（这类图不释放）。
+func decodeCover(data []byte) (*ui.Bitmap, bool, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, false, err
+	}
+	if cfg.Width > 0 && cfg.Height > 0 && cfg.Width <= coverMaxSide && cfg.Height <= coverMaxSide {
+		bm, err := ui.DecodeBitmap(data)
+		return bm, err == nil, err
+	}
+	bm, err := ui.DecodeBitmapScaled(data, coverMaxSide)
+	return bm, false, err
+}
+
+// releaseReady 在主线程上把「已经留够时间」的封面位图的 CPU 像素交给
+// 渲染器的纹理：画面不变，Go 堆里只留编码字节（十几 KiB）。只释放
+// releasable 的图，且每条只释放一次（再画小图时框架会从编码字节重建
+// 级别纹理，不再占用堆）。封面加载完成后会延时请求一帧来调用它，
+// 不另起轮询。
+func (cc *coverCache) releaseReady() {
+	if cc == nil {
+		return
+	}
+	now := time.Now()
+	cc.mu.Lock()
+	var ready []*ui.Bitmap
+	for _, entry := range cc.bitmaps {
+		if !entry.releasable || entry.released || entry.loadedAt.IsZero() {
+			continue
+		}
+		if now.Sub(entry.loadedAt) < coverReleaseAfter {
+			continue
+		}
+		entry.released = true
+		ready = append(ready, entry.bitmap)
+	}
+	cc.mu.Unlock()
+	for _, bm := range ready {
+		bm.ReleasePixels()
+	}
 }
 
 // fail 记录一次失败并退避 coverRetryAfter；失败表超过缓存容量就整体清空，
