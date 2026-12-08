@@ -320,11 +320,11 @@
 （依 `03dbbb8` commit body）
 （2026-12-08 文档清理后，`docs/architecture/` 现存 01/02/03/05/09/11/14，不再连续编号）
 
-### 图标从 PNG 换 WebP 别改文件名引用　复发：✕（2026-11-29）
-**现象**：软件图标替换为 WebP，担心代码里引用了旧文件名。
-**为什么**：压缩格式变了但文件名引用需保持一致。
-**怎么断**：`resources/icon.webp`（27KB），代码未引用旧文件名；换资源时 `go build ./...` 验一遍就行。
-（依 `d9980a1` commit body）
+### ~~图标从 PNG 换 WebP 别改文件名引用~~　已失效（2026-12-08：MyGo 打包与托盘只接受 PNG）
+**现象**：曾把 `resources/icon.png` 换成 `resources/icon.webp`，以为改名引用即可。
+**为什么**：MyGo 打包自动选 `resources/icon.png`（`cmd/mygo/config.go`），`deb.go`/`icon.go`/`android.go` 用 `png.Decode`；托盘后端 `internal/linux/menu.go`、`internal/windows/tray.go` 也只解码 PNG。WebP 会在这两处直接失败，Go 标准库也没有 WebP 解码器。
+**怎么断**：`resources/icon.png` 是打包母版，`resources/tray-icon.png` 是 `main.go` 内嵌的 32×32 托盘图标，两张 PNG 各司其职；换图按同样规格重出，跑 `go build ./...` 与打包命令验一遍。
+（依 `d9980a1` 与 2026-12-08 删除 `icon.webp` 修正，原写“换成 WebP 只改文件名引用”）
 
 ---
 

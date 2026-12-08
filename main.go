@@ -13,7 +13,7 @@ import (
 	appui "probe/ui"
 )
 
-// trayIcon 是任务栏/菜单栏图标（由 resources/icon.webp 转出的 32×32 PNG）。
+// trayIcon 是任务栏/菜单栏图标（由 resources/icon.png 缩出的 32×32 PNG）。
 //
 //go:embed resources/tray-icon.png
 var trayIcon []byte
