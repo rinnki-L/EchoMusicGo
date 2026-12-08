@@ -9,6 +9,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -108,6 +109,72 @@ func TestCoverCacheReleaseReadyWaitsThenKeepsCache(t *testing.T) {
 	cc.releaseReady()
 	if got := cc.get(url); got != entry.bitmap {
 		t.Fatal("重复释放后缓存条目不应变化")
+	}
+}
+
+func TestCoverCacheTrimsOncePerSettledWave(t *testing.T) {
+	data := testPNG(t, 240, 240)
+	var trims int32
+	cc := newCoverCache(func(ctx context.Context, url string) ([]byte, error) {
+		return data, nil
+	}, func(fn func()) { fn() })
+	cc.trim = func() { atomic.AddInt32(&trims, 1) }
+
+	load := func(url string) {
+		t.Helper()
+		cc.load(context.Background(), url)
+		cc.mu.Lock()
+		cc.bitmaps[url].loadedAt = time.Now().Add(-2 * coverReleaseAfter)
+		cc.mu.Unlock()
+	}
+
+	// 一波：三张都到释放时间，这一帧释放完 → 归还一次。
+	load("https://example.invalid/w1.png")
+	load("https://example.invalid/w2.png")
+	load("https://example.invalid/w3.png")
+	cc.releaseReady()
+	if got := atomic.LoadInt32(&trims); got != 1 {
+		t.Fatalf("一波结束应归还一次，实际 %d", got)
+	}
+
+	// 没有新释放的帧不应重复归还。
+	cc.releaseReady()
+	cc.releaseReady()
+	if got := atomic.LoadInt32(&trims); got != 1 {
+		t.Fatalf("没有新封面释放时不应重复归还，实际 %d", got)
+	}
+
+	// 还有在途请求时：即使这一帧释放了别的封面，也不算这一波结束，不归还。
+	load("https://example.invalid/w4.png")
+	releaseFetch := make(chan struct{})
+	blocked := make(chan struct{})
+	var once sync.Once
+	cc.fetch = func(ctx context.Context, url string) ([]byte, error) {
+		once.Do(func() { close(blocked) })
+		<-releaseFetch
+		return data, nil
+	}
+	cc.request("https://example.invalid/w5.png")
+	<-blocked
+	cc.releaseReady()
+	if got := atomic.LoadInt32(&trims); got != 1 {
+		t.Fatalf("还有在途封面时不应归还，实际 %d", got)
+	}
+
+	// 在途请求落地、并释放完之后，这一波才算结束，再归还一次。
+	close(releaseFetch)
+	deadline := time.Now().Add(2 * time.Second)
+	for cc.get("https://example.invalid/w5.png") == nil && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	cc.mu.Lock()
+	if e := cc.bitmaps["https://example.invalid/w5.png"]; e != nil {
+		e.loadedAt = time.Now().Add(-2 * coverReleaseAfter)
+	}
+	cc.mu.Unlock()
+	cc.releaseReady()
+	if got := atomic.LoadInt32(&trims); got != 2 {
+		t.Fatalf("在途请求落地后应归还，实际 %d", got)
 	}
 }
 

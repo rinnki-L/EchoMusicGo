@@ -18,6 +18,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -67,6 +68,9 @@ type coverCache struct {
 
 	fetch  func(ctx context.Context, url string) ([]byte, error)
 	update func(func())
+	// trim 在一波封面全部释放完之后把空闲页还给系统；默认后台执行，
+	// 不占帧线程。测试可替换成计数函数。
+	trim func()
 }
 
 func newCoverCache(fetch func(ctx context.Context, url string) ([]byte, error), update func(func())) *coverCache {
@@ -83,6 +87,7 @@ func newCoverCache(fetch func(ctx context.Context, url string) ([]byte, error), 
 		sem:     make(chan struct{}, coverFetchWorkers),
 		fetch:   fetch,
 		update:  update,
+		trim:    func() { go debug.FreeOSMemory() },
 	}
 }
 
@@ -210,8 +215,11 @@ func decodeCover(data []byte) (*ui.Bitmap, bool, error) {
 // releaseReady 在主线程上把「已经留够时间」的封面位图的 CPU 像素交给
 // 渲染器的纹理：画面不变，Go 堆里只留编码字节（十几 KiB）。只释放
 // releasable 的图，且每条只释放一次（再画小图时框架会从编码字节重建
-// 级别纹理，不再占用堆）。封面加载完成后会延时请求一帧来调用它，
-// 不另起轮询。
+// 级别纹理，不再占用堆）。
+//
+// 一波封面（没有在下载的、也没有还没到释放时间的）在这一帧释放完时，
+// 顺手把空闲页还给系统：此时正是内存刚涨完、又不会马上再涨的时刻。
+// 还之前只回收空闲 span，不动任何缓存；在后台执行，不占帧线程。
 func (cc *coverCache) releaseReady() {
 	if cc == nil {
 		return
@@ -219,19 +227,26 @@ func (cc *coverCache) releaseReady() {
 	now := time.Now()
 	cc.mu.Lock()
 	var ready []*ui.Bitmap
+	pending := false
 	for _, entry := range cc.bitmaps {
-		if !entry.releasable || entry.released || entry.loadedAt.IsZero() {
+		if !entry.releasable || entry.released {
 			continue
 		}
 		if now.Sub(entry.loadedAt) < coverReleaseAfter {
+			pending = true
 			continue
 		}
 		entry.released = true
 		ready = append(ready, entry.bitmap)
 	}
+	settled := len(cc.loading) == 0 && !pending
+	trim := cc.trim
 	cc.mu.Unlock()
 	for _, bm := range ready {
 		bm.ReleasePixels()
+	}
+	if len(ready) > 0 && settled && trim != nil {
+		trim()
 	}
 }
 
