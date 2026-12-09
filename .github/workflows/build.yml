@@ -234,6 +234,9 @@ jobs:
         run: python scripts/ci-version.py
 
       - name: Build (MyGo) — exe + deb/rpm/PKGBUILD + tar.gz
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.MYGO_UPDATER_PRIVATE_KEY || '' }}
+          GH_TOKEN: ${{ github.token }}
         run: go tool mygo build -platform linux/${{ matrix.arch }}
 
       - name: List artifacts
@@ -271,6 +274,9 @@ jobs:
       # NSIS installer 只在 Windows runner 上自动生成（mygo/cmd/mygo/nsis.go:50）。
       - name: Build (MyGo) — exe + NSIS setup.exe
         shell: bash
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.MYGO_UPDATER_PRIVATE_KEY || '' }}
+          GH_TOKEN: ${{ github.token }}
         run: go tool mygo build -platform windows/${{ matrix.arch }}
 
       - name: List artifacts
@@ -317,6 +323,9 @@ jobs:
       # macOS 分发用 .dmg（MyGo 原生产出，文件名 slug-version-<arch>.dmg，
       # arch 即 amd64/arm64，与 CI/其它平台统一）；不出 .pkg。
       - name: Build (MyGo) — .app + .dmg
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.MYGO_UPDATER_PRIVATE_KEY || '' }}
+          GH_TOKEN: ${{ github.token }}
         run: go tool mygo build -platform darwin/${{ matrix.arch }} -sign -
 
       - name: List artifacts
@@ -390,6 +399,9 @@ jobs:
         run: python scripts/ci-version.py
 
       - name: Build (MyGo) — APK + AAB (arm64)
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.MYGO_UPDATER_PRIVATE_KEY || '' }}
+          GH_TOKEN: ${{ github.token }}
         run: go tool mygo build -platform android/arm64
 
       - name: List artifacts
@@ -422,6 +434,9 @@ jobs:
 
       # 无证书只构建模拟器包（ad hoc 签名）；真机 / App Store 需 Developer ID+描述文件。
       - name: Build (MyGo) — iOS simulator .app
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.MYGO_UPDATER_PRIVATE_KEY || '' }}
+          GH_TOKEN: ${{ github.token }}
         run: go tool mygo build -platform ios/simulator
 
       - name: Zip .app for release
@@ -496,6 +511,8 @@ jobs:
           # 目录名前缀去重。
           stage="$(mktemp -d)"
           declare -A seen
+          # update-<target>.json 是 MyGo 自更新清单，*.delta 是增量包；
+          # 两者必须与归档一起上传，否则已安装副本查不到更新。
           while IFS= read -r f; do
             base="$(basename "$f")"
             dir="$(basename "$(dirname "$f")")"
@@ -505,9 +522,9 @@ jobs:
           done < <(find release-assets -type f \
             \( -name '*.tar.gz' -o -name '*.deb' -o -name '*.rpm' \
                -o -name '*.dmg' -o -name '*.apk' -o -name '*.aab' -o -name '*.zip' \
-               -o -name '*setup*.exe' -o -name 'EchoMusicGo.exe' \) | sort)
+               -o -name '*setup*.exe' -o -name 'EchoMusicGo.exe' \
+               -o -name 'update-*.json' -o -name '*.delta' \) | sort)
           ls -la "$stage"
-          # 0.x 视为测试版：加 --prerelease（1.0 起不再加）。
-          pre=""
-          case "$TAG" in v0.*) pre="--prerelease";; esac
-          gh release create "$TAG" "$stage"/* --title "$TAG" $pre --generate-notes
+          # 0.x 也不标 --prerelease：MyGo updater 只把「最新正式版」当作更新源，
+          # 预发布版会被已安装副本跳过。
+          gh release create "$TAG" "$stage"/* --title "$TAG" --generate-notes

@@ -552,13 +552,13 @@ type shellSidebar struct {
 // shellCommand 收纳 Shell 中「Ctrl+K 命令面板。」领域的字段（匿名嵌入，s.field 访问不变）。
 type shellCommand struct {
 	// Ctrl+K 命令面板。
-	cmdOpen         bool
-	cmdQuery        string
-	cmdSelected     int
-	updateState     searchState
-	updateInfo      *UpdateInfo
-	updateErr       string
-	updateBusy      bool
+	cmdOpen     bool
+	cmdQuery    string
+	cmdSelected int
+	// autoUpdate/autoDownload 是设置页「更新」开关的显示值；每次渲染从
+	// deps.UpdateStatus 同步，用户改动经 deps.SetAuto* 落盘。
+	autoUpdate      bool
+	autoDownload    bool
 	closeToTray     bool
 	closePromptOpen bool
 	storageDir      string

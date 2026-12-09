@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	mygoupdater "github.com/egoist/mygo/plugins/updater"
 
 	"probe/api/playlist_sort"
 	"probe/api/playlist_update"
@@ -56,7 +57,6 @@ type appServices struct {
 	artist          *services.ArtistService
 	lyrics          *services.LyricsService
 	cloud           *services.CloudService
-	updateSvc       *services.UpdateService
 	auth            *services.AuthService
 	loginMethods    *services.LoginMethodsService
 	accountSecurity *services.AccountSecurityService
@@ -94,7 +94,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	account, asset := s.account, s.asset
 	cloudHistory, artistDirectory, songInfo := s.cloudHistory, s.artistDirectory, s.songInfo
 	commentWrite, favorite := s.commentWrite, s.favorite
-	album, artist, lyrics, cloud, updateSvc := s.album, s.artist, s.lyrics, s.cloud, s.updateSvc
+	album, artist, lyrics, cloud := s.album, s.artist, s.lyrics, s.cloud
 	auth, loginMethods, accountSecurity := s.auth, s.loginMethods, s.accountSecurity
 	toggleMini, toggleDesktopLyrics := h.toggleMini, h.toggleDesktopLyrics
 	showMain, quit := h.showMain, h.quit
@@ -108,6 +108,27 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	clearDesktopLyricHotspot := h.clearDesktopLyricHotspot
 	var reportMixID uint64
 	var reportDurMS uint64
+	// 更新相关 deps 只在 main 启用了 updater 插件后有值：测试直接调用
+	// buildShellDeps 时插件没启用，留空即可（设置页不显示更新项）。
+	var updateStatus func() appui.UpdateStatus
+	var checkUpdates func()
+	var setAutoUpdate, setAutoDownload func(bool) error
+	if updatePluginReady.Load() {
+		enabled := mygo.Updater.Enabled()
+		updateStatus = func() appui.UpdateStatus {
+			return appui.UpdateStatus{
+				Enabled:      enabled,
+				AutoCheck:    mygoupdater.AutomaticChecks(),
+				AutoDownload: mygoupdater.AutomaticDownloads(),
+				Available:    mygoupdater.AvailableVersion(),
+				LastCheck:    mygoupdater.LastCheck(),
+			}
+		}
+		checkUpdates = mygoupdater.CheckForUpdates
+		setAutoUpdate = func(on bool) error { mygoupdater.SetAutomaticChecks(on); return nil }
+		setAutoDownload = func(on bool) error { mygoupdater.SetAutomaticDownloads(on); return nil }
+	}
+
 	return appui.ShellDeps{
 		Search:     search,
 		SearchPage: searchPage,
@@ -1027,17 +1048,10 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				return nil
 			})
 		},
-		CheckUpdate: func(ctx context.Context) (*appui.UpdateInfo, error) {
-			info, err := updateSvc.Check(ctx)
-			if err != nil || info == nil {
-				return nil, err
-			}
-			return &appui.UpdateInfo{
-				Current: info.Current, Latest: info.Latest, PageURL: info.PageURL,
-				Notes: info.Notes, Available: info.Available,
-			}, nil
-		},
-		OpenExternal: func(url string) error { return mygo.Shell.OpenExternal(url) },
+		UpdateStatus:    updateStatus,
+		CheckUpdates:    checkUpdates,
+		SetAutoUpdate:   setAutoUpdate,
+		SetAutoDownload: setAutoDownload,
 		StorageInfo: func() (string, string) {
 			return st.Dir(), filepath.Join(st.Dir(), store.LibraryFileName)
 		},

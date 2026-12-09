@@ -20,5 +20,9 @@
       "rpm",
       "pkgbuild"
     ]
+  },
+  "updates": {
+    "publicKey": "WOeqGBHkNmDYgtvcHYClWslENJPllZcuQwcbDZnMLPQ=",
+    "github": "rinnki-L/EchoMusicGo"
   }
 }

@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater/native"
 
 	appui "probe/ui"
 )
@@ -52,6 +53,11 @@ func (w *windowRegistry) update(fn func()) {
 }
 
 var mainWin atomic.Pointer[mygo.Window]
+
+// updatePluginReady 在 main 里 mygo.Use(native.Plugin) 之后置位。buildShellDeps
+// 也被单元测试直接调用（TestCloseChoiceWiring），那时插件没启用，插件的
+// 包级函数会 panic；接线层据此把更新相关 deps 留空。
+var updatePluginReady atomic.Bool
 
 // quitting 标记「已经在退出」：此后主窗的 OnClose 不再拦截，让默认动作
 // 销毁窗口；退出被取消时（OnQuitCanceled）复位，否则以后关窗就再也留不住。
@@ -112,6 +118,13 @@ func mainWindowOptions(content mygo.Content) mygo.WindowOptions {
 }
 
 func main() {
+	// 自更新交给 MyGo 的 updater 插件（native.UI 窗口）：启动 10 秒后与每
+	// 24 小时查一次 GitHub Releases 的签名清单，下载、校验、替换后重启。
+	// 签名公钥进 mygo.json 的 updates，私钥只在 CI（CI 用 -ldflags 把 feed
+	// 与公钥编进二进制）；开发构建与包管理器安装的副本 Enabled=false，插件
+	// 只说明原因，不后台检查。设置页另有状态与开关（ui/update.go）。
+	mygo.Use(native.Plugin)
+	updatePluginReady.Store(true)
 	// 常驻内存策略：封面位图首帧后释放 CPU 像素（ui/cover.go），常驻堆只剩
 	// 小对象；这里把 GC 目标收到 1.5×live，并用 96 MiB 软上限兜底。两者只改
 	// 回收时机，不改任何渲染结果；窗口藏到托盘/最小化时另有一次 FreeOSMemory。

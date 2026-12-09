@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
 	mygoui "github.com/egoist/mygo/ui"
 
 	"probe/services"
@@ -648,6 +649,16 @@ func (d *desktop) whenReady() {
 	// 通过 ShellDeps.ApplyGlobalShortcuts 回到这里重注册。
 	d.app.ReapplyGlobalShortcuts()
 
+	// 后台检查完成或用户在更新窗里回答后，刷新设置页的「可用版本 / 上次
+	// 检查 / 自动下载」；回调按插件约定跑在主线程，但窗口可能还没建好
+	// （Tester/无窗口），仍走 wins.update 的统一入口。
+	updater.OnChange(func() {
+		d.svc.updater(func() { d.app.RefreshUpdateStatus() })
+	})
+	updater.OnInstalled(func() {
+		log.Printf("更新已安装，重启后运行新版本")
+	})
+
 	// 有监听器时 MyGo 不再在「最后一个窗口关闭」时自动退出
 	// （app.go:343-352）：迷你窗/歌词窗是顶层窗，主窗关掉后
 	// len(Windows()) 可能非 0，但用户要的是进程留着；没有监听器
@@ -725,6 +736,8 @@ func (d *desktop) trayMenu() []*mygo.MenuItem {
 		{ID: "mini", Label: "迷你播放器", Click: func(*mygo.MenuItem, *mygo.Window) { d.toggleMini() }},
 		{ID: "lyrics", Label: "打开/关闭桌面歌词", Click: func(*mygo.MenuItem, *mygo.Window) { d.toggleDesktopLyrics() }},
 		{ID: "lyriclock", Label: d.lyricLockLabel(), Click: func(*mygo.MenuItem, *mygo.Window) { d.toggleLyricLock() }},
+		{Type: mygo.MenuItemSeparator},
+		{ID: "update", Label: "检查更新…", Click: func(*mygo.MenuItem, *mygo.Window) { updater.CheckForUpdates() }},
 		{Type: mygo.MenuItemSeparator},
 		{ID: "quit", Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) { d.quit() }},
 	}

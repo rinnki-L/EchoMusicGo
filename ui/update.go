@@ -1,93 +1,131 @@
 package ui
 
-// 设置页的「检查更新」：调用注入的 CheckUpdate（services.UpdateService 适配），
-// 显示当前/最新版本；有更新时给「打开下载页」。不做自动安装。
+// 设置页的「更新」：显示 MyGo updater 插件的状态（是否可自更新、自动检查/
+// 自动下载开关、上次检查、可用版本），按钮打开插件自己的原生更新窗。
+// 真正的检查、下载、校验、替换与重启都在插件里；这里只读状态和写偏好。
 
 import (
-	"context"
 	"log"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// UpdateInfo 是一次更新检查的界面 view model。
-type UpdateInfo struct {
-	Current   string
-	Latest    string
-	PageURL   string
-	Notes     string
-	Available bool
+// UpdateStatus 是更新状态的一次快照（接线层从 MyGo updater 插件读取）。
+type UpdateStatus struct {
+	// Enabled 为 false 表示这份副本不能自更新：开发构建，或由系统包
+	// 管理器安装（deb/rpm），更新跟随包管理器。
+	Enabled      bool
+	AutoCheck    bool
+	AutoDownload bool
+	// Available 是上次检查发现的新版本号；空串表示没有（或已跳过）。
+	Available string
+	// LastCheck 是上次成功检查的时间；零值表示还没检查过。
+	LastCheck time.Time
 }
 
-func (s *Shell) checkUpdate() {
-	if s.updateBusy {
+// RefreshUpdateStatus 由接线层在更新状态变化后调用：后台检查完成、用户在
+// 更新窗里回答（安装/稍后/跳过）或改了「自动下载」。只触发设置页重绘。
+func (s *Shell) RefreshUpdateStatus() { s.refresh() }
+
+func (s *Shell) updateSection(c *ui.Context, k *settingsKit) {
+	if s.deps.UpdateStatus == nil && s.deps.CheckUpdates == nil {
 		return
 	}
-	if s.deps.CheckUpdate == nil {
-		s.updateState = stateUnavailable
-		s.updateErr = "未接入更新检查"
+	var st UpdateStatus
+	if s.deps.UpdateStatus != nil {
+		st = s.deps.UpdateStatus()
+	}
+	// 开关显示以插件里落盘的偏好为准：每帧同步一次，用户在更新窗里勾选
+	// 「自动下载」后回到设置页也能看到。
+	s.autoUpdate = st.AutoCheck
+	s.autoDownload = st.AutoDownload
+
+	k.group(c, "更新", func() {
+		k.row(c, "自动检查更新", "", func() {
+			cb := ui.Checkbox(c, &s.autoUpdate, "启动后与每 24 小时查询 GitHub Releases")
+			if cb.Changed() {
+				s.setAutoUpdate(s.autoUpdate)
+			}
+		})
+		if st.Enabled {
+			k.row(c, "自动下载并安装", "", func() {
+				cb := ui.Checkbox(c, &s.autoDownload, "后台发现新版本时直接下载，下次启动生效")
+				if cb.Changed() {
+					s.setAutoDownload(s.autoDownload)
+				}
+			})
+		}
+		if st.Available != "" {
+			k.row(c, "可用版本", "v"+st.Available+" 已发布", func() {
+				if pillButton(c, nil, "查看更新", k.t.SurfaceHover, k.t.Text).Clicked() {
+					s.openUpdateWindow()
+				}
+			})
+		}
+		k.row(c, "检查更新", updateLastCheckText(st.LastCheck), func() {
+			if primaryButton(c, "立即检查").Clicked() {
+				s.openUpdateWindow()
+			}
+		})
+		if !st.Enabled {
+			ui.Text(c, "当前副本不能自更新：开发构建或由系统包管理器安装，更新跟随包管理器。").
+				TextColor(k.t.TextMuted).FontSize(CaptionSize).Wrap().
+				Margin(4, 20, 12, 20)
+		}
+	})
+}
+
+// openUpdateWindow 打开插件自己的原生更新窗；开发构建/包管理器副本里，
+// 窗口会直接说明为什么不能更新。
+func (s *Shell) openUpdateWindow() {
+	if s.deps.CheckUpdates == nil {
+		s.notice = "未接入更新检查"
 		s.refresh()
 		return
 	}
-	fetch := s.deps.CheckUpdate
-	s.updateBusy = true
-	s.updateState = stateLoading
-	s.updateErr = ""
-	s.refresh()
-	go func() {
-		info, err := fetch(context.Background())
-		s.update(func() {
-			s.updateBusy = false
-			if err != nil {
-				log.Printf("ui: 更新检查失败: %v", err)
-				s.updateState = stateError
-				s.updateErr = briefReason(err)
-				s.refresh()
-				return
-			}
-			s.updateInfo = info
-			s.updateState = stateLoaded
-			s.refresh()
-		})
-	}()
+	s.deps.CheckUpdates()
 }
 
-func (s *Shell) updateSection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		cloudySectionTitle(c, "检查更新")
-		ui.Text(c, "从 GitHub Releases 查询最新版本；有更新时打开下载页手动安装（不自动替换程序）。").
-			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-		if s.deps.CheckUpdate == nil {
-			ui.Text(c, "未接入更新检查").TextColor(t.TextMuted).FontSize(CaptionSize)
-			return
-		}
-		if s.updateBusy {
-			ui.Text(c, "检查中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-		} else if pillButton(c, nil, "检查更新", c.Theme().SurfaceHover, c.Theme().Text).Clicked() {
-			s.checkUpdate()
-		}
-		if s.updateState == stateError && s.updateErr != "" {
-			ui.Text(c, "检查失败："+s.updateErr).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-		}
-		if s.updateInfo != nil {
-			info := s.updateInfo
-			ui.Text(c, "当前版本 v"+info.Current+" · 最新 v"+info.Latest).
-				TextColor(t.TextMuted).FontSize(CaptionSize)
-			if info.Available {
-				ui.Row(c).Gap(8).Children(func() {
-					ui.Text(c, "发现新版本").FontSize(CaptionSize)
-					if s.deps.OpenExternal != nil && info.PageURL != "" {
-						if primaryButton(c, "打开下载页").Clicked() {
-							if err := s.deps.OpenExternal(info.PageURL); err != nil {
-								s.notice = "打开下载页失败：" + briefReason(err)
-								s.refresh()
-							}
-						}
-					}
-				})
-			} else {
-				ui.Text(c, "已是最新版本").TextColor(t.TextMuted).FontSize(CaptionSize)
-			}
-		}
-	})
+func (s *Shell) setAutoUpdate(on bool) {
+	if s.deps.SetAutoUpdate == nil {
+		s.notice = "未接入更新服务：开关只在本次运行生效"
+		return
+	}
+	if err := s.deps.SetAutoUpdate(on); err != nil {
+		log.Printf("ui: 保存自动检查更新失败: %v", err)
+		s.autoUpdate = !on
+		s.notice = "保存「自动检查更新」失败：" + briefReason(err)
+		return
+	}
+	if on {
+		s.notice = "已开启自动检查更新"
+	} else {
+		s.notice = "已关闭自动检查更新"
+	}
+}
+
+func (s *Shell) setAutoDownload(on bool) {
+	if s.deps.SetAutoDownload == nil {
+		s.notice = "未接入更新服务：开关只在本次运行生效"
+		return
+	}
+	if err := s.deps.SetAutoDownload(on); err != nil {
+		log.Printf("ui: 保存自动下载更新失败: %v", err)
+		s.autoDownload = !on
+		s.notice = "保存「自动下载并安装」失败：" + briefReason(err)
+		return
+	}
+	if on {
+		s.notice = "已开启自动下载：后台发现新版本会直接安装，下次启动生效"
+	} else {
+		s.notice = "已关闭自动下载"
+	}
+}
+
+func updateLastCheckText(t time.Time) string {
+	if t.IsZero() {
+		return "还没有检查过"
+	}
+	return "上次检查 " + t.Local().Format("2006-01-02 15:04")
 }

@@ -75,13 +75,14 @@ bash scripts/coverage-gate.sh /tmp/test.out
 bash scripts/coverage-gate.sh --suggest /tmp/test.out   # 只打印建议
 bash scripts/ci-stats.sh
 go tool mygo vet .            # 比 go vet 多 native UI 生命周期检查
-go tool mygo build -platform linux/amd64   # 产物在 build/
+go tool mygo build -platform linux/amd64   # 产物在 build/；正式 tag 由 CI 注入签名私钥
 go tool mygo dev              # 真窗口 + live reload
 go run ./tools/livecheck -smoke   # 真机冒烟，需登录态
 ```
 
 - `go tool mygo vet` 只接受一个 app 目录（`.`），不能传 `./...`。
 - `staticcheck` 不在本地装、不当提交前必跑项：CI `verify` 的 staticcheck 步负责（`SA*` + `U1000`，版本见 `.github/workflows/build.yml` 的 `STATICCHECK_VERSION`）。所以本地自查看不到 staticcheck 告警，靠 CI 兜底；确需本地复现时临时 `GOBIN=/tmp/scbin go install honnef.co/go/tools/cmd/staticcheck@v0.8.2`，用完即可丢弃。
+- 正式发版的签名更新：`mygo.json` 的 `updates` 存签名公钥与仓库，私钥只放 CI secret `MYGO_UPDATER_PRIVATE_KEY`（`startsWith(github.ref, 'refs/tags/v')` 才注入）；本地无 key 只出 Linux 归档。发 tag 前必须在 `CHANGELOG.md` 写 `## <version>` 一节，否则该 tag 的发版构建失败。
 - `go build -tags e2e` 才链入 `main_e2e.go` 的 automation 插件，用法/边界见 `tools/e2e/README.md`。
 - 单测 HTTP 端点走 loopback 代理，不等于线上形态；真网结论以 `tools/livecheck` 为准（需登录态/签名）。`tools/livecheck` 无确定性离线断言，豁免理由见 `docs/architecture/14-testing.md`。
 
@@ -114,6 +115,7 @@ go run ./tools/livecheck -smoke   # 真机冒烟，需登录态
 - **文档与注释**：`docs/architecture/` 现存 01/02/03/05/09/11/14；`04` 的「最小对照面 + API_BASELINE 机制」已并入 `01 §8`，`06`/`12`/`13` 删除（一次性计划 / UI 规格流水 / 审计报告）。纯溯源注释收敛到「每包只留一行上游出处」，带行号的 A 档出处（135 行）未动。
 - **性能方向**（数字见对应 commit body，本文不抄微秒数）：`jsonutil` 字段表按 `reflect.Type` 缓存；分析页标签/chips 缓存与提示框惰性构建；歌词热点窗脏检查 + 交替动画行宽缓存；存档（偏好/队列等）紧凑化并在内容未变时跳过写；封面小图用 `DecodeBitmap` 建、首帧后释放 CPU 像素只留纹理（`ui/cover.go`），一波封面全部释放完时归还空闲页，下载/解码并发限 6，GC 目标 50% + 96 MiB 软上限 + 最小化/藏托盘时 `FreeOSMemory`（`main.go`、`window.go`），资料库页缓存 1 MiB 且单连接（`store/library.go`）。
 - **已真机验证**（KDE Wayland）：Cloudy 首页/侧栏/播放栏/歌曲行/菜单/对话框/toast；Cloudy 动效 7 项（计数滚动、内容卡入场、底色渐变、分段胶囊滑行、切页推入、条目错峰、播放页 morph + 歌词行聚焦）真窗截图；Now Playing 五页签/八景 GPU 截图；列表多选（歌单/专辑/搜索/每日推荐/曲目详情/最近播放/歌手歌曲）、歌单选择、自建歌单拖拽；队列抽屉/待播清单/清空/下一首插入；桌面歌词 layer-shell 置顶（主窗最小化后仍在全屏窗口上方）、静止/悬停两态工具条、四边四角缩放并落盘（真拖右/左边缘与左上角，左/上边同时改位置）、锁定后歌词窗整窗 OS 指针穿透到下层窗口（隐藏态点歌词仍穿透）、常驻 44×44 小锁悬停显现并点击解锁、液态玻璃透明度滑杆 0/100 深浅实测跟随、托盘/`Ctrl+Alt+L`/设置页三处解锁、账户菜单只在主窗一份（歌词窗不泄漏）、启动恢复后按空格/播放键起播、设置页尺寸重置（Wayland 走落盘重建）、应用内首次关窗询问框、后台全局快捷键（2026-12-03 在 KDE Wayland 曾用虚拟键盘实际按键触发并恢复主窗；现这台机器上 Portal 不分配按键，日志出现 `the desktop bound no keys to …`，见下条「仍待验」）。只读 livecheck 链路曾用真实登录态跑通（登录态不进 git/日志）。
+- **更新**：MyGo updater 插件（native UI 更新窗）接管后台检查/下载/签名校验/安装/重启；`mygo.json` 的 `updates` 带公钥与 GitHub 仓库，私钥只在 CI。设置页与托盘给手动检查、自动检查/自动下载开关、可用版本与上次检查；包管理器安装的副本 `Enabled=false`。0.x release 不再标 prerelease（否则已装副本跳过）。**完整跨版本链路待真机验。**
 - **仍待验 / 已知缺口**：会改账号数据的操作（红心写默认收藏歌单、评论发/回复/删、批量收藏/移出/加入歌单）需用户在场真网手验；头像上传依赖的外部 BSS 传输未接入（返回 `KindUnsupported`）；任务中心明确不做，歌词皮肤已做（设置页「歌词皮肤」五档，只改歌词高亮与桌面歌词配色）；MV/视频已决定不做（2026-12-05 整体移除）；常驻 44×44 小锁窗在 X11/Windows/macOS 未真验（只验 Linux KDE Wayland）；托盘菜单解锁项只有 DBusMenu 数据与点击实测，没有系统托盘菜单截图（全屏窗口下托盘面板自动隐藏）；桌面歌词副行规则已就位，但酷狗歌词服务未提供译文，「有翻译也显示下一行」目前没有真实数据可验；KDE Wayland 下全局快捷键可能绑不上（日志会出 `the desktop bound no keys to …`），锁定桌面歌词等操作有托盘/设置页兜底；Windows/macOS/X11 的全局键本机未验证，代码路径不依赖 Wayland 专有特性；只验 Linux（KDE Wayland），Windows/macOS 与 X11 不主动验证，按 issue 修。
 
 ## 本地文档

@@ -302,10 +302,14 @@ type ShellDeps struct {
 	Quality func() (string, error)
 	// SetQuality 写默认音质；下一次取址生效。
 	SetQuality func(string) error
-	// CheckUpdate 查询 GitHub Releases 最新版本（services.UpdateService.Check 适配）。
-	CheckUpdate func(ctx context.Context) (*UpdateInfo, error)
-	// OpenExternal 用系统默认程序打开 URL（下载页）。
-	OpenExternal func(url string) error
+	// UpdateStatus 读更新状态（MyGo updater 插件适配）；nil 时设置页不显示更新项。
+	UpdateStatus func() UpdateStatus
+	// CheckUpdates 打开插件自己的更新窗（用户主动检查）。开发和包管理器
+	// 副本里窗口只说明不能自更新的原因。
+	CheckUpdates func()
+	// SetAutoUpdate / SetAutoDownload 写「自动检查」「自动下载」偏好。
+	SetAutoUpdate   func(bool) error
+	SetAutoDownload func(bool) error
 	// StorageInfo 返回只读展示用的存储目录与资料库文件路径；可为 nil。
 	StorageInfo func() (dir string, library string)
 	// GlobalShortcuts 返回已注册的全局快捷键及其冲突状态（设置页展示）；可为 nil。

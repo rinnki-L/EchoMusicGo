@@ -126,7 +126,6 @@ probe/domain 68.5
 probe/domain/jsonutil 76.9
 probe/internal/diag 71.1
 probe/internal/opencc 90.4
-probe/internal/updater 85.9
 probe/internal/version 77.0
 probe/player 69.5
 probe/services 75.5

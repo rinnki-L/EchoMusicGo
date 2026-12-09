@@ -85,7 +85,6 @@ func newAppServices() (*appServices, func()) {
 	s.favorite = services.NewFavoriteService(s.library, s.playlistWrite)
 	s.loginMethods = services.NewLoginMethods(st, client)
 	s.commentWrite = services.NewCommentWrite(st, client)
-	s.updateSvc = services.NewUpdate()
 	s.cloud = services.NewCloud(st, client)
 	// 无入口端点接线的服务层：账号资料 / 云端历史 / 歌手分类 / 歌曲资料。
 	s.account = services.NewAccount(st, client)

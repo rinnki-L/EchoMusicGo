@@ -108,7 +108,7 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			// 追加在末尾不会把托盘/窗口开关挤出可视区。
 			s.privacySection(c, k)
 			s.diagnosticsSection(c, k)
-			s.updateSection(c, c.Theme())
+			s.updateSection(c, k)
 			k.group(c, "关于", func() { s.aboutSection(c, k) })
 		})
 	})
