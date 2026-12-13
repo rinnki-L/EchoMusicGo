@@ -300,10 +300,10 @@ func (s *Shell) loginOverlay(c *ui.Context) {
 					})
 				})
 			} else if s.loginQR != nil {
-				ui.Image(c, s.loginQR).Width(220).Height(220).Fit(ui.Contain)
+				ui.Image(c, s.loginQR).Width(220).Height(220).Fit(ui.Contain).AlignSelf(ui.Center)
 			} else {
 				ui.Box(c).Width(220).Height(220).Background(t.Surface).
-					Radius(CardRadius).Center().Children(func() {
+					Radius(CardRadius).Center().AlignSelf(ui.Center).Children(func() {
 					ui.Text(c, "二维码准备中…").TextColor(t.TextMuted)
 				})
 			}

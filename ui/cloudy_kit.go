@@ -112,11 +112,12 @@ func cloudySegmentedNamed(c *ui.Context, name string, selected *int, labels ...s
 		capFill = capsule.Mix(ui.Hex("#ffffff"), 0.20*lift)
 	}
 	parts.Track.Height(height).Padding(inset).Radius(999).Background(track).
+		AlignSelf(ui.Center).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			if capW <= 0 {
 				return
 			}
-			x := capX
+			x := r.X + capX
 			y := r.Y + inset - 2*lift
 			h := r.H - 2*inset + 2*lift
 			rect := ui.Rect{X: x, Y: y, W: capW, H: h}

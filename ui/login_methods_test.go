@@ -24,6 +24,14 @@ func TestLoginOverlayShowsMethodSwitch(t *testing.T) {
 			t.Fatalf("登录遮罩应显示方式切换项 %q", label)
 		}
 	}
+	// 二维码占位块应居中：960 宽时卡片中心是 480。
+	r, ok := tt.Find("二维码准备中…")
+	if !ok {
+		t.Fatal("找不到二维码占位块")
+	}
+	if center := r.X + r.W/2; npAbs32(center-480) > 1 {
+		t.Fatalf("二维码没有居中：center=%.1f，want 480", center)
+	}
 }
 
 func TestSwitchToQQUnavailable(t *testing.T) {

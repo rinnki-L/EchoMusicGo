@@ -39,6 +39,32 @@ func TestCloudySegmentedSelection(t *testing.T) {
 	}
 }
 
+// TestSegmentedCapsuleStaysInTrack：选中胶囊必须在轨道内、对准当前分段；
+// 曾经按轨道局部坐标直接画，整块白色胶囊漂到窗口左边缘。
+func TestSegmentedCapsuleStaysInTrack(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	sel := 1
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		s.applyTheme(c)
+		ui.Box(c).Fill().Background(ui.Hex("#141416")).Padding(20).Children(func() {
+			cloudySegmentedNamed(c, "seg", &sel, "AAAA", "BBBB", "CCCC")
+		})
+	}, 480, 160, ui.TesterOptions{Dark: true})
+
+	tt.Frame()
+	r, ok := tt.Find("BBBB")
+	if !ok {
+		t.Fatal("找不到第二个分段")
+	}
+	img := tt.Image()
+	y := int(r.Y + r.H/2)
+	for _, x := range []int{int(r.X) + 2, int(r.X+r.W) - 2} {
+		if img.RGBAAt(x, y).R < 50 {
+			t.Fatalf("胶囊没有覆盖选中分段：x=%d y=%d 是轨道底色", x, y)
+		}
+	}
+}
+
 // TestScrollEdgeFadesBottom：滚动区底部的 ScrollEdge 应把内容渐隐到背景，
 // 同时仍让底层按钮可点（PassThrough，不拦指针）。
 func TestScrollEdgeFadesBottom(t *testing.T) {
