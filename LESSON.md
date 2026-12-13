@@ -283,6 +283,12 @@
 **怎么断**：把 Tester 的视图收敛到被测那一块——只渲染 `s.npLyricColumn`（600×600，带深底），不建整页；`lyricDimAt` 等在窄视图里过渡更快，半程采样点由 150ms 调到 50ms（断言不变）。降到约 14 秒（本机负载 70 时），反证：把 `lyricDimAt` 的默认值改回 1.0（不变淡），测试立刻 FAIL，仍能抓回归。
 （2026-12-08 `-race` 实测；`ui/motion_transition_test.go`、`ui/lyrics_scroll_test.go` 的既有 `npLyricColumn` 视图写法）
 
+### `Draw` 回调按窗口绝对坐标画，别把轨道局部坐标直接交给 Painter　复发：✕（2026-12-13）
+**现象**：登录遮罩顶部的「酷狗二维码 / QQ / 微信」分段控件，白色选中胶囊不在选项上，而是整块漂到窗口最左边（x≈3..288），盖在左侧栏上。
+**为什么**：`cloudySegmentedNamed` 在 `Draw(func(p *ui.Painter, r ui.Rect))` 里用 `x := capX`（`3 + 选中下标*段宽`，轨道局部坐标）直接 `p.Fill`。MyGo v0.11.1 的 `Draw` 回调用窗口 DIP 绝对坐标，`r` 是元素自己的绝对矩形，Painter 不按元素原点平移；纵向写了 `r.Y+inset` 所以看起来只错在横向。
+**怎么断**：回调里所有落笔坐标先加 `r.X`/`r.Y`（`x := r.X + capX`）；`Shadow` 跟着同一个 `rect` 走。回归测试 `TestSegmentedCapsuleStaysInTrack` 在暗色轨道上检查选中分段两端像素是不是胶囊色，横向错位会直接失败。登录卡片的二维码图/占位块另需 `AlignSelf(ui.Center)`，Column 默认不居中固定宽度子元素。
+（依 MyGo v0.11.1 `ui/element.go:2370-2375` 的 Draw 文档与 `ui/paint.go` 的绝对矩形绘制；2026-12-13 用户真窗反馈）
+
 ---
 
 ## 六、工程与仓库卫生
