@@ -332,11 +332,17 @@ jobs:
         # macOS 自带 BSD find，不支持 -printf，用 ls 代替。
         run: ls -1 build/darwin-${{ matrix.arch }}
 
-      # 只分发 .dmg；.app 是中间产物，不作为独立发布物。
+      # .app 是中间产物，不作为独立发布物；但自更新要的签名归档
+      # （*-darwin-<arch>.tar.gz）与清单（update-darwin-<arch>.json）必须
+      # 一起进 artifact，否则 release job 找不到它们，macOS 副本查不到更新
+      # （见 v0.2.1 的发布记录：只传了 *.dmg）。
       - uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.arch }}
-          path: build/darwin-${{ matrix.arch }}/*.dmg
+          path: |
+            build/darwin-${{ matrix.arch }}/*.dmg
+            build/darwin-${{ matrix.arch }}/*.tar.gz
+            build/darwin-${{ matrix.arch }}/update-*.json
           if-no-files-found: error
           retention-days: 7
 
