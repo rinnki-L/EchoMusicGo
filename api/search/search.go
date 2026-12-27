@@ -451,18 +451,23 @@ func (f wireFacts) privilege(fallback *uint32) *uint32 {
 	return fallback
 }
 
-// wireSong 对齐 search.rs:388-425。
+// wireSong 对齐 search.rs:388-452（含 OriSongName/Suffix/Auxiliary/TagContent/TagDetails）。
 type wireSong struct {
-	AudioID    *uint64      `json:"Audioid"`
-	ID         string       `json:"MixSongID"`
-	Hash       string       `json:"FileHash"`
-	Title      string       `json:"SongName"`
-	Singers    []wireSinger `json:"Singers"`
-	AlbumID    string       `json:"AlbumID"`
-	AlbumTitle string       `json:"AlbumName"`
-	Duration   *uint64      `json:"Duration"`
-	Image      string       `json:"Image"`
-	Privilege  *uint32      `json:"Privilege"`
+	AudioID       *uint64      `json:"Audioid"`
+	ID            string       `json:"MixSongID"`
+	Hash          string       `json:"FileHash"`
+	Title         string       `json:"SongName"`
+	Singers       []wireSinger `json:"Singers"`
+	AlbumID       string       `json:"AlbumID"`
+	AlbumTitle    string       `json:"AlbumName"`
+	Duration      *uint64      `json:"Duration"`
+	Image         string       `json:"Image"`
+	Privilege     *uint32      `json:"Privilege"`
+	OriginalTitle string       `json:"OriSongName"`
+	Suffix        string       `json:"Suffix"`
+	Auxiliary     string       `json:"Auxiliary"`
+	TagContent    string       `json:"TagContent"`
+	TagDetails    any          `json:"TagDetails"`
 	wireFacts
 }
 
@@ -474,14 +479,48 @@ func convertSongRow(row any) (domain.SearchSong, *apierr.ApiError) {
 	original := s.IsOriginal
 	privilege := s.privilege(s.Privilege)
 	metadata := s.intoMetadata()
-	albumTitle := s.AlbumTitle
+
+	// 对齐 search.rs:567-618：canonical title 与展示 title 分开。
+	canonicalTitle := parseSearchText(s.Title)
+	presentationTitle := canonicalTitle
+	if strings.TrimSpace(s.OriginalTitle) != "" {
+		presentationTitle = parseSearchText(s.OriginalTitle)
+	}
+	suffix := parseSearchText(s.Suffix)
+	if suffix.Text != "" && strings.HasSuffix(presentationTitle.Text, suffix.Text) {
+		suffix = domain.Text{Highlights: []domain.Range{}}
+	}
+	artistTexts := make([]domain.Text, 0, len(s.Singers))
+	artistRefs := make([]domain.ArtistRef, 0, len(s.Singers))
+	for _, singer := range s.Singers {
+		parsed := parseSearchText(singer.Name)
+		artistTexts = append(artistTexts, parsed)
+		artistRefs = append(artistRefs, domain.ArtistRef{ID: singer.ID, Name: parsed.Text})
+	}
+	album := parseSearchText(s.AlbumTitle)
+	tagDetails := json.RawMessage("null")
+	if s.TagDetails != nil {
+		if b, err := json.Marshal(s.TagDetails); err == nil {
+			tagDetails = b
+		}
+	}
+	albumTitle := album.Text
 	return domain.SearchSong{
+		SearchPresentation: domain.SongPresentation{
+			Title:      presentationTitle,
+			Suffix:     suffix,
+			Auxiliary:  parseSearchText(s.Auxiliary),
+			Artists:    artistTexts,
+			Album:      album,
+			TagContent: s.TagContent,
+			TagDetails: tagDetails,
+		},
 		AudioID: s.AudioID,
 		SongSummary: domain.SongSummary{
 			ID:         s.ID,
 			Hash:       s.Hash,
-			Title:      s.Title,
-			Artists:    artists(s.Singers),
+			Title:      canonicalTitle.Text,
+			Artists:    artistRefs,
 			AlbumID:    s.AlbumID,
 			AlbumTitle: &albumTitle,
 			DurationMS: milliseconds(s.Duration),
