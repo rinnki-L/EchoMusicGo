@@ -15,7 +15,7 @@
 ## 谁的判断优先
 
 1. 当前源码、`go.mod`、上游 `470c938`。
-2. `docs/architecture/`（01 架构 / 02 端点模板 / 03 清单 / 05 规范 / 09 手验 / 11 Cloudy 取舍 / 14 测试 / 15 插件）。
+2. `docs/architecture/`（01 架构 / 02 端点模板 / 03 清单 / 05 规范 / 09 手验 / 11 Cloudy 取舍 / 14 测试）。
 3. `LESSON.md`。
 4. 仓库外备份 `/home/rinnki/项目/EchoMusicGo-devdocs-backup/`（历史参考；与源码冲突按源码）。
 
@@ -123,11 +123,10 @@ go run ./tools/livecheck -smoke   # 真机冒烟，需登录态
   - 传输 / 多账号（t6b，资料库 schema v4）：多账号切换 / 删除（`ui/accounts_multi.go`）、备份导出 / 导入（`ui/backup.go`）、听歌偏好 / 去重（`ui/preference.go`）、听歌排行 / 云历史（`ui/youth_history.go` / `cloudhistory.go`）、分块音频磁盘缓存（`player/diskcache.go`）、播放地址域名亲和优选；云盘上传入口已做但 `CloudUploadSupported()=false`（BSS 直传未接入，UI 显示「当前版本不支持」）。
   - 资料推荐增强（t6a）：artist_info/author/memory(+listened)/song_hotword(+songs)、song_exponent(+rank/trend)/play_page_related、album_audios/longaudio_album_detail、everyday_history/more；UI 歌手页资料章节 / 合作歌手 / 听歌足迹 / 热词找歌、歌曲资料页音乐指数与趋势、首页概念场景切换与推荐流。
   - MV / 视频、任务中心、社交、投屏的现状见「仍待验 / 已知缺口」及上文相关条（MV 7 端点 + `ui/mv.go`）。
-- **W4 插件生态（fix/w4-plugin，2026-12-27）**：① 清单新增 `dependencies` / `optionalDependencies` / `conflicts` / `loadAfter` / `loadBefore` / `capabilities` / `platforms`，依赖值用空格分隔版本约束（`>=1.0.0 <2.0.0`，fail closed）；未知能力/平台/字段直接拒绝。② `plugin/dependency.go` 依赖图解析 + 拓扑排序：安装预检必需依赖/版本/冲突/依赖环，启用时要求依赖已启用，可选依赖缺失放行；被依赖插件禁止停用/卸载，`ActiveEntries()` 按依赖序聚合。③ `plugin/install.go` 安装事务：root 内暂存 → 源/副本 SHA-256 比对 + 严格重读清单 → 同文件系统 `os.Rename` 原子发布，失败只清暂存，启动清理 `.install-*`。④ `plugin/storage.go` 每插件 `.data/<id>/values.json` KV（Get/Set/SetRaw/Delete/Keys/Clear，单值 64 KiB/总量 1 MiB，0600 原子写），`Manager.Data` 要求启用且授权新增 `storage` 权限；受控子进程得 `ECHO_PLUGIN_DATA`。⑤ **能力边界：插件为声明式扩展，不提供上游 QML 级自绘 SDK**（MyGo 无 QML/webview，子进程不能画宿主窗口，场景图 DSL 风险高），清单未知渲染字段直接拒绝。⑥ **插件市场不做**（无服务端：目录/托管/签名/撤销/审核），界面不放入口。真机项见 09 §10.5。源码细节见 `docs/architecture/15-plugins.md`。
 - **W3 音频/投屏细化（fix/w3-audio，2026-12-27）**：真机待验项记入 09 §10.18（未验不冒充）。要点：① 淡变引擎 `player/transition.go`（等功率 sin/线性 + 可配置 0–12s，`SetCrossfade`）——**单解码边界淡入/淡出，不做两轨交叠混音**（续播契约在曲末才解析下一首），设置页「播放」组加时长/曲线；② 音量归一化 `player/normalize.go`（`loudMeter` 实时测 LUFS，积累约 3s 定一次增益；整链 d→eq→tap→norm→impulse→gain，`SetNormalization`），仅前 3 秒估算非离线 ReplayGain，设置页末尾「音量归一化」；③ 音效卷积 `player/impulse.go`（RIFF/WAVE IR + 均匀分块 OLA 纯 Go FFT，卷积正确性由与朴素时域卷积逐样本比对钉住；`SetImpulse/LoadImpulse`，同一条 d→eq→tap→norm→impulse→gain 链），音效广场「试听/应用↔关闭」+ 干湿比，**VPF 闭源参数包显式不支持**；④ 投屏边缘 `cast`（pollOnce `detectLoopRestart` 回卷续播、连接时 best-effort `GetProtocolInfo`、`CastService` 音量 60ms 去抖、relay 401/403/410 触发 `doReload` 重新取址+Load）；⑤ 音频输出设备：**MyGo v0.11.1 不暴露设备枚举/切换**（仅系统默认输出），设置页「音频输出」只读标注，非缺陷非待验。
 - **UI**：复用 Cloudy 设计系统，不再追求 EchoMusicNext QML 像素级对齐。默认页「为你推荐」（台历 deck + 今日推荐 + 官方榜单 + 新歌/新碟/风格/编辑精选）；左侧栏固定入口 + 可折叠歌单 + 账号菜单；`Ctrl+K` 命令面板；Now Playing 五页签（歌词/律动/分析/待播清单/选歌；分析页按 Cloudy 固定构图：旋转唱片、频谱+频率刻度、瀑布、响度、四路电平、十二项读数、悬停提示；待播清单按 Cloudy ui_queue.go：计数表头/添加歌单/空队列歌单/两行歌曲行；选歌页按 Cloudy ui_wall.go：任意方向拖动/滑行、搜索变暗、行摇摆、播放卡）+ 评论抽屉 + 八景 shader；Cloudy 动效 7 项：计数滚动、内容卡入场、底色渐变、分段胶囊滑行、切页推入、条目错峰、播放页 morph + 歌词行聚焦；另有设置、搜索、歌单/专辑/歌手、云盘、最近播放、评论、桌面歌词（Cloudy 五种背景：深/浅胶囊、白字/彩色描边、无背景；胶囊底/描边透明度跟随设置页「液态玻璃透明度」滑杆；悬停工具胶囊按屏幕上下半区朝中间换边，样式/配色/字号/粗体/对齐/下一行收进「更多」弹层；四边四角缩放并记住位置；锁定后歌词窗整窗鼠标穿透，唯一解锁热点是常驻的 44×44 小锁窗——本身不穿透、靠自身 `Hovered()` 悬停显现、点它解锁，另可从托盘/`Ctrl+Alt+L`/设置页解锁；对齐含 EchoMusicNext 的「交替」偶数行左/奇数行右；账户菜单等应用级弹层只在主窗画一份，不泄漏到歌词窗）、托盘/迷你窗；快捷键可分别录制窗口键与全局键。全部歌曲列表（歌单/专辑/搜索/每日推荐/榜单与推荐歌单曲目/最近播放本机与云端/歌手热门歌曲）共用多选与批量操作条。Cloudy 专属但本仓库无后端的模块不搬，见 `docs/architecture/11-cloudy-only.md`。
 - **中文排序**：已不用 `x/text/collate`，改为 55KB 内嵌拼音首字母表（来自 Unihan 18.0.0 `kMandarin`，覆盖基本区 99.7%、ExtA 87.8%，未收录字按 codepoint 兜底）；二进制 **−1,368,608 字节（−5.53%）**；与原 collate 排序一致率 99.82%，残差为同音不同调。
-- **文档与注释**：`docs/architecture/` 现存 01/02/03/05/09/11/14/15；`04` 的「最小对照面 + API_BASELINE 机制」已并入 `01 §8`，`06`/`12`/`13` 删除（一次性计划 / UI 规格流水 / 审计报告）。纯溯源注释收敛到「每包只留一行上游出处」，带行号的 A 档出处（135 行）未动。
+- **文档与注释**：`docs/architecture/` 现存 01/02/03/05/09/11/14；`04` 的「最小对照面 + API_BASELINE 机制」已并入 `01 §8`，`06`/`12`/`13` 删除（一次性计划 / UI 规格流水 / 审计报告）。纯溯源注释收敛到「每包只留一行上游出处」，带行号的 A 档出处（135 行）未动。
 - **性能方向**（数字见对应 commit body，本文不抄微秒数）：`jsonutil` 字段表按 `reflect.Type` 缓存；分析页标签/chips 缓存与提示框惰性构建；歌词热点窗脏检查 + 交替动画行宽缓存；存档（偏好/队列等）紧凑化并在内容未变时跳过写；封面小图用 `DecodeBitmap` 建、首帧后释放 CPU 像素只留纹理（`ui/cover.go`），一波封面全部释放完时归还空闲页，下载/解码并发限 6，GC 目标 50% + 96 MiB 软上限 + 最小化/藏托盘时 `FreeOSMemory`（`main.go`、`window.go`），资料库页缓存 1 MiB 且单连接（`store/library.go`）。
 - **已真机验证**（KDE Wayland）：Cloudy 首页/侧栏/播放栏/歌曲行/菜单/对话框/toast；Cloudy 动效 7 项（计数滚动、内容卡入场、底色渐变、分段胶囊滑行、切页推入、条目错峰、播放页 morph + 歌词行聚焦）真窗截图；Now Playing 五页签/八景 GPU 截图；列表多选（歌单/专辑/搜索/每日推荐/曲目详情/最近播放/歌手歌曲）、歌单选择、自建歌单拖拽；队列抽屉/待播清单/清空/下一首插入；桌面歌词 layer-shell 置顶（主窗最小化后仍在全屏窗口上方）、静止/悬停两态工具条、四边四角缩放并落盘（真拖右/左边缘与左上角，左/上边同时改位置）、锁定后歌词窗整窗 OS 指针穿透到下层窗口（隐藏态点歌词仍穿透）、常驻 44×44 小锁悬停显现并点击解锁、液态玻璃透明度滑杆 0/100 深浅实测跟随、托盘/`Ctrl+Alt+L`/设置页三处解锁、账户菜单只在主窗一份（歌词窗不泄漏）、启动恢复后按空格/播放键起播、设置页尺寸重置（Wayland 走落盘重建）、应用内首次关窗询问框、后台全局快捷键（2026-12-03 在 KDE Wayland 曾用虚拟键盘实际按键触发并恢复主窗；现这台机器上 Portal 不分配按键，日志出现 `the desktop bound no keys to …`，见下条「仍待验」）。只读 livecheck 链路曾用真实登录态跑通（登录态不进 git/日志）。
 - **更新**：MyGo updater 插件（native UI 更新窗）接管后台检查/下载/签名校验/安装/重启；`mygo.json` 的 `updates` 带公钥与 GitHub 仓库，私钥只在 CI。设置页与托盘给手动检查、自动检查/自动下载开关、可用版本与上次检查；包管理器安装的副本 `Enabled=false`。0.x release 不再标 prerelease（否则已装副本跳过）。**完整跨版本链路待真机验。**
@@ -135,7 +134,7 @@ go run ./tools/livecheck -smoke   # 真机冒烟，需登录态
 
 ## 本地文档
 
-- 随仓库走：`AGENTS.md`、`LESSON.md`、`docs/architecture/`（01/02/03/05/09/11/14/15）、`scripts/`、`tools/e2e/README.md`。
+- 随仓库走：`AGENTS.md`、`LESSON.md`、`docs/architecture/`（01/02/03/05/09/11/14）、`scripts/`、`tools/e2e/README.md`。
 - 仓库外历史备份：`/home/rinnki/项目/EchoMusicGo-devdocs-backup/`。
 
 | 情形 | 读 |
@@ -144,7 +143,6 @@ go run ./tools/livecheck -smoke   # 真机冒烟，需登录态
 | 端点清单与去向 | `docs/architecture/03-api-catalog.md` |
 | 命名与工程规范 | `docs/architecture/05-conventions.md` |
 | 测试分层、覆盖率、基准、无测试包豁免 | `docs/architecture/14-testing.md` + `scripts/coverage-gate.sh` + `scripts/coverage-thresholds.txt` |
-| 插件模型 / 依赖 / 安装事务 / 数据 / 声明式边界 | `docs/architecture/15-plugins.md` |
 | 真机手验（窗口/播放/登录/托盘/Now Playing） | `docs/architecture/09-manual-checklist.md` |
 | Cloudy UI 哪些搬了/没搬 | `docs/architecture/11-cloudy-only.md` |
 | 具体踩过的坑（解码 panic、签名、播放器、UI 状态） | `LESSON.md` 对应分节 |
