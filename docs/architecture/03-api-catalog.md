@@ -34,7 +34,8 @@
 >   （2026-12-08 清理时生产登录只走二维码链路；**2026-12-27 W5 已重新移植前四个**
 >   并接入密码/验证码登录；`user_verify` 仍不搬，验证提交走 `verify_user_info`）
 > - 云盘 2：`user_cloud_match` / `user_cloud_upload`（2026-12-08 清理时均无生产调用；
->   其中 `user_cloud_upload` 已于 t6b 重新实现并接线，见 §4.2；`user_cloud_match` 仍不搬）
+>   `user_cloud_upload` 已于 t6b 重新实现并接线；`user_cloud_match` 于 W7 重新实现并
+>   接进上传前查重，二者均见 §4.2）
 > - 偏好 2：`user_preference` / `user_preference_update`
 > - 弹幕 2：`song_barrage` / `song_barrage_send`
 >   —— **W5 已重新移植并接线**：`api/song_barrage` / `api/song_barrage_send` +
@@ -153,10 +154,10 @@ Go 侧均已有对应包（按功能分组；数量以 `scripts/ci-stats.sh` 与
 `PlaylistAdd`✅ `PlaylistDel`✅ `PlaylistUpdate`✅ `PlaylistSort`✅ `PlaylistTracksAdd`✅
 `PlaylistTracksDel`✅ `PlaylistTracksSort`✅ `PlaylistPicUpload`✅ `ImportPlaylist`✅ `PlaylistTags`✅
 
-### 4.2 云盘（保留 3 + UserCloudUpload 五阶段；UserCloudMatch 不搬）
+### 4.2 云盘（保留 3 + UserCloudUpload 五阶段 + UserCloudMatch 哈希匹配）
 `UserCloud`✅ `UserCloudUrl`✅ `UserCloudDel`✅
 `UserCloudUpload`✅（五阶段 auth/initiate/part/complete/add 已实现并接线：`apiutil.RequestCloudUpload` BSS 直传 + `services/cloud_upload.go` 的 `Upload` 编排（1 MiB 分片/秒传/add）+ `ui/cloud_upload.go` 上传对话框；`CloudUploadSupported()` 对真实客户端为 true）
-~~`UserCloudMatch`~~ ❌（不搬）
+`UserCloudMatch`✅（W7：`api/user_cloud_match` 按文件 MD5 查询 `/v2/album_audio/audio`；`services.CloudUploadService.Match` 暴露，并在 `Upload` 的 auth 前调用。匹配到已有歌曲**不跳过上传**，只按上游 `CloudUploadService.cpp:597-621` 用首条可用结果补全 add 的 `hash_std` / `audio_id` / `album_audio_id`；未知 hash 的空对象保留在 `extensions`，云端已有同 hash 文件仍由 initiate 走秒传）
 
 ### 4.3 历史 / 已购 / 偏好（保留 7 + 偏好 2 于 t6b 重新接入）
 
@@ -359,5 +360,5 @@ Go 侧均已有对应包（按功能分组；数量以 `scripts/ci-stats.sh` 与
 - **已实现**：以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test` 或 `bash scripts/ci-stats.sh` 为准；本文 §2–§6 只保留上游映射与批次，不再维护逐端点状态表。
 - **明确不做**：AirPlay（投屏仅 DLNA/UPnP）。
 - **已接入**：社交关系 12（feat/t7-social，§4.4）；插件系统（feat/t7-plugin，§4.5；声明式清单，无 QML 级自绘 SDK）；音效 / 耳机目录 5 端点（`effects_artist`/`effects_brand`/`effects_brand_detail`/`effects_match`/`get_model`，音效广场页支持浏览/下载/文件管理；W3 起 `.irs/.wav` 脉冲响应实时卷积试听/应用 + 干湿比，VPF 闭源参数包显式不支持）；一起听 3（feat/t7-listentogether）；听歌识曲 `audio_match`（系统音频采集用系统录音工具兜底、缺失退化为文件识别，真机采集待验）；投屏 DLNA/UPnP（真机渲染器待验）。
-- **上传传输已接入（W5）**：云盘下载/取址/删除照旧；云盘上传 `user_cloud_upload` 五阶段走 `apiutil.RequestCloudUpload` BSS 直传（auth/initiate/part/complete）+ mcloud add，`ui/cloud_upload.go` 对话框可选多文件、显示阶段/分片进度、取消与秒传统计；评论配图 `comment_image_upload` 走 BSS auth → `bssul.service.kugou.com/v3/upload`，评论写只带 URL/宽高；头像 `user_avatar_upload` 走固定 imgphp multipart，`user_update_avatar` 走 update_userinfo（设置页头像入口未暴露）。
+- **上传传输已接入（W5）**：云盘下载/取址/删除照旧；云盘上传 `user_cloud_upload` 五阶段走 `apiutil.RequestCloudUpload` BSS 直传（auth/initiate/part/complete）+ mcloud add，`ui/cloud_upload.go` 对话框可选多文件、显示阶段/分片进度、取消与秒传统计；W7 起上传前先走 `user_cloud_match` 哈希匹配（见 §4.2），匹配只补 add 元数据、不跳过上传；评论配图 `comment_image_upload` 走 BSS auth → `bssul.service.kugou.com/v3/upload`，评论写只带 URL/宽高；头像 `user_avatar_upload` 走固定 imgphp multipart，`user_update_avatar` 走 update_userinfo（设置页头像入口未暴露）。
 - **界面入口**：是否“有端点没入口”随 UI 迭代变化，不在 API 目录里抄；当前可用页面与缺口见 `AGENTS.md`「当前状态」与 `11-cloudy-only.md`。

@@ -471,17 +471,18 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 
 - 自动化已覆盖（非真机）：`api/song_barrage` / `api/video_barrage`（hash/分页校验、参数逐项、错误分支、注册）、`api/song_barrage_send`（解析池→单次 commentsv3/add、name 回退、空池业务错）、`api/video_barrage_send`（comments/addcomment 参数与无 key 证明）、`services/barrage_test.go`（1/100 分页、Mine、空文本过滤、发送编排）、`store/preferences_barrage_test.go`（默认关闭/往返/越界）、`ui/barrage_test.go`（默认关、面板开关保存、加载与起飞、关闭清空、发送成功/失败/校验）。以上只证明协议装配、状态机与软件渲染，不等于真网弹幕池/发送审核与真机观感。
 
-### 10.23 W5 BSS 上传：云盘/评论配图/头像（fix/w5-upload）
+### 10.23 W5 BSS 上传：云盘/评论配图/头像（fix/w5-upload；W7 补哈希匹配）
 
-云盘五阶段 BSS 上传、评论配图上传、头像上传（API/service）与账号头像更新。协议逐字对齐上游 `user_cloud_upload.rs` / `comment_image_upload.rs` / `user_avatar_upload.rs` / `user_update_avatar.rs`；单测只用 fake transport，**真机/真网全部待验**。
+云盘五阶段 BSS 上传、上传前 `user_cloud_match` 哈希匹配、评论配图上传、头像上传（API/service）与账号头像更新。协议逐字对齐上游 `user_cloud_upload.rs` / `user_cloud_match.rs` / `comment_image_upload.rs` / `user_avatar_upload.rs` / `user_update_avatar.rs`；单测只用 fake transport，**真机/真网全部待验**。
 
 | # | 操作 | 期望 | 状态 |
 | --- | --- | --- | --- |
-| 10.23.1 | 云盘页「上传到云盘」选单/多文件 | 对话框显示当前文件、阶段（授权/初始化/分片/合并/登记）与分片进度；成功/失败/秒传计数正确；完成后云盘列表刷新；取消即停止后续分片且已传文件不标成功 | 待真机/真网（需登录态；单测覆盖五阶段/秒传/错误/签名） |
+| 10.23.1 | 云盘页「上传到云盘」选单/多文件 | 对话框显示当前文件、阶段（匹配/授权/初始化/分片/合并/登记）与分片进度；成功/失败/秒传计数正确；完成后云盘列表刷新；取消即停止后续分片且已传文件不标成功 | 待真机/真网（需登录态；单测覆盖五阶段/秒传/错误/签名） |
 | 10.23.2 | 评论框「添加图片」→ 选 JPG/PNG/WebP → 发送评论 | 上传后出现预览可移除，最多 9 张；纯图片评论可发送；评论提交携带 cmtimg URL/宽高（mark=1/scalable=true）；失败不产生假图片 | 待真机/真网（需登录态；单测覆盖两步上传/校验/尺寸解析/随评论提交） |
 | 10.23.3 | 头像上传 / 更新头像（API/service） | `user_avatar_upload` 走 imgphp multipart 返回 file_name；`user_update_avatar` 走 update_userinfo，34236 显示待审核；**设置页头像入口按用户要求未暴露** | 待真网（无界面入口，需接口手验） |
+| 10.23.4 | 云盘上传前按文件 MD5 哈希匹配（`user_cloud_match`） | 已知 hash 返回嵌套 groups 并展开为 matches；未知 hash 返回单个空对象（进入 extensions，不报错）；匹配到单条可用歌曲时补全 add 的 `hash_std`/`audio_id`/`album_audio_id`；匹配**不跳过上传**，云端已有同 hash 文件才由 initiate 秒传 | 待真网（需登录态与真实云盘文件；单测覆盖匹配/未匹配/鉴权/解码失败） |
 
-- 自动化已覆盖（非真机）：`apiutil/bssupload_test.go`（BSS 头/空 POST Content-Length/Content-Type/错误不泄凭证）、`apiutil/avatarupload_test.go`（固定 imgphp 地址与 multipart）、`api/user_cloud_upload`（五阶段装配/签名/错误/秒传字段）、`services/cloud_upload_test.go`（整文件 MD5/1 MiB 分片/五阶段顺序/秒传/取消前错误）、`api/comment_image_upload`（auth+upload 两步/签名/bucket 校验/错误文案/尺寸）、`services/comment_image_test.go`、`ui/cloud_upload_test.go`、`ui/comments_test.go`（发图）。以上只证明协议装配与状态机，不等于真网 BSS 回包、真机文件选择与上传成功。
+- 自动化已覆盖（非真机）：`apiutil/bssupload_test.go`（BSS 头/空 POST Content-Length/Content-Type/错误不泄凭证）、`apiutil/avatarupload_test.go`（固定 imgphp 地址与 multipart）、`api/user_cloud_match`（嵌套 groups/空对象/扩展字段/20017/解码失败/请求装配）、`api/user_cloud_upload`（五阶段装配/签名/错误/秒传字段）、`services/cloud_upload_test.go`（整文件 MD5/1 MiB 分片/五阶段顺序/秒传/取消前错误/匹配结果合并与匹配失败中止）、`api/comment_image_upload`（auth+upload 两步/签名/bucket 校验/错误文案/尺寸）、`services/comment_image_test.go`、`ui/cloud_upload_test.go`、`ui/comments_test.go`（发图）。以上只证明协议装配与状态机，不等于真网 BSS 回包、真机文件选择与上传成功。
 
 ### 10.24 W5 密码 / 手机验证码登录（fix/w5-login）
 
