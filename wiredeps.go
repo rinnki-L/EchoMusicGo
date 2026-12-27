@@ -1174,8 +1174,12 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return out, nil
 		},
-		SwitchAccount:        auth.SwitchAccount,
-		DeleteAccount:        auth.DeleteAccount,
+		SwitchAccount: auth.SwitchAccount,
+		DeleteAccount: auth.DeleteAccount,
+		ImportAccount: func(text string) error {
+			_, err := auth.ImportAccount(text)
+			return err
+		},
 		ExportBackup:         backup.Export,
 		ImportBackup:         backup.Import,
 		CloudUploadSupported: cloudUpload.CloudUploadSupported,

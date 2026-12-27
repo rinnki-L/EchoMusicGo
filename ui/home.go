@@ -289,6 +289,8 @@ func (s *Shell) profilePage(c *ui.Context) {
 		pageScroll(c, 24, func() {
 			if !s.loggedIn {
 				cloudyEmpty(c, "登录后查看我的主页")
+				// 未登录也可用「实验性粘贴导入账号」直接以现有令牌登录。
+				s.importAccountSection(c, t)
 				return
 			}
 			// 头像 / 昵称 / 简介 / 会员徽标 / 资料事实（AccountService.Overview）。

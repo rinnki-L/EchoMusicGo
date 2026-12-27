@@ -108,6 +108,10 @@ type shellTransport struct {
 	accountsBusy     bool
 	accountsLoaded   bool
 	accountsDeleteID uint64
+	// 实验性粘贴导入账号。
+	accountImportText string
+	accountImportBusy bool
+	accountImportMsg  string
 
 	// --- 备份恢复 ---
 	backupPass string

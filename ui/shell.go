@@ -612,6 +612,8 @@ type ShellDeps struct {
 	Accounts      func() ([]AccountRow, error)
 	SwitchAccount func(userID uint64) error
 	DeleteAccount func(userID uint64) error
+	// ImportAccount 是「实验性」粘贴导入账号；nil 时不显示该入口。
+	ImportAccount func(text string) error
 	// ExportBackup / ImportBackup 备份导出/导入（字节级，文件对话框在 UI 侧）。
 	ExportBackup func(passphrase string) ([]byte, error)
 	ImportBackup func(data []byte, passphrase string) error
