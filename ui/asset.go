@@ -139,6 +139,11 @@ func (s *Shell) assetSection(c *ui.Context, t *ui.Theme) {
 		}
 		assetMembershipRows(c, t, s.assetInfo.Memberships)
 		assetPurchasedRows(c, t, s.assetInfo)
+		if len(s.assetInfo.PurchasedSongs) > 0 || len(s.assetInfo.PurchasedAlbums) > 0 {
+			if pillButton(c, iconBag, "查看全部已购音乐", t.SurfaceHover, t.Text).Clicked() {
+				s.openPurchased()
+			}
+		}
 		assetGradeRows(c, t, s.assetInfo)
 		if len(s.assetInfo.Failures) > 0 {
 			ui.Text(c, "部分数据不可用："+strings.Join(s.assetInfo.Failures, "；")).

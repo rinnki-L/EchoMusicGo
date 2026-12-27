@@ -260,6 +260,10 @@ type ShellDeps struct {
 	// Asset 拉「我的」页会员/资产（services.AssetService.Overview 适配）。
 	// nil 时资产区块显示「未接入会员资产服务」，歌单列表照常可用。
 	Asset func(ctx context.Context) (*AssetInfo, error)
+	// PurchasedSongs / PurchasedAlbums 拉已购音乐页的单曲列表与专辑网格（分页）。
+	// nil 时已购页显示「未接入已购音乐服务」。
+	PurchasedSongs  func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.SearchSong], error)
+	PurchasedAlbums func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.AlbumSummary], error)
 	// Social 是「我的主页」社交关系区（关注/粉丝/好友/访客/黑名单 + 私信）。
 	// nil 时社交区显示「未接入社交服务」。
 	Social *SocialDeps
@@ -717,6 +721,9 @@ const (
 	pageListenTogether
 	// pageAudioMatch 是「听歌识曲」页（P3：audio_match，原始 PCM 指纹上传）。
 	pageAudioMatch
+	// pagePurchased 是「已购音乐」页（已购单曲列表 + 已购专辑网格，从「我的」页
+	// 资产卡进入）。对照上游 Purchased/PurchasedPage.qml。
+	pagePurchased
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -822,6 +829,8 @@ type Shell struct {
 	shellListen
 	// t7：听歌识曲页状态（定义见 audiomatch.go）。
 	shellAudioMatch
+	// 已购音乐页状态（定义见 purchased.go）。
+	purchased shellPurchased
 }
 
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。

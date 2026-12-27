@@ -77,6 +77,9 @@ func (s *Shell) View(c *ui.Context) {
 	if s.page == pageAudioMatch {
 		s.ensureAudioMatch()
 	}
+	if s.page == pagePurchased {
+		s.ensurePurchased()
+	}
 	if s.page == pagePersonalFM {
 		s.ensurePersonalFM()
 	}
@@ -197,6 +200,8 @@ func (s *Shell) switchPage(p page) {
 		s.ensureEffects()
 	case pageListenTogether:
 		s.ensureListenTogether()
+	case pagePurchased:
+		s.ensurePurchased()
 	}
 }
 
@@ -475,6 +480,8 @@ func (s *Shell) pageContent(c *ui.Context, p page) {
 		s.listenTogetherPage(c)
 	case pageAudioMatch:
 		s.audioMatchPage(c)
+	case pagePurchased:
+		s.purchasedPage(c)
 	}
 }
 

@@ -143,5 +143,8 @@ func (s *Shell) refreshPage() {
 		s.amMatches = nil
 		s.amState = stateIdle
 		s.amErr = ""
+	case pagePurchased:
+		s.loadPurchasedSongs(1)
+		s.loadPurchasedAlbums(1)
 	}
 }

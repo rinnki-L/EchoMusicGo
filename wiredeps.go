@@ -799,6 +799,13 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return info, nil
 		},
+		// 已购音乐页：完整单曲列表 + 专辑网格（分页）。
+		PurchasedSongs: func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.SearchSong], error) {
+			return asset.PurchasedSongs(ctx, page, pageSize)
+		},
+		PurchasedAlbums: func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.AlbumSummary], error) {
+			return asset.PurchasedAlbums(ctx, page, pageSize)
+		},
 		// 云端播放历史（最近播放页「云端」页签）。
 		CloudHistory: func(ctx context.Context, cursor string) (*appui.CloudHistoryPage, error) {
 			page, err := cloudHistory.Page(ctx, cursor)

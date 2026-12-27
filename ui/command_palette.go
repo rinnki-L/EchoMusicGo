@@ -24,6 +24,7 @@ func (s *Shell) commands() []commandItem {
 		{label: "排行榜", hint: "官方榜单与全部榜单", icon: iconCharts, run: func() { s.navigate(pageCharts) }},
 		{label: "我的主页", hint: "账号资料与我的歌单", icon: iconUser, run: func() { s.navigate(pageProfile) }},
 		{label: "我喜爱的音乐", hint: "默认收藏歌单", icon: iconNote, run: func() { s.navigate(pageFavorites) }},
+		{label: "已购音乐", hint: "已购买的单曲与专辑", icon: iconBag, run: s.openPurchased},
 		{label: "听歌统计", hint: "本周与全部的播放次数、榜单", icon: iconCharts, run: func() { s.navigate(pageStats) }},
 		{label: "听歌排行", hint: "本周/全部排行与云历史", icon: iconCharts, run: func() { s.navigate(pageListenRank) }},
 		{label: "一起听", hint: "创建或加入房间，同步听歌与聊天", icon: iconUser, run: func() { s.navigate(pageListenTogether) }},
