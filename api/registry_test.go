@@ -102,6 +102,15 @@ import (
 	_ "probe/api/song_ranking"
 	_ "probe/api/top_ip"
 	_ "probe/api/top_playlist"
+
+	// MV / 视频（2026-12-27 重新接入：详情/取址/权限/音频MV/收藏增删查）
+	_ "probe/api/kmr_audio_mv"
+	_ "probe/api/mv_collect"
+	_ "probe/api/mv_collect_del"
+	_ "probe/api/user_video_collect"
+	_ "probe/api/video_detail"
+	_ "probe/api/video_privilege"
+	_ "probe/api/video_url"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -177,6 +186,8 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpLoginQq, api.OpLoginOpenplat, api.OpLoginQqQrCreate, api.OpLoginQqQrCheck,
 		api.OpLoginWxCreate, api.OpLoginWxCheck,
 		api.OpPlaylistPicUpload, api.OpUserListenReport,
+		api.OpVideoDetail, api.OpVideoURL, api.OpVideoPrivilege, api.OpKmrAudioMv,
+		api.OpMvCollect, api.OpMvCollectDel, api.OpUserVideoCollect,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)

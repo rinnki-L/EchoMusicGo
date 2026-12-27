@@ -121,6 +121,16 @@ const (
 	// 补齐：歌单封面上传 / 听歌上报（CSCC）。
 	OpPlaylistPicUpload Operation = "playlist_pic_upload"
 	OpUserListenReport  Operation = "user_listen_report"
+
+	// MV / 视频（2026-12-27 重新接入）：详情 / 取址 / 权限 / 音频对应 MV /
+	// 收藏增删查。弹幕（video_barrage*）与 ktv_bg_video 仍不接，见报告。
+	OpVideoDetail      Operation = "video_detail"
+	OpVideoURL         Operation = "video_url"
+	OpVideoPrivilege   Operation = "video_privilege"
+	OpKmrAudioMv       Operation = "kmr_audio_mv"
+	OpMvCollect        Operation = "mv_collect"
+	OpMvCollectDel     Operation = "mv_collect_del"
+	OpUserVideoCollect Operation = "user_video_collect"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。
