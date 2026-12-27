@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
+
 	"probe/apiutil"
 	"probe/domain"
 	"probe/player"
@@ -35,6 +37,10 @@ func newAppServices() (*appServices, func()) {
 	}
 
 	p := player.New()
+	// 播放防休眠：播放时占用一次 mygo.Power.KeepAwake（display=false：屏幕可关、
+	// 系统不睡），暂停/停止/自然播完（无续播时）/退出时由 player 释放。获取器
+	// 注入到 player，player 包本身不依赖 mygo，便于单测。
+	p.SetKeepAwake(func() func() { return mygo.Power.KeepAwake("正在播放音乐", false) })
 
 	// 系统媒体控制（MPRIS/SMTC/MPNowPlaying）：更新系统媒体面板并接收媒体键。
 	mediaCtl := services.NewMediaControl()

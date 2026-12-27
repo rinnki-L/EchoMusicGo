@@ -79,6 +79,13 @@ type Player struct {
 	loopStart, loopEnd time.Duration
 	loopOn             bool
 
+	// 防休眠：keepAwake 由组装层注入（player 不直接依赖 mygo），调用它返回
+	// 一个 release；awakeRelease 是当前持有的释放函数，nil 表示未占用。
+	// awakeMu 串行化获取/释放，避免重复获取与漏释放。
+	awakeMu      sync.Mutex
+	keepAwake    func() (release func())
+	awakeRelease func()
+
 	// 自动续播：next 由 SetNext 注入；advancing 防 OnEnd 重入；
 	// gen 每次成功切歌递增，用于丢弃过期的结束回调与在途续播。
 	next          NextFunc
@@ -352,7 +359,14 @@ func (p *Player) naturalEnd(inner *mygoaudio.Player, gen uint64) {
 		return
 	}
 	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
+	autoAdvance := p.next != nil
 	p.mu.Unlock()
+	// 没有自动续播时，曲目自然播完就是真停：这里释放防休眠。有续播时交给
+	// trackEnded 决定——续播成功就保持占用（Play 的守卫不会重复获取），
+	// 续播失败/队列到头才在它的收尾里释放，避免每首歌一顿释放/再获取。
+	if !autoAdvance {
+		p.setAwake(false)
+	}
 }
 
 // Preload 探测下一首并缓存开头至多 preloadBlocks 块，供之后 Open 命中。
@@ -445,6 +459,8 @@ func (p *Player) trackEnded(inner *mygoaudio.Player, gen uint64) {
 	defer func() {
 		if !keep {
 			cancel()
+			// 没续播成（队列到头/出错/过期）：释放防休眠，别让它一直占着。
+			p.setAwake(false)
 		}
 		p.mu.Lock()
 		if !keep {
@@ -586,6 +602,7 @@ func (p *Player) Play() {
 	if !p.fade {
 		p.mu.Unlock()
 		inner.Play()
+		p.setAwake(true)
 		return
 	}
 	p.fadeGen++
@@ -594,6 +611,7 @@ func (p *Player) Play() {
 	p.mu.Unlock()
 	inner.SetVolume(0)
 	inner.Play()
+	p.setAwake(true)
 	go p.rampVolume(inner, gen, 0, target, 20, 15*time.Millisecond)
 }
 
@@ -607,12 +625,15 @@ func (p *Player) Pause() {
 	if !p.fade {
 		p.mu.Unlock()
 		inner.Pause()
+		p.setAwake(false)
 		return
 	}
 	p.fadeGen++
 	gen := p.fadeGen
 	from := p.volume
 	p.mu.Unlock()
+	// 用户已请求暂停：立刻释放防休眠（不必等淡出结束）。
+	p.setAwake(false)
 	go func() {
 		p.rampVolume(inner, gen, from, 0, 10, 12*time.Millisecond)
 		p.mu.Lock()
@@ -657,10 +678,12 @@ func (p *Player) SetFade(on bool) {
 
 func (p *Player) Stop() {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.inner != nil {
-		p.inner.Stop()
+	inner := p.inner
+	p.mu.Unlock()
+	if inner != nil {
+		inner.Stop()
 	}
+	p.setAwake(false)
 }
 
 func (p *Player) Playing() bool {
@@ -840,6 +863,7 @@ func (p *Player) Close() {
 	if inner != nil {
 		inner.Close()
 	}
+	p.setAwake(false) // 关闭/退出：释放防休眠
 }
 
 // Source 返回当前音源（可能为零值）。
