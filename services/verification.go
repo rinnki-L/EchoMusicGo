@@ -13,6 +13,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"probe/api/sidedt"
@@ -95,4 +96,50 @@ func (s *VerificationService) SubmitSideDT(ctx context.Context, eventID string, 
 		return nil, apiErr
 	}
 	return payload, nil
+}
+
+// SubmitLoginChallenge 提交登录挑战回执。登录请求本身用 DeviceOnly 身份
+// （login.Execute 会清空账号字段），验证与指纹必须与那次请求同源；不能
+// 复用当前登录账号的快照，否则重登/换号时 userid 会错位。
+func (s *VerificationService) SubmitLoginChallenge(ctx context.Context, eventID string, verifyType uint32, proof string) error {
+	if err := s.ready(); err != nil {
+		return err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return err
+	}
+	id = id.Apply(apiutil.DeviceOnly)
+	if _, apiErr := verify_user_info.Execute(ctx, s.client, id, verify_user_info.Query{
+		EventID:    eventID,
+		VerifyType: verifyType,
+		Proof:      proof,
+	}); apiErr != nil {
+		return apiErr
+	}
+	return nil
+}
+
+// RunBrowserVerification 启动本机回环验证页，交给 open 打开系统浏览器，
+// 然后等待回执/取消/超时。回执通过 SubmitLoginChallenge 提交；
+// 返回 nil 只代表服务端确认了回执，不代表登录成功——原登录仍需调用方重试。
+func (s *VerificationService) RunBrowserVerification(ctx context.Context, eventID, appID string, open func(string) error) error {
+	if err := s.ready(); err != nil {
+		return err
+	}
+	if open == nil {
+		return errors.New("services: 缺少浏览器打开器")
+	}
+	session := NewBrowserVerification(eventID, appID, func(ctx context.Context, id string, verifyType uint32, proof string) error {
+		return s.SubmitLoginChallenge(ctx, id, verifyType, proof)
+	})
+	url, err := session.Begin()
+	if err != nil {
+		return err
+	}
+	defer session.Close()
+	if err := open(url); err != nil {
+		return errors.New("services: 无法打开默认浏览器，请检查系统设置后重试")
+	}
+	return session.Wait(ctx)
 }

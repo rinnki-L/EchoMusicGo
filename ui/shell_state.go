@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -809,4 +810,17 @@ type shellLogin struct {
 	smsCountdownStop chan struct{}
 	smsCandidates    []LoginSMSCandidate
 	smsPendingUser   uint64
+
+	// W6：SSA 安全验证浮层（登录挑战）。验证成功只代表回执被服务端确认，
+	// 原登录仍需「已完成，重试」重新提交；界面从不伪造登录成功。
+	verifyOpen    bool
+	verifyState   loginVerifyState
+	verifyEventID string
+	verifyInfo    *domain.VerificationConfiguration
+	verifyError   string
+	verifySMS     string
+	verifyOrigin  loginVerifyOrigin
+	verifySMSUser uint64
+	verifyGen     uint64
+	verifyCancel  context.CancelFunc
 }

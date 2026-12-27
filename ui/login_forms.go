@@ -24,6 +24,7 @@ const smsCountdownSeconds = 60
 
 // resetLoginFormState 清空密码/验证码表单的临时状态。只在 UI 线程调用。
 func (s *Shell) resetLoginFormState() {
+	s.closeVerification()
 	s.stopSMSCountdown()
 	s.loginUser = ""
 	s.loginPassword = ""
@@ -66,6 +67,11 @@ func (s *Shell) submitPasswordLogin() {
 			}
 			s.loginBusy = false
 			if err != nil {
+				if eventID, ok := challengeEventID(err); ok {
+					// 登录请求被 SSA 挑战拦截：保留用户名/密码供「已完成，重试」。
+					s.beginSSAVerification(eventID)
+					return
+				}
 				log.Printf("ui: 密码登录失败: %v", err)
 				s.loginError = "登录失败：" + s.briefReason(err)
 				return
@@ -143,6 +149,11 @@ func (s *Shell) submitSMSLogin(userID *uint64) {
 			}
 			s.smsBusy = false
 			if err != nil {
+				if eventID, ok := challengeEventID(err); ok {
+					// 验证码登录也可能被 SSA 挑战拦截；保留手机号/验证码与已选账号。
+					s.beginSSAVerification(eventID)
+					return
+				}
 				log.Printf("ui: 验证码登录失败: %v", err)
 				s.smsError = "登录失败：" + s.briefReason(err)
 				s.smsPendingUser = 0
@@ -235,6 +246,7 @@ func (s *Shell) applyLoginAuthorization(auth *domain.LoginAuthorization) {
 		s.loginError = "登录服务未返回账号信息"
 		return
 	}
+	s.closeVerification()
 	s.stopLoginPoll()
 	s.login = loginAuthorized
 	s.applyAuthorizedLogin(&domain.QrAuthorization{

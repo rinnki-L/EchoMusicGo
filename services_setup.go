@@ -199,6 +199,8 @@ func newAppServices() (*appServices, func()) {
 	if err := s.loginMethods.SetAccounts(lib); err != nil {
 		log.Printf("登录方式多账号表初始化失败，退回单账号: %v", err)
 	}
+	// SSA 登录挑战：短信/浏览器回执经 sidedt 提交，身份与登录请求同为 DeviceOnly。
+	s.verification = services.NewVerification(st, client)
 	s.commentWrite = services.NewCommentWrite(st, client)
 	s.cloud = services.NewCloud(st, client)
 	// 无入口端点接线的服务层：账号资料 / 云端历史 / 歌手分类 / 歌曲资料。

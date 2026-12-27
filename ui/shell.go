@@ -536,6 +536,9 @@ type ShellDeps struct {
 	Login LoginDeps
 	// LoginMethods 额外登录方式（密码 / 验证码 / QQ / 微信）编排；全部为 nil 时只保留酷狗二维码。
 	LoginMethods LoginMethodDeps
+	// LoginVerification SSA 安全验证（挑战配置 / 短信回执 / 本机回环浏览器页）。
+	// 全部为 nil 时登录遇到 challenge 只显示错误，不伪造验证成功。
+	LoginVerification LoginVerificationDeps
 
 	// --- 设置 ---
 	// Quality 读默认音质（"standard"/"higher"/"flac"）；非法值回退 standard。

@@ -110,6 +110,7 @@ type appServices struct {
 	cloud           *services.CloudService
 	auth            *services.AuthService
 	loginMethods    *services.LoginMethodsService
+	verification    *services.VerificationService
 	accountSecurity *services.AccountSecurityService
 	// t7-social：社交关系（关注/粉丝/好友/访客/黑名单/私信）
 	social *services.SocialService
@@ -263,7 +264,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	effects := s.effects
 	listenTogether, ltPoller := s.listenTogether, s.ltPoller
 	audioMatch := s.audioMatch
-	auth, loginMethods, accountSecurity := s.auth, s.loginMethods, s.accountSecurity
+	auth, loginMethods, verification, accountSecurity := s.auth, s.loginMethods, s.verification, s.accountSecurity
 	social := s.social
 	shareSvc := s.share
 	toggleMini, toggleDesktopLyrics := h.toggleMini, h.toggleDesktopLyrics
@@ -2173,6 +2174,12 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				}
 				return result, nil
 			},
+		},
+		LoginVerification: appui.LoginVerificationDeps{
+			Info:        loginMethods.VerificationInfo,
+			Submit:      verification.SubmitLoginChallenge,
+			Browser:     verification.RunBrowserVerification,
+			OpenBrowser: platform.OpenVerificationURL,
 		},
 		LoadVolume: func() (float64, error) {
 			prefs, err := store.LoadPreferences(st)
