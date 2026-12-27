@@ -91,9 +91,10 @@ func (e Entry) SettingValue(id string) (value, ok bool) {
 // Manager 管理一个插件根目录。并发安全；状态持久化到 <root>/state.json，
 // 插件清单以各子目录的 plugin.json 为准。
 type Manager struct {
-	root    string
-	mu      sync.Mutex
-	entries map[string]*Entry
+	root       string
+	mu         sync.Mutex
+	entries    map[string]*Entry
+	dataStores map[string]*DataStore
 }
 
 // persistedState 是 state.json 的结构。
@@ -119,7 +120,11 @@ func OpenManager(root string) (*Manager, error) {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, fmt.Errorf("plugin: 无法创建插件目录: %w", err)
 	}
-	m := &Manager{root: root, entries: make(map[string]*Entry)}
+	m := &Manager{
+		root:       root,
+		entries:    make(map[string]*Entry),
+		dataStores: make(map[string]*DataStore),
+	}
 	m.cleanupStaging()
 	if err := m.reload(); err != nil {
 		return nil, err
@@ -400,6 +405,9 @@ func (m *Manager) Uninstall(id string) error {
 	}
 	if err := os.RemoveAll(e.Dir); err != nil {
 		return fmt.Errorf("plugin: 删除插件目录失败: %w", err)
+	}
+	if err := m.removeDataLocked(id); err != nil {
+		return err
 	}
 	delete(m.entries, id)
 	return m.persistLocked()

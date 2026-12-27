@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -36,6 +37,11 @@ type Runner struct {
 
 // run 在 workDir 下运行 spec 描述的命令。
 func (r Runner) run(ctx context.Context, workDir string, spec CommandSpec) (Result, error) {
+	return r.runWithEnv(ctx, workDir, spec, nil)
+}
+
+// runWithEnv 在 run 基础上附加受控环境变量（如 ECHO_PLUGIN_DATA）。
+func (r Runner) runWithEnv(ctx context.Context, workDir string, spec CommandSpec, extraEnv map[string]string) (Result, error) {
 	rel := filepath.FromSlash(strings.TrimSpace(spec.Path))
 	if rel == "" {
 		return Result{}, errors.New("plugin: 命令路径为空")
@@ -54,7 +60,7 @@ func (r Runner) run(ctx context.Context, workDir string, spec CommandSpec) (Resu
 
 	cmd := exec.CommandContext(cctx, exe, spec.Args...)
 	cmd.Dir = workDir
-	cmd.Env = pluginEnv()
+	cmd.Env = pluginEnv(extraEnv)
 	// 超时后强制结束整个进程组，并给残留 I/O 一点收尾时间。
 	configureCommand(cmd)
 	cmd.WaitDelay = 500 * time.Millisecond
@@ -92,13 +98,21 @@ func (r Runner) run(ctx context.Context, workDir string, spec CommandSpec) (Resu
 }
 
 // pluginEnv 构造子进程环境变量白名单：不透传宿主的全部环境，避免泄漏凭证。
-func pluginEnv() []string {
+func pluginEnv(extra map[string]string) []string {
 	allow := []string{"PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "XDG_RUNTIME_DIR", "DISPLAY", "WAYLAND_DISPLAY"}
 	env := []string{"ECHO_PLUGIN=1"}
 	for _, k := range allow {
 		if v, ok := os.LookupEnv(k); ok {
 			env = append(env, k+"="+v)
 		}
+	}
+	keys := make([]string, 0, len(extra))
+	for key := range extra {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		env = append(env, key+"="+extra[key])
 	}
 	return env
 }
@@ -152,5 +166,13 @@ func (m *Manager) RunAction(ctx context.Context, pluginID, actionID string) (Res
 	if !e.Granted[string(PermProcess)] {
 		return Result{}, fmt.Errorf("plugin: 未授予 %s 权限", PermProcess)
 	}
-	return (Runner{}).run(ctx, e.Dir, *action.Command)
+	var extraEnv map[string]string
+	if e.Granted[string(PermStorage)] {
+		dir := filepath.Join(m.root, dataDirName, pluginID)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return Result{}, fmt.Errorf("plugin: 创建插件数据目录失败: %w", err)
+		}
+		extraEnv = map[string]string{"ECHO_PLUGIN_DATA": dir}
+	}
+	return (Runner{}).runWithEnv(ctx, e.Dir, *action.Command, extraEnv)
 }
