@@ -93,7 +93,8 @@ type normDecoder struct {
 	settings NormalizationSettings
 	meter    *loudMeter
 	rate     int
-	fed      int64   // 已喂入帧数（用于判断是否积累够）
+	ch       int
+	fed      int64   // 已喂入帧数（用于判断是否积累够；Read 返回的是交错样本数）
 	gain     float64 // 当前施加的线性增益（1=直通）
 	settled  bool
 }
@@ -110,6 +111,7 @@ func newNormDecoder(d mygoaudio.Decoder, settings NormalizationSettings) *normDe
 		settings: settings.normalized(),
 		meter:    newLoudMeter(rate, ch),
 		rate:     rate,
+		ch:       ch,
 		gain:     1,
 	}
 }
@@ -125,7 +127,12 @@ func (n *normDecoder) Read(buf []float32) (int, error) {
 		return nr, err
 	}
 	n.meter.feed(buf[:nr])
-	n.fed += int64(nr)
+	// Read 返回的是交错样本数；按帧累计，否则立体声会在约一半时间提前定增益。
+	frames := nr
+	if n.ch > 0 {
+		frames = nr / n.ch
+	}
+	n.fed += int64(frames)
 	if !n.settled && n.rate > 0 && n.fed >= int64(normSettleSeconds)*int64(n.rate) {
 		if lufs, ok := n.meter.integrated(); ok {
 			n.gain = computeNormalizationGain(lufs, n.settings.TargetLUFS, n.settings.MaxGainDB)

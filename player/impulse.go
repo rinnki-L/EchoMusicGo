@@ -374,6 +374,15 @@ func (id *impulseDecoder) rebuild() {
 	id.flushed = false
 }
 
+// SetPosition 清空分块缓冲与卷积器状态后定位：seek 后不能把旧位置的
+// 输入残片或混响尾巴带到新位置（与 eqDecoder/normDecoder 的复位语义一致）。
+func (id *impulseDecoder) SetPosition(frame int64) error {
+	id.mu.Lock()
+	id.rebuild()
+	id.mu.Unlock()
+	return id.Decoder.SetPosition(frame)
+}
+
 func (id *impulseDecoder) Read(buf []float32) (int, error) {
 	id.mu.Lock()
 	defer id.mu.Unlock()
@@ -469,10 +478,12 @@ func (p *Player) SetImpulse(ir *ImpulseResponse, mix float64, enabled bool) {
 	p.impulse = ir
 	p.impulseMix = clamp01(mix)
 	p.impulseOn = enabled && ir != nil
+	on := p.impulseOn
+	m := p.impulseMix
 	id := p.impd
 	p.mu.Unlock()
 	if id != nil {
-		id.setImpulse(ir, p.impulseOn, p.impulseMix)
+		id.setImpulse(ir, on, m)
 	}
 }
 

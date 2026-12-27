@@ -170,6 +170,28 @@ func TestImpulseDecoderIdentity(t *testing.T) {
 	}
 }
 
+// seek 后必须清空分块输入与卷积输出，避免旧位置残响串到新位置。
+func TestImpulseDecoderSetPositionClearsBuffers(t *testing.T) {
+	d := &stubDecoder{data: make([]float32, 4096), rate: 8000, ch: 1}
+	id := newImpulseDecoder(d, &ImpulseResponse{Samples: []float32{1}, SampleRate: 8000, Frames: 1}, true, 1)
+	buf := make([]float32, 512)
+	if n, err := id.Read(buf); n == 0 || err != nil {
+		t.Fatalf("Read: n=%d err=%v", n, err)
+	}
+	if len(id.outFIFO) == 0 {
+		t.Fatal("一次 Read 后应有未输出的卷积缓冲")
+	}
+	if err := id.SetPosition(1000); err != nil {
+		t.Fatalf("SetPosition: %v", err)
+	}
+	if d.pos != 1000 {
+		t.Fatalf("底层 SetPosition 未生效: pos=%d", d.pos)
+	}
+	if len(id.inFrames) != 0 || len(id.outFIFO) != 0 {
+		t.Fatalf("seek 后缓冲未清空: in=%d out=%d", len(id.inFrames), len(id.outFIFO))
+	}
+}
+
 // Player.LoadImpulse 从本地文件读取并启用；SetImpulseEnabled(false) 关闭。
 func TestPlayerLoadImpulse(t *testing.T) {
 	dir := t.TempDir()
