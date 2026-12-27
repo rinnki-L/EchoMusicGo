@@ -179,6 +179,13 @@ const (
 	OpMvCollect        Operation = "mv_collect"
 	OpMvCollectDel     Operation = "mv_collect_del"
 	OpUserVideoCollect Operation = "user_video_collect"
+
+	// 一起听（扩展 P3）：房间 / 队列同步 / 聊天三端点，对应上游
+	// module/listen_together_room.rs / listen_together_music.rs /
+	// listen_together_chat.rs。传输走 Gateway（/rmservice、/youth/v1/genting）。
+	OpListenTogetherRoom  Operation = "listen_together_room"
+	OpListenTogetherMusic Operation = "listen_together_music"
+	OpListenTogetherChat  Operation = "listen_together_chat"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。
