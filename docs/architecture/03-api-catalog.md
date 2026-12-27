@@ -94,8 +94,10 @@
 ~~`CommentMusicClassify`~~ ❌ ~~`CommentMusicHotword`~~ ❌ ~~`SongBarrage`~~ ❌ ~~`SongBarrageSend`~~ ❌（不搬）
 > 评论读生产走 `api/comment` 聚合包，这些独立端点包从未进入生产闭包。
 
-> MV/视频相关端点（`VideoBarrage`、`VideoBarrageSend`、`KmrAudioMv` 及 §5 的 6 个视频端点）
-> 已随功能整体移除，Go 版不再实现；上游清单仍保留它们在 §6 的映射表中以便对照。
+> MV/视频相关端点：`VideoDetail` `VideoUrl` `VideoPrivilege` `KmrAudioMv` `MvCollect`
+> `MvCollectDel` `UserVideoCollect` 已于 2026-12-27 重新接入（见 §5）。弹幕
+> （`VideoBarrage` / `VideoBarrageSend`）与 `KtvBgVideo` 仍不搬——弹幕需长连接/轮询
+> 且与播放页强耦合，评估见 §5。
 
 ### 3.4 搜索完善（4）
 `SearchHot`✅ `SearchDefault`✅ `SearchSuggest`✅ `SearchLyric`✅
@@ -150,7 +152,7 @@
 | 类别 | Operation |
 | --- | --- |
 | 登录方式 | `LoginQq`✅ `LoginQqQrCreate`✅ `LoginQqQrCheck`✅ `LoginWxCreate`✅ `LoginWxCheck`✅ `LoginOpenplat`✅ |
-| MV / 视频（不做） | `VideoDetail` `VideoUrl` `VideoPrivilege` `MvCollect` `MvCollectDel` `UserVideoCollect` 已于 2026-12-05 整体移除 |
+| MV / 视频（已接 7） | `VideoDetail`✅ `VideoUrl`✅ `VideoPrivilege`✅ `KmrAudioMv`✅ `MvCollect`✅ `MvCollectDel`✅ `UserVideoCollect`✅（2026-12-27 重新接入）。弹幕 `VideoBarrage`/`VideoBarrageSend` 不搬：需长连接/轮询且无稳定离线契约，播放页先用静态弹幕占位或不做 |
 | 音效 EQ（未做） | `EffectsArtist` `EffectsBrand` `EffectsBrandDetail` `EffectsMatch` `GetModel` |
 | 听歌识曲（未做） | `AudioMatch` |
 | 一起听（未做） | `ListenTogetherRoom` `ListenTogetherMusic` `ListenTogetherChat` |

@@ -1,0 +1,103 @@
+package ui
+
+// MV 详情/播放页的状态机测试（无窗口、无网络、无视频解码器）：
+// 只驱动 Shell 的纯状态字段，验证进入、缺 ID/hash、详情回填与错误分支。
+
+import (
+	"testing"
+
+	"probe/domain"
+)
+
+func mvU64(v uint64) *uint64 { return &v }
+
+func newMvShell() *Shell {
+	return NewShell(ShellDeps{Update: func(fn func()) { fn() }})
+}
+
+func TestOpenMvWithoutServices(t *testing.T) {
+	s := newMvShell()
+	m := domain.MvSummary{
+		ID:            mvU64(9),
+		Hash:          "abcdef",
+		Title:         "MV名",
+		ThumbnailFile: "https://i/{size}/t.jpg",
+		Artists:       []domain.ArtistRef{{Name: "甲"}},
+		DurationMS:    mvU64(180000),
+	}
+	s.openMvHit(m)
+	if s.page != pageMV {
+		t.Fatalf("page=%v，期望 pageMV", s.page)
+	}
+	if s.mvID != "9" || s.mvHash != "abcdef" || s.mvTitle != "MV名" {
+		t.Fatalf("mv 摘要=%q/%q/%q", s.mvID, s.mvHash, s.mvTitle)
+	}
+	if len(s.mvArtists) != 1 || s.mvArtists[0] != "甲" {
+		t.Fatalf("artists=%v", s.mvArtists)
+	}
+	// deps.MvDetail 为 nil → 未接线态，仍展示搜索摘要。
+	if s.mvDetailState != stateUnavailable {
+		t.Fatalf("detailState=%v，期望 unavailable", s.mvDetailState)
+	}
+	if len(s.back) != 1 {
+		t.Fatalf("返回栈=%d，期望 1", len(s.back))
+	}
+	// 详情回填生效。
+	s.applyMVDetail(s.mvGen, &MvDetail{
+		Title:           "新名",
+		CoverURL:        "https://c/cover.jpg",
+		Description:     "介绍",
+		Artists:         []string{"乙"},
+		DurationMS:      mvU64(120000),
+		PlayCount:       mvU64(5),
+		CollectionCount: mvU64(2),
+	}, nil)
+	if s.mvDetailState != stateLoaded || s.mvTitle != "新名" || s.mvCoverURL != "https://c/cover.jpg" {
+		t.Fatalf("详情回填=%+v title=%q", s.mvDetail, s.mvTitle)
+	}
+	if meta := s.mvMeta(); meta == "" {
+		t.Fatal("mvMeta 为空")
+	}
+}
+
+func TestOpenMvRequiresIdOrHash(t *testing.T) {
+	s := newMvShell()
+	before := s.page
+	s.openMvHit(domain.MvSummary{})
+	if s.page != before {
+		t.Fatalf("无 ID/hash 不应切页，page=%v", s.page)
+	}
+	if s.notice == "" {
+		t.Fatal("应给出提示")
+	}
+}
+
+func TestMvPlayWithoutHash(t *testing.T) {
+	s := newMvShell()
+	s.showMV(domain.MvSummary{ID: mvU64(1)}, "1") // hash 为空
+	s.startMVPlayback()
+	if s.mvStreamState != stateError || s.mvStreamErr == "" {
+		t.Fatalf("空 hash 应报错: state=%v err=%q", s.mvStreamState, s.mvStreamErr)
+	}
+	if s.mvPlayer != nil {
+		t.Fatal("空 hash 不应创建播放器")
+	}
+}
+
+func TestMvCollectWithoutId(t *testing.T) {
+	s := newMvShell()
+	s.showMV(domain.MvSummary{Hash: "h"}, "") // 只有 hash，没有视频 ID
+	s.toggleMVCollect()
+	if s.mvCollectErr == "" {
+		t.Fatal("缺视频 ID 收藏应报错")
+	}
+}
+
+func TestApplyMVStreamError(t *testing.T) {
+	s := newMvShell()
+	s.showMV(domain.MvSummary{ID: mvU64(3), Hash: "h"}, "3")
+	s.startMVPlayback() // deps.MvStream nil → unavailable
+	if s.mvStreamState != stateUnavailable {
+		t.Fatalf("deps.MvStream nil 应为 unavailable，得到 %v", s.mvStreamState)
+	}
+}

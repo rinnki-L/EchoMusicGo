@@ -450,7 +450,8 @@ func (s *Shell) openLyricHit(h domain.LyricHit) {
 	s.playSong(song)
 }
 
-// openMvHit 处理 MV 命中点击：MV 详情/播放页属后续 MV 待办，此处只提示，不造假。
+// openMvHit 处理 MV 命中点击：进入 MV 详情/播放页（video_detail + video_url，
+// 视频用 MyGo 系统媒体框架播放）。ID 与 hash 都缺失时才提示，不造假。
 func (s *Shell) openMvHit(m domain.MvSummary) {
-	s.notice = "MV 播放待 MV 待办接入"
+	s.openMV(m)
 }

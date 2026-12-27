@@ -135,7 +135,12 @@ func (s *Shell) navigate(p page) {
 // switchPage 只切页与触发懒加载，不动返回栈：goBack 弹栈后用它，
 // 免得把栈里还该保留的层级一起清掉。
 func (s *Shell) switchPage(p page) {
+	prev := s.page
 	s.page = p
+	if prev == pageMV && p != pageMV {
+		// 离开 MV 页释放视频解码器与音频输出。
+		s.closeMVPlayer()
+	}
 	s.resetCardEntrance()
 	s.notice = ""
 	switch p {
@@ -430,6 +435,8 @@ func (s *Shell) pageContent(c *ui.Context, p page) {
 		s.playlistTagsPage(c)
 	case pageImportPlaylist:
 		s.importPlaylistPage(c)
+	case pageMV:
+		s.mvPage(c)
 	}
 }
 

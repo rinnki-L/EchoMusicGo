@@ -162,6 +162,14 @@ type ShellDeps struct {
 	SearchPlaylists func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.PlaylistSummary], error)
 	SearchLyrics    func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.LyricHit], error)
 	SearchMvs       func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.MvSummary], error)
+
+	// MV 详情/播放（services.MvService 适配）。
+	// MvDetail 按视频 ID 拉详情（video_detail）；id 为空串时不请求，只用搜索摘要。
+	// MvStream 按 MV hash 取直链（video_url）。MvCollect 收藏/取消收藏（collect=true 为收藏）。
+	// 三者都为 nil 时 MV 页显示「未接入」，但仍展示搜索摘要。
+	MvDetail  func(ctx context.Context, id string) (*MvDetail, error)
+	MvStream  func(ctx context.Context, hash string) (*MvStream, error)
+	MvCollect func(ctx context.Context, id uint64, collect bool) error
 	// Play 完成取址 + Open + Play + 播放历史；由服务层实现。
 	Play func(ctx context.Context, song domain.SearchSong) error
 	// Preload 可选：播放成功后预取下一首（player.Preload 适配）。
@@ -591,6 +599,9 @@ const (
 	pageStats
 	// pageFavorites 是「我喜爱的音乐」基础页（默认收藏歌单曲目 + 播放全部/多选）。
 	pageFavorites
+	// pageMV 是 MV 详情/播放页（从搜索页 MV 页签进入；video_detail + video_url，
+	// 视频用 MyGo 系统媒体框架播放）。返回目标记在 Shell.back 栈里。
+	pageMV
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -648,6 +659,8 @@ type Shell struct {
 	shellArtistDir
 
 	shellSongInfo
+
+	shellMV
 
 	shellNav
 

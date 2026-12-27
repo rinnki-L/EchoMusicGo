@@ -129,6 +129,15 @@ import (
 	// 播放页皮肤资源：动态专辑封面 / KTV 背景视频。
 	_ "probe/api/album_dycover"
 	_ "probe/api/ktv_bg_video"
+
+	// MV / 视频（2026-12-27 重新接入：详情/取址/权限/音频MV/收藏增删查）
+	_ "probe/api/kmr_audio_mv"
+	_ "probe/api/mv_collect"
+	_ "probe/api/mv_collect_del"
+	_ "probe/api/user_video_collect"
+	_ "probe/api/video_detail"
+	_ "probe/api/video_privilege"
+	_ "probe/api/video_url"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -213,6 +222,8 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpLoginWxCreate, api.OpLoginWxCheck,
 		api.OpPlaylistPicUpload, api.OpUserListenReport,
 		api.OpAlbumDycover, api.OpKtvBgVideo,
+		api.OpVideoDetail, api.OpVideoURL, api.OpVideoPrivilege, api.OpKmrAudioMv,
+		api.OpMvCollect, api.OpMvCollectDel, api.OpUserVideoCollect,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)

@@ -119,6 +119,8 @@ func newAppServices() (*appServices, func()) {
 	s.freeListen = services.NewFreeListen(st, client)
 	s.favoriteClassify = services.NewFavoriteClassify(st, client)
 	s.audiobook = services.NewAudiobook(st, client)
+	// t7 MV：MV 详情/取址/权限/收藏。
+	s.mv = services.NewMv(st, client)
 	// 方向 B：账号安全与资料管理（设备列表/踢线/资料编辑/头像）。
 	s.accountSecurity = services.NewAccountSecurity(st, client)
 	s.queue = s.playback.Queue()

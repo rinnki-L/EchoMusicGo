@@ -112,5 +112,12 @@ func (s *Shell) refreshPage() {
 		}
 	case pagePlaylistTags:
 		s.loadPlaylistTags()
+	case pageMV:
+		if s.mvID != "" {
+			s.mvGen++
+			s.mvDetailState = stateLoading
+			s.mvDetailErr = ""
+			s.loadMVDetail(s.mvGen)
+		}
 	}
 }
