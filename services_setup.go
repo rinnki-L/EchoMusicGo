@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"log"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -37,6 +38,13 @@ func newAppServices() (*appServices, func()) {
 	}
 
 	p := player.New()
+	// 音频磁盘缓存：分块流的按块 LRU 缓存，减少重复播放/来回 Seek 的网络请求。
+	// 目录不可用时静默退回无缓存路径（不影响播放）。
+	if dc, derr := player.NewDiskCache(filepath.Join(st.Dir(), "cache", "audio"), 0); derr == nil {
+		p.SetDiskCache(dc)
+	} else {
+		log.Printf("音频磁盘缓存不可用，本次不启用: %v", derr)
+	}
 	// 播放防休眠：播放时占用一次 mygo.Power.KeepAwake（display=false：屏幕可关、
 	// 系统不睡），暂停/停止/自然播完（无续播时）/退出时由 player 释放。获取器
 	// 注入到 player，player 包本身不依赖 mygo，便于单测。
