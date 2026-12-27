@@ -230,7 +230,10 @@ func (s *Shell) albumSearchBody(c *ui.Context, t *ui.Theme) {
 	searchCardGrid(s, c, t, &s.albumSearch, "还没有找到相关专辑：换个关键词试试", "专辑加载中…",
 		func(a domain.AlbumSummary, width float32) ContentCard {
 			title, sub := albumCardText(a)
-			return ContentCard{Title: title, Subtitle: sub, CoverURL: a.CoverURL, Width: width, Cover: CoverCard}
+			return ContentCard{
+				Title: title, Subtitle: sub, CoverURL: a.CoverURL, Width: width, Cover: CoverCard,
+				OnClick: func() { s.openSearchAlbum(a.ID, title) },
+			}
 		})
 }
 
@@ -238,7 +241,10 @@ func (s *Shell) artistSearchBody(c *ui.Context, t *ui.Theme) {
 	searchCardGrid(s, c, t, &s.artistSearch, "还没有找到相关歌手：换个关键词试试", "歌手加载中…",
 		func(a domain.ArtistSummary, width float32) ContentCard {
 			title, sub := artistTabMeta(a)
-			return ContentCard{Title: title, Subtitle: sub, CoverURL: a.AvatarURL, Width: width, Cover: CoverCircle}
+			return ContentCard{
+				Title: title, Subtitle: sub, CoverURL: a.AvatarURL, Width: width, Cover: CoverCircle,
+				OnClick: func() { s.openSearchArtist(a.ID, title) },
+			}
 		})
 }
 
@@ -246,7 +252,10 @@ func (s *Shell) playlistSearchBody(c *ui.Context, t *ui.Theme) {
 	searchCardGrid(s, c, t, &s.playlistSearch, "还没有找到相关歌单：换个关键词试试", "歌单加载中…",
 		func(p domain.PlaylistSummary, width float32) ContentCard {
 			title, sub := playlistTabMeta(p)
-			return ContentCard{Title: title, Subtitle: sub, CoverURL: p.CoverURL, Width: width, Cover: CoverCard}
+			return ContentCard{
+				Title: title, Subtitle: sub, CoverURL: p.CoverURL, Width: width, Cover: CoverCard,
+				OnClick: func() { s.openSearchPlaylist(p) },
+			}
 		})
 }
 
@@ -277,6 +286,9 @@ func (s *Shell) lyricSearchBody(c *ui.Context, t *ui.Theme) {
 					}
 				})
 			})
+			if body.RowClicked() {
+				s.openLyricHit(h)
+			}
 		}).Grow(1)
 		searchTabFooter(s, c, t, tab)
 	})
@@ -309,6 +321,9 @@ func (s *Shell) mvSearchBody(c *ui.Context, t *ui.Theme) {
 					}
 				})
 			})
+			if body.RowClicked() {
+				s.openMvHit(m)
+			}
 		}).Grow(1)
 		searchTabFooter(s, c, t, tab)
 	})
@@ -386,4 +401,56 @@ func mvTabMeta(m domain.MvSummary) (string, string) {
 		parts = append(parts, formatDuration(time.Duration(*m.DurationMS)*time.Millisecond))
 	}
 	return title, strings.Join(parts, " · ")
+}
+
+// ---------------- 结果跳转 ----------------
+
+// openSearchAlbum 从专辑卡进专辑详情；ID 无效时只提示，不切页。
+func (s *Shell) openSearchAlbum(id *uint64, title string) {
+	if id == nil || *id == 0 {
+		s.notice = "这张专辑没有可用的 ID：换一个结果试试"
+		return
+	}
+	s.openAlbum(*id, title)
+}
+
+// openSearchArtist 从歌手卡进歌手详情；ID 无效时只提示，不切页。
+func (s *Shell) openSearchArtist(id *uint64, name string) {
+	if id == nil || *id == 0 {
+		s.notice = "这位歌手没有可用的 ID：换一个结果试试"
+		return
+	}
+	s.openArtist(*id, name)
+}
+
+// openSearchPlaylist 从歌单卡进歌单详情：搜索结果只有公开标识（global id），
+// 以只读「公开歌单」形式打开，曲目走 CollectedPlaylistTracks 两跳。
+func (s *Shell) openSearchPlaylist(p domain.PlaylistSummary) {
+	gid := strings.TrimSpace(p.GlobalID)
+	if gid == "" {
+		s.notice = "这个歌单没有可用的公开标识：换一个歌单试试"
+		return
+	}
+	row := PlaylistRow{
+		Title:    p.Title,
+		CoverURL: p.CoverURL,
+		Kind:     "public",
+		GlobalID: gid,
+	}
+	if p.SongCount != nil {
+		row.SongCount = int(*p.SongCount)
+	}
+	s.openPlaylist(row)
+}
+
+// openLyricHit 处理歌词命中点击：歌词本身是歌曲级命中，先按该歌播放。
+// 独立的「歌词来源/详情」弹层属歌词线待办（ffdd0724），落地后再改路由过去。
+func (s *Shell) openLyricHit(h domain.LyricHit) {
+	song := domain.SearchSong{SongSummary: h.Song, Metadata: h.Metadata}
+	s.playSong(song)
+}
+
+// openMvHit 处理 MV 命中点击：MV 详情/播放页属后续 MV 待办，此处只提示，不造假。
+func (s *Shell) openMvHit(m domain.MvSummary) {
+	s.notice = "MV 播放待 MV 待办接入"
 }

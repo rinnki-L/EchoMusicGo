@@ -276,3 +276,126 @@ func TestSearchMvTabShowsCoverAndDuration(t *testing.T) {
 }
 
 func ptrU64(v uint64) *uint64 { return &v }
+
+// ---- commit 4：结果跳转 ----
+
+func TestSearchAlbumCardOpensAlbum(t *testing.T) {
+	q := newCallbackQueue()
+	s, tt := renderSearchTabShell(t, q, ShellDeps{
+		SearchAlbums: func(ctx context.Context, kw string, page, size uint32) (*domain.Page[domain.AlbumSummary], error) {
+			return albumPageOf([]domain.AlbumSummary{albumSummary(5, "叶惠美")}, page, size, 1), nil
+		},
+		AlbumDetail: func(ctx context.Context, id uint64) (*AlbumInfo, error) { return albumInfoOf(id, "叶惠美"), nil },
+		AlbumSongs: func(ctx context.Context, id uint64, page, size uint32) (*domain.Page[domain.SearchSong], error) {
+			return pageOf[domain.SearchSong](nil, 0, 1, 0), nil
+		},
+	}, searchTabAlbums)
+	if err := tt.Click("叶惠美"); err != nil {
+		t.Fatalf("点击专辑卡失败: %v", err)
+	}
+	q.wait(t, 2) // 专辑详情 + 曲目
+	tt.Frame()
+	if s.page != pageAlbum || s.albumID != 5 {
+		t.Fatalf("点专辑卡后 page=%v id=%d", s.page, s.albumID)
+	}
+}
+
+func TestSearchPlaylistCardOpensPlaylist(t *testing.T) {
+	q := newCallbackQueue()
+	s, tt := renderSearchTabShell(t, q, ShellDeps{
+		SearchPlaylists: func(ctx context.Context, kw string, page, size uint32) (*domain.Page[domain.PlaylistSummary], error) {
+			id, songs := uint64(9), uint32(50)
+			return &domain.Page[domain.PlaylistSummary]{
+				Page: &page, PageSize: &size, Total: ptrU64(1),
+				Items: []domain.PlaylistSummary{{ID: &id, GlobalID: "g-1", Title: "热歌", CoverURL: "https://s/x.jpg", SongCount: &songs}},
+			}, nil
+		},
+		CollectedPlaylistTracks: func(ctx context.Context, gid string) ([]PlaylistTrackRow, error) {
+			if gid != "g-1" {
+				t.Fatalf("公开歌单 gid=%q", gid)
+			}
+			return nil, nil
+		},
+	}, searchTabPlaylists)
+	if err := tt.Click("热歌"); err != nil {
+		t.Fatalf("点击歌单卡失败: %v", err)
+	}
+	q.wait(t, 1) // 公开歌单曲目
+	tt.Frame()
+	if s.page != pagePlaylist {
+		t.Fatalf("点歌单卡后 page=%v", s.page)
+	}
+	if s.detailRow.GlobalID != "g-1" {
+		t.Fatalf("detailRow.GlobalID=%q", s.detailRow.GlobalID)
+	}
+	if s.canManagePlaylist() {
+		t.Fatal("公开歌单不应可管理（改名/删除）")
+	}
+}
+
+func TestSearchLyricRowPlaysSong(t *testing.T) {
+	q := newCallbackQueue()
+	s, tt := renderSearchTabShell(t, q, ShellDeps{
+		SearchLyrics: func(ctx context.Context, kw string, page, size uint32) (*domain.Page[domain.LyricHit], error) {
+			return &domain.Page[domain.LyricHit]{
+				Page: &page, PageSize: &size, Total: ptrU64(1),
+				Items: []domain.LyricHit{{
+					Song:    domain.SongSummary{ID: "77", Title: "晴天", Artists: []domain.ArtistRef{{Name: "周杰伦"}}},
+					Excerpt: "故事的小黄花",
+				}},
+			}, nil
+		},
+	}, searchTabLyrics)
+	if err := tt.Click("晴天"); err != nil {
+		t.Fatalf("点击歌词行失败: %v", err)
+	}
+	tt.Frame()
+	if !s.hasPlaying || s.nowPlaying.ID != "77" {
+		t.Fatalf("歌词行点击应播放该歌：hasPlaying=%v now=%q", s.hasPlaying, s.nowPlaying.ID)
+	}
+}
+
+func TestSearchMvRowShowsReservedNotice(t *testing.T) {
+	q := newCallbackQueue()
+	s, tt := renderSearchTabShell(t, q, ShellDeps{
+		SearchMvs: func(ctx context.Context, kw string, page, size uint32) (*domain.Page[domain.MvSummary], error) {
+			dur := uint64(269000)
+			return &domain.Page[domain.MvSummary]{
+				Page: &page, PageSize: &size, Total: ptrU64(1),
+				Items: []domain.MvSummary{{Title: "晴天 MV", DurationMS: &dur}},
+			}, nil
+		},
+	}, searchTabMvs)
+	if err := tt.Click("晴天 MV"); err != nil {
+		t.Fatalf("点击 MV 行失败: %v", err)
+	}
+	tt.Frame()
+	if s.notice != "MV 播放待 MV 待办接入" {
+		t.Fatalf("MV 点击应提示待接入，notice=%q", s.notice)
+	}
+}
+
+func TestSearchArtistCardOpensArtist(t *testing.T) {
+	q := newCallbackQueue()
+	s, tt := renderSearchTabShell(t, q, ShellDeps{
+		SearchArtists: func(ctx context.Context, kw string, page, size uint32) (*domain.Page[domain.ArtistSummary], error) {
+			id := uint64(9)
+			return &domain.Page[domain.ArtistSummary]{
+				Page: &page, PageSize: &size, Total: ptrU64(1),
+				Items: []domain.ArtistSummary{{ID: &id, Name: "周杰伦"}},
+			}, nil
+		},
+		ArtistDetail: func(ctx context.Context, id uint64) (*ArtistInfo, error) { return artistInfoOf(id, "周杰伦"), nil },
+		ArtistSongs: func(ctx context.Context, id uint64, page, size uint32) (*domain.Page[domain.SearchSong], error) {
+			return pageOf[domain.SearchSong](nil, 0, 1, 0), nil
+		},
+	}, searchTabArtists)
+	if err := tt.Click("周杰伦"); err != nil {
+		t.Fatalf("点击歌手卡失败: %v", err)
+	}
+	q.wait(t, 2) // 歌手详情 + 歌曲
+	tt.Frame()
+	if s.page != pageArtist || s.artistID != 9 {
+		t.Fatalf("点歌手卡后 page=%v id=%d", s.page, s.artistID)
+	}
+}
