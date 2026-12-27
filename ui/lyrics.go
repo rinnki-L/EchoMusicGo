@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +27,8 @@ type LyricLine struct {
 	// Translation 是该行译文；当前酷狗歌词服务未提供，保留给接入后的桌面
 	// 歌词「有翻译时也显示下一行」规则。
 	Translation string
+	// Romanization 是该行音译（TTML/带音译格式才有），同样供显示与复制。
+	Romanization string
 	// Words 是行内逐字片段（KRC 的 <off,dur,flag>词），At 与 LyricLine.At
 	// 同一时间轴。纯 LRC/纯文本没有逐字数据，为 nil。
 	Words []LyricWord
@@ -307,6 +310,13 @@ func (s *Shell) lyricsPanel(c *ui.Context) {
 						s.openLyricSource()
 					}
 				}
+				if s.lyricsState == stateLoaded && s.deps.CopyText != nil {
+					copyBtn := pillButton(c, nil, "复制", t.SurfaceHover, t.Text)
+					if copyBtn.Clicked() {
+						bd := copyBtn.Bounds()
+						s.openLyricCopyMenu(bd.X, bd.Y+bd.H+4)
+					}
+				}
 				if iconButton(c, iconClose, "关闭", "关闭歌词").Clicked() {
 					s.lyricsOpen = false
 				}
@@ -333,23 +343,47 @@ func (s *Shell) lyricsPanel(c *ui.Context) {
 			curSung, curUnsung, curHasWords, _ := s.CurrentLyricHighlight(pos)
 			ui.Scroll(c).Fill().Grow(1).Children(func() {
 				ui.Column(c).FillWidth().Gap(8).Children(func() {
+					lo, hi, selOK := s.lyricSelection()
 					for i, ln := range s.lyricDoc.Lines {
-						if i != current {
-							ui.Text(c, ln.Text).FontSize(BodySize).Wrap().
-								LineHeight(1.6).TextColor(t.TextMuted)
-							continue
+						i := i
+						ln := ln
+						selected := selOK && i >= lo && i <= hi
+						b := ui.ButtonBase(c).Key("lyric-panel-line-"+strconv.Itoa(i)).
+							FillWidth().Padding(2, 4).Radius(RadiusSmall).
+							AlignItems(ui.Start).Label(ln.Text)
+						if selected {
+							b = b.Background(t.Accent.Alpha(0.14))
 						}
-						if !curHasWords {
-							ui.Text(c, ln.Text).FontSize(BodySize).Wrap().
-								LineHeight(1.6).Bold().TextColor(t.Text)
-							continue
+						b.Children(func() {
+							switch {
+							case i == current && curHasWords:
+								ui.RichText(c,
+									ui.Span{Text: curSung, Weight: 700, Color: t.Text},
+									ui.Span{Text: curUnsung, Color: t.TextMuted},
+								).FontSize(BodySize).Wrap().LineHeight(1.6)
+							case i == current:
+								ui.Text(c, ln.Text).FontSize(BodySize).Wrap().
+									LineHeight(1.6).Bold().TextColor(t.Text)
+							default:
+								ui.Text(c, ln.Text).FontSize(BodySize).Wrap().
+									LineHeight(1.6).TextColor(t.TextMuted)
+							}
+							if ln.Translation != "" {
+								ui.Text(c, ln.Translation).FontSize(CaptionSize).Wrap().
+									LineHeight(1.4).TextColor(t.TextMuted)
+							}
+							if ln.Romanization != "" {
+								ui.Text(c, ln.Romanization).FontSize(CaptionSize).Wrap().
+									LineHeight(1.4).TextColor(t.TextMuted)
+							}
+						})
+						if b.Clicked() {
+							s.selectLyricRow(i, b.ClickModifiers())
 						}
-						ui.RichText(c,
-							ui.Span{Text: curSung, Weight: 700, Color: t.Text},
-							ui.Span{Text: curUnsung, Color: t.TextMuted},
-						).FontSize(BodySize).Wrap().LineHeight(1.6)
 					}
 					ui.Text(c, "当前行随播放进度高亮").
+						TextColor(t.TextMuted).FontSize(CaptionSize)
+					ui.Text(c, "按住 Shift 点选可连选复制").
 						TextColor(t.TextMuted).FontSize(CaptionSize)
 				})
 			})

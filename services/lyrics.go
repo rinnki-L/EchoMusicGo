@@ -25,6 +25,10 @@ import (
 type LyricLine struct {
 	At   time.Duration
 	Text string
+	// Translation 是该行译文、Romanization 是该行音译（TTML 等格式才有），
+	// 供界面显示与复制。当前酷狗 KRC/LRC 服务未提供，保留给接入后的语义。
+	Translation  string
+	Romanization string
 	// Words 是行内逐字片段（KRC 的 <off,dur,flag>词），At 与 LyricLine.At
 	// 同一时间轴（绝对时间，含 [offset:]）。纯 LRC/纯文本没有逐字数据，为 nil。
 	Words []LyricWord

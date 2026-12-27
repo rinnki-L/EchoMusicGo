@@ -1155,7 +1155,8 @@ func mapLyricDoc(doc *services.Lyrics) *appui.LyricDoc {
 				words = append(words, appui.LyricWord{At: w.At, Duration: w.Duration, Text: w.Text})
 			}
 		}
-		lines = append(lines, appui.LyricLine{At: line.At, Text: line.Text, Words: words})
+		lines = append(lines, appui.LyricLine{At: line.At, Text: line.Text,
+			Translation: line.Translation, Romanization: line.Romanization, Words: words})
 	}
 	return &appui.LyricDoc{Lines: lines}
 }
