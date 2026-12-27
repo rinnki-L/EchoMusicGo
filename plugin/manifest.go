@@ -267,8 +267,8 @@ func (m Manifest) Validate() error {
 		if strings.TrimSpace(w.Label) == "" {
 			add(field+".label", "不能为空")
 		}
-		if w.Action != "" && !actionIDs[w.Action] {
-			add(field+".action", "引用了不存在的动作 "+w.Action)
+		if w.Action != "" && !actionIDs[w.Action] && !knownBuiltins[w.Action] {
+			add(field+".action", "引用了不存在的动作或内置动作 "+w.Action)
 		}
 	}
 

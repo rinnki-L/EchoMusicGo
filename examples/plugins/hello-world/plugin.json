@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "com.echomusic.hello",
+  "name": "示例插件 · 你好",
+  "version": "1.0.0",
+  "author": "EchoMusicGo",
+  "description": "纯声明式示例：一个设置项、一个播放栏按钮、一个帮助页，不含任何代码。",
+  "settings": [
+    {
+      "id": "show_tip",
+      "label": "显示小提示",
+      "description": "仅用于演示声明式设置项（由宿主持久化）。",
+      "default": true
+    }
+  ],
+  "playbar": [
+    {
+      "id": "open",
+      "label": "插件示例",
+      "action": "open_plugins"
+    }
+  ],
+  "pages": [
+    {
+      "id": "about",
+      "title": "关于示例插件",
+      "subtitle": "声明式扩展点演示",
+      "sections": [
+        {
+          "heading": "这是什么",
+          "body": "这是一份纯 JSON 清单，不包含可执行代码；宿主据此渲染设置项、播放栏按钮与帮助页。"
+        },
+        {
+          "heading": "扩展点",
+          "body": "它在设置页贡献一个开关，在播放栏贡献一个按钮，点按钮可回到插件管理页。"
+        }
+      ]
+    }
+  ]
+}
