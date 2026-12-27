@@ -5,7 +5,7 @@ package services
 //
 // 上游用 Chromium 应用窗口加载本机回环页面；我们没有内嵌 WebView，也无需
 // 伪造一个：页面由本机 127.0.0.1 临时端口提供，用系统默认浏览器打开即可。
-// 非ce 只存在于 URL fragment，页面加载后立即 history.replaceState 丢掉；HTTP
+// nonce 只存在于 URL fragment，页面加载后立即 history.replaceState 丢掉；HTTP
 // 请求只接受同源 + 自定义 header，避免任意网页代替用户提交回执。
 //
 // 诚实边界：本文件只搬运官方网页验证码的回执，不生成/不伪造验证成功。
