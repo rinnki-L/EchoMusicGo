@@ -35,7 +35,6 @@ type Session struct {
 	uri        string
 	token      string
 	release    func()
-	volume     int // -1 unknown
 	status     Status
 	onState    func(Status)
 	onEnded    func()
@@ -58,7 +57,7 @@ func NewSession(dev *Device, relay *Relay) (*Session, error) {
 	if av == nil {
 		return nil, ErrNoAVTransport
 	}
-	return &Session{dev: dev, av: av, rc: dev.RenderingControl(), relay: relay, volume: -1}, nil
+	return &Session{dev: dev, av: av, rc: dev.RenderingControl(), relay: relay, status: Status{Volume: -1}}, nil
 }
 
 // SetOnState registers a callback fired after every status change.
@@ -110,7 +109,6 @@ func (s *Session) ReadVolume(ctx context.Context) (float64, error) {
 				n = 100
 			}
 			s.mu.Lock()
-			s.volume = n
 			s.status.Volume = float64(n)
 			s.mu.Unlock()
 			return float64(n), nil
@@ -262,7 +260,6 @@ func (s *Session) SetVolume(ctx context.Context, v float64) error {
 		return err
 	}
 	s.mu.Lock()
-	s.volume = n
 	s.status.Volume = float64(n)
 	s.mu.Unlock()
 	s.emit()

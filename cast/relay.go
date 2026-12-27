@@ -34,8 +34,7 @@ var proxyHeaders = []string{
 }
 
 type relayEntry struct {
-	source  Source
-	created time.Time
+	source Source
 }
 
 // Relay is a tiny authenticated reverse proxy bound to the LAN address.
@@ -98,7 +97,7 @@ func (r *Relay) BaseURL() string {
 func (r *Relay) Register(src Source) (string, func()) {
 	token := randomToken()
 	r.mu.Lock()
-	r.entries[token] = &relayEntry{source: src, created: time.Now()}
+	r.entries[token] = &relayEntry{source: src}
 	base := r.baseURL
 	r.mu.Unlock()
 	release := func() {

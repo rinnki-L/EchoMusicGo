@@ -188,7 +188,7 @@ func (c *CastService) Snapshot() CastSnapshot {
 		}
 		if k.av {
 			avail++
-		} else if !k.fetching {
+		} else if k.failed || !k.fetching {
 			continue // 没有 AVTransport 或抓取失败：不列入可投放
 		}
 		devices = append(devices, CastDevice{
