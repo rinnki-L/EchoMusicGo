@@ -1,8 +1,11 @@
 # 15 · 插件系统（声明式插件 + 受控子进程）
 
-> 对应待办：32134733（插件运行时与生命周期）、4f99a509（插件管理页与 SDK 扩展点）。
-> 本文是插件模型的长期契约，源码见 `plugin/`（运行时与清单）、`ui/plugin.go`（管理页与
-> 扩展点渲染）、`plugin_wire.go`（顶层接线）、`examples/plugins/hello-world/`（示例）。
+> 对应待办：32134733（插件运行时与生命周期）、4f99a509（插件管理页与 SDK 扩展点）、
+> W4 插件生态（依赖图 / 安装事务 / 插件数据 / 声明式边界）。
+> 本文是插件模型的长期契约，源码见 `plugin/`（清单 `manifest.go`/`version.go`、依赖
+> `dependency.go`、安装事务 `install.go`、数据 `storage.go`、运行时与权限）、
+> `ui/plugin.go`（管理页与扩展点渲染）、`plugin_wire.go`（顶层接线）、
+> `examples/plugins/hello-world/`（示例）。
 
 ---
 
@@ -35,6 +38,26 @@
 | 进程内 Go 插件（`plugin.Open`） | 有（同进程） | 任意能力 | ❌ 见 §1，不可行 |
 | 子进程插件（外部可执行文件） | 有（独立进程） | 任意能力（受权限约束） | ⚠️ 仅作受控通道，默认不鼓励 |
 
+### 2.1 能力边界：声明式扩展，不提供 QML 级自绘 SDK
+
+上游 EchoMusicNext 的插件是 QML/JS 运行时，插件可以声明 `windows`、`component`、
+`graphics.*` 能力并在宿主窗口里自绘。本仓库**不提供等价能力**，这是有意的边界，不是
+漏做：
+
+- 本机是 MyGo 原生 UI（无 QML、无 webview、无 JS 引擎）。插件没有可以注入的渲染树；
+- 进程内 Go 插件不可行（§1）；受控子进程只能读写自己的 stdin/stdout 与数据目录，
+  无法直接触碰宿主窗口或 MyGo 的 `ui` 绘制 API；
+- 要实现「插件自绘」只能新增一套场景图/绘制 DSL + 解释器 + 资源与输入事件协议，
+  这是一块全新的、需要单独威胁建模的攻击面（任意坐标绘制、资源耗尽、事件欺骗），
+  远超当前插件系统的边界，风险高，不做；
+- 因此插件的渲染面只有**声明式**的设置项、播放栏按钮、帮助页文本与动作。清单里
+  出现 `render`/`windows`/`qml` 等未知字段会在解析时被 `DisallowUnknownFields`
+  直接拒绝，避免作者误以为写了就能生效。
+
+若将来确有需要，方向是**宿主定义的基础控件原语**（例如文本、进度条、图标按钮），
+由清单枚举并逐项校验，而不是把任意绘制命令或脚本交给插件；每加一个原语都要有
+对应测试与手验，不能靠「能跑就行」。
+
 ---
 
 ## 3. 清单（manifest）与校验
@@ -51,6 +74,13 @@
   "description": "说明",        // 可选
   "homepage": "https://...",    // 可选，http(s)
   "permissions": ["read:library", "process.execute"],
+  "capabilities": ["settings", "playbar", "pages", "actions", "process"],
+  "platforms": ["linux", "windows", "macos"],
+  "dependencies":          { "com.example.base": ">=1.0.0 <2.0.0" },
+  "optionalDependencies":  { "com.example.extra": ">=0.5.0" },
+  "conflicts":             { "com.example.old": "<0.9.0" },
+  "loadAfter":             ["com.example.base"],
+  "loadBefore":            ["com.example.extra"],
   "settings":  [ { "id": "show_tip", "label": "显示提示", "description": "…", "default": true } ],
   "playbar":   [ { "id": "open", "label": "插件示例", "action": "open_plugins" } ],
   "pages":     [ { "id": "about", "title": "关于", "sections": [ { "heading": "…", "body": "…" } ] } ],
@@ -65,6 +95,22 @@ kind ∈ {builtin, command}、builtin 必须在白名单、command 路径必须�
 相对路径（拒绝绝对路径、盘符、`..` 穿越、反斜杠）、超时区间 [100, 60000] ms、
 播放栏/设置/页面的 id 唯一性、播放栏 action 必须引用已声明动作或内置动作。
 
+W4 新增字段：
+
+- **`dependencies` / `optionalDependencies` / `conflicts`**：键是插件 id，值是版本
+  约束（空格分隔比较式，如 `>=1.0.0 <2.0.0`；只支持 `>`/`>=`/`<`/`<=`/`=`，不支持
+  `^`/`~`/`||`，未知语法 fail closed）。同一个 id 不能同时出现在互斥的依赖/冲突表里；
+- **`loadAfter` / `loadBefore`**：只影响启用顺序，不授予能力；目标 id 必须合法、
+  不重复、不能指向自身，也不能同时前后矛盾；
+- **`capabilities`**：只能是宿主实际支持的能力
+  （`settings` / `playbar` / `pages` / `actions` / `process` / `storage`）。
+  声明 `process` 必须同时声明 `process.execute` 权限；声明 `storage` 必须同时声明
+  `storage` 权限；未知能力直接拒绝；
+- **`platforms`**：只能是 `windows` / `macos` / `linux`，空表示全平台。安装时若当前
+  系统不在列表内直接拒绝；
+- 清单严格解码：未知字段（包括上游 QML 的 `render` / `windows`）直接报错，不再被
+  `encoding/json` 静默忽略。
+
 **内置动作白名单**（不携代码，由宿主解释）：`open_plugins`（打开插件管理页）、`none`。
 
 ---
@@ -75,15 +121,26 @@ kind ∈ {builtin, command}、builtin 必须在白名单、command 路径必须�
 `<root>/state.json`（原子写；含每个插件的 enabled / 已授权权限 / 设置值）。**清单以各
 子目录的 `plugin.json` 为准**，改清单重开即生效。
 
-- **安装** `InstallDir(srcDir)`：读源目录 `plugin.json` → 校验 → 复制到 `<root>/<id>`。
-  复制时**跳过符号链接**（防越界读/写）、限制总大小（10 MiB）/单文件（5 MiB）/文件数
-  （512）。安装后默认**停用、未授权**。
-- **卸载** `Uninstall(id)`：校验目录确在 root 内后 `RemoveAll`。
+- **安装** `InstallDir(srcDir)`：读源目录 `plugin.json` → 校验平台/依赖预检 →
+  复制到 `<root>/.install-<id>-*` 暂存 → 计算源/副本内容摘要并严格重读副本清单 →
+  **同文件系统 `os.Rename` 原子发布**到 `<root>/<id>`。任一步失败只清暂存，不会留下
+  半装目录；`OpenManager` 启动时清理崩溃遗留的 `.install-*`。复制时**跳过符号链接**
+  （防越界读/写）、限制总大小（10 MiB）/单文件（5 MiB）/文件数（512）。安装后默认
+  **停用、未授权**。
+- **依赖预检（安装）**：必需依赖必须已安装且版本匹配，不能与已安装插件冲突或形成
+  **必需依赖环**；可选依赖缺失放行。错误返回 `*DependencyError`，明确列出缺哪个插件、
+  要求什么版本、和谁冲突。
+- **卸载** `Uninstall(id)`：若仍有已启用插件依赖它，返回 `*DependentsError` 并列出
+  依赖者；否则校验目录确在 root 内后 `RemoveAll`，同时清理 `.data/<id>/`。
 - **启停** `SetEnabled(id, bool)`：**启用前要求全部声明权限已授权**，否则返回
-  `*AuthRequiredError`（列出缺失项），驱动 UI 打开授权区。
+  `*AuthRequiredError`（列出缺失项），驱动 UI 打开授权区；随后做依赖图解析，缺依赖/
+  版本不符/冲突/循环返回 `*DependencyError`。停用被其他已启用插件依赖的插件会被
+  `*DependentsError` 拒绝。
 - **授权** `SetPermissions(id, granted)`：只接受清单声明过的权限；撤销后若不再满足
-  启用条件则**自动停用**（避免半授权运行）。
+  启用条件则**自动停用**（避免半授权运行），依赖它的插件也会随依赖图失效自动停用。
 - **设置** `SetSetting(id, key, value)`：只接受清单声明过的设置项。
+- **启用顺序**：`ActiveEntries()` 按依赖图拓扑序返回（`loadAfter`/`loadBefore` 参与
+  排序），设置分组/播放栏组件/帮助页都按这个顺序聚合，结果稳定可复现。
 
 **权限（`plugin/permission.go`，稳定字符串契约）**：
 
@@ -95,9 +152,28 @@ kind ∈ {builtin, command}、builtin 必须在白名单、command 路径必须�
 | `network` | 发起网络请求 | 中 |
 | `settings` | 读写应用设置 | 低 |
 | `filesystem` | 读写插件目录以外文件 | 高 |
+| `storage` | 读写插件自己的私有数据目录 | 低 |
 | `process.execute` | 运行插件自带可执行文件 | 高 |
 
 `Entry.Active()`（= 已启用且全部权限已授权）是「插件扩展点与动作是否生效」的唯一判据。
+
+### 4.1 插件私有数据 API（W4）
+
+每个插件有独立存储：`<root>/.data/<id>/values.json`，与插件代码目录分离，升级/重装
+代码不会碰数据，卸载时整体删除。`Manager.Data(id)` 的权限门控：插件必须 **已启用**
+且 **已授权 `storage`**（否则 `*PermissionRequiredError` / `ErrPluginInactive`）。
+
+`plugin.DataStore` 暴露受控 KV：
+
+- `Get(key) (json.RawMessage, bool, error)` / `Set(key, any)` / `SetRaw(key, json.RawMessage)`
+  / `Delete(key)` / `Keys()` / `Clear()`；
+- 键 1–128 位字母/数字/`.`/`_`/`-`；单值 ≤64 KiB、全部值 ≤1 MiB、最多 512 键；
+- 写入走临时文件 + 原子 rename，文件 0600、目录 0700；
+- 损坏的 `values.json` 报错，不静默清空（用户数据优先）；
+- 授予 `storage` 的 `command` 动作子进程会拿到 `ECHO_PLUGIN_DATA=<数据目录>`，
+  仍受环境变量白名单约束。
+
+数据 API 不暴露宿主资料库或其他插件的数据；跨插件隔离由目录与 id 校验保证。
 
 ---
 
@@ -147,27 +223,33 @@ loading（骨架）/ empty（说明 + 安装引导）/ error（简要原因 + �
   的文件夹放进去或从管理页「从目录安装」选择即可。
 - **安装**：管理页「从目录安装」→ 系统目录选择框（`mygo.Dialog` Directory 模式）→
   `InstallDir`。
-- **在线插件源**：本阶段**不做网络源**（会引入信任与供应链风险，且需签名校验/HTTPS
-  拉取/版本解析）。预留方向见 §9。当前不伪造「在线安装」。
+- **在线插件源 / 插件市场**：**不做，且没有服务端**。一个可用的市场至少需要目录
+  索引、包托管/分发、作者签名与撤销列表、审核与版本兼容信息；本仓库没有这套服务端，
+  也不内置任何第三方 URL。因此界面**不提供「插件市场」入口**，当前不伪造「在线安装」。
+  预留方向见 §9；在服务端就绪前不实现客户端假壳。
 
 ---
 
 ## 8. 已实现 / 未实现（诚实清单）
 
-**已实现（离线可测）**：清单 schema 与校验、本地安装/卸载/启停、权限声明与逐项授权、
-设置项持久化、三类声明式扩展点聚合、受控子进程运行 + 超时/输出/环境隔离、管理页三态
-与授权 UI、示例插件、上述全部单测。
+**已实现（离线可测）**：清单 schema 与校验（含依赖/能力/平台/版本约束）、依赖图解析
+与启用拓扑排序（缺失/循环/冲突检测，可选依赖放行）、本地安装事务（暂存校验 + 原子
+发布 + 失败回滚）、本地安装/卸载/启停、权限声明与逐项授权、设置项持久化、每插件私有
+KV 数据存储（权限门控 + 子进程数据目录）、三类声明式扩展点聚合、受控子进程运行 +
+超时/输出/环境隔离、管理页三态与授权 UI、示例插件、上述全部单测。
 
-**未实现 / 待真机**：在线插件源（签名与供应链）、进程内原生 UI 插件、跨平台子进程行为
+**未实现 / 待真机**：插件市场（服务端缺失，不做）、QML 级插件自绘 SDK（见 §2.1，
+明确不做）、在线插件源（签名与供应链）、进程内原生 UI 插件、跨平台子进程行为
 （Windows 下无进程组强杀，仅 kill 直接进程）、管理页在真窗口的交互手验（Wayland 目录
-选择框、安装大目录的进度反馈）。
+选择框、安装大目录的进度反馈、依赖启用顺序、数据目录权限）。
 
 ---
 
 ## 9. 后续方向
 
-1. **在线源**：`plugin.json` 附作者签名（如 Ed25519），下载后先验签再 `InstallDir`；
-   只允许 HTTPS；维护可撤销列表。
+1. **在线源 / 市场**：先有服务端（目录索引、托管、作者签名如 Ed25519、撤销列表、
+   审核与版本兼容），再谈客户端。下载后先验签再 `InstallDir`，只允许 HTTPS。
+   服务端缺失期间不做。
 2. **子进程协议**：定义 stdin/stdout 的 JSON 请求-响应契约（当前只捕获输出，不交互），
    做成「受限逻辑插件」，仍受 `process.execute` 约束。
 3. **能力网关**：把 `read:library` 等权限真正接到宿主能力的受限代理上（当前权限是

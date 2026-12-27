@@ -197,6 +197,30 @@ func TestPluginInstallFlow(t *testing.T) {
 	}
 }
 
+func TestPluginDependencyErrorKeepsFullReason(t *testing.T) {
+	long := "plugin: 插件 a.b 依赖校验失败：缺少依赖插件 com.example.dep（>=1.0.0）；" +
+		"依赖 com.example.lib 要求 >=2.0.0，已安装 1.9.9"
+	s := newTestShell(ShellDeps{Plugin: PluginDeps{
+		List: func() ([]PluginRow, error) {
+			return []PluginRow{pluginRowOf("a.b", "示例插件", false)}, nil
+		},
+		SetEnabled: func(id string, enabled bool) error { return errors.New(long) },
+	}})
+	s.reloadPlugins()
+	s.togglePluginEnabled(&s.pluginRows[0], true)
+	if !strings.Contains(s.notice, "已安装 1.9.9") {
+		t.Fatalf("依赖错误应保留完整原因（不能按 80 字节截断）：%q", s.notice)
+	}
+}
+
+func TestPluginReasonTruncatesByRune(t *testing.T) {
+	got := pluginReason(errors.New(strings.Repeat("中", 300)))
+	runes := []rune(got)
+	if len(runes) != 241 || runes[240] != '…' {
+		t.Fatalf("应按 rune 截断到 240+省略号，实际 %d", len(runes))
+	}
+}
+
 // authReqErr 模拟 manager 的授权缺失错误（UI 只需 Error()）。
 type authReqErr struct{ missing []string }
 

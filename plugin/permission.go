@@ -27,6 +27,8 @@ const (
 	PermSettings Permission = "settings"
 	// PermFilesystem 读写插件数据目录以外的本机文件。
 	PermFilesystem Permission = "filesystem"
+	// PermStorage 读写插件自己的私有数据目录（不与资料库或其他插件共享）。
+	PermStorage Permission = "storage"
 	// PermProcess 以子进程方式运行插件自带的可执行文件（高风险）。
 	PermProcess Permission = "process.execute"
 )
@@ -68,6 +70,7 @@ var permissionTable = []PermissionInfo{
 	{PermNetwork, "网络访问", "向互联网发起请求", RiskMedium},
 	{PermSettings, "读写设置", "读取或修改应用设置项", RiskLow},
 	{PermFilesystem, "访问文件", "读写插件目录以外的本机文件", RiskHigh},
+	{PermStorage, "插件存储", "读写插件专属的本地数据存储", RiskLow},
 	{PermProcess, "运行程序", "以子进程运行插件自带的可执行文件", RiskHigh},
 }
 
