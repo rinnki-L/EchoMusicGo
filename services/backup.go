@@ -159,7 +159,10 @@ func (s *BackupService) apply(payload backupPayload) error {
 		restoreRaw(s.st, store.PlaybackStateFile, oldPlayback, oldPlaybackFound)
 	}
 
-	if err := store.SavePreferences(s.st, payload.Preferences); err != nil {
+	if err := s.st.UpdatePreferences(func(p *store.Preferences) error {
+		*p = payload.Preferences
+		return nil
+	}); err != nil {
 		rollback()
 		return err
 	}

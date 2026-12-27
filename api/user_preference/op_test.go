@@ -29,3 +29,31 @@ func TestBusinessFailure(t *testing.T) {
 		t.Fatalf("want business 9, got %+v", err)
 	}
 }
+
+func TestWeightVariants(t *testing.T) {
+	prefs, err := Convert([]byte(`{"status":1,"error_code":0,"data":{"mode":123,"gender":null,"lang":{},"style":"","song_lang":42}}`))
+	if err != nil {
+		t.Fatalf("convert: %v", err)
+	}
+	if prefs.RecommendationMode != nil || prefs.Gender != nil {
+		t.Fatalf("non-string mode/gender should be nil")
+	}
+	if prefs.Languages.Weights == nil || len(prefs.Languages.Weights) != 0 {
+		t.Fatalf("empty object weights=%v", prefs.Languages.Weights)
+	}
+	if prefs.Styles.Weights == nil || len(prefs.Styles.Weights) != 0 {
+		t.Fatalf("empty-string weights=%v", prefs.Styles.Weights)
+	}
+	if prefs.Recommendation.Encoded != nil {
+		t.Fatalf("number should have nil encoded")
+	}
+}
+
+func TestConvertRejectsNonObjectData(t *testing.T) {
+	if _, err := Convert([]byte(`{"status":1,"error_code":0,"data":[]}`)); err == nil {
+		t.Fatal("array data should decode-error")
+	}
+	if _, err := Convert([]byte(`not json`)); err == nil {
+		t.Fatal("bad json should decode-error")
+	}
+}

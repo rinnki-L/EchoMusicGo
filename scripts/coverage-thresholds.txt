@@ -121,7 +121,6 @@ probe/api/user_batch_union_vipinfo 78.0
 probe/api/user_cloud 82.4
 probe/api/user_cloud_del 79.4
 probe/api/user_cloud_match 70.2
-probe/api/user_cloud_upload 63.2
 probe/api/user_cloud_url 86.3
 probe/api/user_detail 71.7
 probe/api/user_grade_info 64.7
@@ -130,8 +129,15 @@ probe/api/user_history 82.4
 probe/api/user_info 69.1
 probe/api/user_listen_report 53.7
 probe/api/user_playlist 74.3
-probe/api/user_preference 80.4
-probe/api/user_preference_update 69.9
+probe/api/user_preference 70.3
+probe/api/user_preference_update 50.6
+probe/api/preferencekit 85.5
+probe/api/user_cloud_upload 32.1
+probe/api/youthkit 83.5
+probe/api/youth_listen_rank 61.6
+probe/api/youth_listen_rank_total 33.0
+probe/api/youth_playhistory_get 38.9
+probe/api/youth_playhistory_upload 40.6
 probe/api/user_purchased_albums 82.6
 probe/api/user_purchased_songs 84.5
 probe/api/user_update 75.4

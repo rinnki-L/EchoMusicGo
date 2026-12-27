@@ -50,18 +50,18 @@ import (
 	_ "probe/api/top_song"
 	_ "probe/api/user_detail"
 	_ "probe/api/user_history"
-	_ "probe/api/user_preference"
-	_ "probe/api/user_preference_update"
 	_ "probe/api/user_info"
 	_ "probe/api/user_playlist"
+	_ "probe/api/user_preference"
+	_ "probe/api/user_preference_update"
 	_ "probe/api/user_vip_detail"
 	_ "probe/api/verify_user_info"
 
 	// P2 云盘（user_cloud*）
 	_ "probe/api/user_cloud"
 	_ "probe/api/user_cloud_del"
-	_ "probe/api/user_cloud_url"
 	_ "probe/api/user_cloud_upload"
+	_ "probe/api/user_cloud_url"
 
 	// 方向 B（账号安全与资料管理）
 	_ "probe/api/login_device"
