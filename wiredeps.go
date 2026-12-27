@@ -2123,6 +2123,34 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				p.SetEQ(eqSettings(eq))
 			}
 		},
+		LoadNormalize: func() (bool, float64, float64, error) {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				return false, -18, 12, err
+			}
+			target := prefs.NormalizeTargetLUFS
+			if target == 0 {
+				target = -18
+			}
+			maxGain := prefs.NormalizeMaxGainDB
+			if maxGain <= 0 {
+				maxGain = 12
+			}
+			return prefs.NormalizeEnabled, target, maxGain, nil
+		},
+		SaveNormalize: func(enabled bool, targetLUFS, maxGainDB float64) error {
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.NormalizeEnabled = enabled
+				prefs.NormalizeTargetLUFS = targetLUFS
+				prefs.NormalizeMaxGainDB = maxGainDB
+				return nil
+			})
+		},
+		ApplyNormalize: func(enabled bool, targetLUFS, maxGainDB float64) {
+			if p != nil {
+				p.SetNormalization(player.NormalizationSettings{Enabled: enabled, TargetLUFS: targetLUFS, MaxGainDB: maxGainDB})
+			}
+		},
 		LoadShortcutOverrides: func() (map[string]string, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.ShortcutOverrides, err

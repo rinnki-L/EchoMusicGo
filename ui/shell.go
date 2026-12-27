@@ -664,6 +664,12 @@ type ShellDeps struct {
 	SaveEQ  func(EQState) error
 	ApplyEQ func(EQState)
 
+	// 音量归一化（LUFS）：LoadNormalize / SaveNormalize 读写偏好，
+	// ApplyNormalize 把开关+基准+上限实时应用到播放内核。nil 时降级显示。
+	LoadNormalize  func() (enabled bool, targetLUFS, maxGainDB float64, err error)
+	SaveNormalize  func(enabled bool, targetLUFS, maxGainDB float64) error
+	ApplyNormalize func(enabled bool, targetLUFS, maxGainDB float64)
+
 	// 窗口快捷键自定义：动作名 → 编码后的按键（或旧版标签）。
 	LoadShortcutOverrides func() (map[string]string, error)
 	SaveShortcutOverrides func(map[string]string) error
@@ -1174,6 +1180,22 @@ func NewShell(deps ShellDeps) *Shell {
 	}
 	if deps.ApplyEQ != nil {
 		deps.ApplyEQ(s.eq)
+	}
+	// 音量归一化：默认关、基准 -18 LUFS、最大增益 12 dB。
+	s.normEnabled = false
+	s.normTarget = -18
+	s.normMaxGain = 12
+	if deps.LoadNormalize != nil {
+		if on, target, maxGain, err := deps.LoadNormalize(); err == nil {
+			s.normEnabled = on
+			s.normTarget = target
+			s.normMaxGain = maxGain
+		} else {
+			log.Printf("ui: 读取音量归一化偏好失败: %v", err)
+		}
+	}
+	if deps.ApplyNormalize != nil {
+		deps.ApplyNormalize(s.normEnabled, s.normTarget, s.normMaxGain)
 	}
 	if deps.LoadShortcutOverrides != nil {
 		if m, err := deps.LoadShortcutOverrides(); err == nil {

@@ -129,6 +129,8 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			s.autostartSection(c, k)
 			// 网络增强（DoH / 系统代理）追加在最末。
 			s.networkSection(c, k)
+			// 音量归一化追加在最末，避免推动既有区块改变点击坐标。
+			s.normalizationSection(c, k)
 		})
 	})
 }

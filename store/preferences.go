@@ -114,6 +114,10 @@ type Preferences struct {
 	// 缺键时按默认 2000ms、等功率处理（见 ui/shell.go 的初始化）。
 	PlaybackFadeDurationMS int    `json:"playback_fade_duration_ms,omitempty"`
 	PlaybackFadeCurve      string `json:"playback_fade_curve,omitempty"`
+	// 音量归一化（LUFS）：开关、基准响度、最大增益上限（dB）。
+	NormalizeEnabled    bool    `json:"normalize_enabled,omitempty"`
+	NormalizeTargetLUFS float64 `json:"normalize_target_lufs,omitempty"`
+	NormalizeMaxGainDB  float64 `json:"normalize_max_gain_db,omitempty"`
 	// 均衡器（EQ）：开关、临时旁路、前级 dB、10 段增益 dB 与当前预设名。
 	// EQGains 为空表示尚未设置过（UI 按平直处理）；老偏好文件缺键即走默认。
 	EQEnabled bool      `json:"eq_enabled,omitempty"`
