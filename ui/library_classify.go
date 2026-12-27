@@ -32,7 +32,7 @@ func (s *Shell) ensureFavoriteClassify() {
 			if err != nil {
 				log.Printf("ui: 智能分类加载失败: %v", err)
 				s.classifyState = stateError
-				s.classifyErr = briefReason(err)
+				s.classifyErr = s.briefReason(err)
 				return
 			}
 			if view == nil || len(view.Cards) == 0 || !view.Visible {

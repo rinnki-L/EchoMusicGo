@@ -97,7 +97,7 @@ func (s *Shell) applyPlay(gen uint64, err error) {
 	}
 	if err != nil {
 		log.Printf("ui: 播放失败: %v", err)
-		s.playErr = "播放失败：" + briefReason(err) + "。可换一首或检查网络"
+		s.playErr = "播放失败：" + s.briefReason(err) + "。可换一首或检查网络"
 		s.refresh()
 	}
 }
@@ -260,7 +260,7 @@ func (s *Shell) cyclePlayMode() {
 	}
 	if err := save(next); err != nil {
 		log.Printf("ui: 保存播放模式失败: %v", err)
-		s.notice = "保存播放模式失败：" + briefReason(err) + "。本次运行仍按「" +
+		s.notice = "保存播放模式失败：" + s.briefReason(err) + "。本次运行仍按「" +
 			playModeLabel(next) + "」播放"
 		s.refresh()
 		return

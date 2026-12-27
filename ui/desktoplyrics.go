@@ -1087,7 +1087,7 @@ func (s *Shell) setDesktopLyricLocked(on bool) {
 	if set != nil {
 		if err := set(on); err != nil {
 			log.Printf("ui: 保存桌面歌词锁定失败: %v", err)
-			s.notice = "保存桌面歌词锁定失败：" + briefReason(err)
+			s.notice = "保存桌面歌词锁定失败：" + s.briefReason(err)
 		}
 	}
 	if on {

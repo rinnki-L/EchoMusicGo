@@ -138,6 +138,8 @@ func (s *Shell) View(c *ui.Context) {
 	s.lyricSourceDialog(c)
 	s.commandPalette(c)
 	s.closePrompt(c)
+	s.authExpiredDialog(c)
+	s.userAgreementDialog(c)
 	s.cloudyToasts(c)
 }
 

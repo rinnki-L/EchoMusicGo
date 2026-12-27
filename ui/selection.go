@@ -584,7 +584,7 @@ func (s *Shell) applySelectionWrite(action string, count, changed int, err error
 	s.sel.busy = false
 	if err != nil {
 		log.Printf("ui: %s失败: %v", action, err)
-		s.sel.err = action + "失败：" + briefReason(err)
+		s.sel.err = action + "失败：" + s.briefReason(err)
 		s.refresh()
 		return
 	}
@@ -606,7 +606,7 @@ func (s *Shell) applyRemoveBatch(count int, err error) {
 	s.sel.busy = false
 	if err != nil {
 		log.Printf("ui: 批量移出失败: %v", err)
-		s.sel.err = "移出失败：" + briefReason(err)
+		s.sel.err = "移出失败：" + s.briefReason(err)
 		s.refresh()
 		return
 	}

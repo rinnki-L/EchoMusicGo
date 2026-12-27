@@ -54,7 +54,7 @@ func (s *Shell) applyStats(gen uint64, ov *StatsOverview, err error) {
 	if err != nil {
 		log.Printf("ui: 听歌统计加载失败: %v", err)
 		s.statsState = stateError
-		s.statsErr = briefReason(err)
+		s.statsErr = s.briefReason(err)
 		return
 	}
 	s.statsData = ov

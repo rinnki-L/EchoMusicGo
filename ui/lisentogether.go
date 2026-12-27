@@ -168,7 +168,7 @@ func (s *Shell) applyListenRooms(gen uint64, view *LTDiscoverView, err error) {
 		log.Printf("ui: 一起听房间列表加载失败: %v", err)
 		s.ltRooms = nil
 		s.ltRoomsState = stateError
-		s.ltRoomsErr = briefReason(err)
+		s.ltRoomsErr = s.briefReason(err)
 		return
 	}
 	if view == nil || len(view.Items) == 0 {
@@ -204,7 +204,7 @@ func (s *Shell) applyListenRoom(gen uint64, view *LTRoomView, err error) {
 	if err != nil {
 		log.Printf("ui: 一起听房间加载失败: %v", err)
 		s.ltRoomState = stateError
-		s.ltRoomErr = briefReason(err)
+		s.ltRoomErr = s.briefReason(err)
 		return
 	}
 	if view == nil {
@@ -233,7 +233,7 @@ func (s *Shell) joinListenRoom(roomID string) {
 		s.update(func() {
 			s.ltBusy = false
 			if err != nil {
-				s.ltActionErr = briefReason(err)
+				s.ltActionErr = s.briefReason(err)
 				return
 			}
 			s.ltRoomID = roomID
@@ -274,7 +274,7 @@ func (s *Shell) createListenRoom() {
 		s.update(func() {
 			s.ltBusy = false
 			if err != nil {
-				s.ltActionErr = briefReason(err)
+				s.ltActionErr = s.briefReason(err)
 				return
 			}
 			s.ltCreateName = ""
@@ -312,7 +312,7 @@ func (s *Shell) leaveListenRoom(dismiss bool) {
 	})
 	go func() {
 		if err := call(context.Background(), roomID); err != nil {
-			s.update(func() { s.ltActionErr = briefReason(err) })
+			s.update(func() { s.ltActionErr = s.briefReason(err) })
 		}
 	}()
 }
@@ -326,7 +326,7 @@ func (s *Shell) toggleListenChat() {
 	update := s.deps.ListenTogetherUpdateChat
 	go func() {
 		if err := update(context.Background(), roomID, enabled); err != nil {
-			s.update(func() { s.ltActionErr = briefReason(err) })
+			s.update(func() { s.ltActionErr = s.briefReason(err) })
 			return
 		}
 		s.update(func() { s.loadListenRoom(roomID) })
@@ -347,7 +347,7 @@ func (s *Shell) tickListenRoom() {
 		s.update(func() {
 			s.ltTickBusy = false
 			if err != nil {
-				s.ltRoomErr = briefReason(err)
+				s.ltRoomErr = s.briefReason(err)
 				if view == nil {
 					return
 				}
@@ -382,7 +382,7 @@ func (s *Shell) sendListenChat() {
 		s.update(func() {
 			s.ltChatBusy = false
 			if err != nil {
-				s.ltActionErr = briefReason(err)
+				s.ltActionErr = s.briefReason(err)
 				return
 			}
 			s.loadListenRoom(roomID)

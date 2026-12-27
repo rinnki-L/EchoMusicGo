@@ -52,7 +52,7 @@ func (s *Shell) applyPreference(gen uint64, view *PreferenceView, err error) {
 		log.Printf("ui: 听歌偏好加载失败: %v", err)
 		s.pref = nil
 		s.prefState = stateError
-		s.prefErr = briefReason(err)
+		s.prefErr = s.briefReason(err)
 		return
 	}
 	if view == nil {
@@ -110,7 +110,7 @@ func (s *Shell) savePreference() {
 			s.prefBusy = false
 			if err != nil {
 				log.Printf("ui: 保存听歌偏好失败: %v", err)
-				s.notice = "保存听歌偏好失败：" + briefReason(err)
+				s.notice = "保存听歌偏好失败：" + s.briefReason(err)
 				s.refresh()
 				return
 			}

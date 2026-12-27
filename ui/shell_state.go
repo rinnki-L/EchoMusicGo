@@ -704,6 +704,15 @@ type shellLogin struct {
 	nickname  string
 	avatarURL string
 
+	// 用户协议：agreementAccepted 是持久化标记的界面副本；agreementOpen 控制
+	// 首帧协议对话框。authExpiredOpen 控制「登录已过期」引导框；
+	// authExpiredDismissed 让用户「稍后再说」后不再被后续错误反复弹窗，
+	// 直到重新登录 / 退出登录时复位。
+	agreementAccepted    bool
+	agreementOpen        bool
+	authExpiredOpen      bool
+	authExpiredDismissed bool
+
 	loginOpen   bool
 	login       loginState
 	loginKey    string

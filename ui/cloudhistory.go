@@ -75,7 +75,7 @@ func (s *Shell) applyCloudHistory(gen uint64, appendRows bool, page *CloudHistor
 	if appendRows {
 		s.cloudHistoryMore = false
 		if err != nil {
-			s.cloudHistoryMoreErr = briefReason(err)
+			s.cloudHistoryMoreErr = s.briefReason(err)
 			return
 		}
 		if page == nil || len(page.Items) == 0 {
@@ -91,7 +91,7 @@ func (s *Shell) applyCloudHistory(gen uint64, appendRows bool, page *CloudHistor
 	if err != nil {
 		log.Printf("ui: 云端播放历史加载失败: %v", err)
 		s.cloudHistoryState = stateError
-		s.cloudHistoryErr = briefReason(err)
+		s.cloudHistoryErr = s.briefReason(err)
 		return
 	}
 	if page == nil || len(page.Items) == 0 {

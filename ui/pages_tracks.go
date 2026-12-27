@@ -94,7 +94,7 @@ func (s *Shell) applyTracks(gen uint64, songs []domain.SearchSong, err error) {
 	if err != nil {
 		log.Printf("ui: %s曲目加载失败: %v", s.tracksKind, err)
 		s.tracksState = stateError
-		s.tracksErr = briefReason(err)
+		s.tracksErr = s.briefReason(err)
 		return
 	}
 	if len(songs) == 0 {

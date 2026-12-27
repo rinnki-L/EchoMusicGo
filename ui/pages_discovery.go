@@ -38,7 +38,7 @@ func (s *Shell) applyRanks(gen uint64, ranks []rankcatalog.Rank, err error) {
 	if err != nil {
 		log.Printf("ui: 榜单加载失败: %v", err)
 		s.rankState = stateError
-		s.rankErr = briefReason(err)
+		s.rankErr = s.briefReason(err)
 		return
 	}
 	if len(ranks) == 0 {
@@ -82,7 +82,7 @@ func (s *Shell) applyDaily(gen uint64, songs []domain.SearchSong, err error) {
 	if err != nil {
 		log.Printf("ui: 每日推荐加载失败: %v", err)
 		s.dailyState = stateError
-		s.dailyErr = briefReason(err)
+		s.dailyErr = s.briefReason(err)
 		return
 	}
 	if len(songs) == 0 {
@@ -144,7 +144,7 @@ func (s *Shell) loadHistoryDay(day DailyHistoryDay) {
 			if err != nil {
 				log.Printf("ui: 历史日推加载失败: %v", err)
 				s.dailyState = stateError
-				s.dailyErr = briefReason(err)
+				s.dailyErr = s.briefReason(err)
 				return
 			}
 			if len(songs) == 0 {
@@ -177,7 +177,7 @@ func (s *Shell) appendDailyMore() {
 			if err != nil {
 				log.Printf("ui: 日推追加失败: %v", err)
 				s.dailyMoreState = stateError
-				s.dailyMoreErr = briefReason(err)
+				s.dailyMoreErr = s.briefReason(err)
 				return
 			}
 			extra := mapRows(songs)
@@ -215,7 +215,7 @@ func (s *Shell) applyTopPlaylists(gen uint64, cards []playlistcard.PlaylistCard,
 	if err != nil {
 		log.Printf("ui: 推荐歌单加载失败: %v", err)
 		s.topState = stateError
-		s.topErr = briefReason(err)
+		s.topErr = s.briefReason(err)
 		return
 	}
 	if len(cards) == 0 {
@@ -271,7 +271,7 @@ func (s *Shell) applyNewSongs(gen uint64, songs []domain.SearchSong, err error) 
 	if err != nil {
 		log.Printf("ui: 新歌加载失败: %v", err)
 		s.newSongState = stateError
-		s.newSongErr = briefReason(err)
+		s.newSongErr = s.briefReason(err)
 		return
 	}
 	if len(songs) == 0 {
@@ -307,7 +307,7 @@ func (s *Shell) applyNewAlbums(gen uint64, regions []NewAlbumRegionRow, err erro
 	if err != nil {
 		log.Printf("ui: 新碟加载失败: %v", err)
 		s.newAlbumState = stateError
-		s.newAlbumErr = briefReason(err)
+		s.newAlbumErr = s.briefReason(err)
 		return
 	}
 	if len(regions) == 0 {

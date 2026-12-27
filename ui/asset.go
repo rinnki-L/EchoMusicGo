@@ -106,7 +106,7 @@ func (s *Shell) applyAsset(gen uint64, info *AssetInfo, err error) {
 	if err != nil {
 		log.Printf("ui: 会员资产加载失败: %v", err)
 		s.assetState = stateError
-		s.assetErr = briefReason(err)
+		s.assetErr = s.briefReason(err)
 		return
 	}
 	if info == nil {

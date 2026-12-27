@@ -56,7 +56,7 @@ func (s *Shell) applyFavorites(gen uint64, songs []domain.SearchSong, err error)
 	if err != nil {
 		log.Printf("ui: 我喜爱的音乐加载失败: %v", err)
 		s.favState = stateError
-		s.favErr = briefReason(err)
+		s.favErr = s.briefReason(err)
 		return
 	}
 	if len(songs) == 0 {

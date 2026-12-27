@@ -73,7 +73,7 @@ func (s *Shell) chooseQuality(q string) {
 	}
 	if err := set(q); err != nil {
 		log.Printf("ui: 保存默认音质失败: %v", err)
-		s.notice = "保存默认音质失败：" + briefReason(err) +
+		s.notice = "保存默认音质失败：" + s.briefReason(err) +
 			"。本次运行仍按「" + qualityLabel(q) + "」取址"
 		return
 	}
@@ -345,7 +345,7 @@ func (s *Shell) setGlassOpacity(v int) {
 	if save != nil {
 		if err := save(v); err != nil {
 			log.Printf("ui: 保存液态玻璃透明度失败: %v", err)
-			s.notice = "保存液态玻璃透明度失败：" + briefReason(err)
+			s.notice = "保存液态玻璃透明度失败：" + s.briefReason(err)
 		}
 	}
 	s.refresh()
@@ -359,7 +359,7 @@ func (s *Shell) saveUiPrefs() {
 	}
 	if err := save(s.glassOff, s.motionLevel, s.fontFamily, s.detailSort); err != nil {
 		log.Printf("ui: 保存界面偏好失败: %v", err)
-		s.notice = "保存界面设置失败：" + briefReason(err)
+		s.notice = "保存界面设置失败：" + s.briefReason(err)
 	}
 }
 
@@ -371,7 +371,7 @@ func (s *Shell) saveAppearance() {
 	}
 	if err := save(themeModeString(s.themeMode), s.accentHex); err != nil {
 		log.Printf("ui: 保存外观偏好失败: %v", err)
-		s.notice = "保存外观设置失败：" + briefReason(err)
+		s.notice = "保存外观设置失败：" + s.briefReason(err)
 	}
 }
 
@@ -406,7 +406,7 @@ func (s *Shell) chooseLyricSkin(key string) {
 	}
 	if err := save(key); err != nil {
 		log.Printf("ui: 保存歌词皮肤失败: %v", err)
-		s.notice = "保存歌词皮肤失败：" + briefReason(err)
+		s.notice = "保存歌词皮肤失败：" + s.briefReason(err)
 	}
 	// 设置页与桌面歌词浮窗同处一个 Shell：立即刷新，歌词颜色马上跟着变。
 	s.refresh()
@@ -426,7 +426,7 @@ func (s *Shell) saveLyricSnap(on bool) {
 	if save := s.deps.SaveLyricSnap; save != nil {
 		if err := save(on); err != nil {
 			log.Printf("ui: 保存歌词吸附设置失败: %v", err)
-			s.notice = "保存歌词吸附设置失败：" + briefReason(err)
+			s.notice = "保存歌词吸附设置失败：" + s.briefReason(err)
 		}
 	}
 	s.refresh()
@@ -523,7 +523,7 @@ func (s *Shell) savePlaybackBehavior() {
 	}
 	if err := save(s.playbackResume, s.playbackFade); err != nil {
 		log.Printf("ui: 保存播放行为失败: %v", err)
-		s.notice = "保存播放行为失败：" + briefReason(err)
+		s.notice = "保存播放行为失败：" + s.briefReason(err)
 	}
 }
 
@@ -646,7 +646,7 @@ func (s *Shell) exportDiagnostic() {
 			s.exportBusy = false
 			switch {
 			case err != nil:
-				s.notice = "导出日志失败：" + briefReason(err)
+				s.notice = "导出日志失败：" + s.briefReason(err)
 			case path == "":
 				s.notice = "已取消导出日志"
 			default:
@@ -685,7 +685,7 @@ func (s *Shell) setCloseToTray(on bool) {
 	}
 	if err := save(on); err != nil {
 		log.Printf("ui: 保存关闭到托盘偏好失败: %v", err)
-		s.notice = "保存「关闭到托盘」设置失败：" + briefReason(err)
+		s.notice = "保存「关闭到托盘」设置失败：" + s.briefReason(err)
 		return
 	}
 	if on {
@@ -710,7 +710,7 @@ func (s *Shell) privacySection(c *ui.Context, k *settingsKit) {
 			k.row(c, "搜索历史", "", func() {
 				if pillButton(c, nil, "清空", k.t.SurfaceHover, k.t.Text).Clicked() {
 					if err := s.deps.ClearSearchHistory(); err != nil {
-						s.notice = "清空搜索历史失败：" + briefReason(err)
+						s.notice = "清空搜索历史失败：" + s.briefReason(err)
 					} else {
 						s.history = nil
 						s.historyState = stateEmpty
@@ -728,7 +728,7 @@ func (s *Shell) privacySection(c *ui.Context, k *settingsKit) {
 						err := clear()
 						s.update(func() {
 							if err != nil {
-								s.notice = "清空播放历史失败：" + briefReason(err)
+								s.notice = "清空播放历史失败：" + s.briefReason(err)
 							} else {
 								s.recentGen++
 								s.recentRows = nil
@@ -884,6 +884,6 @@ func (s *Shell) saveShortcutOverrides(m map[string]string) {
 	}
 	if err := save(m); err != nil {
 		log.Printf("ui: 保存快捷键自定义失败: %v", err)
-		s.notice = "保存快捷键失败：" + briefReason(err)
+		s.notice = "保存快捷键失败：" + s.briefReason(err)
 	}
 }

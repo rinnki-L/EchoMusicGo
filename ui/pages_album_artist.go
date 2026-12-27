@@ -291,7 +291,7 @@ func (s *Shell) applyAlbumInfo(gen uint64, info *AlbumInfo, err error) {
 	if err != nil {
 		log.Printf("ui: 专辑详情加载失败: %v", err)
 		s.albumInfoState = stateError
-		s.albumInfoErr = briefReason(err)
+		s.albumInfoErr = s.briefReason(err)
 		return
 	}
 	if info == nil {
@@ -588,7 +588,7 @@ func (s *Shell) applyArtistInfo(gen uint64, info *ArtistInfo, err error) {
 	if err != nil {
 		log.Printf("ui: 歌手详情加载失败: %v", err)
 		s.artistInfoState = stateError
-		s.artistInfoErr = briefReason(err)
+		s.artistInfoErr = s.briefReason(err)
 		return
 	}
 	if info == nil {

@@ -38,7 +38,7 @@ func (s *Shell) ensureAlbumExtra() {
 			if err != nil {
 				log.Printf("ui: 有声书识别加载失败: %v", err)
 				s.albumExtraState = stateError
-				s.albumExtraErr = briefReason(err)
+				s.albumExtraErr = s.briefReason(err)
 				return
 			}
 			s.albumExtra = view
@@ -92,7 +92,7 @@ func (s *Shell) ensureAudiobookSearch() {
 			if err != nil {
 				log.Printf("ui: 有声书搜索失败: %v", err)
 				s.abSearchState = stateError
-				s.abSearchErr = briefReason(err)
+				s.abSearchErr = s.briefReason(err)
 				return
 			}
 			if len(results) == 0 {

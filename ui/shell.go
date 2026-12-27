@@ -462,6 +462,11 @@ type ShellDeps struct {
 	LoadVolume func() (float64, error)
 	SaveVolume func(volume float64) error
 
+	// LoadUserAgreement / SaveUserAgreement 读写「用户协议已同意」标记（首次
+	// 启动弹协议对话框，同意后持久化）。nil 时不弹、视为已同意。
+	LoadUserAgreement func() (bool, error)
+	SaveUserAgreement func(bool) error
+
 	// LoadPlayMode / SavePlayMode 读写播放模式偏好（sequence/loop/single/shuffle）。
 	// nil 时按顺序播放，切模式只在本次运行生效。
 	LoadPlayMode func() (string, error)
@@ -861,6 +866,19 @@ func NewShell(deps ShellDeps) *Shell {
 			}
 		} else {
 			log.Printf("ui: 读取音量偏好失败: %v", err)
+		}
+	}
+	// 用户协议：默认视为已同意（未接线或读取失败时不挡启动）；只有明确读到
+	// 未同意才在首帧弹出协议对话框（对齐上游 UserAgreementDialog）。
+	s.agreementAccepted = true
+	if deps.LoadUserAgreement != nil {
+		if accepted, err := deps.LoadUserAgreement(); err == nil {
+			s.agreementAccepted = accepted
+			if !accepted {
+				s.agreementOpen = true
+			}
+		} else {
+			log.Printf("ui: 读取用户协议标记失败: %v", err)
 		}
 	}
 	if deps.Queue != nil {

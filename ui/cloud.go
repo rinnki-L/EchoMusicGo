@@ -207,7 +207,7 @@ func (s *Shell) applyDeleteCloud(err error) {
 	s.cloudBusy = false
 	if err != nil {
 		log.Printf("ui: 删除云盘文件失败: %v", err)
-		s.notice = "删除云盘文件失败：" + briefReason(err)
+		s.notice = "删除云盘文件失败：" + s.briefReason(err)
 		s.refresh()
 		return
 	}

@@ -34,7 +34,7 @@ func (s *Shell) applyScenes(gen uint64, scenes []FreeListenScene, err error) {
 	if err != nil {
 		log.Printf("ui: 概念场景加载失败: %v", err)
 		s.scenesState = stateError
-		s.scenesErr = briefReason(err)
+		s.scenesErr = s.briefReason(err)
 		return
 	}
 	if len(scenes) == 0 {
@@ -72,7 +72,7 @@ func (s *Shell) loadSceneSongs(scene FreeListenScene) {
 			if err != nil {
 				log.Printf("ui: 场景推荐加载失败: %v", err)
 				s.sceneSongsState = stateError
-				s.sceneSongsErr = briefReason(err)
+				s.sceneSongsErr = s.briefReason(err)
 				return
 			}
 			if len(songs) == 0 {

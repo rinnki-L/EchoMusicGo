@@ -66,7 +66,7 @@ func (s *Shell) applyAccount(gen uint64, info *AccountInfo, err error) {
 		// 资料卡失败不影响歌单列表：只记日志 + 卡片上一行原因。
 		log.Printf("ui: 账号资料加载失败: %v", err)
 		s.accountState = stateError
-		s.accountErr = briefReason(err)
+		s.accountErr = s.briefReason(err)
 		return
 	}
 	if info == nil {

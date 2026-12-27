@@ -219,7 +219,7 @@ func (s *Shell) npToggleFavorite() {
 		s.update(func() {
 			s.npFavBusy = false
 			if err != nil {
-				s.notice = "收藏操作失败：" + briefReason(err)
+				s.notice = "收藏操作失败：" + s.briefReason(err)
 				s.refresh()
 				return
 			}
@@ -263,7 +263,7 @@ func (s *Shell) npDislike() {
 		err := garbage(context.Background(), track, playtimeMS)
 		s.update(func() {
 			if err != nil {
-				s.notice = "操作失败：" + briefReason(err)
+				s.notice = "操作失败：" + s.briefReason(err)
 			} else {
 				s.notice = "已标记不喜欢"
 				s.nextSong()

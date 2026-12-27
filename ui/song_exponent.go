@@ -44,7 +44,7 @@ func (s *Shell) applySongExponent(gen uint64, view *SongExponentView, err error)
 	if err != nil {
 		log.Printf("ui: 音乐指数加载失败: %v", err)
 		s.songExpState = stateError
-		s.songExpErr = briefReason(err)
+		s.songExpErr = s.briefReason(err)
 		return
 	}
 	if view == nil || (view.IndexText == "" && view.Rank == nil && len(view.Points) == 0) {

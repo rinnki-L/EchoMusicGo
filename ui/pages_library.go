@@ -35,7 +35,7 @@ func (s *Shell) applyLibrary(gen uint64, rows []PlaylistRow, err error) {
 	if err != nil {
 		log.Printf("ui: 歌单加载失败: %v", err)
 		s.libraryState = stateError
-		s.libraryErr = briefReason(err)
+		s.libraryErr = s.briefReason(err)
 		return
 	}
 	if len(rows) == 0 {

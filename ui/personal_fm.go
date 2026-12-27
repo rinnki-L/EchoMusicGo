@@ -81,7 +81,7 @@ func (s *Shell) applyPersonalFM(gen uint64, tracks []FMTrack, err error) {
 	if err != nil {
 		log.Printf("ui: 私人 FM 加载失败: %v", err)
 		s.fmState = stateError
-		s.fmErr = briefReason(err)
+		s.fmErr = s.briefReason(err)
 		return
 	}
 	if len(tracks) == 0 {
@@ -196,7 +196,7 @@ func (s *Shell) applyMoreFM(gen uint64, tracks []FMTrack, err error) {
 	}
 	if err != nil {
 		log.Printf("ui: 私人 FM 补充加载失败: %v", err)
-		s.notice = "补充推荐失败：" + briefReason(err) + "。可稍后点「下一首」重试"
+		s.notice = "补充推荐失败：" + s.briefReason(err) + "。可稍后点「下一首」重试"
 		s.refresh()
 		return
 	}

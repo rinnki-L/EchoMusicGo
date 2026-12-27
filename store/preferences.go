@@ -49,6 +49,9 @@ type Preferences struct {
 	CloseToTray bool    `json:"close_to_tray"`
 	// CloseChoiceMade 记录用户是否已在首次关窗时选择过「关闭/托盘」。
 	CloseChoiceMade bool `json:"close_choice_made,omitempty"`
+	// UserAgreementAccepted 记录用户是否已同意首次启动的用户协议；false 时
+	// 启动会弹协议对话框（对齐上游 Shell/UserAgreementDialog.qml）。
+	UserAgreementAccepted bool `json:"user_agreement_accepted,omitempty"`
 	// ThemeAccent 是「外观」里用户选的强调色（#rrggbb；空串=用封面色或默认色）。
 	// 老文件没有该键时留空，无需迁移。
 	ThemeAccent string `json:"theme_accent,omitempty"`
@@ -140,6 +143,7 @@ type preferencesWire struct {
 	PlayMode                *string            `json:"play_mode,omitempty"`
 	CloseToTray             *bool              `json:"close_to_tray,omitempty"`
 	CloseChoiceMade         *bool              `json:"close_choice_made,omitempty"`
+	UserAgreementAccepted   *bool              `json:"user_agreement_accepted,omitempty"`
 	ThemeAccent             *string            `json:"theme_accent,omitempty"`
 	SidebarWidth            *int               `json:"sidebar_width,omitempty"`
 	NpScene                 *int               `json:"np_scene,omitempty"`
@@ -234,6 +238,9 @@ func loadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.CloseChoiceMade != nil {
 		prefs.CloseChoiceMade = *wire.CloseChoiceMade
+	}
+	if wire.UserAgreementAccepted != nil {
+		prefs.UserAgreementAccepted = *wire.UserAgreementAccepted
 	}
 	if wire.ThemeAccent != nil {
 		prefs.ThemeAccent = *wire.ThemeAccent

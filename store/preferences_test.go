@@ -421,3 +421,22 @@ func TestGlassOpacityMigratesFromGlassOff(t *testing.T) {
 		t.Fatalf("旧 glass_off 未迁移成 0: %d", got.GlassOpacity)
 	}
 }
+
+// 用户协议同意标记的持久化往返（首次启动弹协议的判定依据）。
+func TestPreferencesUserAgreementRoundTrip(t *testing.T) {
+	st := openTemp(t)
+	if err := SavePreferences(st, Preferences{Volume: 1, Quality: "standard", UserAgreementAccepted: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.UserAgreementAccepted {
+		t.Fatal("UserAgreementAccepted 应持久化为 true")
+	}
+	// 新偏好默认为 false（未同意）。
+	if DefaultPreferences().UserAgreementAccepted {
+		t.Fatal("默认应为未同意（false）")
+	}
+}

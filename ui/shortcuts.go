@@ -337,7 +337,7 @@ func (s *Shell) applyGlobalShortcuts() {
 	if save := s.deps.SaveGlobalShortcuts; save != nil {
 		if err := save(s.globalShortcutsEnabled, s.globalShortcuts); err != nil {
 			log.Printf("ui: 保存全局快捷键失败: %v", err)
-			s.notice = "保存全局快捷键失败：" + briefReason(err)
+			s.notice = "保存全局快捷键失败：" + s.briefReason(err)
 		}
 	}
 	if apply := s.deps.ApplyGlobalShortcuts; apply != nil {

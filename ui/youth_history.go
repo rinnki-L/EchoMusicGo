@@ -58,7 +58,7 @@ func (s *Shell) applyListenRank(gen uint64, view *ListenRankView, err error) {
 		log.Printf("ui: 听歌排行加载失败: %v", err)
 		s.youthRank = nil
 		s.youthRankState = stateError
-		s.youthRankErr = briefReason(err)
+		s.youthRankErr = s.briefReason(err)
 		return
 	}
 	if view == nil || len(view.Songs) == 0 {
@@ -110,7 +110,7 @@ func (s *Shell) applyYouthHistory(gen uint64, appendRows bool, page *YouthHistor
 	if appendRows {
 		s.youthHistoryMore = false
 		if err != nil {
-			s.youthHistoryMoreErr = briefReason(err)
+			s.youthHistoryMoreErr = s.briefReason(err)
 			return
 		}
 		if page == nil || len(page.Items) == 0 {
@@ -129,7 +129,7 @@ func (s *Shell) applyYouthHistory(gen uint64, appendRows bool, page *YouthHistor
 		log.Printf("ui: 云历史加载失败: %v", err)
 		s.youthHistory = nil
 		s.youthHistoryState = stateError
-		s.youthHistoryErr = briefReason(err)
+		s.youthHistoryErr = s.briefReason(err)
 		return
 	}
 	if page == nil || len(page.Items) == 0 {
