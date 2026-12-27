@@ -100,6 +100,8 @@ func newAppServices() (*appServices, func()) {
 	s.library = services.NewLibrary(st, lib, client)
 	s.discovery = services.NewDiscovery(st, client, nil)
 	s.playback = services.NewPlayback(st, lib, client, p)
+	// 播放地址域名亲和：按历史成功/失败给 CDN 域名打分并优选，减少取址失败。
+	s.playback.SetAffinity(services.NewDomainAffinity(st))
 	// 启动恢复上次播放的队列/当前曲（进度在首次播放时 Seek 过去）。
 	s.playback.Restore()
 	s.lyrics = services.NewLyrics(st, client)

@@ -128,6 +128,16 @@ type PlaybackService struct {
 	// resumeAutoPlay 记录上次退出时是否正在播放：true 时主程序在窗口就绪后
 	// 自动续播当前曲，false 时恢复为暂停态等待用户起播。
 	resumeAutoPlay bool
+	// affinity 是播放地址域名亲和（评分/优选/失败降权）；nil 时不排序。
+	affinity *DomainAffinity
+}
+
+// SetAffinity 注入域名亲和；nil 关闭排序。
+func (s *PlaybackService) SetAffinity(affinity *DomainAffinity) {
+	if s == nil {
+		return
+	}
+	s.affinity = affinity
 }
 
 // NewPlayback 构造播放服务；client 用于取址，player 可为 nil（只做取址时）。
@@ -267,7 +277,7 @@ func (s *PlaybackService) ResolveQuality(ctx context.Context, song domain.Search
 			if q != quality {
 				log.Printf("services: 所选音质 %v 不可用，已自动降级到 %v", quality, q)
 			}
-			return src, nil
+			return s.applyAffinity(src), nil
 		}
 		lastErr = err
 		if !qualityDegradable(err) {
@@ -293,7 +303,14 @@ func (s *PlaybackService) Play(ctx context.Context, song domain.SearchSong) erro
 		return err
 	}
 	if err := s.player.Open(ctx, src); err != nil {
+		if s.affinity != nil {
+			s.affinity.Observe(src.URL, false)
+		}
 		return err
+	}
+	// 记录主域名播放成功，供下次优选。
+	if s.affinity != nil {
+		s.affinity.Observe(src.URL, true)
 	}
 	// 启动恢复：首次播放恢复到的当前曲目时，跳到上次的进度。
 	if s.resumeSongID != "" && song.ID == s.resumeSongID && s.resumePos > 0 {
@@ -394,11 +411,34 @@ func resolveSource(ctx context.Context, client EndpointCaller, id apiutil.Identi
 		return player.Source{}, fmt.Errorf("音源没有可用 URL")
 	}
 	out := player.Source{
-		Backup:  append([]string(nil), src.BackupURLs...),
+		Backup:  nil,
 		Headers: nil, // tracker URL 已带 key/auth；如需额外 header 在此扩展
 	}
 	if len(src.URLs) > 0 {
 		out.URL = src.URLs[0]
+		// 保留其余主 URL 作为备份候选（域名亲和据此排序，减少取址失败）。
+		out.Backup = append(out.Backup, src.URLs[1:]...)
 	}
+	out.Backup = append(out.Backup, src.BackupURLs...)
 	return out, nil
+}
+
+// applyAffinity 按域名分数重排候选 URL（主 URL 与备份一起排序）；没有亲和
+// 或只有单个候选时原样返回。
+func (s *PlaybackService) applyAffinity(src player.Source) player.Source {
+	if s == nil || s.affinity == nil {
+		return src
+	}
+	if src.URL == "" {
+		src.Backup = s.affinity.Rank(src.Backup)
+		return src
+	}
+	candidates := make([]string, 0, 1+len(src.Backup))
+	candidates = append(candidates, src.URL)
+	candidates = append(candidates, src.Backup...)
+	ranked := s.affinity.Rank(candidates)
+	if len(ranked) == 0 {
+		return src
+	}
+	return player.Source{URL: ranked[0], Backup: ranked[1:], Headers: src.Headers}
 }
