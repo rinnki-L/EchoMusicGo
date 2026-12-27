@@ -1,0 +1,162 @@
+package main
+
+// 插件系统的顶层接线：把 plugin.Manager 适配成 ui.PluginDeps，并把 manager 的
+// 领域类型映射成界面视图模型（界面不直接依赖 plugin 包）。
+
+import (
+	"context"
+
+	"github.com/egoist/mygo"
+
+	"probe/plugin"
+	appui "probe/ui"
+)
+
+// pluginDepsFor 把插件管理器适配成 ShellDeps.Plugin；m 为 nil 时返回零值
+// （界面各功能显示「未接入」）。
+func pluginDepsFor(m *plugin.Manager) appui.PluginDeps {
+	if m == nil {
+		return appui.PluginDeps{}
+	}
+	return appui.PluginDeps{
+		List: func() ([]appui.PluginRow, error) {
+			return mapPluginRows(m.List()), nil
+		},
+		Install: func(srcDir string) (*appui.PluginRow, error) {
+			e, err := m.InstallDir(srcDir)
+			if err != nil {
+				return nil, err
+			}
+			row := mapPluginEntry(e)
+			return &row, nil
+		},
+		Uninstall:      m.Uninstall,
+		SetEnabled:     m.SetEnabled,
+		SetPermissions: m.SetPermissions,
+		SetSetting:     m.SetSetting,
+		RunAction: func(ctx context.Context, id, actionID string) (string, error) {
+			res, err := m.RunAction(ctx, id, actionID)
+			if err != nil {
+				return "", err
+			}
+			if res.TimedOut {
+				return "（运行超时）", nil
+			}
+			out := res.Stdout
+			if res.Stderr != "" {
+				if out != "" {
+					out += "；"
+				}
+				out += "stderr: " + res.Stderr
+			}
+			return out, nil
+		},
+		// 目录选择框在后台 goroutine 调用（Dialog.Open 会 postMain）。
+		PickDir: func() (string, error) {
+			dirs, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+				Title:       "选择插件目录（含 plugin.json）",
+				ButtonLabel: "选择",
+				Directory:   true,
+			})
+			if err != nil {
+				return "", err
+			}
+			if len(dirs) == 0 {
+				return "", nil // 用户取消
+			}
+			return dirs[0], nil
+		},
+		SettingsSections: func() []appui.PluginSettingsSection {
+			return mapPluginSections(m)
+		},
+		PlaybarWidgets: func() []appui.PluginPlaybarWidget {
+			return mapPluginWidgets(m)
+		},
+		DevDir: func() string { return m.Root() },
+	}
+}
+
+func mapPluginRows(entries []plugin.Entry) []appui.PluginRow {
+	out := make([]appui.PluginRow, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, mapPluginEntry(e))
+	}
+	return out
+}
+
+func mapPluginEntry(e plugin.Entry) appui.PluginRow {
+	row := appui.PluginRow{
+		ID:          e.Manifest.ID,
+		Name:        e.Manifest.Name,
+		Version:     e.Manifest.Version,
+		Author:      e.Manifest.Author,
+		Description: e.Manifest.Description,
+		Homepage:    e.Manifest.Homepage,
+		Enabled:     e.Enabled,
+		Active:      e.Active(),
+	}
+	for _, p := range e.Manifest.Permissions {
+		info, _ := plugin.LookupPermission(p)
+		row.Permissions = append(row.Permissions, appui.PluginPermission{
+			ID:          p,
+			Label:       info.Label,
+			Description: info.Description,
+			Risk:        info.Risk.String(),
+			Granted:     e.Granted[p],
+		})
+	}
+	for _, s := range e.Manifest.Settings {
+		value, _ := e.SettingValue(s.ID)
+		row.Settings = append(row.Settings, appui.PluginSetting{
+			ID: s.ID, Label: s.Label, Description: s.Description, Value: value,
+		})
+	}
+	for _, w := range e.Manifest.Playbar {
+		row.Playbar = append(row.Playbar, appui.PluginPlaybarWidget{
+			PluginID: e.Manifest.ID, PluginName: e.Manifest.Name,
+			ID: w.ID, Label: w.Label, Icon: w.Icon, Action: w.Action,
+		})
+	}
+	for _, p := range e.Manifest.Pages {
+		page := appui.PluginPage{ID: p.ID, Title: p.Title, Subtitle: p.Subtitle}
+		for _, sec := range p.Sections {
+			page.Sections = append(page.Sections, appui.PluginPageSection{Heading: sec.Heading, Body: sec.Body})
+		}
+		row.Pages = append(row.Pages, page)
+	}
+	for _, a := range e.Manifest.Actions {
+		row.Actions = append(row.Actions, appui.PluginAction{ID: a.ID, Label: a.Label, Kind: a.Kind})
+	}
+	return row
+}
+
+func mapPluginSections(m *plugin.Manager) []appui.PluginSettingsSection {
+	sections := m.SettingsSections()
+	out := make([]appui.PluginSettingsSection, 0, len(sections))
+	for _, sec := range sections {
+		e, _ := m.Get(sec.PluginID)
+		item := appui.PluginSettingsSection{
+			PluginID: sec.PluginID, PluginName: sec.PluginName, Title: sec.Title,
+		}
+		for _, s := range sec.Items {
+			value, _ := e.SettingValue(s.ID)
+			item.Items = append(item.Items, appui.PluginSetting{
+				ID: s.ID, Label: s.Label, Description: s.Description, Value: value,
+			})
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+func mapPluginWidgets(m *plugin.Manager) []appui.PluginPlaybarWidget {
+	ws := m.PlaybarWidgets()
+	out := make([]appui.PluginPlaybarWidget, 0, len(ws))
+	for _, w := range ws {
+		out = append(out, appui.PluginPlaybarWidget{
+			PluginID: w.PluginID, PluginName: w.PluginName,
+			ID: w.Widget.ID, Label: w.Widget.Label, Icon: w.Widget.Icon, Action: w.Widget.Action,
+		})
+	}
+	return out
+}

@@ -118,6 +118,8 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			// t6b：听歌偏好与数据备份追加在最后，避免推动既有区块改变点击坐标。
 			s.preferenceSection(c, k)
 			s.backupSection(c, k)
+			// 插件设置与插件管理入口追加在最末，避免移动既有区块。
+			s.pluginSettingsSection(c, k)
 		})
 	})
 }

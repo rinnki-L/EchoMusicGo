@@ -581,6 +581,10 @@ type ShellDeps struct {
 	// CloudUploadSupported 报告云盘上传外部传输是否可用；nil/false 时按钮提示不可用。
 	CloudUploadSupported func() bool
 
+	// 插件系统：一个聚合字段承载插件管理页与扩展点（页面/设置/播放栏）。
+	// 各子函数为 nil 时对应功能显示「未接入」，不影响其它页面。
+	Plugin PluginDeps
+
 	// Update 把状态变更送回 UI 线程（真实窗口传 win.Update）。
 	// nil 时直接执行，供无窗口 Tester 使用。
 	Update func(func())
@@ -637,6 +641,8 @@ const (
 	pageListenRank
 	// pageTasks 是后台「任务中心」页（歌单导入等长任务的进度 / 重试 / 取消）。
 	pageTasks
+	// pagePlugins 是插件管理页（安装/启停/授权/卸载 + 声明式扩展点）。
+	pagePlugins
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -730,6 +736,8 @@ type Shell struct {
 
 	// t6b：传输线 UI 状态（听歌排行/云历史、听歌偏好、多账号、备份、云盘上传）。
 	shellTransport
+	// 插件系统：管理与扩展点状态（定义见 plugin.go）。
+	shellPlugins
 }
 
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。

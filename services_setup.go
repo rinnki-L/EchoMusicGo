@@ -18,6 +18,7 @@ import (
 	"probe/apiutil"
 	"probe/domain"
 	"probe/player"
+	"probe/plugin"
 	"probe/services"
 	"probe/store"
 )
@@ -37,6 +38,15 @@ func newAppServices() (*appServices, func()) {
 		log.Fatal(err)
 	}
 
+	// 插件管理器：本地插件根目录在配置目录下的 plugins/。初始化失败只告警，
+	// 不阻断启动（插件是可选能力，界面会显示「未接入」）。
+	var plg *plugin.Manager
+	if mgr, perr := plugin.OpenManager(filepath.Join(st.Dir(), "plugins")); perr != nil {
+		log.Printf("plugin: 初始化插件管理器失败: %v", perr)
+	} else {
+		plg = mgr
+	}
+
 	p := player.New()
 	// 音频磁盘缓存：分块流的按块 LRU 缓存，减少重复播放/来回 Seek 的网络请求。
 	// 目录不可用时静默退回无缓存路径（不影响播放）。
@@ -52,7 +62,7 @@ func newAppServices() (*appServices, func()) {
 
 	// 系统媒体控制（MPRIS/SMTC/MPNowPlaying）：更新系统媒体面板并接收媒体键。
 	mediaCtl := services.NewMediaControl()
-	s := &appServices{st: st, lib: lib, p: p, mediaCtl: mediaCtl}
+	s := &appServices{st: st, lib: lib, p: p, mediaCtl: mediaCtl, plugin: plg}
 	// 睡眠定时：墙钟计时，到点暂停播放或退出应用；可选「播完当前曲」（到点
 	// 不打断当前曲，等自然播完再执行，期间 SetNext 见 ShouldHaltAtTrackEnd
 	// 为真则不续播）。曲目自然播完经 player.SetTrackEndHook 通知它。
