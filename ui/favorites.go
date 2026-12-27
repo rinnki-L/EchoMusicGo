@@ -30,6 +30,12 @@ func (s *Shell) loadFavorites() {
 	gen := s.favGen
 	s.favErr = ""
 	s.sel = shellSelection{}
+	if !s.loggedIn {
+		// 默认收藏歌单属于账号数据；未登录时给可执行的下一步，不拿认证错误恶心用户。
+		s.favState = stateEmpty
+		s.favTracks = nil
+		return
+	}
 	if s.deps.FavoriteTracks == nil {
 		s.favState = stateUnavailable
 		s.favErr = "未接入我喜爱的音乐服务"

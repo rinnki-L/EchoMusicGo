@@ -54,6 +54,7 @@ func TestFavoritesPageStates(t *testing.T) {
 	// unavailable
 	unavail := newTestShell(ShellDeps{})
 	unavail.page = pageFavorites
+	unavail.loggedIn = true
 	unavail.loadFavorites() // FavoriteTracks 为 nil
 	if unavail.favState != stateUnavailable {
 		t.Fatalf("nil 依赖应为 unavailable，实际 %v", unavail.favState)
@@ -117,6 +118,7 @@ func TestFavoritesUnfavoriteReloadsOnFavoritesPage(t *testing.T) {
 	})
 	s.page = pageFavorites
 	s.favState = stateLoaded
+	s.loggedIn = true
 	s.favTracks = mapRows([]domain.SearchSong{favSong("1", "晴天")})
 	// 直接调用 applySelectionWrite 模拟一次成功的取消收藏。
 	s.applySelectionWrite("取消收藏", 1, 1, nil)
