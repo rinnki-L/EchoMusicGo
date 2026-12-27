@@ -27,10 +27,13 @@ const (
 	searchTabPlaylists
 	searchTabLyrics
 	searchTabMvs
+	searchTabUsers
 )
 
-// searchTabLabels 是页签文案，顺序即 searchTab 下标。
-var searchTabLabels = []string{"歌曲", "专辑", "歌手", "歌单", "歌词", "MV"}
+// searchTabLabels 是页签文案，顺序即 searchTab 下标。「用户」页签没有对应的
+// 上游搜索端点（echo-api search.rs 的 SearchKind 只有 song/album/audiobook/
+// author/special/lyric/mv），因此诚实显示「暂不支持用户搜索」，不伪造结果。
+var searchTabLabels = []string{"歌曲", "专辑", "歌手", "歌单", "歌词", "MV", "用户"}
 
 // searchTab 是单个非歌曲页签的分页状态：在 pagedRows 之上记录本次关键词与
 // 请求代号，用于「同一关键词只加载一次」和作废迟到响应（改词/重搜后旧结果不落地）。
@@ -48,6 +51,7 @@ func (s *Shell) resetSearchTabs() {
 	s.resetOneSearchTab(&s.playlistSearch)
 	s.resetOneSearchTab(&s.lyricSearch)
 	s.resetOneSearchTab(&s.mvSearch)
+	s.resetOneSearchTab(&s.userSearch)
 }
 
 func (s *Shell) resetOneSearchTab[T any](tab *searchTab[T]) {
@@ -82,6 +86,10 @@ func (s *Shell) ensureSearchTabLoaded() {
 		startSearchTab(s, &s.lyricSearch, kw, s.deps.SearchLyrics, "未接入歌词搜索服务")
 	case searchTabMvs:
 		startSearchTab(s, &s.mvSearch, kw, s.deps.SearchMvs, "未接入 MV 搜索服务")
+	case searchTabUsers:
+		// 上游 echo-api 的 search 不支持 kind=user，也没有独立的用户搜索端点；
+		// 传 nil fetch 走「未接入」分支，诚实说明，不伪造用户结果。
+		startSearchTab(s, &s.userSearch, kw, nil, "暂不支持用户搜索")
 	}
 }
 
@@ -169,6 +177,8 @@ func (s *Shell) searchTabBody(c *ui.Context, t *ui.Theme) {
 		s.lyricSearchBody(c, t)
 	case searchTabMvs:
 		s.mvSearchBody(c, t)
+	case searchTabUsers:
+		s.userSearchBody(c, t)
 	}
 }
 
@@ -327,6 +337,12 @@ func (s *Shell) mvSearchBody(c *ui.Context, t *ui.Theme) {
 		}).Grow(1)
 		searchTabFooter(s, c, t, tab)
 	})
+}
+
+// userSearchBody：上游 search 不支持 kind=user、也没有独立用户搜索端点，
+// 这里始终显示诚实的「暂不支持用户搜索」说明，不伪造用户列表。
+func (s *Shell) userSearchBody(c *ui.Context, _ *ui.Theme) {
+	searchTabStatus(c, &s.userSearch, "")
 }
 
 // ---------------- 各页签的标题/副文本 ----------------
