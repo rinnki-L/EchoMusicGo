@@ -2,7 +2,7 @@ package ui
 
 // 云盘上传 UI（W5）：云盘页标题栏「上传」入口 + 上传对话框。
 //
-// 真实流程由 services.CloudUploadService 完成（五阶段 BSS 直传 + mcloud add）；
+// 真实流程由 services.CloudUploadService 完成（上传前哈希匹配 + 五阶段 BSS 直传 + mcloud add）；
 // UI 只负责选文件、展示阶段/进度、取消与结果。文件对话框必须在后台 goroutine
 // 打开（MyGo Dialog.Open 内部 postMain），上传同样在后台执行，结论经 s.update
 // 回帧线程落地。
@@ -235,6 +235,8 @@ func cloudUploadArtistFromName(name string) string {
 
 func cloudUploadStageLabel(stage string) string {
 	switch stage {
+	case "match":
+		return "匹配云盘已有歌曲…"
 	case "auth":
 		return "申请上传授权…"
 	case "initiate":

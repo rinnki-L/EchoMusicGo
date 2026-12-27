@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"probe/api/user_cloud_match"
 	"probe/api/user_cloud_upload"
 	"probe/apierr"
 	"probe/apiutil"
@@ -30,6 +31,9 @@ const (
 	CloudUploadPartBytes = 1024 * 1024
 	// cloudUploadMaxBytes 对齐 CloudUploadService.cpp:368：单文件 100 MB 上限。
 	cloudUploadMaxBytes = 100 * 1024 * 1024
+	// CloudUploadStageMatch 是上传前的指纹匹配阶段（不属于 user_cloud_upload
+	// 五阶段；对齐 CloudUploadService.cpp:676-681 的 Hash lookup）。
+	CloudUploadStageMatch = "match"
 )
 
 // cloudUploadExtensions 对齐 CloudUploadService.cpp:23-24 的允许扩展名。
@@ -178,6 +182,81 @@ func (s *CloudUploadService) Add(ctx context.Context, file user_cloud_upload.Clo
 	return add, nil
 }
 
+// Match 按文件指纹查询云盘已有歌曲（user_cloud_match）。返回结果供上传前
+// 补全 add 阶段的 hash_std / audio_id / album_audio_id；未匹配返回空列表。
+func (s *CloudUploadService) Match(ctx context.Context, hash string) (*user_cloud_match.Matches, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	return s.match(ctx, id, hash)
+}
+
+func (s *CloudUploadService) match(ctx context.Context, id apiutil.Identity, hash string) (*user_cloud_match.Matches, error) {
+	matches, apiErr := user_cloud_match.Execute(ctx, s.client, id, user_cloud_match.Query{Hash: hash})
+	if apiErr != nil {
+		return nil, apiErr
+	}
+	return matches, nil
+}
+
+// cloudUploadMetadata 是从匹配结果合并出的 add 阶段曲目信息。
+type cloudUploadMetadata struct {
+	AuthorName   string
+	StandardHash string
+	AudioID      uint64
+	AlbumAudioID uint64
+}
+
+// mergeCloudUploadMatch 对齐 CloudUploadService.cpp:597-621 的 applyLookup(Hash)：
+// 首条可用匹配（audio_info.hash、audio_id、album_audio_id 至少有一个）生效；
+// 已有值不覆盖；无匹配时 hash_std 回退到文件 MD5（C++ f.standardHash = f.hash）。
+func mergeCloudUploadMatch(req CloudUploadRequest, fileHash string, matches []user_cloud_match.Match) cloudUploadMetadata {
+	meta := cloudUploadMetadata{
+		AuthorName:   req.AuthorName,
+		StandardHash: strings.ToLower(strings.TrimSpace(req.HashStd)),
+		AudioID:      req.AudioID,
+		AlbumAudioID: req.AlbumAudioID,
+	}
+	explicitHash := meta.StandardHash != ""
+	if meta.StandardHash == "" {
+		meta.StandardHash = fileHash
+	}
+	for _, m := range matches {
+		hash := ""
+		if m.AudioInfo != nil {
+			hash = strings.ToLower(strings.TrimSpace(m.AudioInfo.Hash))
+		}
+		var audioID, albumAudioID uint64
+		if m.AudioID != nil {
+			audioID = *m.AudioID
+		}
+		if m.AlbumAudioID != nil {
+			albumAudioID = *m.AlbumAudioID
+		}
+		if hash == "" && audioID == 0 && albumAudioID == 0 {
+			continue
+		}
+		if hash != "" && !explicitHash {
+			meta.StandardHash = hash
+		}
+		if meta.AuthorName == "" {
+			meta.AuthorName = m.AuthorName
+		}
+		if meta.AudioID == 0 && audioID > 0 {
+			meta.AudioID = audioID
+		}
+		if meta.AlbumAudioID == 0 && albumAudioID > 0 {
+			meta.AlbumAudioID = albumAudioID
+		}
+		break
+	}
+	return meta
+}
+
 // Upload 执行完整的五阶段上传。progress 可为 nil；回调在调用 goroutine 内执行。
 func (s *CloudUploadService) Upload(ctx context.Context, req CloudUploadRequest, progress func(CloudUploadProgress)) (*CloudUploadResult, error) {
 	if err := s.ready(); err != nil {
@@ -201,6 +280,15 @@ func (s *CloudUploadService) Upload(ctx context.Context, req CloudUploadRequest,
 			progress(p)
 		}
 	}
+
+	// 上传前按文件 MD5 匹配云盘已有歌曲：不跳过上传，只把匹配到的标准 hash /
+	// audio_id / album_audio_id 补进 add（云端已有同 hash 文件时仍走秒传）。
+	notify(CloudUploadProgress{Stage: CloudUploadStageMatch, Total: file.size})
+	matches, err := s.match(ctx, id, file.hash)
+	if err != nil {
+		return nil, err
+	}
+	meta := mergeCloudUploadMatch(req, file.hash, matches.Matches)
 
 	notify(CloudUploadProgress{Stage: user_cloud_upload.StageAuth, Total: file.size})
 	auth, err := s.execute(ctx, id, ut, user_cloud_upload.Query{Stage: user_cloud_upload.StageAuth, Hash: file.hash})
@@ -279,9 +367,9 @@ func (s *CloudUploadService) Upload(ctx context.Context, req CloudUploadRequest,
 
 	result.StoredHash = storedHash
 	_, err = s.Add(ctx, user_cloud_upload.CloudFile{
-		Name: file.name, Ext: file.ext, AuthorName: req.AuthorName,
-		Hash: storedHash, HashStd: req.HashStd,
-		AudioID: req.AudioID, AlbumAudioID: req.AlbumAudioID,
+		Name: file.name, Ext: file.ext, AuthorName: meta.AuthorName,
+		Hash: storedHash, HashStd: meta.StandardHash,
+		AudioID: meta.AudioID, AlbumAudioID: meta.AlbumAudioID,
 		Size: file.size, Timelen: req.DurationMS,
 	})
 	if err != nil {

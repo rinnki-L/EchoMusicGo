@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"probe/api/user_cloud_match"
 	"probe/api/user_cloud_upload"
 	"probe/apierr"
 	"probe/apiutil"
@@ -111,6 +112,7 @@ func TestCloudUploadFiveStages(t *testing.T) {
 			bssEnvelope(`{"x-bss-filename":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`),
 		},
 		modeResponses: [][]byte{
+			[]byte(`{"status":1,"error_code":0,"data":{}}`),
 			[]byte(`{"status":1,"error_code":0,"data":{"list":[{"kv_id":9,"hash":"h","size":1059810}],"list_count":1}}`),
 		},
 	}
@@ -156,10 +158,10 @@ func TestCloudUploadFiveStages(t *testing.T) {
 		c.uploadCalls[4].params["partnumber"] != "2" || c.uploadCalls[4].params["md5"] == "" {
 		t.Fatalf("part/complete params: %+v %+v %+v", c.uploadCalls[2].params, c.uploadCalls[3].params, c.uploadCalls[4].params)
 	}
-	if len(c.modeCalls) != 1 || c.modeCalls[0].Path != "/v1/add_files" {
-		t.Fatalf("add mode calls=%+v", c.modeCalls)
+	if len(c.modeCalls) != 2 || c.modeCalls[0].Path != "/v2/album_audio/audio" || c.modeCalls[1].Path != "/v1/add_files" {
+		t.Fatalf("mode calls=%+v", c.modeCalls)
 	}
-	if len(progress) == 0 || progress[len(progress)-1].Stage != user_cloud_upload.StageAdd {
+	if len(progress) == 0 || progress[0].Stage != CloudUploadStageMatch || progress[len(progress)-1].Stage != user_cloud_upload.StageAdd {
 		t.Fatalf("progress=%+v", progress)
 	}
 }
@@ -175,7 +177,10 @@ func TestCloudUploadInstant(t *testing.T) {
 			bssEnvelope(`{"authorization":"AUTH"}`),
 			bssEnvelope(`{"upload_id":"","x-bss-hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","x-bss-filename":"cccccccccccccccccccccccccccccccc"}`),
 		},
-		modeResponses: [][]byte{[]byte(`{"status":1,"error_code":0}`)},
+		modeResponses: [][]byte{
+			[]byte(`{"status":1,"error_code":0,"data":{}}`),
+			[]byte(`{"status":1,"error_code":0}`),
+		},
 	}
 	svc := NewCloudUpload(st, c)
 	result, err := svc.Upload(context.Background(), CloudUploadRequest{Path: path}, nil)
@@ -188,8 +193,8 @@ func TestCloudUploadInstant(t *testing.T) {
 	if len(c.uploadCalls) != 2 {
 		t.Fatalf("calls=%d want 2 (auth+initiate)", len(c.uploadCalls))
 	}
-	if len(c.modeCalls) != 1 || c.modeCalls[0].Path != "/v1/add_files" {
-		t.Fatalf("add calls=%+v", c.modeCalls)
+	if len(c.modeCalls) != 2 || c.modeCalls[0].Path != "/v2/album_audio/audio" || c.modeCalls[1].Path != "/v1/add_files" {
+		t.Fatalf("mode calls=%+v", c.modeCalls)
 	}
 }
 
@@ -211,10 +216,15 @@ func TestCloudUploadValidationAndSessionErrors(t *testing.T) {
 		t.Fatalf("bad ext should be input: %v", err)
 	}
 
-	c := &fakeCloudUploadClient{uploadResponses: [][]byte{
-		bssEnvelope(`{"authorization":"AUTH"}`),
-		bssEnvelope(`{"upload_id":""}`),
-	}}
+	c := &fakeCloudUploadClient{
+		uploadResponses: [][]byte{
+			bssEnvelope(`{"authorization":"AUTH"}`),
+			bssEnvelope(`{"upload_id":""}`),
+		},
+		modeResponses: [][]byte{
+			[]byte(`{"status":1,"error_code":0,"data":{}}`),
+		},
+	}
 	svc = NewCloudUpload(st, c)
 	if _, err := svc.Upload(context.Background(), CloudUploadRequest{Path: path}, nil); err == nil || err.(*apierr.ApiError).Kind != apierr.KindBusiness {
 		t.Fatalf("missing session should be business: %v", err)
@@ -227,9 +237,112 @@ func TestCloudUploadTransportErrorPropagates(t *testing.T) {
 	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c := &fakeCloudUploadClient{uploadResponses: [][]byte{[]byte(`not json`)}}
+	c := &fakeCloudUploadClient{
+		uploadResponses: [][]byte{[]byte(`not json`)},
+		modeResponses:   [][]byte{[]byte(`{"status":1,"error_code":0,"data":{}}`)},
+	}
 	svc := NewCloudUpload(st, c)
 	if _, err := svc.Upload(context.Background(), CloudUploadRequest{Path: path}, nil); err == nil {
 		t.Fatal("decode failure should propagate")
+	}
+}
+
+func TestCloudUploadMatchOutcomes(t *testing.T) {
+	st := loginStore(t)
+	cases := []struct {
+		name    string
+		raw     []byte
+		matches int
+		kind    string
+	}{
+		{
+			name:    "matched",
+			raw:     []byte(`{"status":1,"error_code":0,"data":[[{"audio_id":978806,"album_audio_id":38232532,"author_name":"Singer","audio_info":{"hash":"ABCDEF0123456789ABCDEF0123456789"}}]]}`),
+			matches: 1,
+		},
+		{name: "unknown", raw: []byte(`{"status":1,"error_code":0,"data":{}}`)},
+		{name: "auth", raw: []byte(`{"status":0,"error_code":20017}`), kind: apierr.KindAuthentication},
+		{name: "decode", raw: []byte(`not json`), kind: apierr.KindDecode},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &modeFake{responses: [][]byte{tc.raw}}
+			svc := NewCloudUpload(st, c)
+			got, err := svc.Match(context.Background(), "0123456789abcdef0123456789abcdef")
+			if tc.kind != "" {
+				if err == nil || err.(*apierr.ApiError).Kind != tc.kind {
+					t.Fatalf("err=%v want kind=%s", err, tc.kind)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Matches) != tc.matches {
+				t.Fatalf("matches=%d want %d", len(got.Matches), tc.matches)
+			}
+			if len(c.endpoints) != 1 || c.endpoints[0].Path != "/v2/album_audio/audio" {
+				t.Fatalf("endpoints=%+v", c.endpoints)
+			}
+			if c.modes[0] != (apiutil.RequestMode{Cloud: true, ClearDefaults: true}) {
+				t.Fatalf("mode=%+v", c.modes[0])
+			}
+		})
+	}
+}
+
+func TestCloudUploadMatchFailureAbortsBeforeBSS(t *testing.T) {
+	st := loginStore(t)
+	path := filepath.Join(t.TempDir(), "x.mp3")
+	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &fakeCloudUploadClient{
+		modeResponses: [][]byte{[]byte(`{"status":0,"error_code":20017}`)},
+	}
+	svc := NewCloudUpload(st, c)
+	_, err := svc.Upload(context.Background(), CloudUploadRequest{Path: path}, nil)
+	if err == nil || err.(*apierr.ApiError).Kind != apierr.KindAuthentication {
+		t.Fatalf("match auth failure should abort: %v", err)
+	}
+	if len(c.uploadCalls) != 0 {
+		t.Fatalf("BSS calls after match failure: %d", len(c.uploadCalls))
+	}
+}
+
+func TestMergeCloudUploadMatch(t *testing.T) {
+	fileHash := "ffffffffffffffffffffffffffffffff"
+	audioID := uint64(978806)
+	albumID := uint64(38232532)
+
+	meta := mergeCloudUploadMatch(CloudUploadRequest{}, fileHash, nil)
+	if meta.StandardHash != fileHash || meta.AuthorName != "" || meta.AudioID != 0 || meta.AlbumAudioID != 0 {
+		t.Fatalf("no match: %+v", meta)
+	}
+
+	meta = mergeCloudUploadMatch(CloudUploadRequest{}, fileHash, []user_cloud_match.Match{
+		{},
+		{AudioID: &audioID, AlbumAudioID: &albumID, AuthorName: "Singer", AudioInfo: &user_cloud_match.Audio{Hash: "AABBCCDDEEFF00112233445566778899"}},
+	})
+	if meta.StandardHash != "aabbccddeeff00112233445566778899" || meta.AuthorName != "Singer" ||
+		meta.AudioID != audioID || meta.AlbumAudioID != albumID {
+		t.Fatalf("matched: %+v", meta)
+	}
+
+	meta = mergeCloudUploadMatch(CloudUploadRequest{
+		AuthorName: "Own", AudioID: 7, AlbumAudioID: 8, HashStd: "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+	}, fileHash, []user_cloud_match.Match{
+		{AudioID: &audioID, AlbumAudioID: &albumID, AuthorName: "Singer", AudioInfo: &user_cloud_match.Audio{Hash: "AABBCCDDEEFF00112233445566778899"}},
+	})
+	if meta.AuthorName != "Own" || meta.AudioID != 7 || meta.AlbumAudioID != 8 ||
+		meta.StandardHash != "cccccccccccccccccccccccccccccccc" {
+		t.Fatalf("existing values must win: %+v", meta)
+	}
+
+	meta = mergeCloudUploadMatch(CloudUploadRequest{}, fileHash, []user_cloud_match.Match{
+		{AudioInfo: &user_cloud_match.Audio{Hash: "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"}},
+	})
+	if meta.StandardHash != "dddddddddddddddddddddddddddddddd" {
+		t.Fatalf("hash-only match: %+v", meta)
 	}
 }
