@@ -578,6 +578,10 @@ type ShellDeps struct {
 	// FetchCover 可选：测试注入假下载器；nil 用 HTTP 下载并缩放到 256px。
 	FetchCover func(ctx context.Context, url string) ([]byte, error)
 
+	// StartupNotice 是启动期要向用户提示的一行文本（如资料库损坏已自愈）；
+	// 非空时首帧作为 toast 弹出一次，之后清空，不参与页面状态。
+	StartupNotice string
+
 	// --- t6a 资料与推荐 UI（歌曲听歌足迹 / 歌手资料增强 / 评论排行 / 概念场景 /
 	// 收藏智能分类 / 有声书）。全部 nil 时对应区块显示「未接入」。---
 	SongExponent         func(ctx context.Context, mixSongID uint64) (*SongExponentView, error)
@@ -815,6 +819,8 @@ func NewShell(deps ShellDeps) *Shell {
 	s.deps = deps
 	s.update = deps.Update
 	s.page = pageHome
+	// 启动提示（如资料库损坏自愈）作为首帧 toast 弹一次；cloudyToasts 负责去重。
+	s.notice = deps.StartupNotice
 	s.player = deps.Player
 	s.volume = 1
 	s.sleepCustomMin = 30

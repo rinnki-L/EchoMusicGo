@@ -33,9 +33,18 @@ func newAppServices() (*appServices, func()) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	lib, err := store.OpenLibrary(st.Dir())
+	// 资料库是缓存：库文件损坏时自愈（隔离损坏文件 + 重建空库），不再因损坏
+	// 直接退出；自愈提示留给界面展示（见 s.libraryNotice）。
+	lib, libNotice, err := store.OpenLibraryWithNotice(st.Dir())
 	if err != nil {
-		log.Fatal(err)
+		// 无法打开文件库（权限 / IO 等）：退回进程内空库继续启动，数据不落盘。
+		log.Printf("资料库打开失败，本次使用临时内存空库: %v", err)
+		memLib, merr := store.NewInMemoryLibrary()
+		if merr != nil {
+			log.Fatalf("无法创建内存资料库: %v", merr)
+		}
+		lib = memLib
+		libNotice = "资料库不可用，本次使用临时空库（播放历史与缓存不会保存）"
 	}
 
 	// 插件管理器：本地插件根目录在配置目录下的 plugins/。初始化失败只告警，
@@ -62,7 +71,7 @@ func newAppServices() (*appServices, func()) {
 
 	// 系统媒体控制（MPRIS/SMTC/MPNowPlaying）：更新系统媒体面板并接收媒体键。
 	mediaCtl := services.NewMediaControl()
-	s := &appServices{st: st, lib: lib, p: p, mediaCtl: mediaCtl, plugin: plg}
+	s := &appServices{st: st, lib: lib, p: p, mediaCtl: mediaCtl, plugin: plg, libraryNotice: libNotice}
 	// 睡眠定时：墙钟计时，到点暂停播放或退出应用；可选「播完当前曲」（到点
 	// 不打断当前曲，等自然播完再执行，期间 SetNext 见 ShouldHaltAtTrackEnd
 	// 为真则不续播）。曲目自然播完经 player.SetTrackEndHook 通知它。
