@@ -29,6 +29,9 @@ type Device struct {
 	// ID is the canonical device identifier from the TXT `deviceid` field or
 	// the RAOP instance name, formatted as AA:BB:CC:DD:EE:FF.
 	ID string
+	// Protocol is always "AirPlay" for discovered devices (the UI uses it to
+	// distinguish AirPlay from DLNA entries).
+	Protocol string
 	// Name is the human-readable service name.
 	Name string
 	// Model is the TXT `model` (AirPlay) or `am` (RAOP) value.

@@ -178,7 +178,7 @@ func TestParseDNSPacketAndMerge(t *testing.T) {
 		t.Fatalf("devices=%d want 1: %+v", len(devs), devs)
 	}
 	d := devs[0]
-	if d.ID != "AA:BB:CC:DD:EE:FF" || d.Name != "客厅音箱" {
+	if d.ID != "AA:BB:CC:DD:EE:FF" || d.Name != "客厅音箱" || d.Protocol != "AirPlay" {
 		t.Fatalf("device=%+v", d)
 	}
 	if d.Port != 7000 || d.RAOPPort != 5000 {

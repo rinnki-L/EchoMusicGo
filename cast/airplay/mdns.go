@@ -469,7 +469,7 @@ func (c *mdnsCache) buildDevices(now time.Time) []Device {
 		}
 		d := merged[key]
 		if d == nil {
-			d = &Device{ID: sd.id}
+			d = &Device{ID: sd.id, Protocol: "AirPlay"}
 			merged[key] = d
 			ids = append(ids, key)
 		}
