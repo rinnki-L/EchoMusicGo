@@ -443,8 +443,8 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			// 并清空归属（起播成功后再记为当前曲）。与自动续播共用同一函数。
 			s.switchListenedSong("", int64(p.Position()/time.Millisecond))
 			var err error
-			if castSvc != nil && castSvc.Active() {
-				// 投放中：停本机输出，把歌曲交给投放设备。
+			if castSvc != nil && castSvc.RemotePlayback() {
+				// DLNA 投放中：停本机输出，把歌曲交给投放设备。
 				p.Stop()
 				err = castSvc.PlaySong(ctx, song)
 			} else {
@@ -452,8 +452,8 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			if err == nil {
 				updateNowPlaying(song)
-				if castSvc != nil && castSvc.Active() {
-					// 投放不参与 CSCC 听歌事件，但历史照记。
+				if castSvc != nil && castSvc.RemotePlayback() {
+					// DLNA 投放不参与 CSCC 听歌事件，但历史照记。
 					reportMixID = 0
 					s.setListenedSong(song.ID)
 					_ = playback.RecordPlay(song.ID)
@@ -514,8 +514,8 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			})
 		},
 		Preload: func(ctx context.Context, song domain.SearchSong) error {
-			if castSvc != nil && castSvc.Active() {
-				return nil // 投放时本机不预取
+			if castSvc != nil && castSvc.RemotePlayback() {
+				return nil // DLNA 投放时本机不预取
 			}
 			src, err := playback.Resolve(ctx, song)
 			if err != nil {

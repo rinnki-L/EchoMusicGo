@@ -78,6 +78,26 @@ func TestCastPanelListAndConnect(t *testing.T) {
 	}
 }
 
+func TestCastPanelAirPlayUnsupported(t *testing.T) {
+	var connected string
+	state := &CastState{Devices: []CastDevice{
+		{ID: "airplay:11:22:33:44:55:66", Name: "HomePod", Detail: "AudioAccessory6,1 · AirPlay · 仅 AirPlay 2（Phase1 不支持）", Protocol: "AirPlay", Available: false},
+	}}
+	s := castTestShell(state, func(id string) { connected = id }, nil)
+	tt := ui.NewTester(ShellView(s), 1100, 720)
+	tt.Frame()
+	if !tt.HasText("HomePod") || !tt.HasText("不支持") {
+		t.Fatalf("unsupported AirPlay device not shown: %v", tt.Texts())
+	}
+	if err := tt.Click("HomePod"); err == nil {
+		// Clicking an unavailable row must not connect. Some tester builds may
+		// report a miss instead of delivering the click; either is acceptable.
+		if connected != "" {
+			t.Fatalf("unsupported device connected: %q", connected)
+		}
+	}
+}
+
 func TestCastPanelActiveDisconnect(t *testing.T) {
 	var disconnected bool
 	state := &CastState{

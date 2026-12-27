@@ -69,6 +69,9 @@ type Player struct {
 	inner  *mygoaudio.Player
 	source Source
 	volume float64
+	// mute 只静音本机输出（gainDecoder 出口置零），不影响解码和 PCM tap；
+	// AirPlay 投放时本机扬声器静音、PCM 仍送给接收器。
+	mute bool
 
 	// speed 是播放倍速（1=原速）；preservesPitch 为真时变速保持音高。
 	// 两者都与音量一样在 adoptInner 时重应用到新音源（切歌不丢）。
@@ -322,8 +325,11 @@ func (t *tapDecoder) currentAnalyzer() *analyzer {
 
 func (t *tapDecoder) Read(buf []float32) (int, error) {
 	n, err := t.Decoder.Read(buf)
-	if n > 0 && analyzing.Load() {
-		t.feed(buf[:n])
+	if n > 0 {
+		deliverPCM(buf[:n], t.Decoder.Channels(), t.rate)
+		if analyzing.Load() {
+			t.feed(buf[:n])
+		}
 	}
 	return n, err
 }
@@ -437,6 +443,7 @@ func (p *Player) adoptInnerKeep(inner *mygoaudio.Player, tap *tapDecoder, eqd *e
 		p.endInner = inner
 	}
 	v := p.volume
+	mute := p.mute
 	speed := p.speed
 	pitch := p.preservesPitch
 	eq := p.eq
@@ -461,6 +468,7 @@ func (p *Player) adoptInnerKeep(inner *mygoaudio.Player, tap *tapDecoder, eqd *e
 	inner.SetVolume(native)
 	if gd != nil {
 		gd.setGain(boost)
+		gd.setMute(mute)
 	}
 	// 倍速/保调与音量一样随切歌重应用：新音源默认 1x/不保调，不重设会丢。
 	// speed<=0 只可能出现在零值构造（正常经 New 为 1），此时交给 MyGo 忽略。
@@ -1169,6 +1177,23 @@ func (p *Player) Volume() float64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.volume
+}
+
+// SetOutputMute 静音/恢复本机输出。静音发生在 gainDecoder 出口，不改变
+// Player.Volume，也不影响解码与 PCM tap（AirPlay 投放用）。
+func (p *Player) SetOutputMute(on bool) {
+	p.mu.Lock()
+	p.mute = on
+	gd := p.gaind
+	p.mu.Unlock()
+	gd.setMute(on)
+}
+
+// OutputMuted 报告本机输出是否被 SetOutputMute 静音。
+func (p *Player) OutputMuted() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.mute
 }
 
 // SetSpeed 设置播放倍速（1=原速）。无效值（<=0 或 Inf）忽略，上限

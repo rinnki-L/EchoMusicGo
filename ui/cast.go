@@ -1,9 +1,10 @@
 package ui
 
-// 投屏面板（DLNA/UPnP）。从播放栏的投屏按钮打开，锚定在播放栏右上方。
-// 三态：搜索中 / 无设备 / 错误，及设备列表；已连接时顶部显示「正在投放」横幅
-// 与断开入口。状态每帧从 deps.Cast.State() 读取（廉价快照），投屏/搜索期间
-// 请求持续重绘以刷新进度。AirPlay 未支持，面板底部如实说明。
+// 投屏面板（DLNA/UPnP + AirPlay）。从播放栏的投屏按钮打开，锚定在播放栏
+// 右上方。三态：搜索中 / 无设备 / 错误，及设备列表；已连接时顶部显示「正在
+// 投放」横幅与断开入口。状态每帧从 deps.Cast.State() 读取（廉价快照），投屏/
+// 搜索期间请求持续重绘以刷新进度。AirPlay 仅支持 RAOP/AirPlay 1；仅 AirPlay 2
+// 或 FairPlay 的设备会列入但标「不支持」，不伪造可用。
 
 import (
 	"time"
@@ -130,7 +131,7 @@ func (s *Shell) castPanel(c *ui.Context) {
 				s.castActiveBanner(c, ink, st)
 			}
 			s.castBody(c, ink, st)
-			ui.Text(c, "支持 DLNA/UPnP 设备（部分音箱、电视）。AirPlay 暂未支持。").
+			ui.Text(c, "支持 DLNA/UPnP 与 AirPlay 1（RAOP）设备；AirPlay 2 / FairPlay 暂不支持。").
 				FontSize(11).TextColor(ink.faint)
 		})
 	})
@@ -204,7 +205,7 @@ func (s *Shell) castBody(c *ui.Context, ink paneInk, st CastState) {
 		ui.Column(c).FillWidth().Padding(16, 12).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconCast).Size(40, 40).TextColor(ink.muted).Opacity(0.5)
 			ui.Text(c, "未找到可投放设备").FontSize(13).TextColor(ink.text)
-			ui.Text(c, "确认设备与本机在同一 Wi-Fi，并已开启 DLNA / 投屏").FontSize(11).
+			ui.Text(c, "确认设备与本机在同一 Wi-Fi，并已开启 DLNA / AirPlay").FontSize(11).
 				TextColor(ink.muted).TextAlign(ui.Center)
 		})
 	default:
@@ -244,6 +245,8 @@ func (s *Shell) castDeviceRow(c *ui.Context, ink paneInk, st CastState, dev Cast
 			ui.Text(c, "…").FontSize(12).TextColor(ink.faint)
 		case dev.Available:
 			ui.Text(c, "连接").FontSize(12).TextColor(ink.muted)
+		case !dev.Available:
+			ui.Text(c, "不支持").FontSize(11).TextColor(ink.faint)
 		}
 	})
 	if row.Clicked() && dev.Available && !active && d != nil && d.Connect != nil {

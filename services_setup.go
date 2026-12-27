@@ -154,9 +154,17 @@ func newAppServices() (*appServices, func()) {
 	s.playback.SetAffinity(services.NewDomainAffinity(st))
 	// 启动恢复上次播放的队列/当前曲（进度在首次播放时 Seek 过去）。
 	s.playback.Restore()
-	// 投屏（DLNA/UPnP）：SSDP 发现 + AVTransport/RenderingControl + 本地媒体中转。
-	// AirPlay 不做（见 cast 包注释）。自然播完时按队列续播（投放不走 SetNext）。
+	// 投屏：DLNA（SSDP + AVTransport + 中转）与 AirPlay（mDNS + RAOP + PCM tap）。
+	// AirPlay 是本机解码的输出路由：本机继续解码供 PCM，扬声器静音；DLNA 才把
+	// 音源地址交给远端。自然播完时按队列续播（DLNA 投放不走 SetNext）。
 	s.cast = services.NewCast(s.playback.Resolve)
+	s.cast.SetLocalPlay(func(ctx context.Context, song domain.SearchSong) error {
+		return s.playback.Play(ctx, song)
+	})
+	s.cast.SetLocalStatus(func() (bool, bool, time.Duration, time.Duration) {
+		return p.Playing(), p.HasSource(), p.Position(), p.Duration()
+	})
+	s.cast.SetLocalMute(p.SetOutputMute)
 	s.cast.SetOnEnded(func() {
 		if s.queue == nil {
 			return
