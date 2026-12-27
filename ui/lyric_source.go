@@ -182,12 +182,10 @@ func (s *Shell) applySelectedLyric() {
 	}
 	cand := s.lyricCands[s.lyricSel]
 	doc := s.lyricPreview
-	s.lyricSourceBusy = true
 	s.setRawLyrics(s.nowPlaying.ID, doc)
 	s.lyricsSongID = s.nowPlaying.ID
 	s.lyricsState = stateLoaded
 	s.lyricSourceOpen = false
-	s.lyricSourceBusy = false
 	if save := s.deps.SaveLyricChoice; save != nil {
 		if err := save(s.nowPlaying.ID, cand.SourceID, cand.AccessKey); err != nil {
 			log.Printf("ui: 保存歌词选择失败: %v", err)

@@ -421,7 +421,6 @@ type shellQueue struct {
 	lyricPreviewState searchState
 	lyricPreviewErr   string
 	lyricPreviewGen   uint64
-	lyricSourceBusy   bool
 	// 复制歌词的 Shift 连选区间：anchor/end 是行下标，-1 表示无选择。
 	lyricSelAnchor int
 	lyricSelEnd    int
