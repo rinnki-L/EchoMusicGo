@@ -22,14 +22,28 @@ func TestNpSkinNormalize(t *testing.T) {
 }
 
 func TestNpSkinIndexAt(t *testing.T) {
-	if npSkinIndex("photoWall") != 1 {
-		t.Fatalf("photoWall 应是下标 1")
+	if npSkinIndex("photoWall") != 2 {
+		t.Fatalf("photoWall 应是下标 2")
+	}
+	if npSkinIndex("cover") != 1 || npSkinIndex("ktv") != 3 {
+		t.Fatalf("cover/ktv 下标应为 1/3")
 	}
 	if npSkinAt(-1).key != "classic" || npSkinAt(99).key != "classic" {
 		t.Fatalf("越界应回落 classic")
 	}
 	if labels := npSkinLabels(); len(labels) != len(npSkins) {
 		t.Fatalf("标签数应等于皮肤数")
+	}
+}
+
+func TestNpVideoReset(t *testing.T) {
+	st := npVideoState{key: "a", urls: []string{"u"}, fetched: true, fetching: true, openTried: true, gen: 5}
+	st.reset("b")
+	if st.key != "b" || st.urls != nil || st.fetched || st.fetching || st.openTried || st.player != nil {
+		t.Fatalf("reset 后状态未清空: %+v", st)
+	}
+	if st.gen != 6 {
+		t.Fatalf("reset 应作废在途请求 gen=6，得 %d", st.gen)
 	}
 }
 

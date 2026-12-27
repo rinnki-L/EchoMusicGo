@@ -1072,6 +1072,8 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				return nil
 			})
 		},
+		LoadDynamicCover: album.DynamicCover,
+		LoadKtvVideo:     playback.KtvBackgroundVideo,
 		LoadSidebarWidth: func() (int, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.SidebarWidth, err

@@ -27,7 +27,9 @@ type npSkinDef struct {
 // npSkins 是可选播放页皮肤，下标供设置页分段控件使用。默认 classic 排第一。
 var npSkins = []npSkinDef{
 	{key: "classic", label: "经典"},
+	{key: "cover", label: "封面歌词"},
 	{key: "photoWall", label: "照片墙"},
+	{key: "ktv", label: "KTV"},
 }
 
 // normalizeNpSkin 收敛到已知 key，空串与未知值回落到 classic。
@@ -95,6 +97,12 @@ func (s *Shell) npSkinPane(c *ui.Context, pos time.Duration, accent ui.Color, w,
 	switch s.npSkin {
 	case "photoWall":
 		s.npPhotoWallPane(c, pos, accent, w, h, white)
+		return true
+	case "cover":
+		s.npCoverLyricsPane(c, pos, accent, w, h, white)
+		return true
+	case "ktv":
+		s.npKtvPane(c, pos, accent, w, h, white)
 		return true
 	}
 	return false

@@ -428,6 +428,13 @@ type ShellDeps struct {
 	LoadNpSkin func() (string, error)
 	SaveNpSkin func(string) error
 
+	// LoadDynamicCover 拉当前曲目的动态专辑封面视频 URL（album_audio_id、album_id）；
+	// 无视频返回 nil。nil 或失败时 UI 只用静态封面。签名为 nil 表示未接入。
+	LoadDynamicCover func(ctx context.Context, audio, album uint64) ([]string, error)
+	// LoadKtvVideo 拉当前曲目的 KTV 静音背景视频 URL（album_audio_id）；
+	// nil 或失败时 KTV 皮肤回退静态封面。签名为 nil 表示未接入（多半未登录）。
+	LoadKtvVideo func(ctx context.Context, audio uint64) ([]string, error)
+
 	// LoadSidebarWidth / SaveSidebarWidth 读写拖宽后的侧栏像素宽；nil 时
 	// 拖动只在本次运行生效。
 	LoadSidebarWidth func() (int, error)

@@ -16,6 +16,7 @@ import (
 	"fmt"
 
 	"probe/api/album_detail"
+	"probe/api/album_dycover"
 	"probe/api/album_songs"
 	"probe/apierr"
 	"probe/domain"
@@ -31,13 +32,24 @@ const (
 
 // AlbumService 是专辑详情/曲目的编排入口。零值不可用，必须用 NewAlbum。
 type AlbumService struct {
-	st     *store.Store
-	client EndpointCaller
+	st      *store.Store
+	client  EndpointCaller
+	artwork ArtworkCaller
+}
+
+// ArtworkCaller 是固定公开 artwork 传输（动态专辑封面）的最小接口；
+// apiutil.Client 天然满足，假客户端不满足时 DynamicCover 返回固定文案错误。
+type ArtworkCaller interface {
+	AlbumArtwork(ctx context.Context, params map[string]string) ([]byte, error)
 }
 
 // NewAlbum 构造专辑服务。st 用于合成身份，client 是端点传输。
 func NewAlbum(st *store.Store, client EndpointCaller) *AlbumService {
-	return &AlbumService{st: st, client: client}
+	s := &AlbumService{st: st, client: client}
+	if ac, ok := client.(ArtworkCaller); ok {
+		s.artwork = ac
+	}
+	return s
 }
 
 func (s *AlbumService) ready() error {
@@ -100,6 +112,25 @@ func (s *AlbumService) Songs(ctx context.Context, albumID uint64, page, pageSize
 		Total:    tracks.Page.Total,
 		Items:    items,
 	}, nil
+}
+
+// DynamicCover 拉当前曲目的动态专辑封面视频 URL 列表（无视频返回 nil, nil）。
+// audio 是 album_audio_id（MixSongID），album 是专辑 id；两者都 0 时由端点拒绝。
+func (s *AlbumService) DynamicCover(ctx context.Context, audio, album uint64) ([]string, error) {
+	if s == nil || s.st == nil {
+		return nil, fmt.Errorf("services: 缺少存储")
+	}
+	if s.artwork == nil {
+		return nil, fmt.Errorf("services: 缺少 artwork 传输")
+	}
+	cover, err := album_dycover.Execute(ctx, s.artwork, album_dycover.Query{AlbumAudioID: audio, AlbumID: album})
+	if err != nil {
+		return nil, err
+	}
+	if cover == nil {
+		return nil, nil
+	}
+	return cover.URLs, nil
 }
 
 // normalizePage 归一化分页参数：页码至少 1，PageSize 取默认值并夹到上限。

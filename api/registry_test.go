@@ -102,6 +102,10 @@ import (
 	_ "probe/api/song_ranking"
 	_ "probe/api/top_ip"
 	_ "probe/api/top_playlist"
+
+	// 播放页皮肤资源：动态专辑封面 / KTV 背景视频。
+	_ "probe/api/album_dycover"
+	_ "probe/api/ktv_bg_video"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -177,6 +181,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpLoginQq, api.OpLoginOpenplat, api.OpLoginQqQrCreate, api.OpLoginQqQrCheck,
 		api.OpLoginWxCreate, api.OpLoginWxCheck,
 		api.OpPlaylistPicUpload, api.OpUserListenReport,
+		api.OpAlbumDycover, api.OpKtvBgVideo,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)

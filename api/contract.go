@@ -121,6 +121,11 @@ const (
 	// 补齐：歌单封面上传 / 听歌上报（CSCC）。
 	OpPlaylistPicUpload Operation = "playlist_pic_upload"
 	OpUserListenReport  Operation = "user_listen_report"
+
+	// 播放页皮肤资源：动态专辑封面（固定公开 artwork origin）与 KTV 背景视频
+	// （网关 batch/audio_mv_play）。均为可选资源，缺失时 UI 回退静态封面。
+	OpAlbumDycover Operation = "album_dycover"
+	OpKtvBgVideo   Operation = "ktv_bg_video"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。
