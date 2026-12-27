@@ -22,6 +22,9 @@ const (
 	endSlack = 2500 * time.Millisecond
 	// offlineLimit：连续多少次轮询失败视为设备失联。
 	offlineLimit = 3
+	// closePollWait：Session.Close 等待轮询 goroutine 退出的上限。轮询用 4s
+	// 超时的 SOAP 调用，这里留一点余量；超时也放弃，绝不永久阻塞。
+	closePollWait = 5 * time.Second
 )
 
 // Session is one connected renderer session.
@@ -288,7 +291,12 @@ func (s *Session) Close() {
 	if stopCh != nil {
 		close(stopCh)
 		if doneCh != nil {
-			<-doneCh
+			// 不永久阻塞：poll 通常在一个轮询周期内退出；若它正卡在 4s 的
+			// SOAP 超时里，最多等一个安全余量，宁可放弃也不让 Close 挂死。
+			select {
+			case <-doneCh:
+			case <-time.After(closePollWait):
+			}
 		}
 	}
 }

@@ -545,12 +545,18 @@ func (c *CastService) applyStatus(st cast.Status) {
 	c.mu.Unlock()
 }
 
+// fireEnded 由 Session 的轮询 goroutine 调用（曲目自然播完）。必须异步派发：
+// onEnded 一般会调 PlaySong 等阻塞在 worker 上的动作，而 worker 侧清理会话时
+// 又要等轮询 goroutine 退出（Session.Close 等 pollDone）。若在此同步调用
+// onEnded，就形成「worker 等轮询退出、轮询同步 onEnded 再等 worker」的死锁，
+// 表现为自然播完的同一刻断开投屏会永久卡住。这里只把回调丢到独立 goroutine，
+// 轮询 goroutine 立刻返回。
 func (c *CastService) fireEnded() {
 	c.mu.Lock()
 	fn := c.onEnded
 	c.mu.Unlock()
 	if fn != nil {
-		fn()
+		go fn()
 	}
 }
 
