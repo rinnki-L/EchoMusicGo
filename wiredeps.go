@@ -56,6 +56,11 @@ type appServices struct {
 	libraryNotice string
 	// audioOutput 是 Linux 输出设备枚举/切换（pactl / wpctl）；启动时恢复上次选择。
 	audioOutput *audiooutput.Manager
+	// 双轨交叠：Preload 解析好的下一首（song_id + source），供曲末前交叠复用，
+	// 避免窗口内二次取址拿到不同签名 URL。
+	preparedMu         sync.Mutex
+	preparedNextID     string
+	preparedNextSource player.Source
 
 	search     func(ctx context.Context, keyword string) ([]domain.SearchSong, error)
 	searchPage func(ctx context.Context, keyword string, page, pageSize uint32) ([]domain.SearchSong, bool, error)
@@ -449,7 +454,11 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			if err != nil {
 				return err
 			}
-			return p.Preload(ctx, src)
+			if err := p.Preload(ctx, src); err != nil {
+				return err
+			}
+			s.setPreparedNext(song.ID, src)
+			return nil
 		},
 		Queue:  queue,
 		Player: newCastRouter(p, castSvc),

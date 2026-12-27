@@ -304,15 +304,20 @@ func newAppServices() (*appServices, func()) {
 		if err := s.playback.RecordPlay(song.ID); err != nil {
 			log.Printf("写入播放历史失败: %v", err)
 		}
-		src, err := s.playback.Resolve(ctx, song)
-		if err != nil {
-			return player.Source{}, false, err
+		src, prepared := s.takePreparedNext(song.ID)
+		if !prepared {
+			var err error
+			src, err = s.playback.Resolve(ctx, song)
+			if err != nil {
+				return player.Source{}, false, err
+			}
 		}
 		// 续播成功：把听歌归属切到新曲（起播后按它结算时长）。
 		s.setListenedSong(song.ID)
 		s.updateNowPlaying(song)
 		return src, true, nil
 	})
+	go s.crossfadeLoop()
 
 	// 搜索每次重新合成身份：登录后必须用新凭证，不能沿用启动时的匿名快照。
 	s.search = func(ctx context.Context, keyword string) ([]domain.SearchSong, error) {

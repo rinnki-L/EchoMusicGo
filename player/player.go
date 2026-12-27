@@ -25,6 +25,7 @@ package player
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -141,7 +142,41 @@ type Player struct {
 	fadeDur   time.Duration
 	fadeCurve FadeCurve
 	xfade     CrossfadeSettings
+
+	// 双轨交叠：Preload 在淡变开启时把下一首解码成 pending；StartCrossfade
+	// 把它与当前曲同时播放，等功率/线性淡变结束后再关闭旧轨。
+	crossfadePending *preparedTrack
+	crossfadeOut     *fadeOutTrack
+	crossfadeBusy    bool
 }
+
+// preparedTrack 是 Preload 在淡变开启时预先打开/解码的下一首。openSourceStream
+// 已把 EQ/归一化/卷积/增益链套好，StartCrossfade 只需换指针并起播。
+type preparedTrack struct {
+	key   string
+	inner *mygoaudio.Player
+	tap   *tapDecoder
+	eqd   *eqDecoder
+	gd    *gainDecoder
+	nd    *normDecoder
+	impd  *impulseDecoder
+	src   Source
+}
+
+func (t *preparedTrack) close() {
+	if t != nil && t.inner != nil {
+		t.inner.Close()
+	}
+}
+
+// fadeOutTrack 是双轨交叠中正在淡出的旧轨；旧轨不再由 p.inner 指向，但
+// 仍持有自己的软件增益解码器。
+type fadeOutTrack struct {
+	inner *mygoaudio.Player
+	gd    *gainDecoder
+}
+
+var errCrossfadeUnavailable = errors.New("player: 当前无法双轨交叠淡变")
 
 // New 返回一个未打开音源的 Player。
 func New() *Player {
@@ -163,6 +198,7 @@ func (p *Player) SetDiskCache(cache *DiskCache) {
 // 一旦打开成功就不再换源。命中 Preload 缓存的同一 source 时以它起手，
 // 首块不重复下载。
 func (p *Player) Open(ctx context.Context, src Source) error {
+	p.finishCrossfade()
 	urls := sourceURLs(src)
 	if len(urls) == 0 {
 		return errSourceEmpty
@@ -369,8 +405,18 @@ func (t *tapDecoder) feed(stereo []float32) {
 }
 
 // adoptInner 换上新播放器：先换指针再关旧的（避免持锁做重活），
-// 并视 next 是否已注入决定挂不挂内部 OnEnd。
+// 并视 next 是否已注入决定挂不挂内部 OnEnd。正常手动/自动 Open 走这里，
+// 会顺手丢弃预载的下首（双轨交叠由 adoptInnerKeep 单独处理）。
 func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDecoder, gd *gainDecoder, nd *normDecoder, impd *impulseDecoder, src Source) {
+	old := p.adoptInnerKeep(inner, tap, eqd, gd, nd, impd, src)
+	p.dropPrepared()
+	if old != nil {
+		old.Close()
+	}
+}
+
+// adoptInnerKeep 是 adoptInner 的不关旧轨版本，返回旧 inner 供双轨淡出。
+func (p *Player) adoptInnerKeep(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDecoder, gd *gainDecoder, nd *normDecoder, impd *impulseDecoder, src Source) *mygoaudio.Player {
 	p.mu.Lock()
 	old := p.inner
 	p.gen++
@@ -427,12 +473,10 @@ func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDec
 	// 始终挂一个内部 OnEnd：曲目自然播完时清 A-B 循环（与自动续播监听并存，
 	// 但两者的作用域互不依赖——续播没接线时这个也要生效）。
 	inner.OnEnd(func() { p.naturalEnd(inner, gen) })
-	if old != nil {
-		old.Close()
-	}
 	if attach {
 		p.attachEnd(inner, gen)
 	}
+	return old
 }
 
 // naturalEnd 是曲目自然播完（非循环、非手动切歌）时的内部收尾：清 A-B 循环。
@@ -462,6 +506,9 @@ func (p *Player) naturalEnd(inner *mygoaudio.Player, gen uint64) {
 // Preload 探测下一首并缓存开头至多 preloadBlocks 块，供之后 Open 命中。
 // 多次 Preload 只保留最近一次成功的探测结果；失败不清掉旧的。
 // 只探测，不解码，也不占播放状态。
+//
+// 开启双轨交叠淡变时额外把该源解码成 pending（不播放），StartCrossfade
+// 到时直接起播，省掉曲末才打开新源的延迟。
 func (p *Player) Preload(ctx context.Context, src Source) error {
 	urls := sourceURLs(src)
 	if len(urls) == 0 {
@@ -480,13 +527,233 @@ func (p *Player) Preload(ctx context.Context, src Source) error {
 		pl.key = sourceKey(src)
 		p.mu.Lock()
 		p.preload = pl
+		enabled := p.xfade.Enabled && p.xfade.Duration > 0
 		p.mu.Unlock()
+		if enabled {
+			p.prepareCrossfadeFromPreload(pl, src)
+		}
 		return nil
 	}
 	if lastErr == nil {
 		lastErr = errNoSource
 	}
 	return lastErr
+}
+
+// prepareCrossfadeFromPreload 解码探测结果作为下一首的待播轨。失败只放弃
+// 交叠（Open 仍能用预取的块正常打开），不影响 Preload 的成功结果。
+func (p *Player) prepareCrossfadeFromPreload(pl *preload, src Source) {
+	p.mu.Lock()
+	eq := p.eq
+	norm := p.norm
+	ir := p.impulse
+	impOn := p.impulseOn
+	impMix := p.impulseMix
+	enabled := p.xfade.Enabled && p.xfade.Duration > 0
+	p.mu.Unlock()
+	if !enabled {
+		return
+	}
+	st := pl.open(context.Background(), src.Headers, p.diskCache)
+	inner, tap, eqd, gd, nd, impd, err := openSourceStream(st, eq, norm, ir, impOn, impMix)
+	if err != nil {
+		st.Close()
+		return
+	}
+	pt := &preparedTrack{key: pl.key, inner: inner, tap: tap, eqd: eqd, gd: gd, nd: nd, impd: impd, src: src}
+	p.mu.Lock()
+	old := p.crossfadePending
+	stillEnabled := p.xfade.Enabled && p.xfade.Duration > 0
+	if stillEnabled {
+		p.crossfadePending = pt
+	}
+	p.mu.Unlock()
+	if !stillEnabled {
+		pt.close()
+		return
+	}
+	old.close()
+}
+
+// prepareCrossfadeSource 在 pending 与 src 不匹配（或没有）时按普通 Open
+// 的候选回退链打开一条待播轨。用于 Preload 未被调用或源已变化的兜底。
+func (p *Player) prepareCrossfadeSource(ctx context.Context, src Source) (*preparedTrack, error) {
+	urls := sourceURLs(src)
+	if len(urls) == 0 {
+		return nil, errSourceEmpty
+	}
+	eq := p.EQ()
+	norm := p.Normalization()
+	p.mu.Lock()
+	ir := p.impulse
+	impOn := p.impulseOn
+	impMix := p.impulseMix
+	p.mu.Unlock()
+	var lastErr error
+	for _, u := range urls {
+		st, err := openURLWithCache(ctx, u, src.Headers, p.diskCache)
+		if err != nil {
+			lastErr = err
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			continue
+		}
+		inner, tap, eqd, gd, nd, impd, err := openSourceStream(st, eq, norm, ir, impOn, impMix)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		return &preparedTrack{
+			key: sourceKey(src), inner: inner, tap: tap, eqd: eqd, gd: gd,
+			nd: nd, impd: impd, src: src,
+		}, nil
+	}
+	if lastErr == nil {
+		lastErr = errNoSource
+	}
+	return nil, lastErr
+}
+
+// dropPrepared 关闭尚未使用的预解码下一首。
+func (p *Player) dropPrepared() {
+	p.mu.Lock()
+	pt := p.crossfadePending
+	p.crossfadePending = nil
+	p.mu.Unlock()
+	pt.close()
+}
+
+// takePrepared 取走与 src 完全匹配的预解码下一首；不匹配时保留 pending
+// 并返回 nil（StartCrossfade 会退回收源现开）。
+func (p *Player) takePrepared(src Source) *preparedTrack {
+	key := sourceKey(src)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.crossfadePending == nil || p.crossfadePending.key != key {
+		return nil
+	}
+	pt := p.crossfadePending
+	p.crossfadePending = nil
+	return pt
+}
+
+// StartCrossfade 把 src 作为下一首与当前曲同时播放，按当前淡变设置完成
+// 双轨交叠后关闭旧轨。调用方（自动续播编排）应先通过 Preload 让下一首进入
+// pending；没有 pending 时本方法会按普通候选链现开，仍可交叠，只是起播延迟
+// 略高。当前没有播放中的音源或淡变关闭时返回 errCrossfadeUnavailable，调用方
+// 回退到现有单解码淡变路径。
+func (p *Player) StartCrossfade(ctx context.Context, src Source) error {
+	p.finishCrossfade()
+	p.mu.Lock()
+	old := p.inner
+	oldGd := p.gaind
+	ok := old != nil && old.Playing() && p.fade && p.fadeDur > 0
+	target := p.volume
+	dur := p.fadeDur
+	curve := p.fadeCurve
+	if !ok {
+		p.mu.Unlock()
+		return errCrossfadeUnavailable
+	}
+	p.crossfadeBusy = true
+	p.mu.Unlock()
+
+	pt := p.takePrepared(src)
+	if pt == nil {
+		var err error
+		pt, err = p.prepareCrossfadeSource(ctx, src)
+		if err != nil {
+			p.mu.Lock()
+			p.crossfadeBusy = false
+			p.mu.Unlock()
+			return err
+		}
+	}
+
+	// 现开期间当前曲可能已结束/被手动切走：此时放弃交叠，关掉新轨。
+	p.mu.Lock()
+	if p.inner != old || !p.fade {
+		p.crossfadeBusy = false
+		p.mu.Unlock()
+		pt.close()
+		return errCrossfadeUnavailable
+	}
+	p.fadeGen++
+	gen := p.fadeGen
+	p.crossfadeOut = &fadeOutTrack{inner: old, gd: oldGd}
+	p.crossfadeBusy = false
+	p.mu.Unlock()
+
+	returned := p.adoptInnerKeep(pt.inner, pt.tap, pt.eqd, pt.gd, pt.nd, pt.impd, pt.src)
+	if returned != nil && returned != old {
+		// 正常不应发生；保守关掉返回的旧轨避免泄漏。
+		returned.Close()
+	}
+	setEffectiveVolume(pt.inner, pt.gd, 0)
+	pt.inner.Play()
+	p.setAwake(true)
+	p.clearPreloadKey(pt.key)
+	go p.rampCrossfade(old, oldGd, pt.inner, pt.gd, gen, target, dur, curve)
+	return nil
+}
+
+// rampCrossfade 双轨等功率/线性淡变：旧轨 target→0，新轨 0→target。
+func (p *Player) rampCrossfade(oldInner *mygoaudio.Player, oldGd *gainDecoder, newInner *mygoaudio.Player, newGd *gainDecoder, gen uint64, target float64, dur time.Duration, curve FadeCurve) {
+	steps := int(dur / fadeTick)
+	if steps < 1 {
+		steps = 1
+	}
+	for i := 1; i <= steps; i++ {
+		p.mu.Lock()
+		ok := p.fadeGen == gen && p.inner == newInner && p.crossfadeOut != nil
+		p.mu.Unlock()
+		if !ok {
+			return // 被暂停/切歌/关淡变接管，由接管方关闭旧轨。
+		}
+		t := float64(i) / float64(steps)
+		setEffectiveVolume(oldInner, oldGd, target*fadeOutGain(curve, t))
+		setEffectiveVolume(newInner, newGd, target*fadeGain(curve, t))
+		time.Sleep(fadeTick)
+	}
+	p.mu.Lock()
+	finish := p.fadeGen == gen && p.inner == newInner && p.crossfadeOut != nil
+	if finish {
+		p.crossfadeOut = nil
+	}
+	p.mu.Unlock()
+	if finish {
+		setEffectiveVolume(newInner, newGd, target)
+		oldInner.Close()
+	}
+}
+
+// finishCrossfade 立即结束在途双轨淡变：关旧轨并把新轨音量恢复为设定值。
+// 用户暂停/停止/改音量或手动切歌时调用，避免旧轨继续出声到淡变结束。
+func (p *Player) finishCrossfade() {
+	p.mu.Lock()
+	fo := p.crossfadeOut
+	p.crossfadeOut = nil
+	p.fadeGen++
+	inner := p.inner
+	gd := p.gaind
+	vol := p.volume
+	p.mu.Unlock()
+	if fo != nil {
+		fo.inner.Close()
+	}
+	if inner != nil {
+		setEffectiveVolume(inner, gd, vol)
+	}
+}
+
+// clearPreloadKey 清掉与 key 匹配的探测缓存（双轨已消费该源）。
+func (p *Player) clearPreloadKey(key string) {
+	p.mu.Lock()
+	if p.preload != nil && p.preload.key == key {
+		p.preload = nil
+	}
+	p.mu.Unlock()
 }
 
 // takePreload 在 source 与最近一次 Preload 完全一致时取走探测结果。
@@ -532,7 +799,7 @@ func (p *Player) attachEnd(inner *mygoaudio.Player, gen uint64) {
 // 触发时只会续播一次）。
 func (p *Player) trackEnded(inner *mygoaudio.Player, gen uint64) {
 	p.mu.Lock()
-	if p.next == nil || p.inner != inner || p.innerGen != gen || p.advancing {
+	if p.next == nil || p.inner != inner || p.innerGen != gen || p.advancing || p.crossfadeBusy {
 		p.mu.Unlock()
 		return
 	}
@@ -709,6 +976,7 @@ func (p *Player) Play() {
 }
 
 func (p *Player) Pause() {
+	p.finishCrossfade()
 	p.mu.Lock()
 	inner := p.inner
 	if inner == nil {
@@ -802,6 +1070,9 @@ func setEffectiveVolume(inner *mygoaudio.Player, gd *gainDecoder, v float64) {
 // SetFade 开关切歌淡入淡出；关闭时把音量恢复为当前设定值。开关只影响
 // Enabled，保留已设置的时长/曲线。
 func (p *Player) SetFade(on bool) {
+	if !on {
+		p.finishCrossfade()
+	}
 	p.mu.Lock()
 	p.fade = on
 	p.xfade.Enabled = on
@@ -819,6 +1090,7 @@ func (p *Player) SetFade(on bool) {
 // 下次 Play 起作用的淡入与 Pause 的淡出都采用它；关闭时把音量恢复为当前值。
 func (p *Player) SetCrossfade(s CrossfadeSettings) {
 	s = s.normalized()
+	p.finishCrossfade()
 	p.mu.Lock()
 	p.xfade = s
 	p.fade = s.Enabled
@@ -829,9 +1101,19 @@ func (p *Player) SetCrossfade(s CrossfadeSettings) {
 	vol := p.volume
 	gd := p.gaind
 	p.mu.Unlock()
+	if !s.Enabled {
+		p.dropPrepared()
+	}
 	if inner != nil {
 		setEffectiveVolume(inner, gd, vol)
 	}
+}
+
+// Crossfading 报告是否正处于双轨交叠淡变中（旧轨尚未关闭）。
+func (p *Player) Crossfading() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.crossfadeOut != nil
 }
 
 // Crossfade 返回当前淡变设置。
@@ -842,6 +1124,7 @@ func (p *Player) Crossfade() CrossfadeSettings {
 }
 
 func (p *Player) Stop() {
+	p.finishCrossfade()
 	p.mu.Lock()
 	inner := p.inner
 	p.mu.Unlock()
@@ -867,6 +1150,7 @@ func (p *Player) SetVolume(v float64) {
 	if v > maxVolumeBoost {
 		v = maxVolumeBoost
 	}
+	p.finishCrossfade()
 	p.mu.Lock()
 	p.volume = v
 	p.fadeGen++ // 用户改音量时取消在途淡入淡出，避免被渐变覆盖
@@ -1035,6 +1319,10 @@ func (p *Player) OnEnd(fn func()) (off func()) {
 func (p *Player) Close() {
 	p.mu.Lock()
 	inner := p.inner
+	fo := p.crossfadeOut
+	p.crossfadeOut = nil
+	pt := p.crossfadePending
+	p.crossfadePending = nil
 	p.inner = nil
 	p.tap = nil
 	p.eqd = nil
@@ -1042,6 +1330,7 @@ func (p *Player) Close() {
 	p.normd = nil
 	p.impd = nil
 	p.gen++ // 让在途/过期的续播判定失效
+	p.fadeGen++
 	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
 	if p.advanceCancel != nil {
 		p.advanceCancel()
@@ -1051,6 +1340,10 @@ func (p *Player) Close() {
 	if inner != nil {
 		inner.Close()
 	}
+	if fo != nil {
+		fo.inner.Close()
+	}
+	pt.close()
 	p.setAwake(false) // 关闭/退出：释放防休眠
 }
 
