@@ -131,7 +131,7 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			s.networkSection(c, k)
 			// 音量归一化追加在最末，避免推动既有区块改变点击坐标。
 			s.normalizationSection(c, k)
-			// 音频输出设备只读说明（后端不支持选择）追加在最末。
+			// 音频输出设备选择（pactl/wpctl）追加在最末。
 			s.audioOutputSection(c, k)
 			// W4：主题中心 / 自定义背景与语言切换追加在最末，避免推动
 			// 既有设置项改变测试点击坐标。
