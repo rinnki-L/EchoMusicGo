@@ -1413,6 +1413,39 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		ExportBackup:         backup.Export,
 		ImportBackup:         backup.Import,
 		CloudUploadSupported: cloudUpload.CloudUploadSupported,
+		CloudUpload: func(ctx context.Context, path string, info appui.CloudUploadFileInfo, progress func(appui.CloudUploadProgress)) (*appui.CloudUploadOutcome, error) {
+			res, err := cloudUpload.Upload(ctx, services.CloudUploadRequest{
+				Path: path, AuthorName: info.Artist,
+			}, func(p services.CloudUploadProgress) {
+				if progress != nil {
+					progress(appui.CloudUploadProgress{
+						Stage: p.Stage, Part: p.Part, Parts: p.Parts,
+						Sent: p.Sent, Total: p.Total, Instant: p.Instant,
+					})
+				}
+			})
+			if err != nil {
+				return nil, err
+			}
+			if res == nil {
+				return &appui.CloudUploadOutcome{}, nil
+			}
+			return &appui.CloudUploadOutcome{Instant: res.Instant}, nil
+		},
+		PickCloudUploadFiles: func() ([]string, error) {
+			// 原生文件选择框；只在后台 goroutine 调用（Dialog.Open 会 postMain）。
+			return mygo.Dialog.Open(mygo.OpenDialogOptions{
+				Title:    "选择要上传到云盘的音频",
+				Multiple: true,
+				Filters: []mygo.FileFilter{{
+					Name: "音频",
+					Extensions: []string{
+						"aac", "aif", "aiff", "amr", "ape", "caf", "dff", "dsf", "flac",
+						"m4a", "mp3", "oga", "ogg", "opus", "wav", "wave", "wma",
+					},
+				}},
+			})
+		},
 		// ---- 扩展 P3：一起听 ----
 		ListenTogetherRooms: func(ctx context.Context, page, pageSize uint32, tags string) (*appui.LTDiscoverView, error) {
 			p, err := listenTogether.Rooms(ctx, page, pageSize, tags)

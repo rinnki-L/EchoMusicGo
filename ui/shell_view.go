@@ -145,6 +145,8 @@ func (s *Shell) View(c *ui.Context) {
 	s.playlistDialogs(c)
 	// 多选批量动作的二次确认/歌单选择弹窗。
 	s.selectionDialogs(c)
+	// 云盘上传对话框（W5，真实 BSS 五阶段）。
+	s.cloudUploadDialog(c)
 	s.fontPicker(c)
 	s.accentPicker(c)
 	s.lyricSourceDialog(c)

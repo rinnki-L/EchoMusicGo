@@ -121,7 +121,7 @@ func (m *modeClientRaw) RequestEndpointMode(context.Context, apiutil.Identity, a
 
 const goodHash = "0123456789abcdef0123456789abcdef"
 
-const bssEnvelope = `{"status":1,"error_code":0,"data":{"authorization":"A","upload_id":"U","external_host":"bss.kugou.com","hash":"H","filename":"F","partnumber":2,"total_length":100}}`
+const bssEnvelope = `{"status":1,"error_code":0,"data":{"authorization":"A","upload_id":"U","external_host":"bss.kugou.com","x-bss-hash":"H","x-bss-filename":"F","partnumber":2,"total_length":100}}`
 
 // TestExecuteStagesWithTransport 覆盖 auth/initiate/part/complete 四阶段的装配与解码。
 func TestExecuteStagesWithTransport(t *testing.T) {
@@ -134,7 +134,7 @@ func TestExecuteStagesWithTransport(t *testing.T) {
 		t.Fatal(aerr)
 	}
 	bd, ok := dto.(*BssData)
-	if !ok || bd.UploadID != "U" || bd.Authorization != "A" || bd.Partnumber == nil || *bd.Partnumber != 2 ||
+	if !ok || bd.UploadID != "U" || bd.Authorization != "A" || bd.Hash != "H" || bd.Filename != "F" || bd.Partnumber == nil || *bd.Partnumber != 2 ||
 		bd.TotalLength == nil || *bd.TotalLength != 100 {
 		t.Fatalf("bss data: %+v", dto)
 	}

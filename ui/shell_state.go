@@ -420,6 +420,7 @@ type shellCloud struct {
 	cloudPlaying       bool   // 当前播放是否来自云盘（阻止队列同步覆盖 nowPlaying）
 	cloudDeleteConfirm uint64 // 待二次确认删除的 file_id（0 表示无）
 	cloudBusy          bool   // 删除进行中
+	cloudUpload        shellCloudUpload
 }
 
 // shellAlbum 收纳 Shell 中「专辑详情」领域的字段（匿名嵌入，s.field 访问不变）。

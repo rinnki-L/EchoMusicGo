@@ -759,6 +759,11 @@ type ShellDeps struct {
 	ImportBackup func(data []byte, passphrase string) error
 	// CloudUploadSupported 报告云盘上传外部传输是否可用；nil/false 时按钮提示不可用。
 	CloudUploadSupported func() bool
+	// CloudUpload 上传一个本地音频文件到云盘（五阶段真传输），progress 由
+	// services 在后台 goroutine 回调。nil 时上传入口提示未接入。
+	CloudUpload func(ctx context.Context, path string, info CloudUploadFileInfo, progress func(CloudUploadProgress)) (*CloudUploadOutcome, error)
+	// PickCloudUploadFiles 打开系统文件选择框挑一个或多个音频文件（取消返回空）。
+	PickCloudUploadFiles func() ([]string, error)
 
 	// 插件系统：一个聚合字段承载插件管理页与扩展点（页面/设置/播放栏）。
 	// 各子函数为 nil 时对应功能显示「未接入」，不影响其它页面。

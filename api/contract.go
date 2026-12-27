@@ -90,7 +90,7 @@ const (
 	OpArtistSongHotwordSongs Operation = "artist_song_hotword_songs"
 	OpCommentCount           Operation = "comment_count"
 	OpFavoriteCount          Operation = "favorite_count"
-	// 评论增强（t6a）：热门/最新排行 + 配图上传（BSS 未接入 → KindUnsupported）。
+	// 评论增强（t6a）：热门/最新排行 + 配图上传（W5 接 BSS 真传输）。
 	OpCommentRankTopliked Operation = "comment_rank_topliked"
 	OpCommentRankNewest   Operation = "comment_rank_newest"
 	OpCommentImageUpload  Operation = "comment_image_upload"
@@ -134,7 +134,7 @@ const (
 	OpUserCloud    Operation = "user_cloud"
 	OpUserCloudURL Operation = "user_cloud_url"
 	OpUserCloudDel Operation = "user_cloud_del"
-	// 云盘上传（t6b）：五阶段协议；BSS 直传不可用时校验后返回 unsupported。
+	// 云盘上传（t6b/W5）：五阶段协议 + apiutil BSS 直传（真实上传）。
 	OpUserCloudUpload Operation = "user_cloud_upload"
 
 	// 方向 B（账号安全与资料管理）：登录设备列表/踢线 + 资料编辑/头像上传与更新。
