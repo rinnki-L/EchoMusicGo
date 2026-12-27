@@ -59,9 +59,15 @@ func (s *CommentWriteService) Comments(ctx context.Context, resource comment.Res
 	if err != nil {
 		return nil, "", 0, err
 	}
+	// 歌曲评论 All 默认走上游 comment_music_main 的 GET /commentmain/v1/cmtlist；
+	// 专辑/歌单没有该主路径，继续走 legacy POST /mcomment/v1/cmtlist。
+	mode := comment.ModeList
+	if resource == comment.ResourceMusic {
+		mode = comment.ModeAll
+	}
 	pageResult, apiErr := comment.Fetch(ctx, s.client, identity, comment.Query{
 		ID: id, Page: page, PageSize: pageSize, Resource: &resource,
-	}, resource, 0)
+	}, resource, mode)
 	if apiErr != nil {
 		return nil, "", 0, apiErr
 	}

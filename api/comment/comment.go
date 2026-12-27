@@ -1,8 +1,9 @@
-// Package comment 提供 7 个评论端点共享的 Query / Resource / DTO / Fetch 底座。
+// Package comment 提供评论读端点共享的 Query / Resource / DTO / Fetch 底座
+// （util/comment.rs 的 7 个 legacy 端点 + comment_music_main 歌曲评论主路径）。
 //
 // 对齐上游 crates/echo-api/src/util/comment.rs（Query :24、Resource :8、
-// list/fetch :374/:383、Path 分派 :405-436）。本包不注册 operation；
-// Fetch 的 client 通过参数注入（纯函数式，无全局状态）。
+// list/fetch :374/:383、Path 分派 :405-436）与 module/comment_music_main.rs。
+// 本包不注册 operation；Fetch 的 client 通过参数注入（纯函数式，无全局状态）。
 package comment
 
 import (
@@ -47,6 +48,8 @@ const (
 
 // Query 对齐 comment.rs:24-42（code/id/page/page_size/category_id/hot_word/
 // thread_id/mix_song_id/resource）。字段全部可选指针/字符串，交给 Fetch 校验。
+// Hash 对齐 comment_music_main.rs:13-21 的 hash：仅 ModeAll 主路径使用，
+// 作为 extdata 传给 /commentmain/v1/cmtlist；为空时不写 extdata。
 type Query struct {
 	Code       string
 	ID         string
@@ -57,21 +60,42 @@ type Query struct {
 	ThreadID   *string
 	MixSongID  *uint64
 	Resource   *Resource
+	Hash       string
 }
+
+// Fetch 的 mode。0-3 对齐 util/comment.rs:405-436；ModeAll 对齐
+// comment_music_main.rs:22-96 的歌曲评论「全部」主路径，与 legacy 0 并存。
+const (
+	ModeList     uint8 = 0
+	ModeClassify uint8 = 1
+	ModeHotWord  uint8 = 2
+	ModeFloor    uint8 = 3
+	ModeAll      uint8 = 4
+)
 
 // Client 是 RequestEndpoint 的最小接口（apiutil.Client 天然满足）。
 type Client interface {
 	RequestEndpoint(ctx context.Context, id apiutil.Identity, ep apiutil.Endpoint) ([]byte, error)
 }
 
-// Fetch 对齐 comment.rs:383-470：7 个端点只传不同的 (resource, mode, path)。
+// Fetch 对齐 comment.rs:383-470 的 7 个 legacy 端点（只传不同的 resource/mode/path）
+// 与 comment_music_main.rs:22-96 的歌曲评论主路径。
 // 校验 id 非空、page>0、page_size>0（:390）；组装公共参数并按 mode 分派路径；
 // 公共传输走 Gateway（need_show_image=1 + pagesize），最后 convert 成 Page。
 //
-// mode: 0=列表，1=分类，2=热词，3=热回复（floor）。
+// mode: 0=列表，1=分类，2=热词，3=热回复（floor），4=歌曲评论「全部」主路径
+// （comment_music_main.rs:22-96，仅 Music）。上游客户端 SocialClient.cpp:57-61
+// 把歌曲评论 All 页签默认路由到 comment_music_main；legacy mode0 仍保留给
+// 资料页取分类/热词那一行（CommentsController.cpp:435-453）。
 func Fetch(ctx context.Context, client Client, id apiutil.Identity, q Query, resource Resource, mode uint8) (*Page, error) {
 	if err := validate(q); err != nil {
 		return nil, err
+	}
+	if mode == ModeAll {
+		if resource != ResourceMusic {
+			return nil, apierr.New(apierr.KindInput, "仅歌曲评论支持主路径")
+		}
+		return fetchMusicMain(ctx, client, id, q)
 	}
 
 	params := map[string]string{
@@ -121,6 +145,60 @@ func Fetch(ctx context.Context, client Client, id apiutil.Identity, q Query, res
 	raw, err := client.RequestEndpoint(ctx, id, ep)
 	if err != nil {
 		return nil, err // 传输错误原样透传，不拼接 URL/凭证
+	}
+	return convertPage(raw)
+}
+
+// fetchMusicMain 对齐 comment_music_main.rs:29-96 的 list(_, rank=None)：
+// GET /commentmain/v1/cmtlist，歌曲评论 All 主路径。与 util/comment.rs 的
+// legacy POST /mcomment/v1/cmtlist 并存；参数逐项对齐（含 gitversion/fakem
+// 两个协议常量）。rank 分支见 FetchRank。
+func fetchMusicMain(ctx context.Context, client Client, id apiutil.Identity, q Query) (*Page, error) {
+	params := map[string]string{
+		"mixsongid":            q.ID,
+		"code":                 ResourceCodeMusic,
+		"p":                    strconv.FormatUint(uint64(q.Page), 10),
+		"pagesize":             strconv.FormatUint(uint64(q.PageSize), 10),
+		"ver":                  "10",
+		"reply_version":        "3",
+		"hidden_cmt":           "1",
+		"ret_images":           "1",
+		"ret_relativity_label": "1",
+	}
+	if id.Token != "" {
+		params["clienttoken"] = id.Token
+	}
+	if id.UserID != 0 {
+		params["kugouid"] = strconv.FormatUint(id.UserID, 10)
+	}
+	if q.Hash != "" {
+		params["extdata"] = q.Hash
+	}
+	for _, key := range []string{
+		"ret_cmt_card_media_info", "show_star_cmts", "show_diversion", "empty_local_cache",
+		"page_source", "area_code", "config_version", "show_subject",
+	} {
+		params[key] = "1"
+	}
+	firstPage := "0"
+	if q.Page == 1 {
+		firstPage = "1"
+	}
+	params["show_classify"] = firstPage
+	params["is_show_hot_word"] = firstPage
+	params["tag"] = "5"
+	params["gitversion"] = "d7fd3be"
+	params["fakem"] = "47f1cb11c3d74985969f48b7100013916b04"
+
+	ep := apiutil.Endpoint{
+		Origin: apiutil.OriginGateway,
+		Path:   "/commentmain/v1/cmtlist",
+		Method: http.MethodGet,
+		Params: params,
+	}
+	raw, err := client.RequestEndpoint(ctx, id, ep)
+	if err != nil {
+		return nil, err
 	}
 	return convertPage(raw)
 }
