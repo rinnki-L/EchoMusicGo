@@ -295,6 +295,9 @@ func (s *Shell) profilePage(c *ui.Context) {
 			s.accountSection(c, t)
 			// 最近播放（本机历史，复用「最近播放」页的数据）。
 			s.profileRecentSection(c, t)
+			// 社交关系区（关注/粉丝/好友/访客/黑名单 + 用户主页 + 私信）。
+			// 放在歌单三态之前：歌单加载失败/为空不影响社交区渲染。
+			s.socialSection(c, t)
 			// 创建 / 收藏歌单（MyPlaylists，按 Kind 拆分）。
 			switch s.libraryState {
 			case stateLoading:

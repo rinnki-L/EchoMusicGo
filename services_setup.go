@@ -121,6 +121,8 @@ func newAppServices() (*appServices, func()) {
 	s.audiobook = services.NewAudiobook(st, client)
 	// 方向 B：账号安全与资料管理（设备列表/踢线/资料编辑/头像）。
 	s.accountSecurity = services.NewAccountSecurity(st, client)
+	// t7-social：社交关系（关注/粉丝/好友/访客/黑名单/私信）。
+	s.social = services.NewSocial(st, client)
 	s.queue = s.playback.Queue()
 
 	// 听歌时长上报：逐秒采样播放位置，累计满 60 秒时按上游 ListeningReporter
