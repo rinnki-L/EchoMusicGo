@@ -747,6 +747,19 @@ type shellPlayerBar struct {
 	speedPreserves bool
 }
 
+// shellAudioOutput 收纳「音频输出设备」设置页状态（定义见 settings_audio.go）。
+type shellAudioOutput struct {
+	audioOutputLoaded    bool
+	audioOutputLoading   bool
+	audioOutputAvailable bool
+	audioOutputBackend   string
+	audioOutputDevices   []AudioOutputDevice
+	audioOutputSelected  string
+	audioOutputMessage   string
+	audioOutputErr       string
+	audioOutputBusy      bool
+}
+
 // shellLogin 收纳 Shell 中「账号 / 登录」领域的字段（匿名嵌入，s.field 访问不变）。
 type shellLogin struct {
 	// --- 账号 / 登录 ---
