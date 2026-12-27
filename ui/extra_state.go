@@ -132,8 +132,8 @@ type ArtistProfileExtra struct {
 // CommentImage 是评论配图（宽高可能缺失）。
 type CommentImage struct {
 	URL    string
-	Width  *uint64
-	Height *uint64
+	Width  *uint32
+	Height *uint32
 }
 
 // ---- item7 视图模型 ----

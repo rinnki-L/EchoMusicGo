@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	mygoupdater "github.com/egoist/mygo/plugins/updater"
 
+	"probe/api/comment"
 	"probe/api/playlist_sort"
 	"probe/api/playlist_update"
 	"probe/api/playlistcard"
@@ -740,9 +741,30 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 					UserID: c.UserID, UserName: c.UserName, AvatarURL: c.AvatarURL,
 					Content: c.Content, CreatedAt: c.CreatedAt,
 					Likes: c.Likes.Count, ReplyCount: c.ReplyCount, Mine: e.Mine,
+					Images: commentImages(c.Images),
 				})
 			}
 			return rows, resID, total, nil
+		},
+		// item6：评论热门/最新排行（comment_rank_topliked / newest）。
+		CommentsRank: func(ctx context.Context, id, hash string, page, pageSize uint32, newest bool) ([]appui.CommentRow, uint64, error) {
+			entries, total, err := commentWrite.RankedComments(ctx, id, hash, page, pageSize, newest)
+			if err != nil {
+				return nil, 0, err
+			}
+			rows := make([]appui.CommentRow, 0, len(entries))
+			for _, e := range entries {
+				c := e.Comment
+				rows = append(rows, appui.CommentRow{
+					ID: c.ID, ThreadID: c.ThreadID, ParentID: c.ParentID,
+					ParentUserID: c.ParentUserID, ParentContent: c.ParentContent,
+					UserID: c.UserID, UserName: c.UserName, AvatarURL: c.AvatarURL,
+					Content: c.Content, CreatedAt: c.CreatedAt,
+					Likes: c.Likes.Count, ReplyCount: c.ReplyCount, Mine: e.Mine,
+					Images: commentImages(c.Images),
+				})
+			}
+			return rows, total, nil
 		},
 		SendComment: func(ctx context.Context, resource, id string, mixSongID uint64, name, content string) error {
 			var mix *uint64
@@ -1240,4 +1262,16 @@ func rawText(raw json.RawMessage) string {
 		return ""
 	}
 	return strings.Trim(s, `"`)
+}
+
+// commentImages 把 api/comment 的配图映射成 UI 视图模型。
+func commentImages(in []comment.Image) []appui.CommentImage {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]appui.CommentImage, 0, len(in))
+	for _, img := range in {
+		out = append(out, appui.CommentImage{URL: img.URL, Width: img.Width, Height: img.Height})
+	}
+	return out
 }
