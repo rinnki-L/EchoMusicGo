@@ -1,7 +1,7 @@
 package plugin
 
-// 三类声明式扩展点的聚合视图：页面 / 设置 / 播放栏。只有「已启用且已完整授权」
-// 的插件的扩展点才会出现在这里，保证停用或未授权的插件不干扰界面。
+// 四类声明式扩展点的聚合视图：页面 / 渲染页 / 设置 / 播放栏。只有「已启用且已
+// 完整授权」的插件的扩展点才会出现在这里，保证停用或未授权的插件不干扰界面。
 
 // SettingsSection 是一个插件贡献的设置分组（渲染到「设置 → 插件」）。
 type SettingsSection struct {
@@ -23,6 +23,16 @@ type PageContribution struct {
 	PluginID   string
 	PluginName string
 	Page       DeclaredPage
+}
+
+// RenderPageContribution 是一个插件贡献的声明式渲染页面。Actions 随页面
+// 一起带给界面，供按钮解析 action 的 kind 与 builtin 名称（界面不 import
+// plugin 包）。
+type RenderPageContribution struct {
+	PluginID   string
+	PluginName string
+	Page       RenderPage
+	Actions    []Action
 }
 
 // SettingsSections 汇总全部活动插件的设置分组（每个插件一组）。

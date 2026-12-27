@@ -196,10 +196,10 @@ func TestManifestSupportsPlatform(t *testing.T) {
 
 func TestSupportedCapabilities(t *testing.T) {
 	caps := SupportedCapabilities()
-	if len(caps) != 6 {
-		t.Fatalf("能力数量应为 6，实际 %v", caps)
+	if len(caps) != 7 {
+		t.Fatalf("能力数量应为 7，实际 %v", caps)
 	}
-	for _, want := range []string{"actions", "pages", "playbar", "process", "settings", "storage"} {
+	for _, want := range []string{"actions", "pages", "playbar", "process", "render", "settings", "storage"} {
 		found := false
 		for _, cap := range caps {
 			if cap == want {

@@ -24,7 +24,11 @@ type PluginDeps struct {
 	PickDir          func() (string, error)
 	SettingsSections func() []PluginSettingsSection
 	PlaybarWidgets   func() []PluginPlaybarWidget
-	DevDir           func() string
+	// RenderPages 汇总活动插件的声明式渲染页面（侧栏导航 + 页面渲染）。
+	// ResolveAsset 把清单里的相对图片路径解析为插件目录内受控的绝对路径。
+	RenderPages  func() []PluginRenderPage
+	ResolveAsset func(pluginID, src string) (string, error)
+	DevDir       func() string
 	// MarketList 拉取官方插件市场（EchoMusicNextPlugins 索引 + 热度统计）。
 	// MarketInstall 下载并安装/更新一个市场插件；两者为 nil 时「市场」页签
 	// 显示未接入。
@@ -90,11 +94,56 @@ type PluginPage struct {
 	Sections []PluginPageSection
 }
 
-// PluginAction 是动作的界面副本。
+// PluginAction 是动作的界面副本。Builtin 只对 kind=builtin 有意义。
 type PluginAction struct {
-	ID    string
-	Label string
-	Kind  string
+	ID      string
+	Label   string
+	Kind    string
+	Builtin string
+}
+
+// PluginRenderNode 是声明式渲染树节点的界面副本。
+type PluginRenderNode struct {
+	Type string
+
+	Children []PluginRenderNode
+	Gap      float64
+	Padding  float64
+	Width    float64
+	Height   float64
+	Radius   float64
+
+	Background  string
+	BorderColor string
+	BorderWidth float64
+
+	Text       string
+	FontSize   float64
+	FontWeight string
+	Color      string
+	Wrap       bool
+	Align      string
+
+	Src string
+	Fit string
+
+	Label   string
+	Action  string
+	Variant string
+
+	Direction string
+}
+
+// PluginRenderPage 是插件贡献的一个可导航声明式页面。Actions 随页面带给
+// 界面，用于把按钮的 action id 解析成 command / builtin。
+type PluginRenderPage struct {
+	PluginID   string
+	PluginName string
+	ID         string
+	Title      string
+	Subtitle   string
+	Root       PluginRenderNode
+	Actions    []PluginAction
 }
 
 // PluginRow 是一个插件的界面视图（services 层的 plugin.Entry 由接线层映射而来，
@@ -112,6 +161,7 @@ type PluginRow struct {
 	Settings    []PluginSetting
 	Playbar     []PluginPlaybarWidget
 	Pages       []PluginPage
+	RenderPages []PluginRenderPage
 	Actions     []PluginAction
 }
 
@@ -150,6 +200,12 @@ type shellPlugins struct {
 	pluginPageView  *PluginPage
 	pluginPageName  string
 
+	// 声明式渲染页面（Phase 1）：导航条目、当前查看页与图片解码缓存。
+	pluginRenderPages []PluginRenderPage
+	pluginRenderView  *PluginRenderPage
+	pluginImages      map[string]*ui.Bitmap
+	pluginImageErrs   map[string]string
+
 	// 插件市场页签：0=已安装 1=市场。网络拉取异步，状态与已安装列表分离。
 	pluginTab          int
 	pluginMarketState  searchState
@@ -179,6 +235,45 @@ func (s *Shell) refreshPluginContribs() {
 	} else {
 		s.pluginWidgets = nil
 	}
+	if s.deps.Plugin.RenderPages != nil {
+		s.pluginRenderPages = s.deps.Plugin.RenderPages()
+	} else {
+		s.pluginRenderPages = nil
+	}
+	// 插件清单/启用状态变了，旧图片缓存可能对应已卸载的插件：整块丢弃。
+	s.pluginImages = nil
+	s.pluginImageErrs = nil
+	// 当前查看的插件页：仍在则换成刷新后的副本（清单可能刚被手改），
+	// 已停用/卸载则回到插件管理页。
+	if s.pluginRenderView != nil {
+		var current *PluginRenderPage
+		for i := range s.pluginRenderPages {
+			p := &s.pluginRenderPages[i]
+			if p.PluginID == s.pluginRenderView.PluginID && p.ID == s.pluginRenderView.ID {
+				copy := *p
+				current = &copy
+				break
+			}
+		}
+		if current == nil {
+			s.pluginRenderView = nil
+			if s.page == pagePluginView {
+				s.page = pagePlugins
+			}
+		} else {
+			s.pluginRenderView = current
+		}
+	}
+}
+
+// openPluginRenderPage 打开插件的声明式渲染页。切页时丢掉上一页的图片缓存，
+// 让解码内存只跟当前页面相关（单页图片节点数已由 schema 限制）。
+func (s *Shell) openPluginRenderPage(p PluginRenderPage) {
+	page := p
+	s.pluginRenderView = &page
+	s.pluginImages = nil
+	s.pluginImageErrs = nil
+	s.navigate(pagePluginView)
 }
 
 // ensurePlugins 进入插件页时按需加载（本地文件读取，同步完成）。
@@ -431,16 +526,53 @@ func (s *Shell) runPluginAction(id, actionID string) {
 	}()
 }
 
+// runPluginBuiltin 解释宿主内置动作，返回是否已处理。内置动作不携代码。
+func (s *Shell) runPluginBuiltin(name string) bool {
+	switch name {
+	case "open_plugins":
+		s.navigate(pagePlugins)
+		return true
+	case "open_settings":
+		s.navigate(pageSettings)
+		return true
+	case "none":
+		return true
+	}
+	return false
+}
+
 // clickPluginWidget 处理播放栏小组件点击：内置 navigate 或运行插件动作。
 func (s *Shell) clickPluginWidget(w PluginPlaybarWidget) {
 	switch w.Action {
 	case "", "open_plugins", "none":
+		// 空动作沿用旧行为：落到插件管理页（"none" 在小组件上也是入口）。
 		s.navigate(pagePlugins)
 	case "open_settings":
 		s.navigate(pageSettings)
 	default:
-		s.runPluginAction(w.PluginID, w.Action)
+		if !s.runPluginBuiltin(w.Action) {
+			s.runPluginAction(w.PluginID, w.Action)
+		}
 	}
+}
+
+// runPluginRenderAction 处理声明式页面按钮：action 可以是清单动作 id，
+// 也可以直接写内置动作名。command 走受控子进程，builtin 由 UI 解释。
+func (s *Shell) runPluginRenderAction(ctx pluginRenderContext, action string) {
+	if a, ok := ctx.actions[action]; ok {
+		if a.Kind == "builtin" {
+			if !s.runPluginBuiltin(a.Builtin) {
+				s.notice = "未知内置动作：" + a.Builtin
+			}
+			return
+		}
+		s.runPluginAction(ctx.pluginID, a.ID)
+		return
+	}
+	if s.runPluginBuiltin(action) {
+		return
+	}
+	s.notice = "该按钮引用了未知动作：" + action
 }
 
 // openPluginPage 打开插件的声明式帮助页。
@@ -459,7 +591,7 @@ func (s *Shell) pluginsPage(c *ui.Context) {
 			s.pluginHelpPage(c, t)
 			return
 		}
-		pageHeader(c, "插件", "声明式扩展：页面、设置与播放栏", func() {
+		pageHeader(c, "插件", "声明式扩展：渲染页面、设置与播放栏", func() {
 			if s.deps.Plugin.List != nil {
 				if iconButton(c, iconRefresh, "刷新", "刷新插件列表").Clicked() {
 					if s.pluginTab == 1 {
@@ -732,11 +864,23 @@ func (s *Shell) pluginDetail(c *ui.Context, t *ui.Theme, row *PluginRow) {
 	if len(row.Pages) > 0 {
 		ext = append(ext, fmt.Sprintf("帮助页 %d", len(row.Pages)))
 	}
+	if len(row.RenderPages) > 0 {
+		ext = append(ext, fmt.Sprintf("渲染页面 %d", len(row.RenderPages)))
+	}
 	if len(row.Actions) > 0 {
 		ext = append(ext, fmt.Sprintf("动作 %d", len(row.Actions)))
 	}
 	if len(ext) > 0 {
 		ui.Text(c, "扩展点："+strings.Join(ext, " · ")).FontSize(CaptionSize).TextColor(t.TextMuted).Wrap()
+	}
+	// 声明式渲染页面入口（活动插件才可打开；页面也出现在侧栏导航）。
+	if len(row.RenderPages) > 0 && row.Active {
+		for i := range row.RenderPages {
+			pg := row.RenderPages[i]
+			if pluginTextButton(c, t, "打开页面："+pg.Title).Clicked() {
+				s.openPluginRenderPage(pg)
+			}
+		}
 	}
 	// 帮助页入口。
 	for i := range row.Pages {

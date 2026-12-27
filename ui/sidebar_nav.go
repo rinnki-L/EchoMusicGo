@@ -41,6 +41,15 @@ func (s *Shell) sidebarTopItems(c *ui.Context, t *ui.Theme) {
 			s.navigate(entry.p)
 		})
 	}
+	// 活动插件声明的渲染页面直接进入主导航（标题由插件提供，不翻译）。
+	for i := range s.pluginRenderPages {
+		rp := s.pluginRenderPages[i]
+		active := s.page == pagePluginView && s.pluginRenderView != nil &&
+			s.pluginRenderView.PluginID == rp.PluginID && s.pluginRenderView.ID == rp.ID
+		s.sidebarNavRow(c, t, iconSparkles, rp.Title, active, func() {
+			s.openPluginRenderPage(rp)
+		})
+	}
 	// 搜索提交后动态出现「搜索结果」，点它回到上次搜索结果。
 	if strings.TrimSpace(s.searchKeyword) != "" {
 		s.sidebarNavRow(c, t, iconSearch, s.tr("搜索结果"), s.page == pageSearch, func() {

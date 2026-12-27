@@ -519,3 +519,17 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.25.4 | 市场安装中途断网/包损坏/版本升级 | 不留下半装目录；更新失败保留旧插件；校验不通过的包拒绝 | 待真网（暂存校验/原子替换/回滚单测；真实网络中断待验） |
 
 - 自动化已覆盖（非真机）：`services/playback_test.go`（PlayEffect 的 `magic_acappella`/进度/暂停/历史）、`ui/accompaniment_test.go`（入口可见性与播放栏渲染）、`cast/ssdp_notify_test.go`（alive/update/byebye/畸形包/响应兼容）、`audiooutput/*_test.go`（pactl/wpctl 解析/切换命令/无后端）、`player/crossfade_test.go`（混音边界/预解码/交叠接管/队列预测）、`plugin/market_test.go`（假 HTTP 目录/详情/统计/tar 安装/不兼容/无网络）与 `plugin/manager_test.go`（UpdateDir 保留状态）。以上只证明协议装配、混音数值与文件事务，不等于真机听感、真网设备/市场服务或声卡切换成功。
+
+### 10.26 W6 插件声明式渲染 Phase 1（fix/w6-pluginsdk）
+
+插件清单新增 `render.pages`：Stack / Row / Text / Image / Rect / Button / Scroll 七种受限原语，宿主动态列页并用 MyGo 原生控件绘制；按钮触发清单动作（command 子进程或 builtin）。**不是 QML/JS SDK**，JS 运行时/point-mesh/shader 未做。
+
+| # | 操作 | 期望 | 状态 |
+| --- | --- | --- | --- |
+| 10.26.1 | 启用含 `render.pages` 的示例插件 | 「示例面板」出现在侧栏主导航与 Ctrl+K；打开后按清单显示文本/矩形/按钮，亮暗主题颜色跟随 | 待真机（渲染/布局/导航单测；真窗观感与窄窗折叠待验） |
+| 10.26.2 | 插件页放一张插件目录内图片 | 图片按 width/height/fit/radius 显示；缺失、越界或符号链接路径显示「图片不可用」占位，不崩溃 | 待真机（受控路径/解码/占位单测；真实图片缩放观感待验） |
+| 10.26.3 | 点插件页按钮 | 声明 command 动作需插件活动且已授予 `process.execute`；builtin `open_plugins`/`open_settings`/`none` 由宿主解释并导航/无操作 | 待真机（动作分派/导航单测；真实子进程与授权流程待验） |
+| 10.26.4 | 停用/卸载插件 | 其渲染页从侧栏与命令面板消失；正在查看该页时回到插件管理页 | 待真机（贡献聚合/页面移除单测；真窗切换待验） |
+| 10.26.5 | 构造恶意清单（未知组件/未知字段/超大尺寸/非法颜色/图片路径穿越/动作 id 不存在） | 安装或加载时拒绝并给字段级原因；不生成半装插件、不执行任何内容 | 待真机/真网（schema 拒绝与边界单测覆盖；真实安装目录交互待验） |
+
+- 自动化已覆盖（非真机）：`plugin/render_test.go`（七种原语合法树、未知字段/组件、颜色/尺寸/文本/图片路径/动作引用、深度/节点/子节点上限、活动态聚合、资产解析越界与符号链接）、`ui/plugin_render_test.go`（侧栏导航、布局（Stack/Row）、按钮 command/builtin 动作、图片受控解析与占位、页面移除回落）、`plugin/example_test.go`（示例清单含 render 仍合法）。以上只证明 schema、布局与状态机，不等于真窗口观感与真实插件生态。

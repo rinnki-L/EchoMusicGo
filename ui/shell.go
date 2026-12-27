@@ -863,6 +863,9 @@ const (
 	pageTasks
 	// pagePlugins 是插件管理页（安装/启停/授权/卸载 + 声明式扩展点）。
 	pagePlugins
+	// pagePluginView 是插件声明的声明式渲染页（render.pages）。具体是哪
+	// 个插件的哪个页面记在 Shell.pluginRenderView，侧栏按活动插件动态列出。
+	pagePluginView
 	// pageEffects 是「音效广场」页（effects_artist/effects_brand/
 	// effects_brand_detail/effects_match/get_model）。三分类浏览 + 下载 +
 	// 已下载文件管理；应用音效（卷积/VPF）待播放器 DSP。

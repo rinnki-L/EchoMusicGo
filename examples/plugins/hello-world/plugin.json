@@ -4,7 +4,8 @@
   "name": "示例插件 · 你好",
   "version": "1.0.0",
   "author": "EchoMusicGo",
-  "description": "纯声明式示例：一个设置项、一个播放栏按钮、一个帮助页，不含任何代码。",
+  "description": "纯声明式示例：一个设置项、一个播放栏按钮、一个帮助页，以及一个声明式渲染页，不含任何代码。",
+  "capabilities": ["settings", "playbar", "pages", "render", "actions"],
   "settings": [
     {
       "id": "show_tip",
@@ -36,5 +37,53 @@
         }
       ]
     }
-  ]
+  ],
+  "render": {
+    "pages": [
+      {
+        "id": "dashboard",
+        "title": "示例面板",
+        "subtitle": "声明式渲染 Phase 1",
+        "root": {
+          "type": "stack",
+          "gap": 10,
+          "padding": 16,
+          "background": "surface",
+          "radius": 10,
+          "children": [
+            {
+              "type": "text",
+              "text": "这是宿主用 MyGo 原生控件绘制的页面。",
+              "fontSize": 16,
+              "fontWeight": "semibold"
+            },
+            {
+              "type": "text",
+              "text": "没有 HTML、没有 JavaScript：组件、颜色、尺寸和动作都来自受校验的 JSON 清单。",
+              "color": "muted",
+              "wrap": true
+            },
+            {
+              "type": "rect",
+              "width": 320,
+              "height": 2,
+              "color": "border"
+            },
+            {
+              "type": "row",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "button",
+                  "label": "打开插件管理",
+                  "action": "open_plugins",
+                  "variant": "primary"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
 }

@@ -24,4 +24,7 @@ func TestExamplePluginManifest(t *testing.T) {
 	if m.ID != "com.echomusic.hello" {
 		t.Fatalf("示例插件 id 不符: %s", m.ID)
 	}
+	if m.Render == nil || len(m.Render.Pages) != 1 || m.Render.Pages[0].Root.Type != RenderStack {
+		t.Fatalf("示例插件应包含一个声明式渲染页: %+v", m.Render)
+	}
 }

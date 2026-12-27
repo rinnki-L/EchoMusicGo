@@ -209,6 +209,8 @@ func (s *Shell) switchPage(p page) {
 		s.ensureListenRank()
 	case pagePlugins:
 		s.ensurePlugins()
+	case pagePluginView:
+		s.ensurePluginContribs()
 	case pageEffects:
 		s.ensureEffects()
 	case pageListenTogether:
@@ -488,6 +490,8 @@ func (s *Shell) pageContent(c *ui.Context, p page) {
 		s.tasksPage(c)
 	case pagePlugins:
 		s.pluginsPage(c)
+	case pagePluginView:
+		s.pluginRenderPageView(c)
 	case pageEffects:
 		s.effectsPage(c)
 	case pageListenTogether:

@@ -1,5 +1,5 @@
 // Package plugin 实现本仓库的第三方插件模型：声明式清单（manifest）+ 本地安装/
-// 卸载/启停生命周期 + 权限声明与授权 + 页面/设置/播放栏三类扩展点。
+// 卸载/启停生命周期 + 权限声明与授权 + 页面/渲染页/设置/播放栏四类扩展点。
 //
 // 本机是纯 Go + MyGo（无 cgo、无 webview），并且要跨平台分发。Go 的进程内插件
 // 机制（plugin.Open，buildmode=plugin）只在 Linux/macOS/FreeBSD 可用，要求插件与
