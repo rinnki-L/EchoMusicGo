@@ -299,6 +299,36 @@ func (l *Library) RecordPlay(songID string, playedAt time.Time, source string) e
 	return nil
 }
 
+// AddPlayedDuration 给该歌曲最近一条播放历史累加听歌时长（毫秒）。
+//
+// 计时口径（与 stats.go 的统计口径一致）：
+//   - 起播：RecordPlay 写一行（次数 +1，listened_ms=0），这是计数的锚点。
+//   - 暂停：播放位置（媒体时间）不再前进，不计入；这里按媒体位置增量回填，
+//     不按 wall time，故暂停的时长天然不计。
+//   - 切歌 / 退出：调用方用这一曲的媒体播放位置（player.Position）作为本次
+//     时长传入；同一曲只更新最近一行，旧记录不动。
+//
+// 负数按 0 处理；找不到该曲的播放历史时静默忽略（辅助数据，不阻断播放）。
+func (l *Library) AddPlayedDuration(songID string, listenedMS int64) error {
+	if l == nil || l.db == nil {
+		return errNilStore
+	}
+	if songID == "" {
+		return libErr("store: 歌曲 ID 无效", nil)
+	}
+	if listenedMS <= 0 {
+		return nil
+	}
+	if _, err := l.db.Exec(
+		`UPDATE play_history SET listened_ms = listened_ms + ?
+		  WHERE id = (SELECT id FROM play_history WHERE song_id = ? ORDER BY id DESC LIMIT 1)`,
+		listenedMS, songID,
+	); err != nil {
+		return libErr("store: 无法写入听歌时长", err)
+	}
+	return nil
+}
+
 // RecentPlays 按时间倒序返回最近 limit 条播放历史；limit<=0 取 50，上限 500。
 func (l *Library) RecentPlays(limit int) ([]PlayRecord, error) {
 	if l == nil || l.db == nil {

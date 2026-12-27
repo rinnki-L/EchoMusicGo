@@ -16,11 +16,27 @@ import (
 )
 
 // librarySchemaVersion 是当前程序支持的最高版本。
-const librarySchemaVersion = 1
+const librarySchemaVersion = 2
 
-// migrations 按版本顺序排列：migrations[0] 把库从 v0 升到 v1。
+// migrations 按版本顺序排列：migrations[0] 把库从 v0 升到 v1，migrations[1]
+// 把库从 v1 升到 v2。
 var migrations = []func(*sql.Tx) error{
 	migrateV1,
+	migrateV2,
+}
+
+// migrateV2 给播放历史补列 listened_ms（听歌时长账本，毫秒，默认 0）。
+//
+// 为什么放在 play_history 行上：一行 = 一次起播，play_count 直接取行数，
+// listened_ms 记录这次播放实际听了多久；两者一起就能算「周/全部」的次数与
+// 时长。口径见 stats.go 顶部与 AddPlayedDuration 的注释。
+func migrateV2(tx *sql.Tx) error {
+	if _, err := tx.Exec(
+		`ALTER TABLE play_history ADD COLUMN listened_ms INTEGER NOT NULL DEFAULT 0`,
+	); err != nil {
+		return libErr("store: 无法升级资料库（listened_ms）", err)
+	}
+	return nil
 }
 
 func migrateV1(tx *sql.Tx) error {

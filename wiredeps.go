@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -108,6 +109,9 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	clearDesktopLyricHotspot := h.clearDesktopLyricHotspot
 	var reportMixID uint64
 	var reportDurMS uint64
+	// reportSongID 是本曲的数据库 song_id：切歌时按媒体播放位置回填听歌时长
+	// （口径见 store.AddPlayedDuration）。与 reportMixID（CSCC 上报用的 mix id）不同。
+	var reportSongID string
 	// 更新相关 deps 只在 main 启用了 updater 插件后有值：测试直接调用
 	// buildShellDeps 时插件没启用，留空即可（设置页不显示更新项）。
 	var updateStatus func() appui.UpdateStatus
@@ -142,6 +146,14 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				prev := reportMixID
 				go func() { _ = listenReport.End(context.Background(), prev, elapsed, completed) }()
 			}
+			// 切歌结算上一曲的听歌时长：按媒体播放位置累加到最近一条播放历史。
+			if reportSongID != "" {
+				elapsedMS := int64(p.Position() / time.Millisecond)
+				prevSong := reportSongID
+				if err := playback.AddListenedDuration(prevSong, elapsedMS); err != nil {
+					log.Printf("services: 结算听歌时长失败: %v", err)
+				}
+			}
 			err := playback.Play(ctx, song)
 			if err == nil {
 				updateNowPlaying(song)
@@ -155,6 +167,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				} else {
 					reportMixID = 0
 				}
+				reportSongID = song.ID
 			}
 			return err
 		},

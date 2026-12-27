@@ -331,6 +331,42 @@ func (s *PlaybackService) RecordPlay(songID string) error {
 	return s.lib.RecordPlay(songID, s.now(), "playback")
 }
 
+// AddListenedDuration 把一次播放的媒体时长（毫秒）累加到该歌曲最近一条
+// 播放历史。口径见 store.AddPlayedDuration：只按媒体播放位置计，暂停不计；
+// 切歌/退出时由接线层传入本次位置。辅助数据，写失败只记录、不影响播放。
+func (s *PlaybackService) AddListenedDuration(songID string, listenedMS int64) error {
+	if s == nil || s.lib == nil {
+		return fmt.Errorf("services: 缺少资料库")
+	}
+	if songID == "" {
+		return fmt.Errorf("services: 歌曲 ID 无效")
+	}
+	if listenedMS <= 0 {
+		return nil
+	}
+	return s.lib.AddPlayedDuration(songID, listenedMS)
+}
+
+// FlushListenedDuration 在退出时把当前曲的媒体播放位置结算进播放历史。
+// 退出前不会触发切歌，所以最后一曲的时长要在这里补记；按媒体位置取，暂停
+// 的时长不计；尚未真正装载音源（恢复出来的暂停队列）时位置为 0，直接跳过。
+func (s *PlaybackService) FlushListenedDuration() {
+	if s == nil || s.lib == nil || s.player == nil {
+		return
+	}
+	song, ok := s.Queue().Current()
+	if !ok || song.ID == "" {
+		return
+	}
+	ms := s.player.Position().Milliseconds()
+	if ms <= 0 {
+		return
+	}
+	if err := s.lib.AddPlayedDuration(song.ID, ms); err != nil {
+		log.Printf("services: 退出时结算听歌时长失败: %v", err)
+	}
+}
+
 // resolveSource 把歌曲映射成 playback.Query 再映射回 player.Source。
 // 与 bridge.ResolveFunc 共用，避免两套取址语义。
 func resolveSource(ctx context.Context, client EndpointCaller, id apiutil.Identity, s domain.SearchSong, quality domain.Quality) (player.Source, error) {

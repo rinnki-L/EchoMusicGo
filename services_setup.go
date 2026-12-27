@@ -173,5 +173,9 @@ func newAppServices() (*appServices, func()) {
 		return services.SearchPageFunc(client, id)(ctx, keyword, page, pageSize)
 	}
 
-	return s, func() { lib.Close() }
+	return s, func() {
+		// 退出前结算当前曲的听歌时长，再关库（关库后写入会失败）。
+		s.playback.FlushListenedDuration()
+		lib.Close()
+	}
 }
