@@ -2,12 +2,16 @@ package services
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"probe/api/user_cloud_upload"
 	"probe/apierr"
+	"probe/apiutil"
 )
 
+// TestCloudUploadStagesUnsupported 保证没有 BSS 传输的替身不会假装支持。
 func TestCloudUploadStagesUnsupported(t *testing.T) {
 	st := loginStore(t)
 	c := &modeFake{}
@@ -32,5 +36,200 @@ func TestCloudUploadAddViaMcloud(t *testing.T) {
 	}
 	if len(add.List) != 1 || add.List[0].KVid == nil || *add.List[0].KVid != 5 {
 		t.Fatalf("add=%+v", add)
+	}
+}
+
+type cloudUploadCall struct {
+	rawURL, method string
+	params         map[string]string
+	authorization  string
+	body           []byte
+}
+
+type fakeCloudUploadClient struct {
+	uploadResponses [][]byte
+	uploadCalls     []cloudUploadCall
+	modeResponses   [][]byte
+	modeCalls       []apiutil.Endpoint
+}
+
+func (c *fakeCloudUploadClient) RequestEndpointMode(_ context.Context, _ apiutil.Identity, ep apiutil.Endpoint, _ apiutil.RequestMode) ([]byte, error) {
+	c.modeCalls = append(c.modeCalls, ep)
+	index := len(c.modeCalls) - 1
+	if index >= len(c.modeResponses) {
+		return nil, apierr.New(apierr.KindInternal, "unexpected extra mode call")
+	}
+	return c.modeResponses[index], nil
+}
+
+func (c *fakeCloudUploadClient) RequestCloudUpload(_ context.Context, rawURL, method string, params map[string]string, authorization string, body []byte) ([]byte, error) {
+	c.uploadCalls = append(c.uploadCalls, cloudUploadCall{rawURL, method, params, authorization, body})
+	index := len(c.uploadCalls) - 1
+	if index >= len(c.uploadResponses) {
+		return nil, apierr.New(apierr.KindInternal, "unexpected extra upload call")
+	}
+	return c.uploadResponses[index], nil
+}
+
+func bssEnvelope(data string) []byte {
+	return []byte(`{"status":1,"error_code":0,"data":` + data + `}`)
+}
+
+func assertUploadSignature(t *testing.T, call cloudUploadCall) {
+	t.Helper()
+	signature := call.params["signature"]
+	if signature == "" {
+		t.Fatalf("missing signature on %s", call.rawURL)
+	}
+	copyParams := make(map[string]string, len(call.params))
+	for k, v := range call.params {
+		if k != "signature" {
+			copyParams[k] = v
+		}
+	}
+	if want := apiutil.SignatureAndroid(copyParams, nil); signature != want {
+		t.Fatalf("signature mismatch on %s", call.rawURL)
+	}
+}
+
+func TestCloudUploadFiveStages(t *testing.T) {
+	st := loginStore(t)
+	payload := make([]byte, CloudUploadPartBytes+1234)
+	for i := range payload {
+		payload[i] = byte(i)
+	}
+	path := filepath.Join(t.TempDir(), "Artist - Song.mp3")
+	if err := os.WriteFile(path, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &fakeCloudUploadClient{
+		uploadResponses: [][]byte{
+			bssEnvelope(`{"authorization":"AUTH","upload_id":"","external_host":""}`),
+			bssEnvelope(`{"upload_id":"UPLOAD","external_host":"bss.kugou.com"}`),
+			bssEnvelope(`{"partnumber":1,"total_length":1048576}`),
+			bssEnvelope(`{"partnumber":2,"total_length":1059810}`),
+			bssEnvelope(`{"x-bss-filename":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`),
+		},
+		modeResponses: [][]byte{
+			[]byte(`{"status":1,"error_code":0,"data":{"list":[{"kv_id":9,"hash":"h","size":1059810}],"list_count":1}}`),
+		},
+	}
+	svc := NewCloudUpload(st, c)
+	if !svc.CloudUploadSupported() {
+		t.Fatal("带 BSS 传输的客户端应报告 supported")
+	}
+	var progress []CloudUploadProgress
+	result, err := svc.Upload(context.Background(), CloudUploadRequest{
+		Path: path, AuthorName: "Artist", DurationMS: 6000, AudioID: 11, AlbumAudioID: 22,
+	}, func(p CloudUploadProgress) { progress = append(progress, p) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Instant || result.StoredHash != "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" {
+		t.Fatalf("result=%+v", result)
+	}
+	if len(c.uploadCalls) != 5 {
+		t.Fatalf("upload calls=%d want 5", len(c.uploadCalls))
+	}
+	wantURLs := []string{
+		"https://gateway.kugou.com/bsstrackercdngz/v1/upload/auth",
+		"https://bssulbig.kugou.com/v2/multipart/initiate/music",
+		"https://bss.kugou.com/v3/multipart/upload",
+		"https://bss.kugou.com/v3/multipart/upload",
+		"https://bss.kugou.com/v3/multipart/complete",
+	}
+	for i, want := range wantURLs {
+		if c.uploadCalls[i].rawURL != want {
+			t.Fatalf("call %d url=%q want %q", i, c.uploadCalls[i].rawURL, want)
+		}
+		assertUploadSignature(t, c.uploadCalls[i])
+	}
+	first := c.uploadCalls[2].body
+	if len(first) != CloudUploadPartBytes {
+		t.Fatalf("part1 len=%d", len(first))
+	}
+	second := c.uploadCalls[3].body
+	if len(second) != 1234 {
+		t.Fatalf("part2 len=%d", len(second))
+	}
+	if c.uploadCalls[2].params["partnumber"] != "1" || c.uploadCalls[3].params["partnumber"] != "2" ||
+		c.uploadCalls[4].params["partnumber"] != "2" || c.uploadCalls[4].params["md5"] == "" {
+		t.Fatalf("part/complete params: %+v %+v %+v", c.uploadCalls[2].params, c.uploadCalls[3].params, c.uploadCalls[4].params)
+	}
+	if len(c.modeCalls) != 1 || c.modeCalls[0].Path != "/v1/add_files" {
+		t.Fatalf("add mode calls=%+v", c.modeCalls)
+	}
+	if len(progress) == 0 || progress[len(progress)-1].Stage != user_cloud_upload.StageAdd {
+		t.Fatalf("progress=%+v", progress)
+	}
+}
+
+func TestCloudUploadInstant(t *testing.T) {
+	st := loginStore(t)
+	path := filepath.Join(t.TempDir(), "instant.mp3")
+	if err := os.WriteFile(path, []byte("small"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &fakeCloudUploadClient{
+		uploadResponses: [][]byte{
+			bssEnvelope(`{"authorization":"AUTH"}`),
+			bssEnvelope(`{"upload_id":"","x-bss-hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","x-bss-filename":"cccccccccccccccccccccccccccccccc"}`),
+		},
+		modeResponses: [][]byte{[]byte(`{"status":1,"error_code":0}`)},
+	}
+	svc := NewCloudUpload(st, c)
+	result, err := svc.Upload(context.Background(), CloudUploadRequest{Path: path}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Instant || result.StoredHash != "cccccccccccccccccccccccccccccccc" {
+		t.Fatalf("result=%+v", result)
+	}
+	if len(c.uploadCalls) != 2 {
+		t.Fatalf("calls=%d want 2 (auth+initiate)", len(c.uploadCalls))
+	}
+	if len(c.modeCalls) != 1 || c.modeCalls[0].Path != "/v1/add_files" {
+		t.Fatalf("add calls=%+v", c.modeCalls)
+	}
+}
+
+func TestCloudUploadValidationAndSessionErrors(t *testing.T) {
+	st := loginStore(t)
+	svc := NewCloudUpload(st, &fakeCloudUploadClient{})
+	if _, err := svc.Upload(context.Background(), CloudUploadRequest{}, nil); err == nil || err.(*apierr.ApiError).Kind != apierr.KindInput {
+		t.Fatalf("empty path should be input: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "x.mp3")
+	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	badExt := filepath.Join(t.TempDir(), "x.txt")
+	if err := os.WriteFile(badExt, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Upload(context.Background(), CloudUploadRequest{Path: badExt}, nil); err == nil || err.(*apierr.ApiError).Kind != apierr.KindInput {
+		t.Fatalf("bad ext should be input: %v", err)
+	}
+
+	c := &fakeCloudUploadClient{uploadResponses: [][]byte{
+		bssEnvelope(`{"authorization":"AUTH"}`),
+		bssEnvelope(`{"upload_id":""}`),
+	}}
+	svc = NewCloudUpload(st, c)
+	if _, err := svc.Upload(context.Background(), CloudUploadRequest{Path: path}, nil); err == nil || err.(*apierr.ApiError).Kind != apierr.KindBusiness {
+		t.Fatalf("missing session should be business: %v", err)
+	}
+}
+
+func TestCloudUploadTransportErrorPropagates(t *testing.T) {
+	st := loginStore(t)
+	path := filepath.Join(t.TempDir(), "x.mp3")
+	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &fakeCloudUploadClient{uploadResponses: [][]byte{[]byte(`not json`)}}
+	svc := NewCloudUpload(st, c)
+	if _, err := svc.Upload(context.Background(), CloudUploadRequest{Path: path}, nil); err == nil {
+		t.Fatal("decode failure should propagate")
 	}
 }

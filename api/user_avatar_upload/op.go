@@ -2,9 +2,8 @@
 // 头像 multipart 上传（固定图片服务 host，无身份/签名/cookie）。
 //
 // 账号变更属于调用方（user_update_avatar）：本端点只上传文件并返回服务端文件名。
-// apiutil 目前没有「外部图片上传」传输能力（上传目标是固定的 imgphp.kugou.com，
-// 不走 Endpoint 签名通路），因此与云盘 user_cloud_upload 的 BSS 阶段同一先例：
-// 在校验完图片之后明确返回 KindUnsupported，不假装上传成功。
+// 外部图片上传走 apiutil.UploadAvatar（固定 imgphp.kugou.com，HTTP multipart，
+// 无身份/签名/cookie）；校验失败或传输缺失时不假装上传成功。
 package user_avatar_upload
 
 import (
@@ -49,9 +48,9 @@ type Client interface {
 	RequestEndpoint(ctx context.Context, id apiutil.Identity, ep apiutil.Endpoint) ([]byte, error)
 }
 
-// UploadClient 是图片服务上传专用传输（对齐 request.rs:709-719 upload_avatar）：
-// 向固定的外部图片 host POST multipart。apiutil 未提供该能力，需要上层注入；
-// 缺失时返回 unsupported（同 user_cloud_upload 的 BSS 阶段）。
+// UploadClient 是图片服务上传专用传输（对齐 request.rs:727-739 upload_avatar）：
+// 向固定的外部图片 host POST multipart。*apiutil.Client 天然满足；仅测试替身
+// 可能缺失，此时返回 unsupported。
 type UploadClient interface {
 	Client
 	UploadAvatar(ctx context.Context, body []byte, contentType string) ([]byte, error)

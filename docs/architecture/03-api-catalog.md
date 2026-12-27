@@ -153,7 +153,7 @@ Go 侧均已有对应包（按功能分组；数量以 `scripts/ci-stats.sh` 与
 
 ### 4.2 云盘（保留 3 + UserCloudUpload 五阶段；UserCloudMatch 不搬）
 `UserCloud`✅ `UserCloudUrl`✅ `UserCloudDel`✅
-`UserCloudUpload`✅*（五阶段 auth/initiate/part/complete/add 已实现并接线：`services/cloud_upload.go` + `wiredeps` 的 `cloudUpload`；运行时 `CloudUploadSupported()=false`——apiutil 未实现 BSS 直传 `request_cloud_upload`，服务层返回 `KindUnsupported`，UI 显示「当前版本不支持」）*
+`UserCloudUpload`✅（五阶段 auth/initiate/part/complete/add 已实现并接线：`apiutil.RequestCloudUpload` BSS 直传 + `services/cloud_upload.go` 的 `Upload` 编排（1 MiB 分片/秒传/add）+ `ui/cloud_upload.go` 上传对话框；`CloudUploadSupported()` 对真实客户端为 true）
 ~~`UserCloudMatch`~~ ❌（不搬）
 
 ### 4.3 历史 / 已购 / 偏好（保留 7 + 偏好 2 于 t6b 重新接入）
@@ -177,7 +177,7 @@ Go 侧均已有对应包（按功能分组；数量以 `scripts/ci-stats.sh` 与
 `Sidedt`✅*(module: `sidedt`)*
 
 > 本组 5 个账号安全端点与 `sidedt` 已落地并接线（commit `b4f8374`/`f60b967`/`8b0133d`/`22a3d90`）；
-> `user_avatar_upload` 的 BSS 外部传输未接入，运行期返回 `KindUnsupported`。
+> `user_avatar_upload` 已接 `apiutil.UploadAvatar`（固定 imgphp multipart，HTTP 无签名）；设置页头像入口按用户要求未暴露，仅保留 API/service。
 > `verify_user_info` 在上游无独立 `Request` 枚举、本次按任务注册，见头部计数说明。
 
 ### 4.6 评论写操作（5 个全部不搬 2026-12-08）
@@ -357,5 +357,5 @@ Go 侧均已有对应包（按功能分组；数量以 `scripts/ci-stats.sh` 与
 - **已实现**：以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test` 或 `bash scripts/ci-stats.sh` 为准；本文 §2–§6 只保留上游映射与批次，不再维护逐端点状态表。
 - **明确不做**：AirPlay（投屏仅 DLNA/UPnP）。
 - **已接入**：社交关系 12（feat/t7-social，§4.4）；插件系统（feat/t7-plugin，§4.5；声明式清单，无 QML 级自绘 SDK）；音效 / 耳机目录 5 端点（`effects_artist`/`effects_brand`/`effects_brand_detail`/`effects_match`/`get_model`，音效广场页支持浏览/下载/文件管理；W3 起 `.irs/.wav` 脉冲响应实时卷积试听/应用 + 干湿比，VPF 闭源参数包显式不支持）；一起听 3（feat/t7-listentogether）；听歌识曲 `audio_match`（系统音频采集用系统录音工具兜底、缺失退化为文件识别，真机采集待验）；投屏 DLNA/UPnP（真机渲染器待验）。
-- **传输未接入**：头像上传（imgphp multipart）对应 operation 返回 `KindUnsupported`，界面显示“暂不支持”，不伪装成功；云盘上传（BSS）的 `user_cloud_upload` 五阶段协议已实现并接线（`services/cloud_upload.go`），但运行时 `CloudUploadSupported()=false`——apiutil 未实现 BSS 直传，服务层返回 `KindUnsupported`，UI 显示「当前版本不支持」，不伪造成功。
+- **上传传输已接入（W5）**：云盘下载/取址/删除照旧；云盘上传 `user_cloud_upload` 五阶段走 `apiutil.RequestCloudUpload` BSS 直传（auth/initiate/part/complete）+ mcloud add，`ui/cloud_upload.go` 对话框可选多文件、显示阶段/分片进度、取消与秒传统计；评论配图 `comment_image_upload` 走 BSS auth → `bssul.service.kugou.com/v3/upload`，评论写只带 URL/宽高；头像 `user_avatar_upload` 走固定 imgphp multipart，`user_update_avatar` 走 update_userinfo（设置页头像入口未暴露）。
 - **界面入口**：是否“有端点没入口”随 UI 迭代变化，不在 API 目录里抄；当前可用页面与缺口见 `AGENTS.md`「当前状态」与 `11-cloudy-only.md`。

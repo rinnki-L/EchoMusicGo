@@ -65,7 +65,7 @@ func TestSubmitComment(t *testing.T) {
 	var gotContent, gotName, gotResource string
 	var gotMix uint64
 	s := songInfoShell(ShellDeps{
-		SendComment: func(_ context.Context, resource, _ string, mixSongID uint64, name, content string) error {
+		SendComment: func(_ context.Context, resource, _ string, mixSongID uint64, name, content string, _ []CommentImage) error {
 			gotResource, gotMix, gotName, gotContent = resource, mixSongID, name, content
 			return nil
 		},
@@ -180,5 +180,38 @@ func TestCommentsPagination(t *testing.T) {
 	pumpUpdates(t, updates, func() bool { return len(s.comments) == 3 })
 	if s.commentHasMore {
 		t.Fatal("全部加载后不应再显示更多")
+	}
+}
+
+func TestCommentImageUploadAndSend(t *testing.T) {
+	updates := make(chan func(), 16)
+	var gotImages []CommentImage
+	var gotContent string
+	s := songInfoShell(ShellDeps{
+		Update:               func(fn func()) { updates <- fn },
+		PickCommentImageFile: func() (string, error) { return "/tmp/comment.png", nil },
+		UploadCommentImage: func(_ context.Context, path string) (*CommentImage, error) {
+			width, height := uint32(24), uint32(12)
+			return &CommentImage{URL: "https://cmtimgbssdl.kugou.com/a.png", Width: &width, Height: &height}, nil
+		},
+		SendComment: func(_ context.Context, _ string, _ string, _ uint64, _ string, content string, images []CommentImage) error {
+			gotContent, gotImages = content, images
+			return nil
+		},
+	})
+	s.loggedIn = true
+	s.pickCommentImage()
+	pumpUpdates(t, updates, func() bool { return len(s.commentAttach) == 1 && !s.commentAttachBusy })
+	if s.commentAttach[0].URL != "https://cmtimgbssdl.kugou.com/a.png" {
+		t.Fatalf("attach=%+v", s.commentAttach)
+	}
+	s.submitComment()
+	pumpUpdates(t, updates, func() bool { return !s.commentBusy })
+	// 成功发送后 commentAttach 会被清空，只校验回调收到的快照。
+	if gotContent != "" || len(gotImages) != 1 || gotImages[0].URL != "https://cmtimgbssdl.kugou.com/a.png" {
+		t.Fatalf("sent content=%q images=%+v", gotContent, gotImages)
+	}
+	if len(s.commentAttach) != 0 {
+		t.Fatalf("发送成功后应清空配图: %+v", s.commentAttach)
 	}
 }

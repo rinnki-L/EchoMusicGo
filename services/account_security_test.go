@@ -328,3 +328,47 @@ func TestAccountSecurityMissingStoreOrClient(t *testing.T) {
 		t.Fatal("缺传输客户端应报错")
 	}
 }
+
+type fakeAvatarUploadClient struct {
+	fakeAccountClient
+	body        []byte
+	contentType string
+	raw         []byte
+	uploads     int
+}
+
+func (c *fakeAvatarUploadClient) UploadAvatar(_ context.Context, body []byte, contentType string) ([]byte, error) {
+	c.uploads++
+	c.body, c.contentType = body, contentType
+	return c.raw, nil
+}
+
+func TestAccountSecurityUploadAvatarUsesImageTransport(t *testing.T) {
+	old := nowLocalDate
+	nowLocalDate = func() string { return "20261010" }
+	defer func() { nowLocalDate = old }()
+
+	st := loginStore(t)
+	c := &fakeAvatarUploadClient{raw: []byte(`{"IsSuccess":true,"FileName":["returned.png"]}`)}
+	svc := NewAccountSecurity(st, c)
+	path := filepath.Join(t.TempDir(), "avatar.png")
+	if err := os.WriteFile(path, append([]byte("\x89PNG\r\n\x1a\n"), []byte("payload")...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := svc.UploadAvatar(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file != "returned.png" || c.uploads != 1 {
+		t.Fatalf("file=%q uploads=%d", file, c.uploads)
+	}
+	if !strings.HasPrefix(c.contentType, "multipart/form-data; boundary=") || len(c.body) == 0 {
+		t.Fatalf("contentType=%q body=%d", c.contentType, len(c.body))
+	}
+	if strings.Contains(string(c.body), "tok") {
+		t.Fatal("头像上传体不应包含 token")
+	}
+	if c.hits != 0 {
+		t.Fatal("头像上传不应走普通端点")
+	}
+}

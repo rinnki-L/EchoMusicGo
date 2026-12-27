@@ -6,8 +6,9 @@ package services
 // 「请先登录」，不发请求。错误文案只保留首行，不含 URL/query/token
 // （apierr 本身不嵌凭证，见 apierr 包注释）。
 //
-// 头像上传（user_avatar_upload）在 apiutil 补齐「外部图片上传」传输之前固定
-// 返回 KindUnsupported；本层不吞掉它，界面据此显示「当前环境不支持」。
+// 头像上传（user_avatar_upload）走 apiutil.UploadAvatar 的固定图片服务；
+// 本层只负责读文件与映射，传输/校验错误原样上抛。设置页头像入口此前按用户
+// 要求移除（见 ui/account_security.go），本层 API/service 保留供后续入口复用。
 
 import (
 	"context"
@@ -144,8 +145,8 @@ func (s *AccountSecurityService) UpdateProfile(ctx context.Context, patch Profil
 }
 
 // UploadAvatar 读取本地图片并上传，返回服务端文件名（供 UpdateAvatar 使用）。
-// 传输未接入时返回 KindUnsupported；调用方应把 unsupported 显示为
-// 「当前环境不支持」，不要当成上传成功。
+// 传输缺失（测试替身）时返回 KindUnsupported；调用方不应把 unsupported
+// 当成上传成功。
 func (s *AccountSecurityService) UploadAvatar(ctx context.Context, imagePath string) (string, error) {
 	if err := s.ready(); err != nil {
 		return "", err

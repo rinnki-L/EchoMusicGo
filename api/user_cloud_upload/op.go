@@ -2,10 +2,9 @@
 // 五阶段（auth / initiate / part / complete / add）。1 MiB 分片、每阶段可取消、
 // 写入不在此自动重试；Qt 侧拥有队列与限速。
 //
-// 传输边界：auth/initiate/part/complete 需要向 BSS 端点直传（request_cloud_upload），
-// 当前 apiutil 尚无该能力。按既有先例：仍完整实现校验/分片/参数装配，然后在真正
-// 传输前返回 KindUnsupported（不引入新依赖、不伪造传输）。add 阶段走 mcloud
-// 加密信封（apiutil 已具备），可正常工作。
+// 传输边界：auth/initiate/part/complete 通过 apiutil.RequestCloudUpload 向 BSS
+// 端点直传（对齐 request.rs:469-511）；add 阶段走 mcloud 加密信封。校验/分片/
+// 参数装配全部在本包完成，测试用假传输断言请求形状。
 package user_cloud_upload
 
 import (
@@ -105,7 +104,7 @@ type ModeClient interface {
 	RequestEndpointMode(ctx context.Context, id apiutil.Identity, ep apiutil.Endpoint, mode apiutil.RequestMode) ([]byte, error)
 }
 
-// UploadTransport 是向 BSS 端点直传的最小能力（当前 apiutil 未实现）。
+// UploadTransport 是向 BSS 端点直传的最小能力（*apiutil.Client 天然满足）。
 type UploadTransport interface {
 	RequestCloudUpload(ctx context.Context, rawURL, method string, params map[string]string, authorization string, body []byte) ([]byte, error)
 }
@@ -124,7 +123,7 @@ func Execute(ctx context.Context, client ModeClient, ut UploadTransport, id apiu
 		return nil, apiErr
 	}
 	if ut == nil {
-		// 校验已通过；真正传输不可用 → 显式不支持（不伪造、不引依赖）。
+		// 只有测试替身可能缺该能力；生产 *apiutil.Client 始终满足。
 		return nil, apierr.New(apierr.KindUnsupported, "云盘上传需要外部 BSS 传输，当前版本不支持")
 	}
 	params["signature"] = apiutil.SignatureAndroid(params, nil)

@@ -56,8 +56,8 @@ func ConvertBss(raw []byte) (*BssData, *apierr.ApiError) {
 		Authorization: textOf(m["authorization"]),
 		UploadID:      textOf(m["upload_id"]),
 		ExternalHost:  textOf(m["external_host"]),
-		Hash:          textOf(m["hash"]),
-		Filename:      textOf(m["filename"]),
+		Hash:          textOf(m["x-bss-hash"]),
+		Filename:      textOf(m["x-bss-filename"]),
 		Partnumber:    toU32(numberOf(m["partnumber"])),
 		TotalLength:   numberOf(m["total_length"]),
 	}, nil

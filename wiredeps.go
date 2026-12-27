@@ -20,6 +20,7 @@ import (
 
 	"probe/api/audioeffect"
 	"probe/api/comment"
+	"probe/api/commentwrite"
 	"probe/api/discoverycards"
 	"probe/api/images_audio"
 	"probe/api/playlist_sort"
@@ -1479,6 +1480,39 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		ExportBackup:         backup.Export,
 		ImportBackup:         backup.Import,
 		CloudUploadSupported: cloudUpload.CloudUploadSupported,
+		CloudUpload: func(ctx context.Context, path string, info appui.CloudUploadFileInfo, progress func(appui.CloudUploadProgress)) (*appui.CloudUploadOutcome, error) {
+			res, err := cloudUpload.Upload(ctx, services.CloudUploadRequest{
+				Path: path, AuthorName: info.Artist,
+			}, func(p services.CloudUploadProgress) {
+				if progress != nil {
+					progress(appui.CloudUploadProgress{
+						Stage: p.Stage, Part: p.Part, Parts: p.Parts,
+						Sent: p.Sent, Total: p.Total, Instant: p.Instant,
+					})
+				}
+			})
+			if err != nil {
+				return nil, err
+			}
+			if res == nil {
+				return &appui.CloudUploadOutcome{}, nil
+			}
+			return &appui.CloudUploadOutcome{Instant: res.Instant}, nil
+		},
+		PickCloudUploadFiles: func() ([]string, error) {
+			// 原生文件选择框；只在后台 goroutine 调用（Dialog.Open 会 postMain）。
+			return mygo.Dialog.Open(mygo.OpenDialogOptions{
+				Title:    "选择要上传到云盘的音频",
+				Multiple: true,
+				Filters: []mygo.FileFilter{{
+					Name: "音频",
+					Extensions: []string{
+						"aac", "aif", "aiff", "amr", "ape", "caf", "dff", "dsf", "flac",
+						"m4a", "mp3", "oga", "ogg", "opus", "wav", "wave", "wma",
+					},
+				}},
+			})
+		},
 		// ---- 扩展 P3：一起听 ----
 		ListenTogetherRooms: func(ctx context.Context, page, pageSize uint32, tags string) (*appui.LTDiscoverView, error) {
 			p, err := listenTogether.Rooms(ctx, page, pageSize, tags)
@@ -1589,14 +1623,53 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return rows, total, nil
 		},
-		SendComment: func(ctx context.Context, resource, id string, mixSongID uint64, name, content string) error {
+		SendComment: func(ctx context.Context, resource, id string, mixSongID uint64, name, content string, images []appui.CommentImage) error {
 			var mix *uint64
 			if mixSongID != 0 {
 				m := mixSongID
 				mix = &m
 			}
-			_, err := commentWrite.Send(ctx, commentResource(resource), id, mix, name, content)
+			attachments := make([]commentwrite.Attachment, 0, len(images))
+			for _, image := range images {
+				width, height := uint32(0), uint32(0)
+				if image.Width != nil {
+					width = *image.Width
+				}
+				if image.Height != nil {
+					height = *image.Height
+				}
+				attachments = append(attachments, commentwrite.Attachment{
+					URL: image.URL, Width: width, Height: height, Mark: 1, Scalable: true,
+				})
+			}
+			_, err := commentWrite.Send(ctx, commentResource(resource), id, mix, name, content, attachments...)
 			return err
+		},
+		UploadCommentImage: func(ctx context.Context, path string) (*appui.CommentImage, error) {
+			up, err := commentWrite.UploadImage(ctx, path)
+			if err != nil {
+				return nil, err
+			}
+			width, height := up.Width, up.Height
+			return &appui.CommentImage{URL: up.URL, Width: &width, Height: &height}, nil
+		},
+		PickCommentImageFile: func() (string, error) {
+			// 原生文件选择框；只在后台 goroutine 调用（Dialog.Open 会 postMain）。
+			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+				Title: "选择评论图片",
+				Filters: []mygo.FileFilter{{
+					Name:       "图片",
+					Extensions: []string{"jpg", "jpeg", "png", "webp"},
+					MIMETypes:  []string{"image/jpeg", "image/png", "image/webp"},
+				}},
+			})
+			if err != nil {
+				return "", err
+			}
+			if len(paths) == 0 {
+				return "", nil
+			}
+			return paths[0], nil
 		},
 		ReplyComment: func(ctx context.Context, resource, id, threadID, parentID, replyUserName, replyContent, name, content string) error {
 			_, err := commentWrite.Reply(ctx, commentResource(resource), id, threadID, parentID, replyUserName, replyContent, name, content)
@@ -1671,7 +1744,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				Signature: patch.Signature, Province: patch.Province, City: patch.City,
 			})
 		},
-		// 图片上传在无外部 BSS 传输时返回 KindUnsupported，UI 显示「不支持」。
+		// 头像上传走 apiutil.UploadAvatar；设置页入口此前已按用户要求移除。
 		UploadAvatar: accountSecurity.UploadAvatar,
 		UpdateAvatar: func(ctx context.Context, fileName string) (appui.AvatarUpdate, error) {
 			res, err := accountSecurity.UpdateAvatar(ctx, fileName)

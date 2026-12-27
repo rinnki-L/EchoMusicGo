@@ -474,7 +474,12 @@ type ShellDeps struct {
 	// Comments 读一页评论，返回评论行 + 资源 childrenid + 总数。nil 时评论区显示未接入。
 	Comments func(ctx context.Context, resource, id string, page, pageSize uint32) ([]CommentRow, string, uint64, error)
 	// SendComment 发评论。resource 取 "music"/"album"/"playlist"；music 用 mixSongID。
-	SendComment func(ctx context.Context, resource, id string, mixSongID uint64, name, content string) error
+	// images 是已上传的评论配图（可空）。
+	SendComment func(ctx context.Context, resource, id string, mixSongID uint64, name, content string, images []CommentImage) error
+	// UploadCommentImage 上传一张评论配图并返回 URL/尺寸；nil 时发图入口不出现。
+	UploadCommentImage func(ctx context.Context, path string) (*CommentImage, error)
+	// PickCommentImageFile 打开系统文件选择框挑一张评论图片（JPG/PNG/WebP，取消返回空串）。
+	PickCommentImageFile func() (string, error)
 	// ReplyComment 楼层回复。threadID 是楼层，parentID 是被回复评论（顶层空）。
 	ReplyComment func(ctx context.Context, resource, id, threadID, parentID, replyUserName, replyContent, name, content string) error
 	// DeleteComment 删除评论。
@@ -713,8 +718,8 @@ type ShellDeps struct {
 	KickDevice func(ctx context.Context, device DeviceSession) error
 	// UpdateProfile 提交资料差分补丁；nil 时资料编辑入口不出现。
 	UpdateProfile func(ctx context.Context, patch ProfilePatch) error
-	// UploadAvatar 上传本地图片并返回服务端文件名；传输未接入时返回
-	// apierr.KindUnsupported，界面显示「当前环境不支持」。
+	// UploadAvatar 上传本地图片并返回服务端文件名；设置页头像入口已按用户
+	// 要求移除，字段保留供后续账号页复用。
 	UploadAvatar func(ctx context.Context, imagePath string) (string, error)
 	// UpdateAvatar 用已上传的文件名更新头像；nil 时该入口不出现。
 	UpdateAvatar func(ctx context.Context, fileName string) (AvatarUpdate, error)
@@ -769,6 +774,11 @@ type ShellDeps struct {
 	ImportBackup func(data []byte, passphrase string) error
 	// CloudUploadSupported 报告云盘上传外部传输是否可用；nil/false 时按钮提示不可用。
 	CloudUploadSupported func() bool
+	// CloudUpload 上传一个本地音频文件到云盘（五阶段真传输），progress 由
+	// services 在后台 goroutine 回调。nil 时上传入口提示未接入。
+	CloudUpload func(ctx context.Context, path string, info CloudUploadFileInfo, progress func(CloudUploadProgress)) (*CloudUploadOutcome, error)
+	// PickCloudUploadFiles 打开系统文件选择框挑一个或多个音频文件（取消返回空）。
+	PickCloudUploadFiles func() ([]string, error)
 
 	// 插件系统：一个聚合字段承载插件管理页与扩展点（页面/设置/播放栏）。
 	// 各子函数为 nil 时对应功能显示「未接入」，不影响其它页面。

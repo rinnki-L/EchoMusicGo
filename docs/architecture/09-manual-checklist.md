@@ -306,7 +306,7 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | # | 操作 | 期望 | 状态 |
 | --- | --- | --- | --- |
 | 10.11.1 | 多账号列表 / 切换 / 从本机删除 | 切换后资料/歌单刷新；删除只删本机凭证、可确认 | 待真机（需两个账号） |
-| 10.11.2 | 云盘上传（入口） | **BSS 直传未接入**（`CloudUploadSupported()=false`）：显示「当前版本不支持云盘上传」，绝不伪造进度/成功；待 BSS 传输接入后再验真上传 | 待真机（当前应显示不支持） |
+| 10.11.2 | 云盘上传（入口） | 打开上传对话框选音频（可多选）；显示授权/初始化/分片/合并/登记阶段与分片进度，成功/失败/秒传计数；完成后刷新云盘列表；取消会停止后续分片 | 待真机/真网（需登录态；单测 fake transport 覆盖五阶段/秒传/错误） |
 | 10.11.3 | 设置页导出 / 导入备份 | 导出生成文件（含口令）；导入后偏好等下次启动完整生效；不含凭证明文 | 待真机 |
 | 10.11.4 | 听歌偏好 / 去重设置页 | 开关即时生效并持久化；去重行为符合预期 | 待真机 |
 | 10.11.5 | 听歌排行 / 云历史页 | 本周/全部排行与云历史数据正确、分页可用、空错态可读 | 待真机（需登录） |
@@ -470,3 +470,15 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.22.5 | 暂停 / 切歌 / 关闭播放页 / 关闭开关 | 暂停时弹幕冻结；切歌换池重新加载；关闭播放页或开关后清空飞行弹幕，不再请求 | 待真机（状态机单测覆盖清空与重载；真窗动画待验） |
 
 - 自动化已覆盖（非真机）：`api/song_barrage` / `api/video_barrage`（hash/分页校验、参数逐项、错误分支、注册）、`api/song_barrage_send`（解析池→单次 commentsv3/add、name 回退、空池业务错）、`api/video_barrage_send`（comments/addcomment 参数与无 key 证明）、`services/barrage_test.go`（1/100 分页、Mine、空文本过滤、发送编排）、`store/preferences_barrage_test.go`（默认关闭/往返/越界）、`ui/barrage_test.go`（默认关、面板开关保存、加载与起飞、关闭清空、发送成功/失败/校验）。以上只证明协议装配、状态机与软件渲染，不等于真网弹幕池/发送审核与真机观感。
+
+### 10.23 W5 上传真传输（fix/w5-upload）
+
+云盘五阶段 BSS 上传、评论配图上传、头像上传（API/service）与账号头像更新。协议逐字对齐上游 `user_cloud_upload.rs` / `comment_image_upload.rs` / `user_avatar_upload.rs` / `user_update_avatar.rs`；单测只用 fake transport，**真机/真网全部待验**。
+
+| # | 操作 | 期望 | 状态 |
+| --- | --- | --- | --- |
+| 10.23.1 | 云盘页「上传到云盘」选单/多文件 | 对话框显示当前文件、阶段（授权/初始化/分片/合并/登记）与分片进度；成功/失败/秒传计数正确；完成后云盘列表刷新；取消即停止后续分片且已传文件不标成功 | 待真机/真网（需登录态；单测覆盖五阶段/秒传/错误/签名） |
+| 10.23.2 | 评论框「添加图片」→ 选 JPG/PNG/WebP → 发送评论 | 上传后出现预览可移除，最多 9 张；纯图片评论可发送；评论提交携带 cmtimg URL/宽高（mark=1/scalable=true）；失败不产生假图片 | 待真机/真网（需登录态；单测覆盖两步上传/校验/尺寸解析/随评论提交） |
+| 10.23.3 | 头像上传 / 更新头像（API/service） | `user_avatar_upload` 走 imgphp multipart 返回 file_name；`user_update_avatar` 走 update_userinfo，34236 显示待审核；**设置页头像入口按用户要求未暴露** | 待真网（无界面入口，需接口手验） |
+
+- 自动化已覆盖（非真机）：`apiutil/bssupload_test.go`（BSS 头/空 POST Content-Length/Content-Type/错误不泄凭证）、`apiutil/avatarupload_test.go`（固定 imgphp 地址与 multipart）、`api/user_cloud_upload`（五阶段装配/签名/错误/秒传字段）、`services/cloud_upload_test.go`（整文件 MD5/1 MiB 分片/五阶段顺序/秒传/取消前错误）、`api/comment_image_upload`（auth+upload 两步/签名/bucket 校验/错误文案/尺寸）、`services/comment_image_test.go`、`ui/cloud_upload_test.go`、`ui/comments_test.go`（发图）。以上只证明协议装配与状态机，不等于真网 BSS 回包、真机文件选择与上传成功。

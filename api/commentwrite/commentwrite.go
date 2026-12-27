@@ -31,11 +31,22 @@ type Query struct {
 	MixSongID     *uint64
 	Name          string
 	Content       string
+	Images        []Attachment
 	CommentID     string
 	ThreadID      string
 	ParentID      string
 	ReplyUserName string
 	ReplyContent  string
+}
+
+// Attachment 对齐 comment_write.rs:35-42：评论配图引用。url 必须是 BSS 评论图
+// CDN，宽高必须已知；mark/scalable 是协议固定值。
+type Attachment struct {
+	URL      string `json:"url"`
+	Width    uint32 `json:"width"`
+	Height   uint32 `json:"height"`
+	Mark     uint8  `json:"mark"`
+	Scalable bool   `json:"scalable"`
 }
 
 // Acknowledgement 对齐 comment_write.rs:35-38：只表示已受理。
@@ -62,16 +73,19 @@ func proof(unix, mid, body string) string {
 }
 
 // submitBody 对齐 comment_write.rs:72-82 的 mode=0 body。
-func submitBody(content string, albumAudioID *uint64) ([]byte, error) {
+func submitBody(content string, albumAudioID *uint64, images []Attachment) ([]byte, error) {
+	if images == nil {
+		images = []Attachment{}
+	}
 	type data struct {
-		Content      string  `json:"content"`
-		AlbumAudioID *uint64 `json:"album_audio_id,omitempty"`
-		Images       []any   `json:"images"`
+		Content      string       `json:"content"`
+		AlbumAudioID *uint64      `json:"album_audio_id,omitempty"`
+		Images       []Attachment `json:"images"`
 	}
 	type payload struct {
 		Data data `json:"data"`
 	}
-	b, err := json.Marshal(payload{Data: data{Content: content, AlbumAudioID: albumAudioID, Images: []any{}}})
+	b, err := json.Marshal(payload{Data: data{Content: content, AlbumAudioID: albumAudioID, Images: images}})
 	if err != nil {
 		return nil, apierr.Encoding()
 	}
@@ -112,7 +126,10 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query, m
 		return nil, apierr.New(apierr.KindAuthentication, "请先登录后再评论")
 	}
 	q.Content = strings.TrimSpace(q.Content)
-	if mode != 2 && (q.Content == "" || utf8.RuneCountInString(q.Content) > 200) {
+	if len(q.Images) > 9 || (mode != 0 && len(q.Images) > 0) || !validImages(q.Images) {
+		return nil, apierr.New(apierr.KindInput, "评论图片无效")
+	}
+	if mode != 2 && ((q.Content == "" && len(q.Images) == 0) || utf8.RuneCountInString(q.Content) > 200) {
 		return nil, apierr.New(apierr.KindInput, "评论不能为空，且最多 200 字")
 	}
 	if mode == 2 && q.CommentID == "" {
@@ -130,6 +147,18 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query, m
 		}
 	}
 	return submitResolved(ctx, client, id, q, mode)
+}
+
+// validImages 对齐 comment_write.rs:104-111：只接受 BSS 评论图 CDN 的已知尺寸
+// 引用，mark=1、scalable=true。
+func validImages(images []Attachment) bool {
+	for _, image := range images {
+		if !strings.HasPrefix(image.URL, "https://cmtimgbssdl.kugou.com/") ||
+			image.Width == 0 || image.Height == 0 || image.Mark != 1 || !image.Scalable {
+			return false
+		}
+	}
+	return true
 }
 
 // resolveAndFill 对齐 comment_write.rs:120-151：读一页评论列表来补齐 childrenid/name。
@@ -219,7 +248,7 @@ func submitResolved(ctx context.Context, client Client, id apiutil.Identity, q Q
 	var body []byte
 	var suffix string
 	if mode == 0 {
-		b, err := submitBody(q.Content, q.MixSongID)
+		b, err := submitBody(q.Content, q.MixSongID, q.Images)
 		if err != nil {
 			return nil, err
 		}
