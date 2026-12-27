@@ -1062,6 +1062,16 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				return nil
 			})
 		},
+		LoadNpSkin: func() (string, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.NpSkin, err
+		},
+		SaveNpSkin: func(skin string) error {
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.NpSkin = skin
+				return nil
+			})
+		},
 		LoadSidebarWidth: func() (int, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.SidebarWidth, err

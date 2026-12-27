@@ -12,6 +12,9 @@ const npLyricFollowHold = 5 * time.Second
 
 // npLyricsPane：左列大封面/标题/计数/更多/进度/控件/音量，右列逐字歌词。
 func (s *Shell) npLyricsPane(c *ui.Context, pos time.Duration, accent ui.Color, w, h float32, white ui.Color) {
+	if s.npSkinPane(c, pos, accent, w, h, white) {
+		return
+	}
 	s.ensureLyrics()
 	song := s.nowPlaying
 	side := min(npSideMax(w), w*0.32)

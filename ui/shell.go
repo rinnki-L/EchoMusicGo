@@ -423,6 +423,11 @@ type ShellDeps struct {
 	LoadNpScene func() (scene, stageStyle int, sparks bool, err error)
 	SaveNpScene func(scene, stageStyle int, sparks bool) error
 
+	// LoadNpSkin / SaveNpSkin 读写播放页皮肤（classic/cover/photoWall/ktv）；
+	// nil 时相关设置只在本次运行生效，回落到 classic。
+	LoadNpSkin func() (string, error)
+	SaveNpSkin func(string) error
+
 	// LoadSidebarWidth / SaveSidebarWidth 读写拖宽后的侧栏像素宽；nil 时
 	// 拖动只在本次运行生效。
 	LoadSidebarWidth func() (int, error)
@@ -803,6 +808,13 @@ func NewShell(deps ShellDeps) *Shell {
 		}
 	}
 	s.lyricSkinPick = lyricSkinIndex(s.lyricSkin)
+	s.npSkin = "classic"
+	if deps.LoadNpSkin != nil {
+		if v, err := deps.LoadNpSkin(); err == nil {
+			s.npSkin = normalizeNpSkin(v)
+		}
+	}
+	s.npSkinPick = npSkinIndex(s.npSkin)
 	// 进度条歌词吸附默认开；读不到偏好也按开。
 	s.lyricSnap = true
 	if deps.LoadLyricSnap != nil {

@@ -94,6 +94,7 @@ func (s *Shell) settingsPage(c *ui.Context) {
 				s.playbackBehaviorSection(c, k)
 			})
 			k.group(c, "歌词", func() {
+				s.npSkinSection(c, k)
 				s.lyricSkinSection(c, k)
 				s.lyricSnapSection(c, k)
 				if s.deps.ToggleDesktopLyrics != nil {
@@ -363,6 +364,15 @@ func (s *Shell) saveAppearance() {
 		log.Printf("ui: 保存外观偏好失败: %v", err)
 		s.notice = "保存外观设置失败：" + briefReason(err)
 	}
+}
+
+// npSkinSection 是播放页皮肤：决定「歌词」页签的整体排版，选中即保存。
+func (s *Shell) npSkinSection(c *ui.Context, k *settingsKit) {
+	k.row(c, "播放页皮肤", "决定播放页歌词页签的整体排版", func() {
+		if k.pick(c, "播放页皮肤", &s.npSkinPick, npSkinLabels()...) {
+			s.chooseNpSkin(npSkinAt(s.npSkinPick).key)
+		}
+	})
 }
 
 // lyricSkinSection 是歌词皮肤：只改歌词高亮与桌面歌词配色，选中即保存。

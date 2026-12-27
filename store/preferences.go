@@ -56,6 +56,9 @@ type Preferences struct {
 	// NpStageStyle 是律动页风格（0 流光 1 云阶 2 倾诉），NpSparks 是火花开关。
 	NpStageStyle int  `json:"np_stage_style,omitempty"`
 	NpSparks     bool `json:"np_sparks,omitempty"`
+	// NpSkin 是播放页皮肤（空串/classic=经典；cover=封面歌词；photoWall=照片墙；ktv=KTV）。
+	// 与歌词皮肤（配色）不同，它决定「歌词」页签的整体排版。
+	NpSkin string `json:"np_skin,omitempty"`
 	// GlassOff 关闭液态玻璃（面板改实色）；GlassOpacity 是玻璃透明度
 	// 0..100（0=实色，越大越透）；MotionLevel 动效档位 0/1/2；
 	// FontFamily 应用字体族（空串=跟随系统）。
@@ -128,6 +131,7 @@ type preferencesWire struct {
 	NpScene                 *int               `json:"np_scene,omitempty"`
 	NpStageStyle            *int               `json:"np_stage_style,omitempty"`
 	NpSparks                *bool              `json:"np_sparks,omitempty"`
+	NpSkin                  *string            `json:"np_skin,omitempty"`
 	GlassOff                *bool              `json:"glass_off,omitempty"`
 	GlassOpacity            *int               `json:"glass_opacity,omitempty"`
 	MotionLevel             *int               `json:"motion_level,omitempty"`
@@ -225,6 +229,9 @@ func loadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.NpSparks != nil {
 		prefs.NpSparks = *wire.NpSparks
+	}
+	if wire.NpSkin != nil {
+		prefs.NpSkin = *wire.NpSkin
 	}
 	if wire.GlassOff != nil {
 		prefs.GlassOff = *wire.GlassOff
