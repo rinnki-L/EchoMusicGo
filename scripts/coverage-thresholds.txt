@@ -153,6 +153,7 @@ probe/apierr 82.2
 probe/apiutil 75.2
 probe/audiooutput 68.7
 probe/cast 67.5
+probe/cast/airplay 66.4
 probe/domain 68.5
 probe/domain/jsonutil 76.9
 probe/internal/diag 71.1

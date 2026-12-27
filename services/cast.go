@@ -1,17 +1,17 @@
 package services
 
-// 投屏编排（services → cast + player/api 之上的取址）。把 SSDP 发现、设备描述
-// 解析、DLNA 会话与本地播放器解耦：UI 只通过 CastSnapshot 读状态、通过少量
-// 方法发起动作；真正的网络闭环（发现/装载/SOAP/轮询）在本层后台运行。
+// 投屏编排（services → cast/airplay + player）。把 SSDP/mDNS 发现、DLNA 设备
+// 描述、DLNA 会话、AirPlay RAOP 会话与本地播放器解耦：UI 只通过 CastSnapshot
+// 读状态，通过少量方法发起动作；真正的网络闭环在本层后台运行。
 //
 // 设计要点：
-//   - 所有会阻塞的 SOAP/解析动作都在单一 worker goroutine 里串行执行，UI 线程
-//     调用的 Play/Pause/Seek/SetVolume/Connect 只入队，绝不阻塞帧。
+//   - 所有会阻塞的网络动作都在单一 worker goroutine 里串行执行，UI 线程调用的
+//     Play/Pause/Seek/SetVolume/Connect 只入队，绝不阻塞帧。
 //   - Status/Position 等读快照，UI 每帧读都廉价。
-//   - 设备只有描述确认有 AVTransport 才列进可投放列表（与 echo-upnp 一致）。
-//
-// AirPlay 不做：见 cast 包注释——需要 FairPlay/配对/加密 RTSP/ALAC/时间同步，
-// 纯 Go 无法在本 track 内忠实实现，不伪造能力。
+//   - DLNA 设备只有描述确认 AVTransport 才可投放；AirPlay 设备由 TXT 能力直接
+//     判定，仅 AirPlay 2/FairPlay 的设备会列出但标不支持。
+//   - AirPlay 是本机解码的输出路由：本机播放器继续运行供 PCM tap，桌面扬声器
+//     静音；DLNA 才是把音源 URL 交给远端设备。
 
 import (
 	"context"
@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"probe/cast"
+	"probe/cast/airplay"
 	"probe/domain"
 	"probe/player"
 )
@@ -48,6 +49,7 @@ type CastSnapshot struct {
 	Active     bool
 	Connecting bool
 	DeviceName string
+	Protocol   string // 当前会话协议："DLNA" / "AirPlay"
 	Playing    bool
 	Position   time.Duration
 	Duration   time.Duration
@@ -57,6 +59,7 @@ type CastSnapshot struct {
 
 type knownDevice struct {
 	identity string
+	protocol string // "DLNA" / "AirPlay"
 	location string
 	name     string
 	detail   string
@@ -65,6 +68,8 @@ type knownDevice struct {
 	fetching bool
 	fetched  bool
 	failed   bool
+
+	airplay *airplay.Device
 }
 
 type castCmd struct {
@@ -82,25 +87,36 @@ type castCmd struct {
 type CastService struct {
 	resolve CastResolveFunc
 
-	discovery *cast.Discovery
-	relay     *cast.Relay
-	cmds      chan castCmd
-	closedCh  chan struct{}
+	discovery   *cast.Discovery
+	airplayDisc *airplay.Discovery
+	relay       *cast.Relay
+	cmds        chan castCmd
+	closedCh    chan struct{}
 
-	mu         sync.Mutex
-	known      map[string]*knownDevice
-	order      []string
-	devices    map[string]*cast.Device
-	cur        *cast.Session
-	active     bool
-	connecting bool
-	err        string
-	deviceName string
-	playing    bool
-	position   time.Duration
-	duration   time.Duration
-	volume     float64
-	hasMedia   bool
+	mu            sync.Mutex
+	known         map[string]*knownDevice
+	order         []string
+	devices       map[string]*cast.Device
+	cur           *cast.Session
+	airplaySess   *airplay.Session
+	airplayStream *airplay.Streamer
+	pcmStop       func()
+	protocol      string
+	active        bool
+	connecting    bool
+	err           string
+	deviceName    string
+	playing       bool
+	position      time.Duration
+	duration      time.Duration
+	volume        float64
+	hasMedia      bool
+
+	// AirPlay 是「本机解码 → 远端放声」的输出路由：本机播放继续解码供
+	// PCM tap，localMute 把本机扬声器静音；localPlay 用于连接时起播当前曲。
+	localPlay   func(context.Context, domain.SearchSong) error
+	localStatus func() (playing, hasSource bool, pos, dur time.Duration)
+	localMute   func(bool)
 
 	onEnded func()
 
@@ -119,17 +135,51 @@ type CastService struct {
 // NewCast 构造投屏服务；resolve 负责把歌曲映射成音源。
 func NewCast(resolve CastResolveFunc) *CastService {
 	c := &CastService{
-		resolve:   resolve,
-		discovery: cast.NewDiscovery(),
-		relay:     cast.NewRelay(),
-		cmds:      make(chan castCmd, 8),
-		closedCh:  make(chan struct{}),
-		known:     make(map[string]*knownDevice),
-		volume:    -1,
+		resolve:     resolve,
+		discovery:   cast.NewDiscovery(),
+		airplayDisc: airplay.NewDiscovery(),
+		relay:       cast.NewRelay(),
+		cmds:        make(chan castCmd, 8),
+		closedCh:    make(chan struct{}),
+		known:       make(map[string]*knownDevice),
+		volume:      -1,
 	}
 	c.discovery.SetOnChange(c.syncCandidates)
+	c.airplayDisc.SetOnChange(c.syncAirPlay)
 	go c.run()
 	return c
+}
+
+// SetLocalPlay installs the local playback starter used when an AirPlay session
+// connects with a current song. DLNA resolves its own source and does not use it.
+func (c *CastService) SetLocalPlay(fn func(context.Context, domain.SearchSong) error) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.localPlay = fn
+	c.mu.Unlock()
+}
+
+// SetLocalStatus installs the local player status reader for the AirPlay banner.
+func (c *CastService) SetLocalStatus(fn func() (playing, hasSource bool, pos, dur time.Duration)) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.localStatus = fn
+	c.mu.Unlock()
+}
+
+// SetLocalMute installs the local output mute control used while AirPlay is
+// streaming (the local decoder must keep running to feed the PCM tap).
+func (c *CastService) SetLocalMute(fn func(bool)) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.localMute = fn
+	c.mu.Unlock()
 }
 
 // SetOnEnded 设置「投放曲目自然播完」回调（由接线层接到队列续播）。
@@ -144,9 +194,11 @@ func (c *CastService) Refresh() {
 	if c == nil {
 		return
 	}
-	if err := c.discovery.Start(); err != nil {
+	ssdpErr := c.discovery.Start()
+	airErr := c.airplayDisc.Start()
+	if ssdpErr != nil && airErr != nil {
 		c.mu.Lock()
-		c.err = "无法开始搜索：" + briefCastErr(err)
+		c.err = "无法开始搜索：" + briefCastErr(ssdpErr)
 		c.mu.Unlock()
 		return
 	}
@@ -154,7 +206,9 @@ func (c *CastService) Refresh() {
 	c.err = ""
 	c.mu.Unlock()
 	c.discovery.Refresh()
+	c.airplayDisc.Refresh()
 	c.syncCandidates()
+	c.syncAirPlay()
 }
 
 // StopDiscovery 停止搜索并清空设备列表（面板关闭且未投放时调用）。
@@ -163,6 +217,7 @@ func (c *CastService) StopDiscovery() {
 		return
 	}
 	c.discovery.Stop()
+	c.airplayDisc.Stop()
 	c.mu.Lock()
 	c.known = make(map[string]*knownDevice)
 	c.order = nil
@@ -181,18 +236,32 @@ func (c *CastService) Snapshot() CastSnapshot {
 		Active:     c.active,
 		Connecting: c.connecting,
 		DeviceName: c.deviceName,
+		Protocol:   c.protocol,
 		Playing:    c.playing,
 		Position:   c.position,
 		Duration:   c.duration,
 		Volume:     c.volume,
 		HasMedia:   c.hasMedia,
 	}
-	searching := c.discovery.Running()
+	searching := c.discovery.Running() || c.airplayDisc.Running()
 	avail := 0
 	devices := make([]CastDevice, 0, len(c.order))
 	for _, id := range c.order {
 		k := c.known[id]
 		if k == nil {
+			continue
+		}
+		if k.protocol == "AirPlay" {
+			if k.airplay == nil {
+				continue
+			}
+			if k.av {
+				avail++
+			}
+			devices = append(devices, CastDevice{
+				ID: k.identity, Name: k.displayName(), Detail: k.detail,
+				Protocol: "AirPlay", Available: k.av,
+			})
 			continue
 		}
 		if k.av {
@@ -206,6 +275,14 @@ func (c *CastService) Snapshot() CastSnapshot {
 		})
 	}
 	s.Devices = devices
+	// AirPlay 是本机播放的输出路由，进度/播放态以本机播放器为准。
+	if c.active && c.protocol == "AirPlay" && c.localStatus != nil {
+		playing, hasSource, pos, dur := c.localStatus()
+		s.Playing = playing
+		s.HasMedia = hasSource
+		s.Position = pos
+		s.Duration = dur
+	}
 	s.Searching = searching && avail == 0 && !c.active
 	return s
 }
@@ -218,6 +295,31 @@ func (c *CastService) Active() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.active
+}
+
+// RemotePlayback reports whether the active session plays the media itself
+// (DLNA). AirPlay is a local-decode output route, so playback services must
+// keep using the local player.
+func (c *CastService) RemotePlayback() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.active && c.protocol != "AirPlay"
+}
+
+// ProtocolOf returns the discovered protocol ("DLNA"/"AirPlay") for id.
+func (c *CastService) ProtocolOf(id string) string {
+	if c == nil {
+		return ""
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if k := c.known[id]; k != nil {
+		return k.protocol
+	}
+	return ""
 }
 
 // HasMedia 报告投放会话是否已装载曲目。
@@ -365,9 +467,8 @@ func (c *CastService) Close() {
 	c.closeOnce.Do(func() {
 		close(c.closedCh)
 		c.discovery.Stop()
+		c.airplayDisc.Stop()
 		c.mu.Lock()
-		sess := c.cur
-		c.cur = nil
 		c.active = false
 		c.curSong = nil
 		if c.volTimer != nil {
@@ -375,10 +476,7 @@ func (c *CastService) Close() {
 			c.volTimer = nil
 		}
 		c.mu.Unlock()
-		if sess != nil {
-			sess.Close()
-		}
-		c.relay.Close()
+		c.teardownSession()
 	})
 }
 
@@ -409,16 +507,43 @@ func (c *CastService) run() {
 			case "reload":
 				err = c.doReload()
 			case "play":
-				err = c.sessionCall(func(s *cast.Session) error { return s.Play(context.Background()) })
+				if c.airplayActive() {
+					err = c.airplayResume()
+				} else {
+					err = c.sessionCall(func(s *cast.Session) error { return s.Play(context.Background()) })
+				}
 			case "pause":
-				err = c.sessionCall(func(s *cast.Session) error { return s.Pause(context.Background()) })
+				if c.airplayActive() {
+					err = c.airplayPause()
+				} else {
+					err = c.sessionCall(func(s *cast.Session) error { return s.Pause(context.Background()) })
+				}
 			case "stop":
-				err = c.sessionCall(func(s *cast.Session) error { return s.Stop(context.Background()) })
+				if c.airplayActive() {
+					err = c.airplayPause()
+				} else {
+					err = c.sessionCall(func(s *cast.Session) error { return s.Stop(context.Background()) })
+				}
 			case "seek":
-				err = c.sessionCall(func(s *cast.Session) error { return s.Seek(context.Background(), cmd.pos) })
+				if !c.airplayActive() {
+					err = c.sessionCall(func(s *cast.Session) error { return s.Seek(context.Background(), cmd.pos) })
+				}
 			case "volume":
-				v := cmd.vol * 100
-				err = c.sessionCall(func(s *cast.Session) error { return s.SetVolume(context.Background(), v) })
+				if sess := c.airplaySession(); sess != nil {
+					v := cmd.vol
+					if v < 0 {
+						v = 0
+					}
+					if v > 1 {
+						v = 1
+					}
+					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+					err = sess.SetVolume(ctx, v)
+					cancel()
+				} else {
+					v := cmd.vol * 100
+					err = c.sessionCall(func(s *cast.Session) error { return s.SetVolume(context.Background(), v) })
+				}
 			}
 			if err != nil {
 				c.setErr(briefCastErr(err))
@@ -440,6 +565,56 @@ func (c *CastService) sessionCall(fn func(*cast.Session) error) error {
 	return fn(sess)
 }
 
+func (c *CastService) airplayActive() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.airplaySess != nil
+}
+
+func (c *CastService) airplaySession() *airplay.Session {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.airplaySess
+}
+
+func (c *CastService) airplayPause() error {
+	c.mu.Lock()
+	sess := c.airplaySess
+	streamer := c.airplayStream
+	c.mu.Unlock()
+	if sess == nil {
+		return cast.ErrNotConnected
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := sess.Pause(ctx); err != nil {
+		return err
+	}
+	if streamer != nil {
+		streamer.SetPaused(true)
+	}
+	return nil
+}
+
+func (c *CastService) airplayResume() error {
+	c.mu.Lock()
+	sess := c.airplaySess
+	streamer := c.airplayStream
+	c.mu.Unlock()
+	if sess == nil {
+		return cast.ErrNotConnected
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := sess.Resume(ctx); err != nil {
+		return err
+	}
+	if streamer != nil {
+		streamer.SetPaused(false)
+	}
+	return nil
+}
+
 func (c *CastService) doConnect(cmd castCmd) error {
 	c.mu.Lock()
 	k := c.known[cmd.id]
@@ -451,6 +626,9 @@ func (c *CastService) doConnect(cmd castCmd) error {
 		c.connecting = false
 		c.mu.Unlock()
 		return errors.New("设备已不可用")
+	}
+	if k.protocol == "AirPlay" {
+		return c.doConnectAirPlay(k, cmd)
 	}
 
 	// Ensure the description is resolved (it may still be fetching).
@@ -528,10 +706,99 @@ func (c *CastService) doConnect(cmd castCmd) error {
 	return nil
 }
 
+// doConnectAirPlay opens a RAOP session and routes the local decoder's PCM to
+// it. The local player keeps decoding (so the tap has audio) while localMute
+// silences the desktop speakers.
+func (c *CastService) doConnectAirPlay(k *knownDevice, cmd castCmd) (err error) {
+	defer func() {
+		c.mu.Lock()
+		c.connecting = false
+		c.mu.Unlock()
+	}()
+	if k.airplay == nil {
+		return errors.New("设备已不可用")
+	}
+	dev := *k.airplay
+	if ok, reason := dev.SupportsPhase1(); !ok {
+		return errors.New(reason)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	c.teardownSession()
+
+	sess := airplay.NewSession(dev)
+	if err := sess.Open(ctx); err != nil {
+		sess.Close()
+		return err
+	}
+	cfg, err := sess.AudioConfig()
+	if err != nil {
+		sess.Close()
+		return err
+	}
+	source := airplay.NewPCMSource()
+	streamer, err := airplay.NewStreamer(cfg, source)
+	if err != nil {
+		sess.Close()
+		return err
+	}
+	if err := streamer.Start(); err != nil {
+		sess.Close()
+		return err
+	}
+	sess.SetRetransmitHandler(streamer.HandleRetransmit)
+	stopTap := player.SubscribePCM(source.Write)
+
+	c.mu.Lock()
+	mute := c.localMute
+	play := c.localPlay
+	c.mu.Unlock()
+	if mute != nil {
+		mute(true)
+	}
+	cleanup := func() {
+		if stopTap != nil {
+			stopTap()
+		}
+		streamer.Close()
+		sess.Close()
+		if mute != nil {
+			mute(false)
+		}
+	}
+	if cmd.song != nil && play != nil {
+		if err := play(ctx, *cmd.song); err != nil {
+			cleanup()
+			return err
+		}
+	}
+
+	playing, hasSource := false, cmd.song != nil
+	position, duration := time.Duration(0), time.Duration(0)
+	if c.localStatus != nil {
+		playing, hasSource, position, duration = c.localStatus()
+	}
+	c.mu.Lock()
+	c.cur = nil
+	c.airplaySess = sess
+	c.airplayStream = streamer
+	c.pcmStop = stopTap
+	c.active = true
+	c.protocol = "AirPlay"
+	c.deviceName = k.displayName()
+	c.volume = 1
+	c.playing = playing
+	c.position = position
+	c.duration = duration
+	c.hasMedia = hasSource
+	c.curSong = nil
+	_ = c.connecting
+	c.mu.Unlock()
+	return nil
+}
+
 func (c *CastService) doDisconnect() error {
 	c.mu.Lock()
-	sess := c.cur
-	c.cur = nil
 	c.active = false
 	c.connecting = false
 	c.playing = false
@@ -539,19 +806,22 @@ func (c *CastService) doDisconnect() error {
 	c.position = 0
 	c.duration = 0
 	c.deviceName = ""
+	c.protocol = ""
 	c.curSong = nil
 	c.mu.Unlock()
-	if sess != nil {
-		sess.Close()
-	}
-	c.relay.Close()
+	c.teardownSession()
 	return nil
 }
 
 func (c *CastService) doLoad(cmd castCmd) error {
 	c.mu.Lock()
 	sess := c.cur
+	ap := c.airplaySess
 	c.mu.Unlock()
+	if ap != nil {
+		// AirPlay 的声音来自本机解码，曲目切换由播放服务直接完成。
+		return nil
+	}
 	if sess == nil {
 		return cast.ErrNotConnected
 	}
@@ -574,7 +844,11 @@ func (c *CastService) doReload() error {
 	c.mu.Lock()
 	sess := c.cur
 	song := c.curSong
+	ap := c.airplaySess
 	c.mu.Unlock()
+	if ap != nil {
+		return nil
+	}
 	if sess == nil || song == nil || c.resolve == nil {
 		return nil
 	}
@@ -597,8 +871,28 @@ func (c *CastService) doReload() error {
 func (c *CastService) teardownSession() {
 	c.mu.Lock()
 	sess := c.cur
+	ap := c.airplaySess
+	streamer := c.airplayStream
+	stopTap := c.pcmStop
+	mute := c.localMute
 	c.cur = nil
+	c.airplaySess = nil
+	c.airplayStream = nil
+	c.pcmStop = nil
+	c.protocol = ""
 	c.mu.Unlock()
+	if stopTap != nil {
+		stopTap()
+	}
+	if streamer != nil {
+		streamer.Close()
+	}
+	if ap != nil {
+		ap.Close()
+	}
+	if mute != nil {
+		mute(false)
+	}
 	if sess != nil {
 		sess.Close()
 	}
@@ -674,6 +968,61 @@ func (c *CastService) syncCandidates() {
 	c.reconcile(c.discovery.Candidates())
 }
 
+// syncAirPlay reconciles the mDNS device list into knownDevice entries. AirPlay
+// devices do not need a UPnP description fetch: the TXT record already carries
+// capabilities, so they appear immediately (including unsupported ones with an
+// explicit reason).
+func (c *CastService) syncAirPlay() {
+	if c == nil || c.airplayDisc == nil {
+		return
+	}
+	c.reconcileAirPlay(c.airplayDisc.Devices())
+}
+
+func (c *CastService) reconcileAirPlay(devs []airplay.Device) {
+	seen := make(map[string]bool, len(devs))
+	c.mu.Lock()
+	for _, d := range devs {
+		key := "airplay:" + d.ID
+		if d.ID == "" {
+			continue
+		}
+		seen[key] = true
+		k := c.known[key]
+		if k == nil {
+			k = &knownDevice{identity: key, protocol: "AirPlay"}
+			c.known[key] = k
+			c.order = append(c.order, key)
+		}
+		cp := d
+		k.airplay = &cp
+		k.name = d.Name
+		k.detail = d.Detail()
+		k.protocol = "AirPlay"
+		if ip := d.BestAddress(); ip != nil {
+			k.address = ip.String()
+		}
+		k.av, _ = d.SupportsPhase1()
+		k.failed = false
+		k.fetching = false
+		k.fetched = true
+	}
+	out := c.order[:0]
+	for _, id := range c.order {
+		k := c.known[id]
+		if k == nil {
+			continue
+		}
+		if k.protocol == "AirPlay" && !seen[id] {
+			delete(c.known, id)
+			continue
+		}
+		out = append(out, id)
+	}
+	c.order = out
+	c.mu.Unlock()
+}
+
 // reconcile is the testable core of syncCandidates: fold a candidate snapshot
 // into the known-device map, starting a background description fetch for each
 // new or moved location.
@@ -684,7 +1033,7 @@ func (c *CastService) reconcile(cands []cast.Candidate) {
 		c.mu.Lock()
 		k := c.known[cand.Identity]
 		if k == nil {
-			k = &knownDevice{identity: cand.Identity}
+			k = &knownDevice{identity: cand.Identity, protocol: "DLNA"}
 			c.known[cand.Identity] = k
 			c.order = append(c.order, cand.Identity)
 		}
