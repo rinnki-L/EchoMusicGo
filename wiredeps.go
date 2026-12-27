@@ -62,6 +62,7 @@ type appServices struct {
 	requestQuit func()
 
 	playback        *services.PlaybackService
+	cast            *services.CastService
 	discovery       *services.DiscoveryService
 	personalFM      *services.PersonalFMService
 	searchSvc       *services.SearchService
@@ -139,6 +140,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	toggleMini, toggleDesktopLyrics := h.toggleMini, h.toggleDesktopLyrics
 	showMain, quit := h.showMain, h.quit
 	sleepTimer := s.sleepTimer
+	castSvc := s.cast
 	desktopLyricPosition := h.desktopLyricPosition
 	desktopLyricSize := h.desktopLyricSize
 	moveDesktopLyrics := h.moveDesktopLyrics
@@ -225,9 +227,23 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 					log.Printf("services: 结算听歌时长失败: %v", err)
 				}
 			}
-			err := playback.Play(ctx, song)
+			var err error
+			if castSvc != nil && castSvc.Active() {
+				// 投放中：停本机输出，把歌曲交给投放设备。
+				p.Stop()
+				err = castSvc.PlaySong(ctx, song)
+			} else {
+				err = playback.Play(ctx, song)
+			}
 			if err == nil {
 				updateNowPlaying(song)
+				if castSvc != nil && castSvc.Active() {
+					// 投放不参与 CSCC 听歌事件，但历史照记。
+					reportMixID = 0
+					reportSongID = song.ID
+					_ = playback.RecordPlay(song.ID)
+					return nil
+				}
 				if mix, perr := strconv.ParseUint(song.ID, 10, 64); perr == nil && mix != 0 {
 					reportMixID = mix
 					reportDurMS = 0
@@ -243,6 +259,9 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			return err
 		},
 		Preload: func(ctx context.Context, song domain.SearchSong) error {
+			if castSvc != nil && castSvc.Active() {
+				return nil // 投放时本机不预取
+			}
 			src, err := playback.Resolve(ctx, song)
 			if err != nil {
 				return err
@@ -250,7 +269,8 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			return p.Preload(ctx, src)
 		},
 		Queue:  queue,
-		Player: p,
+		Player: newCastRouter(p, castSvc),
+		Cast:   castDeps(castSvc, queue, p),
 		// 定时关闭：UI 传分钟与动作字符串，映射到 services.SleepTimer。
 		SleepTimerStart: func(minutes int, action string, finishCurrent bool) {
 			if sleepTimer == nil || minutes <= 0 {

@@ -178,6 +178,8 @@ type ShellDeps struct {
 	Queue Queue
 	// Player 播放栏控制；nil 时播放栏只显示状态。
 	Player PlayerControl
+	// Cast 投屏（DLNA/UPnP）；nil 时不显示投屏入口。
+	Cast *CastDeps
 
 	// 定时关闭（睡眠定时）。Start 以分钟为单位起计时；Cancel 取消；
 	// State 返回剩余/是否活动/是否在等曲末/动作(pause|quit)/是否播完当前曲。
@@ -714,6 +716,9 @@ type Shell struct {
 
 	// t6b：传输线 UI 状态（听歌排行/云历史、听歌偏好、多账号、备份、云盘上传）。
 	shellTransport
+
+	// 投屏面板状态（DLNA/UPnP）。
+	shellCast
 }
 
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。
