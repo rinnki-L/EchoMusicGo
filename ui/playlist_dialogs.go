@@ -20,6 +20,7 @@ import (
 func (s *Shell) dialogActive() bool {
 	return s.loginOpen || s.libraryCreating || s.detailRenaming ||
 		s.detailDeleteConfirm || s.importDialogOpen || s.librarySortMode ||
+		s.lyricSourceOpen ||
 		s.sel.dialog != selectionDialogNone
 }
 

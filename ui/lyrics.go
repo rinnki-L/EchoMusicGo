@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +27,8 @@ type LyricLine struct {
 	// Translation 是该行译文；当前酷狗歌词服务未提供，保留给接入后的桌面
 	// 歌词「有翻译时也显示下一行」规则。
 	Translation string
+	// Romanization 是该行音译（TTML/带音译格式才有），同样供显示与复制。
+	Romanization string
 	// Words 是行内逐字片段（KRC 的 <off,dur,flag>词），At 与 LyricLine.At
 	// 同一时间轴。纯 LRC/纯文本没有逐字数据，为 nil。
 	Words []LyricWord
@@ -36,6 +39,24 @@ type LyricWord struct {
 	At       time.Duration
 	Duration time.Duration
 	Text     string
+}
+
+// LyricCandidate 是「选择歌词」弹层里的一条候选（services.search_lyric.Candidate
+// 的界面 view model，避免 ui import services）。字段与上游 LyricSourceDialog 展示
+// 的一致：来源 ID/AccessKey、标题、歌手、昵称、时长、来源标签、语言、逐字/可滚动。
+type LyricCandidate struct {
+	SourceID    string
+	AccessKey   string
+	Title       string
+	Artist      string
+	Nickname    string
+	SourceLabel string
+	Language    string
+	DurationMS  uint64
+	HasDuration bool
+	WordTimed   bool
+	Scrollable  bool
+	Score       uint32
 }
 
 // LyricDoc 是解码后的歌词文档。Lines 为空表示没有可用歌词。
@@ -73,6 +94,7 @@ func (s *Shell) beginLyrics(song domain.SearchSong) uint64 {
 	gen := s.lyricsGen
 	s.lyricsSongID = song.ID
 	s.lyricDoc = nil
+	s.lyricDocRaw = nil
 	s.lyricsErr = ""
 	s.lyricsState = stateLoading
 	return gen
@@ -84,6 +106,7 @@ func (s *Shell) loadLyrics(song domain.SearchSong) {
 		s.lyricsGen++
 		s.lyricsSongID = song.ID
 		s.lyricDoc = nil
+		s.lyricDocRaw = nil
 		s.lyricsErr = "未接入歌词服务"
 		s.lyricsState = stateUnavailable
 		return
@@ -111,13 +134,63 @@ func (s *Shell) applyLyrics(gen uint64, song domain.SearchSong, doc *LyricDoc, e
 		s.lyricsErr = fmt.Sprintf("《%s》没有可用歌词：可换一首歌，或稍后再试。", songTitle(song))
 		return
 	}
-	s.lyricDoc = doc
+	s.setRawLyrics(song.ID, doc)
 	s.lyricsState = stateLoaded
 	// 新歌从顶部开始，并交回自动跟随。
 	s.npLyricScroll.Y = 0
 	s.npLyricSeen = 0
 	s.npLyricHold = time.Time{}
 	s.npLyricAt = -999
+}
+
+// setRawLyrics 保存未叠加偏移的原始文档，读取该曲的偏移并重建显示用的 lyricDoc。
+func (s *Shell) setRawLyrics(songID string, doc *LyricDoc) {
+	s.lyricDocRaw = doc
+	s.lyricOffset = s.loadLyricOffset(songID)
+	s.rebuildLyricDoc()
+}
+
+// rebuildLyricDoc 按当前 offset 从原始文档重建显示文档。
+func (s *Shell) rebuildLyricDoc() {
+	s.lyricDoc = shiftLyricDoc(s.lyricDocRaw, time.Duration(s.lyricOffset)*time.Millisecond)
+}
+
+// loadLyricOffset 读取某曲记住的歌词偏移（毫秒）；未接线/无记录/读取失败均按 0。
+func (s *Shell) loadLyricOffset(songID string) int64 {
+	if s.deps.LoadLyricOffset == nil {
+		return 0
+	}
+	ms, ok, err := s.deps.LoadLyricOffset(songID)
+	if err != nil || !ok {
+		return 0
+	}
+	return ms
+}
+
+// shiftLyricDoc 把整份歌词的行起始与逐字起始都平移 offset；offset 为 0 时
+// 原样返回（不复制）。用于手动校正歌词整体快慢。
+func shiftLyricDoc(raw *LyricDoc, offset time.Duration) *LyricDoc {
+	if raw == nil {
+		return nil
+	}
+	if offset == 0 {
+		return raw
+	}
+	out := &LyricDoc{Lines: make([]LyricLine, len(raw.Lines))}
+	for i, line := range raw.Lines {
+		shifted := line
+		shifted.At += offset
+		if len(line.Words) > 0 {
+			words := make([]LyricWord, len(line.Words))
+			copy(words, line.Words)
+			for j := range words {
+				words[j].At += offset
+			}
+			shifted.Words = words
+		}
+		out.Lines[i] = shifted
+	}
+	return out
 }
 
 // lyricIndexAt 返回 position 处应高亮的行下标；空文档返回 -1。
@@ -202,6 +275,15 @@ func (s *Shell) CurrentLyricTranslation(position time.Duration) string {
 	return s.lyricDoc.Lines[idx].Translation
 }
 
+// CurrentLyricRomanization 返回 position 处当前行的音译；没有音译为空串。
+func (s *Shell) CurrentLyricRomanization(position time.Duration) string {
+	idx := s.lyricIndexAt(position)
+	if idx < 0 {
+		return ""
+	}
+	return s.lyricDoc.Lines[idx].Romanization
+}
+
 func (s *Shell) CurrentLyricHighlight(position time.Duration) (sung, unsung string, hasWords, ok bool) {
 	idx := s.lyricIndexAt(position)
 	if idx < 0 {
@@ -232,6 +314,18 @@ func (s *Shell) lyricsPanel(c *ui.Context) {
 		s.pane(drawer, PaneRadius, false).Children(func() {
 			ui.Row(c).FillWidth().Gap(8).Children(func() {
 				ui.Text(c, title).FontSize(SectionSize).Bold().MaxLines(1).Grow(1)
+				if s.deps.LyricCandidates != nil {
+					if pillButton(c, nil, "选择歌词", t.SurfaceHover, t.Text).Clicked() {
+						s.openLyricSource()
+					}
+				}
+				if s.lyricsState == stateLoaded && s.deps.CopyText != nil {
+					copyBtn := pillButton(c, nil, "复制", t.SurfaceHover, t.Text)
+					if copyBtn.Clicked() {
+						bd := copyBtn.Bounds()
+						s.openLyricCopyMenu(bd.X, bd.Y+bd.H+4)
+					}
+				}
 				if iconButton(c, iconClose, "关闭", "关闭歌词").Clicked() {
 					s.lyricsOpen = false
 				}
@@ -258,23 +352,47 @@ func (s *Shell) lyricsPanel(c *ui.Context) {
 			curSung, curUnsung, curHasWords, _ := s.CurrentLyricHighlight(pos)
 			ui.Scroll(c).Fill().Grow(1).Children(func() {
 				ui.Column(c).FillWidth().Gap(8).Children(func() {
+					lo, hi, selOK := s.lyricSelection()
 					for i, ln := range s.lyricDoc.Lines {
-						if i != current {
-							ui.Text(c, ln.Text).FontSize(BodySize).Wrap().
-								LineHeight(1.6).TextColor(t.TextMuted)
-							continue
+						i := i
+						ln := ln
+						selected := selOK && i >= lo && i <= hi
+						b := ui.ButtonBase(c).Key("lyric-panel-line-"+strconv.Itoa(i)).
+							FillWidth().Padding(2, 4).Radius(RadiusSmall).
+							AlignItems(ui.Start).Label(ln.Text)
+						if selected {
+							b = b.Background(t.Accent.Alpha(0.14))
 						}
-						if !curHasWords {
-							ui.Text(c, ln.Text).FontSize(BodySize).Wrap().
-								LineHeight(1.6).Bold().TextColor(t.Text)
-							continue
+						b.Children(func() {
+							switch {
+							case i == current && curHasWords:
+								ui.RichText(c,
+									ui.Span{Text: curSung, Weight: 700, Color: t.Text},
+									ui.Span{Text: curUnsung, Color: t.TextMuted},
+								).FontSize(BodySize).Wrap().LineHeight(1.6)
+							case i == current:
+								ui.Text(c, ln.Text).FontSize(BodySize).Wrap().
+									LineHeight(1.6).Bold().TextColor(t.Text)
+							default:
+								ui.Text(c, ln.Text).FontSize(BodySize).Wrap().
+									LineHeight(1.6).TextColor(t.TextMuted)
+							}
+							if ln.Translation != "" {
+								ui.Text(c, ln.Translation).FontSize(CaptionSize).Wrap().
+									LineHeight(1.4).TextColor(t.TextMuted)
+							}
+							if ln.Romanization != "" {
+								ui.Text(c, ln.Romanization).FontSize(CaptionSize).Wrap().
+									LineHeight(1.4).TextColor(t.TextMuted)
+							}
+						})
+						if b.Clicked() {
+							s.selectLyricRow(i, b.ClickModifiers())
 						}
-						ui.RichText(c,
-							ui.Span{Text: curSung, Weight: 700, Color: t.Text},
-							ui.Span{Text: curUnsung, Color: t.TextMuted},
-						).FontSize(BodySize).Wrap().LineHeight(1.6)
 					}
 					ui.Text(c, "当前行随播放进度高亮").
+						TextColor(t.TextMuted).FontSize(CaptionSize)
+					ui.Text(c, "按住 Shift 点选可连选复制").
 						TextColor(t.TextMuted).FontSize(CaptionSize)
 				})
 			})

@@ -44,7 +44,7 @@ func newAppServices() (*appServices, func()) {
 
 	// 系统媒体控制（MPRIS/SMTC/MPNowPlaying）：更新系统媒体面板并接收媒体键。
 	mediaCtl := services.NewMediaControl()
-	s := &appServices{st: st, p: p, mediaCtl: mediaCtl}
+	s := &appServices{st: st, lib: lib, p: p, mediaCtl: mediaCtl}
 	// 睡眠定时：墙钟计时，到点暂停播放或退出应用；可选「播完当前曲」（到点
 	// 不打断当前曲，等自然播完再执行，期间 SetNext 见 ShouldHaltAtTrackEnd
 	// 为真则不续播）。曲目自然播完经 player.SetTrackEndHook 通知它。

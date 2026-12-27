@@ -239,6 +239,17 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 						ui.Text(c, line.Text).FontSize(size).FontWeight(weight).
 							TextColor(white).Wrap()
 					}
+					// 当前行有译文/音译时，在当前行下方以次要色补一行。
+					if on {
+						if line.Translation != "" {
+							ui.Text(c, line.Translation).FontSize(max(14, size*0.5)).
+								FontWeight(500).TextColor(white.Alpha(0.62)).Wrap()
+						}
+						if line.Romanization != "" {
+							ui.Text(c, line.Romanization).FontSize(max(14, size*0.5)).
+								FontWeight(500).TextColor(white.Alpha(0.55)).Wrap()
+						}
+					}
 				})
 				if b.Clicked() && s.player != nil {
 					s.player.Seek(line.At)

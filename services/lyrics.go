@@ -25,6 +25,10 @@ import (
 type LyricLine struct {
 	At   time.Duration
 	Text string
+	// Translation 是该行译文、Romanization 是该行音译（TTML 等格式才有），
+	// 供界面显示与复制。当前酷狗 KRC/LRC 服务未提供，保留给接入后的语义。
+	Translation  string
+	Romanization string
 	// Words 是行内逐字片段（KRC 的 <off,dur,flag>词），At 与 LyricLine.At
 	// 同一时间轴（绝对时间，含 [offset:]）。纯 LRC/纯文本没有逐字数据，为 nil。
 	Words []LyricWord
@@ -107,6 +111,83 @@ func (s *LyricsService) Fetch(ctx context.Context, song domain.SearchSong) (*Lyr
 	return DecodeLyrics(doc.Format, doc.Encoding, doc.Content)
 }
 
+// LyricFetchStatus 是取单个候选歌词的显式结果。供「选择歌词」流程区分三种
+// 失败：候选缺失、下载失败、解码失败；不再用「空文档」把三者混为一谈。
+type LyricFetchStatus int
+
+const (
+	// LyricFetchOK 下载并解码成功（或文档为空但流程成功）。
+	LyricFetchOK LyricFetchStatus = iota
+	// LyricFetchNoCandidate 候选缺失（SourceID/AccessKey 为空或越界）。
+	LyricFetchNoCandidate
+	// LyricFetchDownloadFailed 下载端点失败（transport/http/business 等）。
+	LyricFetchDownloadFailed
+	// LyricFetchDecodeFailed 下载成功但 KRC/LRC/文本解码失败。
+	LyricFetchDecodeFailed
+)
+
+// FetchCandidate 下载并解码指定候选，不动 lyric 协议（仍走 api/lyric 的
+// 单次下载）。候选 SourceID/AccessKey 为空时返回 LyricFetchNoCandidate；
+// 下载失败返回 LyricFetchDownloadFailed 并带原始错误；解码失败返回
+// LyricFetchDecodeFailed 并带解码错误；成功返回 LyricFetchOK。
+func (s *LyricsService) FetchCandidate(ctx context.Context, song domain.SearchSong, cand search_lyric.Candidate) (*Lyrics, LyricFetchStatus, error) {
+	if s == nil || s.client == nil {
+		return nil, LyricFetchDownloadFailed, fmt.Errorf("services: 缺少传输客户端")
+	}
+	if cand.SourceID == "" || cand.AccessKey == "" {
+		return nil, LyricFetchNoCandidate, nil
+	}
+	id, err := identityFromStore(s.st)
+	if err != nil {
+		return nil, LyricFetchDownloadFailed, err
+	}
+	doc, err := lyric.Execute(ctx, s.client, id, lyric.Query{
+		ID: cand.SourceID, AccessKey: cand.AccessKey,
+	})
+	if err != nil {
+		return nil, LyricFetchDownloadFailed, err
+	}
+	if doc == nil {
+		return &Lyrics{}, LyricFetchOK, nil
+	}
+	out, err := DecodeLyrics(doc.Format, doc.Encoding, doc.Content)
+	if err != nil {
+		return nil, LyricFetchDecodeFailed, err
+	}
+	return out, LyricFetchOK, nil
+}
+
+// SelectCandidate 按 index 从候选列表选一个并下载解码；越界视为空候选。
+// 供「选择歌词」弹层把用户选中项落到下载动作。
+func (s *LyricsService) SelectCandidate(ctx context.Context, song domain.SearchSong, candidates []search_lyric.Candidate, index int) (*Lyrics, LyricFetchStatus, error) {
+	if index < 0 || index >= len(candidates) {
+		return nil, LyricFetchNoCandidate, nil
+	}
+	return s.FetchCandidate(ctx, song, candidates[index])
+}
+
+// Candidates 返回曲目的全部歌词候选（search_lyric 的 man=yes 全候选模式），
+// 供「选择歌词」弹层展示与切换。每个候选含 SourceID/AccessKey、标题、歌手、
+// 昵称、时长、来源标签、语言与是否逐字（WordTimed）/可滚动（Scrollable），
+// 由 search_lyric.Convert 从端点响应映射而来。空候选返回空切片而非错误。
+func (s *LyricsService) Candidates(ctx context.Context, song domain.SearchSong) ([]search_lyric.Candidate, error) {
+	if s == nil || s.client == nil {
+		return nil, fmt.Errorf("services: 缺少传输客户端")
+	}
+	id, err := identityFromStore(s.st)
+	if err != nil {
+		return nil, err
+	}
+	songID, _ := parseID("歌曲", song.ID)
+	var duration uint64
+	if song.DurationMS != nil {
+		duration = *song.DurationMS
+	}
+	return search_lyric.Execute(ctx, s.client, id, search_lyric.Query{
+		Hash: song.Hash, SongID: songID, DurationMS: duration, AllCandidates: true,
+	})
+}
+
 // 解析资源上限，对齐 LyricParser.cpp:16-18 的预算（4 MiB / 20000 行 / 100000 词）。
 const (
 	maxLyricEncodedBytes = 4 << 20
@@ -136,7 +217,7 @@ func DecodeLyrics(format, encoding, content string) (*Lyrics, error) {
 				return nil, err
 			}
 			return parseKRC(decoded)
-		case "lrc", "text":
+		case "lrc", "text", "ttml":
 			decoded, err := decodeBase64String(content)
 			if err != nil {
 				return nil, err
@@ -156,7 +237,14 @@ func DecodeLyrics(format, encoding, content string) (*Lyrics, error) {
 		return parseKRC(text)
 	case "lrc":
 		return parseLRC(text)
+	case "ttml":
+		return parseTTML(text)
 	case "text":
+		// 明确的 XML/TTML 文档走 TTML 解析（对齐上游在内嵌 KRC/LRC/plain 前
+		// 先识别 TTML/XML）；否则按纯文本。
+		if isTTML(text) {
+			return parseTTML(text)
+		}
 		return parsePlain(text), nil
 	default:
 		return nil, fmt.Errorf("services: 不支持解析该歌词格式")

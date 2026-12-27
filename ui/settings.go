@@ -95,6 +95,7 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			})
 			k.group(c, "歌词", func() {
 				s.lyricSkinSection(c, k)
+				s.lyricSnapSection(c, k)
 				if s.deps.ToggleDesktopLyrics != nil {
 					s.desktopLyricSection(c, k)
 				}
@@ -389,6 +390,26 @@ func (s *Shell) chooseLyricSkin(key string) {
 		s.notice = "保存歌词皮肤失败：" + briefReason(err)
 	}
 	// 设置页与桌面歌词浮窗同处一个 Shell：立即刷新，歌词颜色马上跟着变。
+	s.refresh()
+}
+
+// lyricSnapSection 是「进度条歌词吸附」开关：拖动进度条时对齐最近一句句首。
+func (s *Shell) lyricSnapSection(c *ui.Context, k *settingsKit) {
+	k.row(c, "进度条歌词吸附", "拖动进度条时对齐最近一句歌词句首", func() {
+		if settingSwitch(c, &s.lyricSnap).Changed() {
+			s.saveLyricSnap(s.lyricSnap)
+		}
+	})
+}
+
+// saveLyricSnap 保存歌词吸附开关；失败只提示，不改已显示状态。
+func (s *Shell) saveLyricSnap(on bool) {
+	if save := s.deps.SaveLyricSnap; save != nil {
+		if err := save(on); err != nil {
+			log.Printf("ui: 保存歌词吸附设置失败: %v", err)
+			s.notice = "保存歌词吸附设置失败：" + briefReason(err)
+		}
+	}
 	s.refresh()
 }
 

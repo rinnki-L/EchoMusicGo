@@ -111,6 +111,7 @@ func (s *Shell) View(c *ui.Context) {
 	s.selectionDialogs(c)
 	s.fontPicker(c)
 	s.accentPicker(c)
+	s.lyricSourceDialog(c)
 	s.commandPalette(c)
 	s.closePrompt(c)
 	s.cloudyToasts(c)
