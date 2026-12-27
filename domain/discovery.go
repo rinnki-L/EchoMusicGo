@@ -200,6 +200,54 @@ func (p *PreviewRange) IsEmpty() bool {
 		p.OffsetHash == nil && p.FileType == nil && p.ClipHash == nil
 }
 
+// EncodedFile 对齐 module/privilege_lite.rs 的 EncodedFile（ogg 标准/高清档）。
+type EncodedFile struct {
+	Hash      *string `json:"hash"`
+	SizeBytes *uint64 `json:"size_bytes"`
+}
+
+// QualityVariant 对齐 module/privilege_lite.rs 的 QualityVariant：一档音质的
+// 权益与编码事实。注意 service_status/failure_code 是原始码，不据此判可播放。
+type QualityVariant struct {
+	Message       string  `json:"message"`
+	ErrorCode     *int64  `json:"error_code"`
+	Hash          string  `json:"hash"`
+	Quality       string  `json:"quality"`
+	Level         *uint32 `json:"level"`
+	Privilege     *uint32 `json:"privilege"`
+	ServiceStatus *uint32 `json:"service_status"`
+	FailureCode   *uint32 `json:"failure_code"`
+	PaymentType   *uint32 `json:"payment_type"`
+	PriceUnits    *uint32 `json:"price_units"`
+	DurationMS    *uint64 `json:"duration_ms"`
+	SizeBytes     *uint64 `json:"size_bytes"`
+	BitRateBPS    *uint64 `json:"bit_rate_bps"`
+	Extension     string  `json:"extension"`
+	CoverURL      string  `json:"cover_url"`
+}
+
+// ResourcePrivileges 对齐 module/privilege_lite.rs 的 ResourcePrivileges：
+// 一条媒体资源各档音质权限。PresentationExtension 保留 trans_param 未建模键。
+type ResourcePrivileges struct {
+	ID                    *uint64                    `json:"id"`
+	AlbumID               string                     `json:"album_id"`
+	SongID                *uint64                    `json:"song_id"`
+	Hash                  string                     `json:"hash"`
+	DisplayName           string                     `json:"display_name"`
+	ArtistText            string                     `json:"artist_text"`
+	AlbumTitle            *string                    `json:"album_title"`
+	Primary               QualityVariant             `json:"primary"`
+	Variants              []QualityVariant           `json:"variants"`
+	OGGStandard           *EncodedFile               `json:"ogg_standard"`
+	OGGHigh               *EncodedFile               `json:"ogg_high"`
+	Preview               *PreviewRange              `json:"preview"`
+	QualityMap            *QualityMap                `json:"quality_map"`
+	ResourceError         *int64                     `json:"resource_error"`
+	ResourceMessage       string                     `json:"resource_message"`
+	Language              string                     `json:"language"`
+	PresentationExtension map[string]json.RawMessage `json:"presentation_extension"`
+}
+
 // CoverURL 对齐 domain.rs:182-184 的 cover_url：{size} 模板替换成 240。
 func CoverURL(template string) string {
 	return strings.ReplaceAll(template, "{size}", "240")

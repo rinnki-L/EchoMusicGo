@@ -1,0 +1,192 @@
+package privilege_lite
+
+// 解码逐行对齐 module/privilege_lite.rs 的 convert / variant / file。
+// 资源级 _errno/_msg 与扁平 variant 的 _msg/_errno 同键：serde 把前者归资源字段，
+// 因此 primary（扁平）变体的 message/error_code 恒为空/nil，这里显式复现。
+
+import (
+	"encoding/json"
+	"math"
+
+	"probe/apierr"
+	"probe/domain"
+	"probe/domain/jsonutil"
+)
+
+// Convert 是纯函数：原始响应 → 每条资源各档音质权限。对齐 convert(bytes)。
+func Convert(raw []byte) ([]domain.ResourcePrivileges, error) {
+	var w wire
+	if err := jsonutil.Decode(raw, &w); err != nil {
+		return nil, decodeEnvelopeError(raw)
+	}
+	if failure := apierr.Success(w.Status, w.ErrorCode); failure != nil {
+		return nil, failure
+	}
+	out := make([]domain.ResourcePrivileges, 0, len(w.Data))
+	for _, rawRes := range w.Data {
+		ir, err := jsonutil.Parse(rawRes)
+		if err != nil {
+			return nil, apierr.Decode()
+		}
+		obj, ok := ir.(map[string]any)
+		if !ok {
+			return nil, apierr.Decode()
+		}
+		var outer resource
+		_ = jsonutil.FromValue(obj, &outer)
+		var flat variant
+		_ = jsonutil.FromValue(obj, &flat)
+		out = append(out, convertResource(outer, flat))
+	}
+	return out, nil
+}
+
+// convertResource 对齐 privilege_lite.rs 的 convert 中对单条资源的映射。
+// outer 是非扁平字段，flat 是从同一对象上解码出的扁平 variant。
+func convertResource(r resource, flat variant) domain.ResourcePrivileges {
+	t := decodeTrans(r.TransParam)
+	primary := variantToDTO(flat)
+	// 资源级 _msg/_errno 已被资源字段消费，扁平变体读不到（serde flatten 语义）。
+	primary.Message = ""
+	primary.ErrorCode = nil
+	variants := make([]domain.QualityVariant, 0, len(r.RelateGoods))
+	for _, v := range r.RelateGoods {
+		variants = append(variants, variantToDTO(v))
+	}
+	return domain.ResourcePrivileges{
+		ID:                    r.ID,
+		AlbumID:               r.AlbumID,
+		SongID:                r.AlbumAudioID,
+		Hash:                  flat.Hash,
+		DisplayName:           r.Name,
+		ArtistText:            r.Singername,
+		AlbumTitle:            r.Albumname,
+		Primary:               primary,
+		Variants:              variants,
+		OGGStandard:           encodedFile(t.OGG128Hash, t.OGG128Filesize),
+		OGGHigh:               encodedFile(t.OGG320Hash, t.OGG320Filesize),
+		Preview:               t.HashOffset,
+		QualityMap:            t.Qualitymap,
+		ResourceError:         r.Error,
+		ResourceMessage:       r.Message,
+		Language:              t.Language,
+		PresentationExtension: t.extension,
+	}
+}
+
+// variantToDTO 对齐 variant(value)。
+func variantToDTO(v variant) domain.QualityVariant {
+	return domain.QualityVariant{
+		Message:       v.Message,
+		ErrorCode:     v.ErrorCode,
+		Hash:          v.Hash,
+		Quality:       v.Quality,
+		Level:         v.Level,
+		Privilege:     v.Privilege,
+		ServiceStatus: v.Status,
+		FailureCode:   v.FailProcess,
+		PaymentType:   v.PayType,
+		PriceUnits:    v.Price,
+		DurationMS:    v.Info.Duration,
+		SizeBytes:     v.Info.Filesize,
+		BitRateBPS:    checkedMul1000(v.Info.Bitrate),
+		Extension:     v.Info.Extname,
+		CoverURL:      domain.CoverURL(v.Info.Image),
+	}
+}
+
+// checkedMul1000 对齐 info.bitrate.and_then(|v| v.checked_mul(1000))：溢出则 nil。
+func checkedMul1000(v *uint64) *uint64 {
+	if v == nil {
+		return nil
+	}
+	if *v > math.MaxUint64/1000 {
+		return nil
+	}
+	n := *v * 1000
+	return &n
+}
+
+// encodedFile 对齐 file(hash, size)：两者全空才 nil。
+func encodedFile(hash *string, size *uint64) *domain.EncodedFile {
+	if hash == nil && size == nil {
+		return nil
+	}
+	return &domain.EncodedFile{Hash: hash, SizeBytes: size}
+}
+
+// decodedTrans 是 trans 已建模字段 + 未建模键（presentation_extension）。
+type decodedTrans struct {
+	trans
+	extension map[string]json.RawMessage
+}
+
+// decodeTrans 用 object 语义解码 trans_param：非对象按默认零值；未建模键保留。
+func decodeTrans(raw json.RawMessage) decodedTrans {
+	var d decodedTrans
+	if len(raw) == 0 {
+		return d
+	}
+	ir, err := jsonutil.Parse(raw)
+	if err != nil {
+		return d
+	}
+	obj, ok := ir.(map[string]any)
+	if !ok {
+		return d
+	}
+	_ = jsonutil.FromValue(obj, &d.trans)
+	ext := make(map[string]json.RawMessage)
+	for key, val := range obj {
+		if knownTransKey(key) {
+			continue
+		}
+		if b, err := json.Marshal(val); err == nil {
+			ext[key] = b
+		}
+	}
+	if len(ext) == 0 {
+		ext = nil
+	}
+	d.extension = ext
+	return d
+}
+
+func knownTransKey(key string) bool {
+	switch key {
+	case "language", "ogg_128_hash", "ogg_128_filesize",
+		"ogg_320_hash", "ogg_320_filesize", "hash_offset", "qualitymap":
+		return true
+	}
+	return false
+}
+
+// decodeEnvelopeError 对齐 decode_envelope(bytes, "error_code")：解码失败时，
+// 若 error_code 非零或 status==0，则还原为业务错误；否则保持解码错误。
+func decodeEnvelopeError(raw []byte) *apierr.ApiError {
+	ir, err := jsonutil.Parse(raw)
+	if err != nil {
+		return apierr.Decode()
+	}
+	obj, ok := ir.(map[string]any)
+	if !ok {
+		return apierr.Decode()
+	}
+	var code int64
+	hasCode := false
+	if v, ok := obj["error_code"]; ok {
+		if c, ok := jsonutil.Signed(v); ok {
+			code, hasCode = c, true
+		}
+	}
+	rejected := false
+	if v, ok := obj["status"]; ok {
+		if s, ok := jsonutil.Unsigned(v); ok && s == 0 {
+			rejected = true
+		}
+	}
+	if (hasCode && code != 0) || rejected {
+		return apierr.Business(code)
+	}
+	return apierr.Decode()
+}
