@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater/native"
 
+	"probe/internal/diag"
 	appui "probe/ui"
 )
 
@@ -118,6 +119,11 @@ func mainWindowOptions(content mygo.Content) mygo.WindowOptions {
 }
 
 func main() {
+	// 致命信号捕获：SIGSEGV/SIGABRT/SIGFPE 等落一条最小 crash 记录后按原样终止。
+	// 纯 Go 下真实内存故障先转 panic（走 ui 的 RecoverFrame），这里覆盖外部投递
+	// 的致命信号；不做原生 minidump（见 internal/diag/signal_unix.go）。
+	stopSignals := diag.InstallFatalSignalHandler()
+	defer stopSignals()
 	// 自更新交给 MyGo 的 updater 插件（native.UI 窗口）：启动 10 秒后与每
 	// 24 小时查一次 GitHub Releases 的签名清单，下载、校验、替换后重启。
 	// 签名公钥进 mygo.json 的 updates，私钥只在 CI（CI 用 -ldflags 把 feed
