@@ -178,6 +178,8 @@ type ShellDeps struct {
 	Queue Queue
 	// Player 播放栏控制；nil 时播放栏只显示状态。
 	Player PlayerControl
+	// Cast 投屏（DLNA/UPnP）；nil 时不显示投屏入口。
+	Cast *CastDeps
 
 	// 定时关闭（睡眠定时）。Start 以分钟为单位起计时；Cancel 取消；
 	// State 返回剩余/是否活动/是否在等曲末/动作(pause|quit)/是否播完当前曲。
@@ -763,6 +765,8 @@ type Shell struct {
 	shellPlugins
 	// 音效广场（定义见 effects.go）。
 	shellEffects
+	// 投屏面板状态（DLNA/UPnP）。
+	shellCast
 }
 
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。

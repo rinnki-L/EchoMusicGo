@@ -105,6 +105,9 @@ func (s *Shell) playerBar(c *ui.Context) {
 				if playerIconButton(c, iconQueue, queueLabel, fmt.Sprintf("播放队列 (%d)", queueLen)).Clicked() {
 					s.queueOpen = !s.queueOpen
 				}
+				if s.deps.Cast != nil {
+					s.castBarButton(c)
+				}
 				if playerIconButton(c, iconLyrics, "歌词", "显示歌词").Clicked() {
 					s.toggleLyrics()
 				}

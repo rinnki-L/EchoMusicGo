@@ -163,6 +163,7 @@ probe/api/youth_audio_extend 75.5
 probe/api/youth_audio_cover 64.3
 probe/apierr 82.2
 probe/apiutil 75.2
+probe/cast 67.5
 probe/domain 68.5
 probe/domain/jsonutil 76.9
 probe/internal/diag 71.1

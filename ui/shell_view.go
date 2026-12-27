@@ -119,6 +119,7 @@ func (s *Shell) View(c *ui.Context) {
 		s.playerMenuOpen = false
 	}
 	s.playerMoreMenu(c)
+	s.castPanel(c)
 	if s.loginOpen {
 		s.loginOverlay(c)
 	}

@@ -122,6 +122,28 @@ func newAppServices() (*appServices, func()) {
 	s.playback.SetAffinity(services.NewDomainAffinity(st))
 	// 启动恢复上次播放的队列/当前曲（进度在首次播放时 Seek 过去）。
 	s.playback.Restore()
+	// 投屏（DLNA/UPnP）：SSDP 发现 + AVTransport/RenderingControl + 本地媒体中转。
+	// AirPlay 不做（见 cast 包注释）。自然播完时按队列续播（投放不走 SetNext）。
+	s.cast = services.NewCast(s.playback.Resolve)
+	s.cast.SetOnEnded(func() {
+		if s.queue == nil {
+			return
+		}
+		song, ok := s.queue.Next()
+		if !ok {
+			return
+		}
+		s.cachePlayedSong(song)
+		if err := s.playback.RecordPlay(song.ID); err != nil {
+			log.Printf("投放续播写播放历史失败: %v", err)
+		}
+		if s.updateNowPlaying != nil {
+			s.updateNowPlaying(song)
+		}
+		if err := s.cast.PlaySong(context.Background(), song); err != nil {
+			log.Printf("投放续播失败: %v", err)
+		}
+	})
 	s.lyrics = services.NewLyrics(st, client)
 	s.searchSvc = services.NewSearch(st, client)
 	s.history = services.NewHistory(lib)
@@ -284,6 +306,9 @@ func newAppServices() (*appServices, func()) {
 	return s, func() {
 		// 退出前结算当前曲的听歌时长，再关库（关库后写入会失败）。
 		stopRenewal()
+		if s.cast != nil {
+			s.cast.Close()
+		}
 		s.playback.FlushListenedDuration()
 		lib.Close()
 	}
