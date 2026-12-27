@@ -121,6 +121,10 @@ func (r *Relay) Close() {
 	if ln != nil {
 		_ = ln.Close()
 	}
+	// 关闭到上游 CDN 的空闲连接，避免会话切换后残留 keep-alive 连接。
+	if r.client != nil {
+		r.client.CloseIdleConnections()
+	}
 }
 
 func (r *Relay) entry(token string) (*relayEntry, bool) {
