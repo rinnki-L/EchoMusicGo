@@ -63,6 +63,11 @@ type Preferences struct {
 	// ThemeAccent 是「外观」里用户选的强调色（#rrggbb；空串=用封面色或默认色）。
 	// 老文件没有该键时留空，无需迁移。
 	ThemeAccent string `json:"theme_accent,omitempty"`
+	// ThemeBackground 是「主题中心」自定义背景图片的绝对路径；空串=无背景。
+	// 只是本机文件引用，不复制图片本身。
+	ThemeBackground string `json:"theme_background,omitempty"`
+	// Language 是界面语言（zh/en）；空串按中文，未覆盖文案回退中文。
+	Language string `json:"language,omitempty"`
 	// SidebarWidth 是拖宽后的侧栏像素宽；0 表示默认宽度。
 	SidebarWidth int `json:"sidebar_width,omitempty"`
 	// NpScene 是 Now Playing 背景场景下标（0 烟雾 … 7 月夜，8 封面色静态）；
@@ -165,6 +170,8 @@ type preferencesWire struct {
 	SidebarGroupOrder       *[]string          `json:"sidebar_group_order,omitempty"`
 	SidebarNavCollapsed     *bool              `json:"sidebar_nav_collapsed,omitempty"`
 	ThemeAccent             *string            `json:"theme_accent,omitempty"`
+	ThemeBackground         *string            `json:"theme_background,omitempty"`
+	Language                *string            `json:"language,omitempty"`
 	SidebarWidth            *int               `json:"sidebar_width,omitempty"`
 	NpScene                 *int               `json:"np_scene,omitempty"`
 	NpStageStyle            *int               `json:"np_stage_style,omitempty"`
@@ -276,6 +283,12 @@ func loadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.ThemeAccent != nil {
 		prefs.ThemeAccent = *wire.ThemeAccent
+	}
+	if wire.ThemeBackground != nil {
+		prefs.ThemeBackground = *wire.ThemeBackground
+	}
+	if wire.Language != nil {
+		prefs.Language = *wire.Language
 	}
 	if wire.SidebarWidth != nil {
 		prefs.SidebarWidth = *wire.SidebarWidth
