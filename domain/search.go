@@ -25,6 +25,11 @@ type SongSummary struct {
 	DurationMS *uint64     `json:"duration_ms"`
 	CoverURL   string      `json:"cover_url"`
 	Privilege  *uint32     `json:"privilege"`
+	// HasAccompaniment 是曲目是否提供伴奏版本（上游 SongMetadata /
+	// playlistsong.Metadata 的 has_accompaniment，wire 常为 has_obbligato）。
+	// 上游 SongSummary 本身没有此键；这里提升到摘要，供播放页/播放栏的
+	// 「伴奏/原唱」切换与队列持久化使用。nil 表示未知，不显示切换。
+	HasAccompaniment *bool `json:"has_accompaniment,omitempty"`
 }
 
 // Page 对齐 domain.rs:39-45。

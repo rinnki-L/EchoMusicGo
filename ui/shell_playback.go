@@ -30,6 +30,7 @@ func (s *Shell) syncQueueCurrent() {
 	s.nowPlaying = song
 	s.hasPlaying = true
 	s.playErr = ""
+	s.resetAccompaniment()
 	s.ensureLyrics()
 }
 
@@ -85,6 +86,7 @@ func (s *Shell) beginPlay(song domain.SearchSong) uint64 {
 	s.nowPlaying = song
 	s.hasPlaying = true
 	s.playErr = ""
+	s.resetAccompaniment()
 	// 切歌：A-B 循环点不跨曲保留（播放器在 adoptInner 里也会清掉实际区间）。
 	s.loopHasA, s.loopHasB = false, false
 	s.loopA, s.loopB = 0, 0

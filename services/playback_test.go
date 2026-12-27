@@ -170,6 +170,69 @@ func (p *fakePlayer) Position() time.Duration { return 0 }
 func (p *fakePlayer) Duration() time.Duration { return 0 }
 func (p *fakePlayer) Seek(t time.Duration)    { p.lastSeek = t }
 
+// effectPlayer 在 fakePlayer 上固定播放状态与位置，用来断言「切伴奏保留现场」。
+type effectPlayer struct {
+	fakePlayer
+	pos     time.Duration
+	playing bool
+}
+
+func (p *effectPlayer) Playing() bool           { return p.playing }
+func (p *effectPlayer) Position() time.Duration { return p.pos }
+
+func TestPlaybackPlayEffectKeepsPositionAndUsesAccompaniment(t *testing.T) {
+	st := loggedInStore(t)
+	lib := openLibrary(t)
+	c := &fakeClient{responses: playbackChain()}
+	p := &effectPlayer{pos: 42 * time.Second, playing: true}
+	s := NewPlayback(st, lib, c, p)
+
+	if err := s.PlayEffect(context.Background(), testSong(), domain.EffectAccompaniment); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.opened) != 1 || p.playCalls != 1 {
+		t.Fatalf("应重新打开并继续播放: opened=%d play=%d", len(p.opened), p.playCalls)
+	}
+	if p.lastSeek != 42*time.Second {
+		t.Fatalf("切换伴奏未保留进度: %v", p.lastSeek)
+	}
+	if len(c.endpoints) != 3 {
+		t.Fatalf("应走三段取址链，实际 %d", len(c.endpoints))
+	}
+	if q := c.endpoints[2].Params["quality"]; q != "magic_acappella" {
+		t.Fatalf("伴奏取址 quality 应为 magic_acappella，实际 %q", q)
+	}
+	// 切换音效不是一次新的播放：不重复写历史。
+	history, err := lib.RecentPlays(10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 0 {
+		t.Fatalf("切伴奏不应写播放历史: %+v", history)
+	}
+}
+
+func TestPlaybackPlayEffectPausedStaysPaused(t *testing.T) {
+	st := loggedInStore(t)
+	lib := openLibrary(t)
+	c := &fakeClient{responses: playbackChain()}
+	p := &effectPlayer{pos: 7 * time.Second, playing: false}
+	s := NewPlayback(st, lib, c, p)
+
+	if err := s.PlayEffect(context.Background(), testSong(), domain.EffectNone); err != nil {
+		t.Fatal(err)
+	}
+	if p.playCalls != 0 {
+		t.Fatalf("暂停态切音效不应自动播放，play=%d", p.playCalls)
+	}
+	if p.lastSeek != 7*time.Second {
+		t.Fatalf("暂停态也应保留进度: %v", p.lastSeek)
+	}
+	if q := c.endpoints[2].Params["quality"]; q != "128" {
+		t.Fatalf("原唱（EffectNone）应保留普通音质，实际 %q", q)
+	}
+}
+
 func TestPlaybackResolveUsesPreferencesAndMapsSource(t *testing.T) {
 	st := loggedInStore(t)
 	if err := store.SavePreferences(st, store.Preferences{Volume: 1, Quality: "higher"}); err != nil {

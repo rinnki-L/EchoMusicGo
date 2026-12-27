@@ -316,7 +316,9 @@ func (s *PlaylistWriteService) Tracks(ctx context.Context, cloudListID uint64) (
 			snapshot.Revision = *res.Revision
 		}
 		for _, track := range res.Page.Items {
-			entry := PlaylistTrackEntry{Song: track.Song}
+			summary := track.Song
+			summary.HasAccompaniment = track.Metadata.HasAccompaniment
+			entry := PlaylistTrackEntry{Song: summary}
 			if track.FileID != nil {
 				entry.FileID = *track.FileID
 			}

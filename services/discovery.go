@@ -329,7 +329,9 @@ func (d *DiscoveryService) PublicPlaylistTracks(ctx context.Context, cardID stri
 		}
 		total = res.Total
 		for _, track := range res.Items {
-			tracks = append(tracks, track.Song)
+			summary := track.Song
+			summary.HasAccompaniment = track.Metadata.HasAccompaniment
+			tracks = append(tracks, summary)
 		}
 		if len(res.Items) == 0 {
 			break
@@ -346,7 +348,9 @@ func (d *DiscoveryService) PublicPlaylistTracks(ctx context.Context, cardID stri
 func discoverySongs(in []domain.DiscoverySong) []domain.SearchSong {
 	out := make([]domain.SearchSong, 0, len(in))
 	for _, song := range in {
-		out = append(out, domain.SearchSong{SongSummary: song.SongSummary})
+		summary := song.SongSummary
+		summary.HasAccompaniment = song.Metadata.HasAccompaniment
+		out = append(out, domain.SearchSong{SongSummary: summary})
 	}
 	return out
 }

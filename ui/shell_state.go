@@ -723,6 +723,10 @@ type shellPlayerBar struct {
 	hasPlaying        bool
 	playErr           string
 	playGen           uint64
+	// accompaniment 记录当前实际播放的是伴奏版本（false=原唱）；
+	// accompanimentBusy 防重复点击（切换要重新取址 + Open）。
+	accompaniment     bool
+	accompanimentBusy bool
 	// playMode 是队列播放模式的界面副本，只用于渲染与切模式；
 	// 真值在队列上（Queue.Mode/SetMode），这样自动续播也走同一份状态。
 	playMode string

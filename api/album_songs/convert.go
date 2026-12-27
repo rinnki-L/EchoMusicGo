@@ -78,18 +78,20 @@ func FromSongs(data json.RawMessage, discCount *uint32, page, pageSize uint32) (
 			artists = append(artists, domain.ArtistRef{ID: author.AuthorID, Name: author.AuthorName})
 		}
 		albumTitle := item.AlbumInfo.AlbumName
+		hasAccompaniment := songfacts.Boolean(item.Extend.HasObbligato)
 
 		items = append(items, AlbumTrack{
 			Song: domain.SongSummary{
-				ID:         item.Base.AlbumAudioID,
-				Hash:       item.AudioInfo.Hash,
-				Title:      item.Base.AudioName,
-				Artists:    artists,
-				AlbumID:    item.Base.AlbumID,
-				AlbumTitle: &albumTitle,
-				DurationMS: item.AudioInfo.Duration,
-				CoverURL:   domain.CoverURL(item.AlbumInfo.Cover),
-				Privilege:  privileges.Privilege,
+				ID:               item.Base.AlbumAudioID,
+				Hash:             item.AudioInfo.Hash,
+				Title:            item.Base.AudioName,
+				Artists:          artists,
+				AlbumID:          item.Base.AlbumID,
+				AlbumTitle:       &albumTitle,
+				DurationMS:       item.AudioInfo.Duration,
+				CoverURL:         domain.CoverURL(item.AlbumInfo.Cover),
+				Privilege:        privileges.Privilege,
+				HasAccompaniment: hasAccompaniment,
 			},
 			Metadata: domain.CatalogSongFacts{
 				PaymentType:      payType,
@@ -100,7 +102,7 @@ func FromSongs(data json.RawMessage, discCount *uint32, page, pageSize uint32) (
 			},
 			Disc:              item.Extend.Disc,
 			Position:          item.Extend.Sort,
-			HasAccompaniment:  songfacts.Boolean(item.Extend.HasObbligato),
+			HasAccompaniment:  hasAccompaniment,
 			AccompanimentCode: item.Extend.HasObbligato,
 		})
 	}

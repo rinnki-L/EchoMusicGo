@@ -159,7 +159,9 @@ func (s *LibraryService) PlaylistTracks(ctx context.Context, cloudListID uint64)
 		}
 		total = res.Page.Total
 		for _, track := range res.Page.Items {
-			collected = append(collected, track.Song)
+			summary := track.Song
+			summary.HasAccompaniment = track.Metadata.HasAccompaniment
+			collected = append(collected, summary)
 		}
 		if len(res.Page.Items) == 0 {
 			break
@@ -284,7 +286,9 @@ func (s *LibraryService) CollectedPlaylistTracks(ctx context.Context, globalID s
 		}
 		total = res.Total
 		for _, track := range res.Items {
-			entry := PlaylistTrackEntry{Song: track.Song}
+			summary := track.Song
+			summary.HasAccompaniment = track.Metadata.HasAccompaniment
+			entry := PlaylistTrackEntry{Song: summary}
 			if track.FileID != nil {
 				entry.FileID = *track.FileID
 			}

@@ -100,6 +100,10 @@ func (s *Shell) playerBar(c *ui.Context) {
 					}
 					s.playerBarAction(c, id)
 				}
+				// 伴奏/原唱切换只在当前曲目明确支持时出现，不参与布局自定义。
+				if s.accompanimentAvailable() {
+					s.accompanimentToggle(c, ui.RGBA(0, 0, 0, 0), false)
+				}
 				// sleep/speed 指示器与「更多」不参与重排，固定在末尾。
 				s.sleepTimerBarIndicator(c)
 				s.speedBarIndicator(c)

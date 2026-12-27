@@ -209,9 +209,11 @@ func youthSearchSong(s domain.DiscoverySong) domain.SearchSong {
 	}
 	rights := s.Metadata.Rights
 	facts.Rights = &rights
+	summary := s.SongSummary
+	summary.HasAccompaniment = s.Metadata.HasAccompaniment
 	return domain.SearchSong{
 		AudioID:     s.Metadata.AudioID,
-		SongSummary: s.SongSummary,
+		SongSummary: summary,
 		Metadata:    facts,
 	}
 }

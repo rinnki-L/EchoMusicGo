@@ -381,6 +381,14 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return err
 		},
+		// 伴奏/原唱切换：重新取址后接着当前进度播放，不重写播放历史。
+		PlayEffect: func(ctx context.Context, song domain.SearchSong, accompanied bool) error {
+			effect := domain.EffectNone
+			if accompanied {
+				effect = domain.EffectAccompaniment
+			}
+			return playback.PlayEffect(ctx, song, effect)
+		},
 		Preload: func(ctx context.Context, song domain.SearchSong) error {
 			if castSvc != nil && castSvc.Active() {
 				return nil // 投放时本机不预取

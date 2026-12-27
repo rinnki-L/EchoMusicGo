@@ -172,13 +172,19 @@ func (s *PlaybackService) Queue() *Queue {
 // Resolve 按偏好音质取址，并把 api 的 PlaybackSource 映射成 player.Source。
 // 偏好文件损坏时回落到 standard：设置错误不应阻断播放。
 func (s *PlaybackService) Resolve(ctx context.Context, song domain.SearchSong) (player.Source, error) {
+	return s.ResolveEffect(ctx, song, domain.EffectNone)
+}
+
+// ResolveEffect 按偏好音质取址，并带上音效（伴奏/原唱等）。音效不参与
+// 音质降级判定：换档解决不了「没有该音效版本」，但取址失败仍按原逻辑降级。
+func (s *PlaybackService) ResolveEffect(ctx context.Context, song domain.SearchSong, effect domain.SoundEffect) (player.Source, error) {
 	quality := domain.QualityStandard
 	if s != nil && s.st != nil {
 		if prefs, err := store.LoadPreferences(s.st); err == nil {
 			quality = QualityFromPreference(prefs)
 		}
 	}
-	return s.ResolveQuality(ctx, song, quality)
+	return s.ResolveQualityEffect(ctx, song, quality, effect)
 }
 
 // Restore 从上次播放状态恢复队列、下标、模式与进度。队列恢复到「暂停态」：
@@ -261,6 +267,12 @@ func (s *PlaybackService) SaveState() {
 // ResolveQuality 用显式音质取址；若该曲目没有所选音质，自动按档位逐级降级，
 // 直到 standard。认证/取消/输入类错误不降级，直接返回。
 func (s *PlaybackService) ResolveQuality(ctx context.Context, song domain.SearchSong, quality domain.Quality) (player.Source, error) {
+	return s.ResolveQualityEffect(ctx, song, quality, domain.EffectNone)
+}
+
+// ResolveQualityEffect 是 ResolveQuality 加上音效参数。音效原样传给取址链，
+// 音质回退规则不变（音效版本通常只有固定档位，取不到时仍按档位尝试）。
+func (s *PlaybackService) ResolveQualityEffect(ctx context.Context, song domain.SearchSong, quality domain.Quality, effect domain.SoundEffect) (player.Source, error) {
 	if s == nil || s.client == nil {
 		return player.Source{}, fmt.Errorf("services: 缺少传输客户端")
 	}
@@ -273,7 +285,7 @@ func (s *PlaybackService) ResolveQuality(ctx context.Context, song domain.Search
 		if err := ctx.Err(); err != nil {
 			return player.Source{}, apierr.New(apierr.KindCancelled, "操作已取消")
 		}
-		src, err := resolveSource(ctx, s.client, id, song, q)
+		src, err := resolveSource(ctx, s.client, id, song, q, effect)
 		if err == nil {
 			if q != quality {
 				log.Printf("services: 所选音质 %v 不可用，已自动降级到 %v", quality, q)
@@ -289,6 +301,36 @@ func (s *PlaybackService) ResolveQuality(ctx context.Context, song domain.Search
 		lastErr = fmt.Errorf("音源为空")
 	}
 	return player.Source{}, lastErr
+}
+
+// PlayEffect 用指定音效重新取址并接着当前进度播放；用于播放中的「伴奏/原唱」
+// 切换。保留播放位置与播放/暂停状态，不重复写播放历史。
+func (s *PlaybackService) PlayEffect(ctx context.Context, song domain.SearchSong, effect domain.SoundEffect) error {
+	if s == nil || s.player == nil {
+		return fmt.Errorf("services: 缺少播放器")
+	}
+	wasPlaying := s.player.Playing()
+	pos := s.player.Position()
+	src, err := s.ResolveEffect(ctx, song, effect)
+	if err != nil {
+		return err
+	}
+	if err := s.player.Open(ctx, src); err != nil {
+		if s.affinity != nil {
+			s.affinity.Observe(src.URL, false)
+		}
+		return err
+	}
+	if s.affinity != nil {
+		s.affinity.Observe(src.URL, true)
+	}
+	if pos > 0 {
+		s.player.Seek(pos)
+	}
+	if wasPlaying {
+		s.player.Play()
+	}
+	return nil
 }
 
 // Play 取址 → 打开 → 播放 → 记录历史。
@@ -387,7 +429,7 @@ func (s *PlaybackService) FlushListenedDuration() {
 
 // resolveSource 把歌曲映射成 playback.Query 再映射回 player.Source。
 // 与 bridge.ResolveFunc 共用，避免两套取址语义。
-func resolveSource(ctx context.Context, client EndpointCaller, id apiutil.Identity, s domain.SearchSong, quality domain.Quality) (player.Source, error) {
+func resolveSource(ctx context.Context, client EndpointCaller, id apiutil.Identity, s domain.SearchSong, quality domain.Quality, effect domain.SoundEffect) (player.Source, error) {
 	songID, err := parseID("歌曲", s.ID)
 	if err != nil {
 		return player.Source{}, err
@@ -398,7 +440,7 @@ func resolveSource(ctx context.Context, client EndpointCaller, id apiutil.Identi
 	}
 	src, err := playback.Resolve(ctx, client, id, domain.Query{
 		Hash: s.Hash, SongID: songID, AlbumID: albumID,
-		Quality: quality, Effect: domain.EffectNone,
+		Quality: quality, Effect: effect,
 	})
 	if err != nil {
 		return player.Source{}, err

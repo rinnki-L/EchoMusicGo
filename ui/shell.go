@@ -232,6 +232,9 @@ type ShellDeps struct {
 	MvCollect func(ctx context.Context, id uint64, collect bool) error
 	// Play 完成取址 + Open + Play + 播放历史；由服务层实现。
 	Play func(ctx context.Context, song domain.SearchSong) error
+	// PlayEffect 用指定音效重新取址并接着当前进度播放（伴奏/原唱切换）。
+	// nil 时播放页与播放栏不显示伴奏切换入口。
+	PlayEffect func(ctx context.Context, song domain.SearchSong, accompanied bool) error
 	// Preload 可选：播放成功后预取下一首（player.Preload 适配）。
 	Preload func(ctx context.Context, song domain.SearchSong) error
 	// Queue 播放队列；nil 时 Shell 用本地队列（不持久化）。
