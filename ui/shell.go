@@ -693,9 +693,13 @@ type ShellDeps struct {
 	CommentsRank         func(ctx context.Context, id, hash string, page, pageSize uint32, newest bool) ([]CommentRow, uint64, error)
 	FreeListenScenes     func(ctx context.Context) ([]FreeListenScene, error)
 	FreeListenSceneSongs func(ctx context.Context, tagID int64) ([]domain.SearchSong, error)
-	FavoriteClassify     func(ctx context.Context) (*FavoriteClassifyView, error)
-	AlbumAudios          func(ctx context.Context, albumID uint64) (*AlbumExtraView, error)
-	AudiobookSearch      func(ctx context.Context, keyword string, page, pageSize uint32) ([]AlbumExtraCard, error)
+	// W3：免费听分页歌曲流（ai_recommend_song 无限滚动）与首页概念推荐卡
+	// （discovery_card_recommend 批处理）。nil 时对应页/区块显示「未接入」。
+	FreeListenSongPage func(ctx context.Context, page, pageSize uint32) (*FreeListenResult, error)
+	DiscoveryCards     func(ctx context.Context) ([]DiscoveryCardView, error)
+	FavoriteClassify   func(ctx context.Context) (*FavoriteClassifyView, error)
+	AlbumAudios        func(ctx context.Context, albumID uint64) (*AlbumExtraView, error)
+	AudiobookSearch    func(ctx context.Context, keyword string, page, pageSize uint32) ([]AlbumExtraCard, error)
 
 	// --- t6b 传输线 UI ---
 	// ListenRank 拉听歌排行（kind: 0=周 1=全部）。nil 时排行页显示未接入。
@@ -811,6 +815,9 @@ const (
 	// pagePurchased 是「已购音乐」页（已购单曲列表 + 已购专辑网格，从「我的」页
 	// 资产卡进入）。对照上游 Purchased/PurchasedPage.qml。
 	pagePurchased
+	// pageFreeListen 是「免费听」页（ai_recommend_song 无限滚动歌曲流，
+	// 结果接 player.Queue 可播放）。对照上游 Discovery/FreeListenPage.qml。
+	pageFreeListen
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -921,6 +928,8 @@ type Shell struct {
 	shellAudioMatch
 	// 已购音乐页状态（定义见 purchased.go）。
 	purchased shellPurchased
+	// W3：免费听页 + 概念推荐卡（定义见 w3_state.go）。
+	shellW3
 }
 
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。

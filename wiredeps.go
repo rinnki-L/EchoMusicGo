@@ -20,6 +20,7 @@ import (
 
 	"probe/api/audioeffect"
 	"probe/api/comment"
+	"probe/api/discoverycards"
 	"probe/api/images_audio"
 	"probe/api/playlist_sort"
 	"probe/api/playlist_update"
@@ -106,8 +107,10 @@ type appServices struct {
 	// 分享编排（生成 app 深链 / web 落地页 / 分享文案并复制剪贴板；解析分享目标）。
 	share *services.ShareService
 	// t6a 资料与推荐
-	songFootprint    *services.SongFootprintService
-	freeListen       *services.FreeListenService
+	songFootprint *services.SongFootprintService
+	freeListen    *services.FreeListenService
+	// W3：概念推荐卡（single/recommend/tag）。
+	discoveryCard    *services.DiscoveryCardService
 	favoriteClassify *services.FavoriteClassifyService
 	audiobook        *services.AudiobookService
 	// 歌曲长尾数据（音质权限 / 高潮段 / 上榜详情 / 歌手图片）
@@ -1206,6 +1209,49 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				return nil, nil
 			}
 			return s.freeListen.SceneSongs(ctx, uint32(tagID))
+		},
+		// W3：免费听分页歌曲流（ai_recommend_song 无限滚动）。
+		FreeListenSongPage: func(ctx context.Context, page, pageSize uint32) (*appui.FreeListenResult, error) {
+			res, err := s.freeListen.FreeListenSongPage(ctx, page, pageSize)
+			if err != nil {
+				return nil, err
+			}
+			return &appui.FreeListenResult{Songs: res.Songs, CardTitle: res.CardTitle, HasMore: res.HasMore}, nil
+		},
+		// W3：首页概念推荐卡（discovery_card_recommend 批处理，逐子卡解码）。
+		DiscoveryCards: func(ctx context.Context) ([]appui.DiscoveryCardView, error) {
+			cards, err := s.discoveryCard.RecommendCards(ctx, discoverycards.Query{})
+			if err != nil {
+				return nil, err
+			}
+			out := make([]appui.DiscoveryCardView, 0, len(cards))
+			for _, card := range cards {
+				songs := make([]domain.SearchSong, 0, len(card.Songs))
+				for _, ds := range card.Songs {
+					songs = append(songs, domain.SearchSong{SongSummary: ds.SongSummary})
+				}
+				view := appui.DiscoveryCardView{
+					Title: card.Title, Description: card.Description, Songs: songs,
+				}
+				for _, g := range card.Groups {
+					start, end := g.StartIndex, g.StartIndex+g.SongCount
+					if start < 0 {
+						start = 0
+					}
+					if end > len(songs) {
+						end = len(songs)
+					}
+					var groupSongs []domain.SearchSong
+					if start < end {
+						groupSongs = songs[start:end]
+					}
+					view.Groups = append(view.Groups, appui.DiscoveryGroupView{
+						Title: g.Title, SongCount: g.SongCount, Songs: groupSongs,
+					})
+				}
+				out = append(out, view)
+			}
+			return out, nil
 		},
 		// item2：收藏智能分类卡片（youth_classify_version 定义 + 计数）。
 		FavoriteClassify: func(ctx context.Context) (*appui.FavoriteClassifyView, error) {
