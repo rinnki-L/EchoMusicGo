@@ -2,6 +2,8 @@ package plugin
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -65,6 +67,38 @@ func TestManifestValidateErrors(t *testing.T) {
 		{"dup-setting", func(m *Manifest) { m.Settings = append(m.Settings, Setting{ID: "show_badge", Label: "x"}) }, "settings[1].id"},
 		{"playbar-action", func(m *Manifest) { m.Playbar[0].Action = "missing" }, "playbar[0].action"},
 		{"dup-page", func(m *Manifest) { m.Pages = append(m.Pages, DeclaredPage{ID: "help", Title: "x"}) }, "pages[1].id"},
+		{"dep-bad-id", func(m *Manifest) { m.Dependencies = map[string]string{"Bad": ">=1.0.0"} }, "dependencies.Bad"},
+		{"dep-empty-range", func(m *Manifest) { m.Dependencies = map[string]string{"a.b": ""} }, "dependencies.a.b"},
+		{"dep-bad-range", func(m *Manifest) { m.Dependencies = map[string]string{"a.b": "^1.0.0"} }, "dependencies.a.b"},
+		{"dep-self", func(m *Manifest) { m.Dependencies = map[string]string{m.ID: ">=1.0.0"} }, "dependencies.com.example.hello"},
+		{"optional-conflict", func(m *Manifest) {
+			m.OptionalDependencies = map[string]string{"a.b": ">=1.0.0"}
+			m.Conflicts = map[string]string{"a.b": "<2.0.0"}
+		}, "optionalDependencies.a.b"},
+		{"dep-optional-contradiction", func(m *Manifest) {
+			m.Dependencies = map[string]string{"a.b": ">=1.0.0"}
+			m.OptionalDependencies = map[string]string{"a.b": ">=1.0.0"}
+		}, "dependencies.a.b"},
+		{"dep-conflict-contradiction", func(m *Manifest) {
+			m.Dependencies = map[string]string{"a.b": ">=1.0.0"}
+			m.Conflicts = map[string]string{"a.b": "<2.0.0"}
+		}, "dependencies.a.b"},
+		{"load-after-bad", func(m *Manifest) { m.LoadAfter = []string{"Bad"} }, "loadAfter[0]"},
+		{"load-after-self", func(m *Manifest) { m.LoadAfter = []string{m.ID} }, "loadAfter[0]"},
+		{"load-after-dup", func(m *Manifest) { m.LoadAfter = []string{"a.b", "a.b"} }, "loadAfter[1]"},
+		{"load-both", func(m *Manifest) {
+			m.LoadAfter = []string{"a.b"}
+			m.LoadBefore = []string{"a.b"}
+		}, "loadAfter.a.b"},
+		{"cap-unknown", func(m *Manifest) { m.Capabilities = []string{"graphics"} }, "capabilities[0]"},
+		{"cap-dup", func(m *Manifest) { m.Capabilities = []string{"settings", "settings"} }, "capabilities[1]"},
+		{"cap-process-no-perm", func(m *Manifest) {
+			m.Permissions = []string{string(PermReadLibrary)}
+			m.Capabilities = []string{"process"}
+		}, "capabilities"},
+		{"cap-storage-no-perm", func(m *Manifest) { m.Capabilities = []string{"storage"} }, "capabilities"},
+		{"platform-unknown", func(m *Manifest) { m.Platforms = []string{"android"} }, "platforms[0]"},
+		{"platform-dup", func(m *Manifest) { m.Platforms = []string{"linux", "linux"} }, "platforms[1]"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -113,10 +147,83 @@ func TestPermissionLookup(t *testing.T) {
 	if info, ok := LookupPermission(string(PermProcess)); !ok || info.Risk != RiskHigh {
 		t.Fatalf("process.execute 应为高风险，实际 %+v ok=%v", info, ok)
 	}
+	if info, ok := LookupPermission(string(PermStorage)); !ok || info.Risk != RiskLow {
+		t.Fatalf("storage 应为低风险，实际 %+v ok=%v", info, ok)
+	}
 	if _, ok := LookupPermission("nope"); ok {
 		t.Fatal("未知权限不应命中")
 	}
-	if len(AllPermissions()) != 7 {
-		t.Fatalf("权限数量应为 7，实际 %d", len(AllPermissions()))
+	if len(AllPermissions()) != 8 {
+		t.Fatalf("权限数量应为 8，实际 %d", len(AllPermissions()))
+	}
+}
+
+func TestManifestDependencyFieldsValid(t *testing.T) {
+	m := validManifest()
+	m.Dependencies = map[string]string{"base.lib": ">=1.0.0 <2.0.0"}
+	m.OptionalDependencies = map[string]string{"extra.ui": "1.2.3"}
+	m.Conflicts = map[string]string{"old.plugin": "<0.9.0"}
+	m.LoadAfter = []string{"base.lib"}
+	m.LoadBefore = []string{"extra.ui"}
+	m.Capabilities = []string{"settings", "playbar", "pages", "actions", "process"}
+	m.Platforms = []string{"linux", "windows"}
+	if err := m.Validate(); err != nil {
+		t.Fatalf("合法依赖字段不应报错: %v", err)
+	}
+}
+
+func TestManifestSupportsPlatform(t *testing.T) {
+	m := validManifest()
+	if !m.SupportsPlatform("windows") {
+		t.Fatal("空 platforms 应表示全平台")
+	}
+	m.Platforms = []string{"linux", "macos"}
+	if !m.SupportsPlatform("linux") || m.SupportsPlatform("windows") {
+		t.Fatalf("平台判断不符: %v", m.Platforms)
+	}
+	if got := m.PlatformLabel(); got != "Linux、macOS" {
+		t.Fatalf("平台文案不符: %q", got)
+	}
+	other := "windows"
+	if CurrentPlatform() == "windows" {
+		other = "linux"
+	}
+	m.Platforms = []string{other}
+	if m.SupportsCurrentPlatform() {
+		t.Fatalf("当前平台 %s 不应被仅 %s 的列表支持", CurrentPlatform(), other)
+	}
+}
+
+func TestSupportedCapabilities(t *testing.T) {
+	caps := SupportedCapabilities()
+	if len(caps) != 6 {
+		t.Fatalf("能力数量应为 6，实际 %v", caps)
+	}
+	for _, want := range []string{"actions", "pages", "playbar", "process", "settings", "storage"} {
+		found := false
+		for _, cap := range caps {
+			if cap == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("缺少能力 %s: %v", want, caps)
+		}
+	}
+}
+
+func TestReadManifestRejectsUnknownFields(t *testing.T) {
+	dir := t.TempDir()
+	cases := []string{
+		`{"schema":1,"id":"com.example.hello","name":"x","version":"1.0.0","render":{"type":"qml"}}`,
+		`{"schema":1,"id":"com.example.hello","name":"x","version":"1.0.0"} {}`,
+	}
+	for i, body := range cases {
+		if err := os.WriteFile(filepath.Join(dir, manifestFileName), []byte(body), 0o600); err != nil {
+			t.Fatalf("写清单失败: %v", err)
+		}
+		if _, err := readManifest(dir); err == nil {
+			t.Fatalf("第 %d 个非法清单应被拒绝", i)
+		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 )
@@ -13,22 +14,63 @@ const SchemaVersion = 1
 
 // 清单字段的长度与数量上限：防止超大/恶意清单撑爆内存或界面。
 const (
-	maxIDLen      = 64
-	maxNameLen    = 100
-	maxDescLen    = 1000
-	maxBodyLen    = 4000
-	maxListItem   = 64
-	maxArgs       = 32
-	maxArgLen     = 1024
-	minTimeoutMS  = 100
-	maxTimeoutMS  = 60000
-	defaultTimeMS = 5000
+	maxIDLen          = 64
+	maxNameLen        = 100
+	maxDescLen        = 1000
+	maxBodyLen        = 4000
+	maxListItem       = 64
+	maxArgs           = 32
+	maxArgLen         = 1024
+	minTimeoutMS      = 100
+	maxTimeoutMS      = 60000
+	defaultTimeMS     = 5000
+	maxDependencyItem = 128
+	maxCapabilities   = 32
+	maxCapabilityLen  = 64
+	maxPlatforms      = 3
 )
 
 var (
-	idPattern      = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-	versionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.]+)?$`)
+	idPattern         = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+	versionPattern    = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.]+)?$`)
+	capabilityPattern = regexp.MustCompile(`^[a-z][a-z0-9.-]{0,63}$`)
 )
+
+// 宿主实际实现的插件能力。清单里声明未知能力会直接拒绝，避免作者误以为
+// 某个上游 QML SDK 能力在本仓库可用。
+const (
+	capSettings = "settings" // 声明式设置项
+	capPlaybar  = "playbar"  // 播放栏小组件
+	capPages    = "pages"    // 帮助页
+	capActions  = "actions"  // 动作（builtin / command）
+	capProcess  = "process"  // 受控子进程
+	capStorage  = "storage"  // 插件私有数据存储
+)
+
+var supportedCapabilities = map[string]bool{
+	capSettings: true,
+	capPlaybar:  true,
+	capPages:    true,
+	capActions:  true,
+	capProcess:  true,
+	capStorage:  true,
+}
+
+var supportedPlatforms = map[string]bool{
+	"windows": true,
+	"macos":   true,
+	"linux":   true,
+}
+
+// SupportedCapabilities 返回宿主支持的插件能力（副本），用于文档与校验提示。
+func SupportedCapabilities() []string {
+	out := make([]string, 0, len(supportedCapabilities))
+	for cap := range supportedCapabilities {
+		out = append(out, cap)
+	}
+	sort.Strings(out)
+	return out
+}
 
 // Manifest 是插件清单（plugin.json）。它是声明式数据，不含可执行代码；
 // 宿主据此渲染设置项、播放栏小组件与帮助页，并按 Permissions 约束动作。
@@ -45,6 +87,19 @@ type Manifest struct {
 	Playbar     []PlaybarWidget `json:"playbar,omitempty"`
 	Pages       []DeclaredPage  `json:"pages,omitempty"`
 	Actions     []Action        `json:"actions,omitempty"`
+
+	// 依赖关系。键是插件 id，值是版本约束（如 ">=1.0.0 <2.0.0"）。
+	// optionalDependencies 只在对应插件已启用时才约束版本；缺失不阻断。
+	Dependencies         map[string]string `json:"dependencies,omitempty"`
+	OptionalDependencies map[string]string `json:"optionalDependencies,omitempty"`
+	Conflicts            map[string]string `json:"conflicts,omitempty"`
+	// 加载顺序提示：只影响已安装/已启用插件之间的排序，不授予任何能力。
+	LoadAfter  []string `json:"loadAfter,omitempty"`
+	LoadBefore []string `json:"loadBefore,omitempty"`
+	// Capabilities 是插件使用到的宿主能力；未知能力直接拒绝。
+	Capabilities []string `json:"capabilities,omitempty"`
+	// Platforms 声明支持的平台（windows/macos/linux）；空表示全平台。
+	Platforms []string `json:"platforms,omitempty"`
 }
 
 // Setting 是一个声明式布尔设置项，渲染到「设置 → 插件」分组里。
@@ -178,6 +233,117 @@ func (m Manifest) Validate() error {
 			add(fmt.Sprintf("permissions[%d]", i), "重复权限 "+p)
 		}
 		seenPerm[p] = true
+	}
+
+	// 依赖 / 可选依赖 / 冲突：键必须是合法插件 id，值必须是版本约束。
+	validateDependencyMap := func(field string, deps map[string]string) {
+		if len(deps) > maxDependencyItem {
+			add(field, fmt.Sprintf("最多 %d 项", maxDependencyItem))
+		}
+		keys := make([]string, 0, len(deps))
+		for id := range deps {
+			keys = append(keys, id)
+		}
+		sort.Strings(keys)
+		for _, id := range keys {
+			if !idPattern.MatchString(id) {
+				add(field+"."+id, "依赖目标 id 非法")
+			}
+			if id == m.ID {
+				add(field+"."+id, "不能依赖或冲突自身")
+			}
+			if !ValidVersionRange(deps[id]) {
+				add(field+"."+id, "版本约束非法："+strings.TrimSpace(deps[id]))
+			}
+		}
+	}
+	validateDependencyMap("dependencies", m.Dependencies)
+	validateDependencyMap("optionalDependencies", m.OptionalDependencies)
+	validateDependencyMap("conflicts", m.Conflicts)
+
+	// 同一个 id 不能同时出现在互斥的依赖声明里。
+	for id := range m.Dependencies {
+		if _, ok := m.OptionalDependencies[id]; ok {
+			add("dependencies."+id, "不能同时声明为必需与可选依赖")
+		}
+		if _, ok := m.Conflicts[id]; ok {
+			add("dependencies."+id, "不能同时声明为依赖与冲突")
+		}
+	}
+	for id := range m.OptionalDependencies {
+		if _, ok := m.Conflicts[id]; ok {
+			add("optionalDependencies."+id, "不能同时声明为可选依赖与冲突")
+		}
+	}
+
+	// 加载顺序：目标 id 合法、不指向自身、不重复，也不能同时要求前/后。
+	validateLoadOrder := func(field string, ids []string) map[string]bool {
+		if len(ids) > maxDependencyItem {
+			add(field, fmt.Sprintf("最多 %d 项", maxDependencyItem))
+		}
+		seen := map[string]bool{}
+		for i, id := range ids {
+			key := fmt.Sprintf("%s[%d]", field, i)
+			if !idPattern.MatchString(id) {
+				add(key, "目标 id 非法")
+			}
+			if id == m.ID {
+				add(key, "不能指向插件自身")
+			}
+			if seen[id] {
+				add(key, "重复目标 "+id)
+			}
+			seen[id] = true
+		}
+		return seen
+	}
+	afterSet := validateLoadOrder("loadAfter", m.LoadAfter)
+	beforeSet := validateLoadOrder("loadBefore", m.LoadBefore)
+	for id := range afterSet {
+		if beforeSet[id] {
+			add("loadAfter."+id, "不能同时声明 loadAfter 与 loadBefore")
+		}
+	}
+
+	// 能力：必须是宿主已知能力；声明即校验，未知能力拒绝而不是静默忽略。
+	if len(m.Capabilities) > maxCapabilities {
+		add("capabilities", fmt.Sprintf("最多 %d 项", maxCapabilities))
+	}
+	seenCap := map[string]bool{}
+	for i, cap := range m.Capabilities {
+		key := fmt.Sprintf("capabilities[%d]", i)
+		if strings.TrimSpace(cap) == "" || len(cap) > maxCapabilityLen || !capabilityPattern.MatchString(cap) {
+			add(key, "能力名非法")
+		}
+		if seenCap[cap] {
+			add(key, "重复能力 "+cap)
+		}
+		seenCap[cap] = true
+		if _, ok := supportedCapabilities[cap]; !ok && capabilityPattern.MatchString(cap) {
+			add(key, "未知能力 "+cap)
+		}
+	}
+	if seenCap[capProcess] && !seenPerm[string(PermProcess)] {
+		add("capabilities", "process 能力必须同时声明 process.execute 权限")
+	}
+	if seenCap[capStorage] && !seenPerm[string(PermStorage)] {
+		add("capabilities", "storage 能力必须同时声明 storage 权限")
+	}
+
+	// 平台：仅允许三大桌面平台，空列表表示不限制。
+	if len(m.Platforms) > maxPlatforms {
+		add("platforms", fmt.Sprintf("最多 %d 项", maxPlatforms))
+	}
+	seenPlatform := map[string]bool{}
+	for i, p := range m.Platforms {
+		key := fmt.Sprintf("platforms[%d]", i)
+		if _, ok := supportedPlatforms[p]; !ok {
+			add(key, "未知平台 "+p)
+		}
+		if seenPlatform[p] {
+			add(key, "重复平台 "+p)
+		}
+		seenPlatform[p] = true
 	}
 
 	actionIDs := map[string]bool{}
@@ -326,6 +492,56 @@ func validateCommandPath(p string) string {
 		return "不能跳出插件目录"
 	}
 	return ""
+}
+
+// CurrentPlatform 返回清单平台标识对应的当前系统（windows/macos/linux）。
+func CurrentPlatform() string {
+	switch runtime.GOOS {
+	case "windows":
+		return "windows"
+	case "darwin":
+		return "macos"
+	case "linux":
+		return "linux"
+	default:
+		return runtime.GOOS
+	}
+}
+
+// SupportsPlatform 报告清单是否声明支持 platform；空 platforms 表示全平台。
+func (m Manifest) SupportsPlatform(platform string) bool {
+	if len(m.Platforms) == 0 {
+		return true
+	}
+	for _, p := range m.Platforms {
+		if p == platform {
+			return true
+		}
+	}
+	return false
+}
+
+// SupportsCurrentPlatform 报告插件是否支持当前系统。
+func (m Manifest) SupportsCurrentPlatform() bool {
+	return m.SupportsPlatform(CurrentPlatform())
+}
+
+// PlatformLabel 返回平台列表的中文展示文案。
+func (m Manifest) PlatformLabel() string {
+	names := make([]string, 0, len(m.Platforms))
+	for _, p := range m.Platforms {
+		switch p {
+		case "windows":
+			names = append(names, "Windows")
+		case "macos":
+			names = append(names, "macOS")
+		case "linux":
+			names = append(names, "Linux")
+		default:
+			names = append(names, p)
+		}
+	}
+	return strings.Join(names, "、")
 }
 
 // knownBuiltins 是宿主支持的 builtin 动作名（白名单）。它们不携代码。

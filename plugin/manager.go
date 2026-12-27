@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -451,13 +452,31 @@ func readManifest(dir string) (Manifest, error) {
 	if err != nil {
 		return m, fmt.Errorf("plugin: 读取 %s 失败: %w", manifestFileName, err)
 	}
-	if err := json.Unmarshal(data, &m); err != nil {
+	if err := decodeManifest(data, &m); err != nil {
 		return m, fmt.Errorf("plugin: 解析 %s 失败: %w", manifestFileName, err)
 	}
 	if err := m.Validate(); err != nil {
 		return m, err
 	}
 	return m, nil
+}
+
+// decodeManifest 严格解码清单：未知字段直接拒绝。这样作者写下 "render"/"qml"
+// 等本仓库不支持的渲染字段时会在安装/加载时看到明确错误，而不是被静默忽略。
+func decodeManifest(data []byte, m *Manifest) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(m); err != nil {
+		return err
+	}
+	var trailing any
+	if err := dec.Decode(&trailing); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return errors.New("清单只能包含一个 JSON 对象")
+		}
+		return err
+	}
+	return nil
 }
 
 // copyPluginTree 把 srcDir 复制到 dest，跳过符号链接，限制总大小与文件数。
