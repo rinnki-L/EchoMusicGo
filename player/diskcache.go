@@ -46,6 +46,10 @@ func NewDiskCache(dir string, maxBytes int64) (*DiskCache, error) {
 	}
 	c := &DiskCache{dir: dir, max: maxBytes, entries: map[string]*diskEntry{}}
 	c.scan()
+	// 进程重启后目录里可能已超过上限：扫描完先按 LRU 淘汰一次到上限内。
+	c.mu.Lock()
+	c.evictLocked()
+	c.mu.Unlock()
 	return c, nil
 }
 
