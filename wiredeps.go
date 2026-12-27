@@ -748,6 +748,38 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return s.freeListen.SceneSongs(ctx, uint32(tagID))
 		},
+		// item2：收藏智能分类卡片（youth_classify_version 定义 + 计数）。
+		FavoriteClassify: func(ctx context.Context) (*appui.FavoriteClassifyView, error) {
+			cls, err := s.favoriteClassify.Version(ctx, 0)
+			if err != nil {
+				return nil, err
+			}
+			if cls == nil {
+				return nil, nil
+			}
+			view := &appui.FavoriteClassifyView{Visible: cls.Visible != nil && *cls.Visible}
+			if cls.Minimum != nil {
+				view.Minimum = *cls.Minimum
+			}
+			for _, card := range cls.Cards {
+				var typ uint64
+				if card.Type != nil {
+					typ = *card.Type
+				}
+				aid := ""
+				if card.ArtistID != nil {
+					aid = *card.ArtistID
+				}
+				name := rawText(card.Name)
+				var count int
+				if card.Count != nil {
+					count = int(*card.Count)
+				}
+				key := strconv.FormatUint(typ, 10) + ":" + aid + ":" + name
+				view.Cards = append(view.Cards, appui.FavoriteClassifyCard{Key: key, Name: name, Type: int64(typ), Count: count})
+			}
+			return view, nil
+		},
 		// ---- B4：评论读一页 + 发 / 回复 / 删除 ----
 		Comments: func(ctx context.Context, resource, id string, page, pageSize uint32) ([]appui.CommentRow, string, uint64, error) {
 			entries, resID, total, err := commentWrite.Comments(ctx, commentResource(resource), id, page, pageSize)
