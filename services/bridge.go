@@ -81,6 +81,105 @@ func SearchPageFunc(c search.Client, id apiutil.Identity) func(context.Context, 
 	}
 }
 
+// 搜索分页默认值与上限，对齐 api/search 的 buildEndpoint 校验
+// （page>=1、1<=pageSize<=100，见 api/search/search.go）。上层传 0 按默认补齐，
+// 越界（>100）收敛到上限，不把 UI 的越界输入当错误。
+const (
+	searchDefaultPageSize = 30
+	searchMaxPageSize     = 100
+)
+
+// normalizeSearchPage 把分页参数收敛到 api/search 接受的范围：0→默认，超上限→上限。
+func normalizeSearchPage(page, pageSize uint32) (uint32, uint32) {
+	if page == 0 {
+		page = 1
+	}
+	if pageSize == 0 {
+		pageSize = searchDefaultPageSize
+	}
+	if pageSize > searchMaxPageSize {
+		pageSize = searchMaxPageSize
+	}
+	return page, pageSize
+}
+
+// searchResultsKind 返回某个 SearchKind 对应的结果种类（domain.SearchResults.Kind），
+// 用于校验 ExecuteDTO 返回的类型与请求的 kind 一致。
+func searchResultsKind(kind domain.SearchKind) (string, bool) {
+	switch kind {
+	case domain.KindSong:
+		return domain.ResultsSongs, true
+	case domain.KindAlbum:
+		return domain.ResultsAlbums, true
+	case domain.KindAuthor:
+		return domain.ResultsArtists, true
+	case domain.KindSpecial:
+		return domain.ResultsPlaylists, true
+	case domain.KindLyric:
+		return domain.ResultsLyrics, true
+	case domain.KindMv:
+		return domain.ResultsMvs, true
+	}
+	return "", false
+}
+
+// SearchKindPageFunc 返回按 SearchKind 分页的搜索函数：与 SearchPageFunc 共用
+// search.ExecuteDTO，但保留服务端的 page/page_size/total（strongly typed
+// domain.Page[T]），供搜索页各页签判断是否还有下一页。旧 SearchPageFunc 继续
+// 服务歌曲单页回退，不受影响。
+func SearchKindPageFunc[T any](c search.Client, id apiutil.Identity, kind domain.SearchKind) func(context.Context, string, uint32, uint32) (*domain.Page[T], error) {
+	want, ok := searchResultsKind(kind)
+	return func(ctx context.Context, kw string, page, pageSize uint32) (*domain.Page[T], error) {
+		if !ok {
+			return nil, fmt.Errorf("搜索类型无效")
+		}
+		page, pageSize = normalizeSearchPage(page, pageSize)
+		res, err := search.ExecuteDTO(ctx, c, id, domain.SearchQuery{
+			Keyword: kw, Kind: kind, Page: page, PageSize: pageSize,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if res == nil || res.Kind != want {
+			kindName := ""
+			if res != nil {
+				kindName = res.Kind
+			}
+			return nil, fmt.Errorf("搜索结果类型异常: %q", kindName)
+		}
+		pg, ok := res.Value.(*domain.Page[T])
+		if !ok {
+			return nil, fmt.Errorf("搜索结果类型异常: %q", res.Kind)
+		}
+		return pg, nil
+	}
+}
+
+// SearchAlbumsPageFunc 返回专辑分页搜索（KindAlbum → /v1/search/album）。
+func SearchAlbumsPageFunc(c search.Client, id apiutil.Identity) func(context.Context, string, uint32, uint32) (*domain.Page[domain.AlbumSummary], error) {
+	return SearchKindPageFunc[domain.AlbumSummary](c, id, domain.KindAlbum)
+}
+
+// SearchArtistsPageFunc 返回歌手分页搜索（KindAuthor → /v1/search/author）。
+func SearchArtistsPageFunc(c search.Client, id apiutil.Identity) func(context.Context, string, uint32, uint32) (*domain.Page[domain.ArtistSummary], error) {
+	return SearchKindPageFunc[domain.ArtistSummary](c, id, domain.KindAuthor)
+}
+
+// SearchPlaylistsPageFunc 返回歌单分页搜索（KindSpecial → /v1/search/special）。
+func SearchPlaylistsPageFunc(c search.Client, id apiutil.Identity) func(context.Context, string, uint32, uint32) (*domain.Page[domain.PlaylistSummary], error) {
+	return SearchKindPageFunc[domain.PlaylistSummary](c, id, domain.KindSpecial)
+}
+
+// SearchLyricsPageFunc 返回歌词分页搜索（KindLyric → /v1/search/lyric）。
+func SearchLyricsPageFunc(c search.Client, id apiutil.Identity) func(context.Context, string, uint32, uint32) (*domain.Page[domain.LyricHit], error) {
+	return SearchKindPageFunc[domain.LyricHit](c, id, domain.KindLyric)
+}
+
+// SearchMvsPageFunc 返回 MV 分页搜索（KindMv → /v1/search/mv）。
+func SearchMvsPageFunc(c search.Client, id apiutil.Identity) func(context.Context, string, uint32, uint32) (*domain.Page[domain.MvSummary], error) {
+	return SearchKindPageFunc[domain.MvSummary](c, id, domain.KindMv)
+}
+
 // ResolveFunc 返回 ui.New 需要的取址函数签名。
 // 把 SearchSong 映射成 playback.Query（domain/playback.go:61-69），
 // 再把 PlaybackSource 映射成 player.Source。与 PlaybackService 共用
