@@ -23,6 +23,10 @@ const (
 	defaultQuality     = "standard"
 	defaultPlayMode    = "sequence"
 	defaultCloseToTray = false
+
+	// maxVolume 是音量上限（150%）：超过 100% 的部分由 player 用软件增益+软
+	// 限幅实现（对齐上游 PlaybackVolumePanel.qml maximumVolume=150）。
+	maxVolume = 1.5
 )
 
 // 播放模式取值，与 services.PlayMode* / ui.PlayMode* 逐字一致。
@@ -45,6 +49,17 @@ type Preferences struct {
 	CloseToTray bool    `json:"close_to_tray"`
 	// CloseChoiceMade 记录用户是否已在首次关窗时选择过「关闭/托盘」。
 	CloseChoiceMade bool `json:"close_choice_made,omitempty"`
+	// UserAgreementAccepted 记录用户是否已同意首次启动的用户协议；false 时
+	// 启动会弹协议对话框（对齐上游 Shell/UserAgreementDialog.qml）。
+	UserAgreementAccepted bool `json:"user_agreement_accepted,omitempty"`
+	// 布局自定义（对齐上游 PlayerLayoutBoard / SidebarLayoutPopup 的基础版）：
+	// PlayerBarOrder 是播放栏右侧控件顺序（动作 id 列表）；PlayerBarHidden 是
+	// 被隐藏的动作 id；SidebarGroupOrder 是侧栏分组顺序（nav/mine/saved）；
+	// SidebarNavCollapsed 折叠侧栏「主导航」分组。
+	PlayerBarOrder      []string `json:"player_bar_order,omitempty"`
+	PlayerBarHidden     []string `json:"player_bar_hidden,omitempty"`
+	SidebarGroupOrder   []string `json:"sidebar_group_order,omitempty"`
+	SidebarNavCollapsed bool     `json:"sidebar_nav_collapsed,omitempty"`
 	// ThemeAccent 是「外观」里用户选的强调色（#rrggbb；空串=用封面色或默认色）。
 	// 老文件没有该键时留空，无需迁移。
 	ThemeAccent string `json:"theme_accent,omitempty"`
@@ -136,6 +151,11 @@ type preferencesWire struct {
 	PlayMode                *string            `json:"play_mode,omitempty"`
 	CloseToTray             *bool              `json:"close_to_tray,omitempty"`
 	CloseChoiceMade         *bool              `json:"close_choice_made,omitempty"`
+	UserAgreementAccepted   *bool              `json:"user_agreement_accepted,omitempty"`
+	PlayerBarOrder          *[]string          `json:"player_bar_order,omitempty"`
+	PlayerBarHidden         *[]string          `json:"player_bar_hidden,omitempty"`
+	SidebarGroupOrder       *[]string          `json:"sidebar_group_order,omitempty"`
+	SidebarNavCollapsed     *bool              `json:"sidebar_nav_collapsed,omitempty"`
 	ThemeAccent             *string            `json:"theme_accent,omitempty"`
 	SidebarWidth            *int               `json:"sidebar_width,omitempty"`
 	NpScene                 *int               `json:"np_scene,omitempty"`
@@ -230,6 +250,21 @@ func loadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.CloseChoiceMade != nil {
 		prefs.CloseChoiceMade = *wire.CloseChoiceMade
+	}
+	if wire.UserAgreementAccepted != nil {
+		prefs.UserAgreementAccepted = *wire.UserAgreementAccepted
+	}
+	if wire.PlayerBarOrder != nil {
+		prefs.PlayerBarOrder = append([]string(nil), (*wire.PlayerBarOrder)...)
+	}
+	if wire.PlayerBarHidden != nil {
+		prefs.PlayerBarHidden = append([]string(nil), (*wire.PlayerBarHidden)...)
+	}
+	if wire.SidebarGroupOrder != nil {
+		prefs.SidebarGroupOrder = append([]string(nil), (*wire.SidebarGroupOrder)...)
+	}
+	if wire.SidebarNavCollapsed != nil {
+		prefs.SidebarNavCollapsed = *wire.SidebarNavCollapsed
 	}
 	if wire.ThemeAccent != nil {
 		prefs.ThemeAccent = *wire.ThemeAccent
@@ -447,13 +482,14 @@ func clampEQDB(v, lo, hi float64) float64 {
 	}
 }
 
-// clampVolume 把音量收敛到 [0,1]；越界值不报错，避免坏配置让播放不可用。
+// clampVolume 把音量收敛到 [0,1.5]（150% 软件增益上限）；越界值不报错，
+// 避免坏配置让播放不可用。上限与 player.maxVolumeBoost / UI 滑杆一致。
 func clampVolume(v float64) float64 {
 	switch {
 	case v < 0:
 		return 0
-	case v > 1:
-		return 1
+	case v > maxVolume:
+		return maxVolume
 	case v != v: // NaN
 		return defaultVolume
 	default:

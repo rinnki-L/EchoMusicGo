@@ -90,7 +90,7 @@ func (s *Shell) chooseNpSkin(key string) {
 	}
 	if err := save(key); err != nil {
 		log.Printf("ui: 保存播放页皮肤失败: %v", err)
-		s.notice = "保存播放页皮肤失败：" + briefReason(err)
+		s.notice = "保存播放页皮肤失败：" + s.briefReason(err)
 	}
 	s.refresh()
 }

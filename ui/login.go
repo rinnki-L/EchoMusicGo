@@ -98,7 +98,7 @@ func (s *Shell) applyLoginStart(gen uint64, key string, err error) {
 	if err != nil {
 		log.Printf("ui: 获取登录二维码失败: %v", err)
 		s.login = loginError
-		s.loginStatus = "获取二维码失败：" + briefReason(err) + "。请点「刷新二维码」重试"
+		s.loginStatus = "获取二维码失败：" + s.briefReason(err) + "。请点「刷新二维码」重试"
 		s.stopLoginPoll()
 		return
 	}
@@ -151,7 +151,7 @@ func (s *Shell) applyLoginPoll(gen uint64, status domain.QrLoginStatus, err erro
 	if err != nil {
 		// 网络抖动不结束会话：保留二维码，稍后再试。
 		log.Printf("ui: 查询扫码状态失败: %v", err)
-		s.loginStatus = "查询扫码状态失败：" + briefReason(err) + "（仍在等待，稍后自动重试）"
+		s.loginStatus = "查询扫码状态失败：" + s.briefReason(err) + "（仍在等待，稍后自动重试）"
 		return
 	}
 	switch status.State {
@@ -211,12 +211,14 @@ func (s *Shell) logout() {
 		s.update(func() {
 			if err != nil {
 				log.Printf("ui: 退出登录失败: %v", err)
-				s.notice = "退出登录失败：" + briefReason(err)
+				s.notice = "退出登录失败：" + s.briefReason(err)
 				return
 			}
 			s.loggedIn = false
 			s.nickname = ""
 			s.avatarURL = ""
+			s.authExpiredOpen = false
+			s.authExpiredDismissed = false
 			s.playlists = nil
 			s.libraryState = stateIdle
 			s.accountInfo = nil

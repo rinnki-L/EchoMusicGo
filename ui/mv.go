@@ -150,7 +150,7 @@ func (s *Shell) applyMVDetail(gen uint64, detail *MvDetail, err error) {
 	if err != nil {
 		log.Printf("ui: MV 详情加载失败: %v", err)
 		s.mvDetailState = stateError
-		s.mvDetailErr = briefReason(err)
+		s.mvDetailErr = s.briefReason(err)
 		return
 	}
 	if detail == nil {
@@ -215,7 +215,7 @@ func (s *Shell) applyMVStream(stream *MvStream, err error) {
 	if err != nil {
 		log.Printf("ui: MV 取址失败: %v", err)
 		s.mvStreamState = stateError
-		s.mvStreamErr = briefReason(err)
+		s.mvStreamErr = s.briefReason(err)
 		return
 	}
 	if stream == nil || strings.TrimSpace(stream.URL) == "" {
@@ -234,7 +234,7 @@ func (s *Shell) openMVPlayer(url string) {
 		if errors.Is(err, video.ErrUnsupported) {
 			s.mvPlayerErr = "当前系统缺少视频解码组件（Linux 需 GStreamer 1.x）"
 		} else {
-			s.mvPlayerErr = "打开视频失败：" + briefReason(err)
+			s.mvPlayerErr = "打开视频失败：" + s.briefReason(err)
 		}
 		log.Printf("ui: 打开 MV 视频失败: %v", err)
 		return
@@ -278,7 +278,7 @@ func (s *Shell) toggleMVCollect() {
 			s.mvCollecting = false
 			if cerr != nil {
 				log.Printf("ui: MV 收藏失败: %v", cerr)
-				s.mvCollectErr = briefReason(cerr)
+				s.mvCollectErr = s.briefReason(cerr)
 				return
 			}
 			s.mvCollected = target

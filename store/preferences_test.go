@@ -73,8 +73,20 @@ func TestSavePreferencesClampsVolume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Volume != 1 {
-		t.Fatalf("越界音量应收敛到 1，实际 %v", got.Volume)
+	if got.Volume != maxVolume {
+		t.Fatalf("越界音量应收敛到 %v（150%% 上限），实际 %v", maxVolume, got.Volume)
+	}
+
+	// 增强区间（100%～150%）内的音量应原样保留，不被压回 1。
+	if err := SavePreferences(st, Preferences{Volume: 1.25, Quality: "standard"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Volume != 1.25 {
+		t.Fatalf("增强音量 1.25 应保留，实际 %v", got.Volume)
 	}
 }
 
@@ -407,5 +419,55 @@ func TestGlassOpacityMigratesFromGlassOff(t *testing.T) {
 	}
 	if got.GlassOpacity != 0 {
 		t.Fatalf("旧 glass_off 未迁移成 0: %d", got.GlassOpacity)
+	}
+}
+
+// 用户协议同意标记的持久化往返（首次启动弹协议的判定依据）。
+func TestPreferencesUserAgreementRoundTrip(t *testing.T) {
+	st := openTemp(t)
+	if err := SavePreferences(st, Preferences{Volume: 1, Quality: "standard", UserAgreementAccepted: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.UserAgreementAccepted {
+		t.Fatal("UserAgreementAccepted 应持久化为 true")
+	}
+	// 新偏好默认为 false（未同意）。
+	if DefaultPreferences().UserAgreementAccepted {
+		t.Fatal("默认应为未同意（false）")
+	}
+}
+
+// 布局自定义字段的持久化往返（播放栏顺序/隐藏、侧栏顺序/折叠）。
+func TestPreferencesLayoutRoundTrip(t *testing.T) {
+	st := openTemp(t)
+	src := Preferences{
+		Volume: 1, Quality: "standard",
+		PlayerBarOrder:      []string{"queue", "mode", "info"},
+		PlayerBarHidden:     []string{"info"},
+		SidebarGroupOrder:   []string{"saved", "nav", "mine"},
+		SidebarNavCollapsed: true,
+	}
+	if err := SavePreferences(st, src); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.PlayerBarOrder, src.PlayerBarOrder) {
+		t.Fatalf("PlayerBarOrder = %v，想要 %v", got.PlayerBarOrder, src.PlayerBarOrder)
+	}
+	if !reflect.DeepEqual(got.PlayerBarHidden, src.PlayerBarHidden) {
+		t.Fatalf("PlayerBarHidden = %v，想要 %v", got.PlayerBarHidden, src.PlayerBarHidden)
+	}
+	if !reflect.DeepEqual(got.SidebarGroupOrder, src.SidebarGroupOrder) {
+		t.Fatalf("SidebarGroupOrder = %v，想要 %v", got.SidebarGroupOrder, src.SidebarGroupOrder)
+	}
+	if !got.SidebarNavCollapsed {
+		t.Fatal("SidebarNavCollapsed 应为 true")
 	}
 }

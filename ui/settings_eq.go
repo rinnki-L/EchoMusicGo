@@ -236,6 +236,6 @@ func (s *Shell) saveEQ() {
 	}
 	if err := save(s.eq); err != nil {
 		log.Printf("ui: 保存均衡器设置失败: %v", err)
-		s.notice = "保存均衡器设置失败：" + briefReason(err)
+		s.notice = "保存均衡器设置失败：" + s.briefReason(err)
 	}
 }

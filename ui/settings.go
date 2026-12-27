@@ -73,7 +73,7 @@ func (s *Shell) chooseQuality(q string) {
 	}
 	if err := set(q); err != nil {
 		log.Printf("ui: 保存默认音质失败: %v", err)
-		s.notice = "保存默认音质失败：" + briefReason(err) +
+		s.notice = "保存默认音质失败：" + s.briefReason(err) +
 			"。本次运行仍按「" + qualityLabel(q) + "」取址"
 		return
 	}
@@ -121,6 +121,9 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			s.backupSection(c, k)
 			// 插件设置与插件管理入口追加在最末，避免移动既有区块。
 			s.pluginSettingsSection(c, k)
+			// 布局自定义（播放栏顺序 / 侧栏分组）追加在最末，避免移动既有
+			// 区块改变测试点击坐标。
+			s.layoutSection(c, k)
 		})
 	})
 }
@@ -345,7 +348,7 @@ func (s *Shell) setGlassOpacity(v int) {
 	if save != nil {
 		if err := save(v); err != nil {
 			log.Printf("ui: 保存液态玻璃透明度失败: %v", err)
-			s.notice = "保存液态玻璃透明度失败：" + briefReason(err)
+			s.notice = "保存液态玻璃透明度失败：" + s.briefReason(err)
 		}
 	}
 	s.refresh()
@@ -359,7 +362,7 @@ func (s *Shell) saveUiPrefs() {
 	}
 	if err := save(s.glassOff, s.motionLevel, s.fontFamily, s.detailSort); err != nil {
 		log.Printf("ui: 保存界面偏好失败: %v", err)
-		s.notice = "保存界面设置失败：" + briefReason(err)
+		s.notice = "保存界面设置失败：" + s.briefReason(err)
 	}
 }
 
@@ -371,7 +374,7 @@ func (s *Shell) saveAppearance() {
 	}
 	if err := save(themeModeString(s.themeMode), s.accentHex); err != nil {
 		log.Printf("ui: 保存外观偏好失败: %v", err)
-		s.notice = "保存外观设置失败：" + briefReason(err)
+		s.notice = "保存外观设置失败：" + s.briefReason(err)
 	}
 }
 
@@ -406,7 +409,7 @@ func (s *Shell) chooseLyricSkin(key string) {
 	}
 	if err := save(key); err != nil {
 		log.Printf("ui: 保存歌词皮肤失败: %v", err)
-		s.notice = "保存歌词皮肤失败：" + briefReason(err)
+		s.notice = "保存歌词皮肤失败：" + s.briefReason(err)
 	}
 	// 设置页与桌面歌词浮窗同处一个 Shell：立即刷新，歌词颜色马上跟着变。
 	s.refresh()
@@ -426,7 +429,7 @@ func (s *Shell) saveLyricSnap(on bool) {
 	if save := s.deps.SaveLyricSnap; save != nil {
 		if err := save(on); err != nil {
 			log.Printf("ui: 保存歌词吸附设置失败: %v", err)
-			s.notice = "保存歌词吸附设置失败：" + briefReason(err)
+			s.notice = "保存歌词吸附设置失败：" + s.briefReason(err)
 		}
 	}
 	s.refresh()
@@ -523,13 +526,13 @@ func (s *Shell) savePlaybackBehavior() {
 	}
 	if err := save(s.playbackResume, s.playbackFade); err != nil {
 		log.Printf("ui: 保存播放行为失败: %v", err)
-		s.notice = "保存播放行为失败：" + briefReason(err)
+		s.notice = "保存播放行为失败：" + s.briefReason(err)
 	}
 }
 
 func (s *Shell) volumeSection(c *ui.Context, k *settingsKit) {
 	k.row(c, "音量", "", func() {
-		vol := ui.Slider(c, &s.volume, 0, 1).Width(180).Label("音量")
+		vol := ui.Slider(c, &s.volume, 0, volumeMax).Width(180).Label("音量")
 		if vol.Changed() {
 			s.volume = clampUnit(s.volume)
 			if s.player != nil {
@@ -540,8 +543,72 @@ func (s *Shell) volumeSection(c *ui.Context, k *settingsKit) {
 		if s.volumeDirty && !vol.Dragging() {
 			s.saveVolume()
 		}
-		ui.Text(c, percentText(s.volume)).TextColor(c.Theme().TextMuted).FontSize(CaptionSize)
+		pct := percentText(s.volume)
+		if s.volume > 1 {
+			pct += " · 软件增益"
+		}
+		ui.Text(c, pct).TextColor(c.Theme().TextMuted).FontSize(CaptionSize)
 	})
+}
+
+// layoutSection 是「布局」设置：播放栏右侧控件顺序/显隐 + 侧栏分组顺序/折叠。
+// 基础可用版（上移/下移/隐藏），对齐上游 PlayerLayoutBoard 与 SidebarLayoutPopup
+// 的能力子集；不做拖拽与缩略图预览。
+func (s *Shell) layoutSection(c *ui.Context, k *settingsKit) {
+	k.group(c, "播放栏控件", func() {
+		for _, id := range s.playerBarOrderNow() {
+			id := id
+			if !s.playerBarActionAvailable(id) {
+				continue
+			}
+			label := playerBarActionLabels[id]
+			if label == "" {
+				continue
+			}
+			k.row(c, "播放栏 · "+label, "", func() {
+				s.layoutMoveButtons(c, k, func(delta int) { s.movePlayerBarAction(id, delta) })
+				hidden := s.playerBarHidden[id]
+				txt := "隐藏"
+				if hidden {
+					txt = "显示"
+				}
+				if pillButton(c, nil, txt, k.t.SurfaceHover, k.t.Text).Clicked() {
+					s.togglePlayerBarHidden(id)
+					s.refresh()
+				}
+			})
+		}
+	})
+	k.group(c, "侧栏分组", func() {
+		for _, id := range s.sidebarGroupOrderNow() {
+			id := id
+			label := sidebarGroupLabels[id]
+			if label == "" {
+				continue
+			}
+			k.row(c, label, "", func() {
+				s.layoutMoveButtons(c, k, func(delta int) { s.moveSidebarGroup(id, delta) })
+			})
+		}
+		k.row(c, "折叠主导航", "折叠后主导航从侧栏隐藏，可用 Ctrl+K 命令面板到达", func() {
+			if settingSwitch(c, &s.sidebarNavCollapsed).Changed() {
+				s.saveLayout()
+				s.refresh()
+			}
+		})
+	})
+}
+
+// layoutMoveButtons 画一对「上移 / 下移」小按钮。
+func (s *Shell) layoutMoveButtons(c *ui.Context, k *settingsKit, move func(delta int)) {
+	if pillButton(c, nil, "上移", k.t.SurfaceHover, k.t.Text).Clicked() {
+		move(-1)
+		s.refresh()
+	}
+	if pillButton(c, nil, "下移", k.t.SurfaceHover, k.t.Text).Clicked() {
+		move(1)
+		s.refresh()
+	}
 }
 
 // aboutSection 的版本号来自 internal/version（ci-version.py 同步 mygo.json
@@ -642,7 +709,7 @@ func (s *Shell) exportDiagnostic() {
 			s.exportBusy = false
 			switch {
 			case err != nil:
-				s.notice = "导出日志失败：" + briefReason(err)
+				s.notice = "导出日志失败：" + s.briefReason(err)
 			case path == "":
 				s.notice = "已取消导出日志"
 			default:
@@ -681,7 +748,7 @@ func (s *Shell) setCloseToTray(on bool) {
 	}
 	if err := save(on); err != nil {
 		log.Printf("ui: 保存关闭到托盘偏好失败: %v", err)
-		s.notice = "保存「关闭到托盘」设置失败：" + briefReason(err)
+		s.notice = "保存「关闭到托盘」设置失败：" + s.briefReason(err)
 		return
 	}
 	if on {
@@ -706,7 +773,7 @@ func (s *Shell) privacySection(c *ui.Context, k *settingsKit) {
 			k.row(c, "搜索历史", "", func() {
 				if pillButton(c, nil, "清空", k.t.SurfaceHover, k.t.Text).Clicked() {
 					if err := s.deps.ClearSearchHistory(); err != nil {
-						s.notice = "清空搜索历史失败：" + briefReason(err)
+						s.notice = "清空搜索历史失败：" + s.briefReason(err)
 					} else {
 						s.history = nil
 						s.historyState = stateEmpty
@@ -724,7 +791,7 @@ func (s *Shell) privacySection(c *ui.Context, k *settingsKit) {
 						err := clear()
 						s.update(func() {
 							if err != nil {
-								s.notice = "清空播放历史失败：" + briefReason(err)
+								s.notice = "清空播放历史失败：" + s.briefReason(err)
 							} else {
 								s.recentGen++
 								s.recentRows = nil
@@ -880,6 +947,6 @@ func (s *Shell) saveShortcutOverrides(m map[string]string) {
 	}
 	if err := save(m); err != nil {
 		log.Printf("ui: 保存快捷键自定义失败: %v", err)
-		s.notice = "保存快捷键失败：" + briefReason(err)
+		s.notice = "保存快捷键失败：" + s.briefReason(err)
 	}
 }

@@ -95,7 +95,7 @@ func (s *Shell) applyPurchasedSongs(gen uint64, page uint32, res *domain.Page[do
 	if page > 1 {
 		s.purchased.purSongMore = false
 		if err != nil {
-			s.purchased.purSongMoreErr = briefReason(err)
+			s.purchased.purSongMoreErr = s.briefReason(err)
 			return
 		}
 		if res == nil || len(res.Items) == 0 {
@@ -111,7 +111,7 @@ func (s *Shell) applyPurchasedSongs(gen uint64, page uint32, res *domain.Page[do
 	if err != nil {
 		log.Printf("ui: 已购单曲加载失败: %v", err)
 		s.purchased.purSongState = stateError
-		s.purchased.purSongErr = briefReason(err)
+		s.purchased.purSongErr = s.briefReason(err)
 		s.purchased.purSongRows = nil
 		return
 	}
@@ -184,7 +184,7 @@ func (s *Shell) applyPurchasedAlbums(gen uint64, page uint32, res *domain.Page[d
 	if page > 1 {
 		s.purchased.purAlbumMore = false
 		if err != nil {
-			s.purchased.purAlbumMoreErr = briefReason(err)
+			s.purchased.purAlbumMoreErr = s.briefReason(err)
 			return
 		}
 		if res == nil || len(res.Items) == 0 {
@@ -200,7 +200,7 @@ func (s *Shell) applyPurchasedAlbums(gen uint64, page uint32, res *domain.Page[d
 	if err != nil {
 		log.Printf("ui: 已购专辑加载失败: %v", err)
 		s.purchased.purAlbumState = stateError
-		s.purchased.purAlbumErr = briefReason(err)
+		s.purchased.purAlbumErr = s.briefReason(err)
 		s.purchased.purAlbumRows = nil
 		return
 	}

@@ -122,7 +122,7 @@ func (s *Shell) applyAudioMatch(gen uint64, res *AudioMatchResult, err error) {
 		log.Printf("ui: 听歌识曲失败: %v", err)
 		s.amMatches = nil
 		s.amState = stateError
-		s.amErr = briefReason(err)
+		s.amErr = s.briefReason(err)
 		return
 	}
 	if res == nil || len(res.Matches) == 0 {

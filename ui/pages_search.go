@@ -89,7 +89,7 @@ func (s *Shell) applySearch(gen uint64, songs []domain.SearchSong, err error) {
 	if err != nil {
 		log.Printf("ui: 搜索失败: %v", err)
 		s.searchState = stateError
-		s.searchStatus = "搜索失败：" + briefReason(err) + "。请检查网络后重试"
+		s.searchStatus = "搜索失败：" + s.briefReason(err) + "。请检查网络后重试"
 		return
 	}
 	// 搜索成功即写历史（空结果也算成功）：去重、最新在前、上限由 store 统一。
@@ -113,7 +113,7 @@ func (s *Shell) applySearchPage(gen uint64, songs []domain.SearchSong, hasMore b
 	if err != nil {
 		log.Printf("ui: 搜索失败: %v", err)
 		s.searchState = stateError
-		s.searchStatus = "搜索失败：" + briefReason(err) + "。请检查网络后重试"
+		s.searchStatus = "搜索失败：" + s.briefReason(err) + "。请检查网络后重试"
 		return
 	}
 	s.recordSearch(s.searchKeyword)
@@ -156,7 +156,7 @@ func (s *Shell) applyMoreSearch(gen uint64, page uint32, songs []domain.SearchSo
 	if err != nil {
 		log.Printf("ui: 加载更多搜索结果失败: %v", err)
 		// 保留已加载结果，只在状态行给一句原因，不冲掉整页。
-		s.searchStatus = "加载更多失败：" + briefReason(err) + "。可重试或换个关键词"
+		s.searchStatus = "加载更多失败：" + s.briefReason(err) + "。可重试或换个关键词"
 		return
 	}
 	s.results = append(s.results, mapRows(songs)...)

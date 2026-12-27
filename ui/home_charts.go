@@ -92,7 +92,7 @@ func (s *Shell) applyRankPreview(gen, id uint64, songs []domain.SearchSong, err 
 	if err != nil {
 		log.Printf("ui: 榜单试听加载失败: %v", err)
 		s.rankPreviewState[id] = stateError
-		s.rankPreviewErr[id] = briefReason(err)
+		s.rankPreviewErr[id] = s.briefReason(err)
 		return
 	}
 	if len(songs) == 0 {
@@ -261,7 +261,7 @@ func (s *Shell) playRankPreview(rank rankcatalog.Rank, i int) {
 		songs, err := fetch(context.Background(), id)
 		s.update(func() {
 			if err != nil {
-				s.notice = "榜单试听加载失败：" + briefReason(err)
+				s.notice = "榜单试听加载失败：" + s.briefReason(err)
 				return
 			}
 			rows := mapRows(songs[:min(len(songs), rankPreviewMax)])
@@ -395,7 +395,7 @@ func (s *Shell) playTopPlaylist(card playlistcard.PlaylistCard) {
 		s.update(func() {
 			if err != nil {
 				log.Printf("ui: 推荐歌单取曲失败: %v", err)
-				s.notice = "推荐歌单加载失败：" + briefReason(err)
+				s.notice = "推荐歌单加载失败：" + s.briefReason(err)
 				return
 			}
 			rows := mapRows(songs)

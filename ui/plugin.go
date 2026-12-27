@@ -173,7 +173,7 @@ func (s *Shell) reloadPlugins() {
 	rows, err := s.deps.Plugin.List()
 	if err != nil {
 		s.pluginState = stateError
-		s.pluginErr = briefReason(err)
+		s.pluginErr = s.briefReason(err)
 		return
 	}
 	s.pluginRows = rows
@@ -194,7 +194,7 @@ func (s *Shell) togglePluginEnabled(row *PluginRow, want bool) {
 		return
 	}
 	if err := s.deps.Plugin.SetEnabled(row.ID, want); err != nil {
-		s.notice = "启用插件失败：" + briefReason(err)
+		s.notice = "启用插件失败：" + s.briefReason(err)
 		s.pluginExpanded = row.ID
 		return
 	}
@@ -225,7 +225,7 @@ func (s *Shell) togglePluginPermission(row *PluginRow, idx int) {
 		}
 	}
 	if err := s.deps.Plugin.SetPermissions(row.ID, granted); err != nil {
-		s.notice = "修改授权失败：" + briefReason(err)
+		s.notice = "修改授权失败：" + s.briefReason(err)
 	}
 	s.reloadPlugins()
 }
@@ -240,7 +240,7 @@ func (s *Shell) grantAllPluginPermissions(row *PluginRow) {
 		granted = append(granted, p.ID)
 	}
 	if err := s.deps.Plugin.SetPermissions(row.ID, granted); err != nil {
-		s.notice = "授权失败：" + briefReason(err)
+		s.notice = "授权失败：" + s.briefReason(err)
 	} else {
 		s.notice = "已授权全部权限，可启用该插件"
 	}
@@ -264,7 +264,7 @@ func (s *Shell) confirmPluginUninstall(id string) {
 		return
 	}
 	if err := s.deps.Plugin.Uninstall(id); err != nil {
-		s.notice = "卸载失败：" + briefReason(err)
+		s.notice = "卸载失败：" + s.briefReason(err)
 	} else {
 		s.notice = "已卸载插件"
 	}
@@ -287,7 +287,7 @@ func (s *Shell) startPluginInstall() {
 	go func() {
 		dir, err := pick()
 		if err != nil {
-			s.update(func() { s.pluginBusy = false; s.notice = "选择目录失败：" + briefReason(err); s.refresh() })
+			s.update(func() { s.pluginBusy = false; s.notice = "选择目录失败：" + s.briefReason(err); s.refresh() })
 			return
 		}
 		if strings.TrimSpace(dir) == "" {
@@ -298,7 +298,7 @@ func (s *Shell) startPluginInstall() {
 		s.update(func() {
 			s.pluginBusy = false
 			if err != nil {
-				s.notice = "安装失败：" + briefReason(err)
+				s.notice = "安装失败：" + s.briefReason(err)
 			} else if row != nil {
 				s.notice = "已安装插件 " + row.Name + "，请授权后启用"
 				s.pluginExpanded = row.ID
@@ -320,11 +320,11 @@ func (s *Shell) runPluginAction(id, actionID string) {
 		out, err := run(context.Background(), id, actionID)
 		s.update(func() {
 			if err != nil {
-				s.notice = "运行动作失败：" + briefReason(err)
+				s.notice = "运行动作失败：" + s.briefReason(err)
 			} else if strings.TrimSpace(out) == "" {
 				s.notice = "动作已执行"
 			} else {
-				s.notice = "动作输出：" + briefReason(fmt.Errorf("%s", out))
+				s.notice = "动作输出：" + s.briefReason(fmt.Errorf("%s", out))
 			}
 			s.refresh()
 		})
@@ -595,7 +595,7 @@ func (s *Shell) pluginSettingsSection(c *ui.Context, k *settingsKit) {
 					if settingSwitch(c, &val).Changed() {
 						if s.deps.Plugin.SetSetting != nil {
 							if err := s.deps.Plugin.SetSetting(section.PluginID, item.ID, val); err != nil {
-								s.notice = "保存插件设置失败：" + briefReason(err)
+								s.notice = "保存插件设置失败：" + s.briefReason(err)
 							} else {
 								item.Value = val
 								s.refreshPluginContribs()

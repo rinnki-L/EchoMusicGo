@@ -48,7 +48,7 @@ func (s *Shell) applyRankedComments(gen uint64, rows []CommentRow, total uint64,
 	if err != nil {
 		log.Printf("ui: 评论排行加载失败: %v", err)
 		s.commentState = stateError
-		s.commentErr = briefReason(err)
+		s.commentErr = s.briefReason(err)
 		return
 	}
 	s.commentTotal = total

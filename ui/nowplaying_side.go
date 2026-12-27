@@ -212,7 +212,7 @@ func (s *Shell) ensureQueueLists() {
 				return
 			}
 			if err != nil {
-				s.queueListsState, s.queueListsErr = stateError, briefReason(err)
+				s.queueListsState, s.queueListsErr = stateError, s.briefReason(err)
 				s.refresh()
 				return
 			}
@@ -245,7 +245,7 @@ func (s *Shell) addPlaylistToQueue(row PlaylistRow) {
 			s.queuePlaylistID = 0
 			switch {
 			case err != nil:
-				s.notice = "歌单载入失败：" + briefReason(err)
+				s.notice = "歌单载入失败：" + s.briefReason(err)
 			case len(songs) == 0:
 				s.notice = "歌单里没有歌曲"
 			default:
@@ -279,7 +279,7 @@ func (s *Shell) playQueuePlaylist(row PlaylistRow) {
 			}
 			s.queuePlaylistID = 0
 			if err != nil {
-				s.notice = "歌单载入失败：" + briefReason(err)
+				s.notice = "歌单载入失败：" + s.briefReason(err)
 				s.refresh()
 				return
 			}

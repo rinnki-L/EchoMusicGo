@@ -97,7 +97,7 @@ func (s *Shell) beginQQLogin() {
 			if err != nil {
 				log.Printf("ui: 获取 QQ 二维码失败: %v", err)
 				s.login = loginError
-				s.loginStatus = "获取 QQ 二维码失败：" + briefReason(err) + "。请点「刷新二维码」重试"
+				s.loginStatus = "获取 QQ 二维码失败：" + s.briefReason(err) + "。请点「刷新二维码」重试"
 				return
 			}
 			if created == nil {
@@ -147,7 +147,7 @@ func (s *Shell) beginWXLogin() {
 			if err != nil {
 				log.Printf("ui: 获取微信二维码失败: %v", err)
 				s.login = loginError
-				s.loginStatus = "获取微信二维码失败：" + briefReason(err) + "。请点「刷新二维码」重试"
+				s.loginStatus = "获取微信二维码失败：" + s.briefReason(err) + "。请点「刷新二维码」重试"
 				return
 			}
 			if created == nil {
@@ -219,7 +219,7 @@ func (s *Shell) applyMethodPoll(gen uint64, method int, status *domain.QrLoginSt
 	}
 	if err != nil {
 		log.Printf("ui: 查询%s扫码状态失败: %v", app, err)
-		s.loginStatus = "查询" + app + "扫码状态失败：" + briefReason(err) + "（仍在等待，稍后自动重试）"
+		s.loginStatus = "查询" + app + "扫码状态失败：" + s.briefReason(err) + "（仍在等待，稍后自动重试）"
 		return
 	}
 	if status == nil {
@@ -255,6 +255,8 @@ func (s *Shell) applyMethodPoll(gen uint64, method int, status *domain.QrLoginSt
 // 旧账号在途请求。login 状态与停轮询由调用方先行设置。
 func (s *Shell) applyAuthorizedLogin(auth *domain.QrAuthorization) {
 	s.loggedIn = true
+	s.authExpiredOpen = false
+	s.authExpiredDismissed = false
 	s.nickname = auth.Nickname
 	s.avatarURL = auth.AvatarURL
 	if s.nickname == "" {

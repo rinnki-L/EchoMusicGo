@@ -108,6 +108,35 @@ func (s *Shell) splitPlaylists() (owned, collected []PlaylistRow) {
 	return owned, collected
 }
 
+// sidebarGroups 按布局顺序画侧栏分组（主导航 / 我的歌单 / 收藏的歌单）。折叠
+// 成图标条时保持旧行为（固定顺序 + 折叠歌单图标）。主导航折叠时整块不画，
+// 仍可从 Ctrl+K 命令面板与账户菜单到达。
+func (s *Shell) sidebarGroups(c *ui.Context, t *ui.Theme) {
+	if s.sidebarCollapsed {
+		s.sidebarTopItems(c, t)
+		s.sidebarPlaylistGroups(c, t)
+		return
+	}
+	for _, g := range s.sidebarGroupOrderNow() {
+		switch g {
+		case "nav":
+			if !s.sidebarNavCollapsed {
+				s.sidebarTopItems(c, t)
+			}
+		case "mine":
+			if s.loggedIn && s.deps.MyPlaylists != nil {
+				owned, _ := s.splitPlaylists()
+				s.sidebarGroup(c, t, "我的歌单", owned, &s.mineCollapsed, true)
+			}
+		case "saved":
+			if s.loggedIn && s.deps.MyPlaylists != nil {
+				_, collected := s.splitPlaylists()
+				s.sidebarGroup(c, t, "收藏的歌单", collected, &s.savedCollapsed, false)
+			}
+		}
+	}
+}
+
 // sidebarPlaylistGroups 画「我的歌单」「收藏的歌单」两组（登录后）。
 // 折叠态宽度只够图标，但入口不藏起来：直接铺出全部歌单封面，点一下直达
 // 详情页（不先展开侧栏）。

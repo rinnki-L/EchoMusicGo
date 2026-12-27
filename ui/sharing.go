@@ -36,7 +36,7 @@ func (s *Shell) doShare(target ShareTarget, title string) {
 		return
 	}
 	if err := s.deps.ShareCopy(target, title); err != nil {
-		s.notice = "分享失败：" + briefReason(err)
+		s.notice = "分享失败：" + s.briefReason(err)
 		s.refresh()
 		return
 	}
@@ -116,7 +116,7 @@ func (s *Shell) openShareFromClipboard() {
 	}
 	text, err := s.deps.ReadClipboard()
 	if err != nil {
-		s.notice = "读取剪贴板失败：" + briefReason(err)
+		s.notice = "读取剪贴板失败：" + s.briefReason(err)
 		s.refresh()
 		return
 	}

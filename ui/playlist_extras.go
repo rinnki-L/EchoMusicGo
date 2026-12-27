@@ -89,7 +89,7 @@ func (s *Shell) applyPlaylistTags(gen uint64, groups []PlaylistTagGroup, err err
 	if err != nil {
 		log.Printf("ui: 歌单标签加载失败: %v", err)
 		s.tagState = stateError
-		s.tagErr = briefReason(err)
+		s.tagErr = s.briefReason(err)
 		return
 	}
 	if len(groups) == 0 {
@@ -130,7 +130,7 @@ func (s *Shell) applyTagPlaylists(gen uint64, cards []playlistcard.PlaylistCard,
 	if err != nil {
 		log.Printf("ui: 按分类加载歌单失败: %v", err)
 		s.tagCardState = stateError
-		s.tagCardErr = briefReason(err)
+		s.tagCardErr = s.briefReason(err)
 		return
 	}
 	if len(cards) == 0 {
@@ -300,7 +300,7 @@ func (s *Shell) applyImport(task *ImportTaskRow, err error) {
 	if err != nil {
 		log.Printf("ui: 导入歌单失败: %v", err)
 		s.importState = stateError
-		s.importErr = "导入失败：" + briefReason(err)
+		s.importErr = "导入失败：" + s.briefReason(err)
 		s.refresh()
 		return
 	}
@@ -361,7 +361,7 @@ func (s *Shell) loadImportStatus(taskID uint64) {
 func (s *Shell) applyImportStatus(rows []ImportTaskRow, err error) {
 	if err != nil {
 		log.Printf("ui: 导入状态查询失败: %v", err)
-		s.importStatusErr = briefReason(err)
+		s.importStatusErr = s.briefReason(err)
 		s.refresh()
 		return
 	}
@@ -454,7 +454,7 @@ func (s *Shell) applyLibrarySort(err error) {
 	s.librarySortBusy = false
 	if err != nil {
 		log.Printf("ui: 歌单排序失败: %v", err)
-		s.notice = "歌单排序失败：" + briefReason(err)
+		s.notice = "歌单排序失败：" + s.briefReason(err)
 		// 失败时重读，回滚到服务端顺序（本地顺序已改）。
 		s.loadLibrary()
 		s.refresh()

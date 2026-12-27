@@ -56,7 +56,7 @@ func (s *Shell) applyRecent(gen uint64, rows []RecentPlayRow, err error) {
 	if err != nil {
 		log.Printf("ui: 最近播放加载失败: %v", err)
 		s.recentState = stateError
-		s.recentErr = briefReason(err)
+		s.recentErr = s.briefReason(err)
 		return
 	}
 	if len(rows) == 0 {
@@ -110,7 +110,7 @@ func (s *Shell) applyClear(gen uint64, err error) {
 	if err != nil {
 		log.Printf("ui: 清空播放历史失败: %v", err)
 		s.recentState = stateError
-		s.recentErr = briefReason(err)
+		s.recentErr = s.briefReason(err)
 		s.refresh()
 		return
 	}

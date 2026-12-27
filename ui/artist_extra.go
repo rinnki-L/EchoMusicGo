@@ -46,7 +46,7 @@ func (s *Shell) applyArtistExtra(gen uint64, extra *ArtistProfileExtra, err erro
 	if err != nil {
 		log.Printf("ui: 歌手资料增强加载失败: %v", err)
 		s.artistExtraState = stateError
-		s.artistExtraErr = briefReason(err)
+		s.artistExtraErr = s.briefReason(err)
 		return
 	}
 	if extra == nil {
@@ -82,7 +82,7 @@ func (s *Shell) ensureHotwordSongs(word string) {
 			if err != nil {
 				log.Printf("ui: 热词找歌失败: %v", err)
 				s.artistHotwordState[word] = stateError
-				s.artistHotwordErr[word] = briefReason(err)
+				s.artistHotwordErr[word] = s.briefReason(err)
 				return
 			}
 			if len(songs) == 0 {

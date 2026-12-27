@@ -56,7 +56,7 @@ func (s *Shell) chooseLyricConvert(profile string) {
 	if save := s.deps.SaveLyricConvert; save != nil {
 		if err := save(profile); err != nil {
 			log.Printf("ui: 保存歌词简繁转换失败: %v", err)
-			s.notice = "保存歌词简繁转换失败：" + briefReason(err)
+			s.notice = "保存歌词简繁转换失败：" + s.briefReason(err)
 		}
 	}
 	// 从原始文档按新档位重建显示文档（内含偏移与转换），当前歌词立即变化。

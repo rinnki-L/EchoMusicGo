@@ -270,7 +270,7 @@ func (s *Shell) loadEffectFiles() {
 			if err != nil {
 				log.Printf("ui: 读取音效文件失败: %v", err)
 				s.effFilesState = stateError
-				s.effFilesErr = briefReason(err)
+				s.effFilesErr = s.briefReason(err)
 				return
 			}
 			s.effFiles = files
@@ -303,7 +303,7 @@ func (s *Shell) downloadEffect(row EffectRow) {
 			s.effDownloading = 0
 			if err != nil {
 				log.Printf("ui: 下载音效失败: %v", err)
-				s.notice = "下载音效失败：" + briefReason(err)
+				s.notice = "下载音效失败：" + s.briefReason(err)
 				s.refresh()
 				return
 			}
@@ -333,7 +333,7 @@ func (s *Shell) confirmDeleteEffect(id uint64) {
 		s.update(func() {
 			if err != nil {
 				log.Printf("ui: 删除音效失败: %v", err)
-				s.notice = "删除音效失败：" + briefReason(err)
+				s.notice = "删除音效失败：" + s.briefReason(err)
 			} else {
 				s.notice = "已删除音效文件"
 			}

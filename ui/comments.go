@@ -93,7 +93,7 @@ func (s *Shell) applyComments(gen uint64, rows []CommentRow, resourceID string, 
 	if err != nil {
 		log.Printf("ui: 评论加载失败: %v", err)
 		s.commentState = stateError
-		s.commentErr = briefReason(err)
+		s.commentErr = s.briefReason(err)
 		return
 	}
 	s.commentsResourceID = resourceID
@@ -135,7 +135,7 @@ func (s *Shell) applyMoreComments(gen uint64, page uint32, rows []CommentRow, re
 	s.commentLoadingMore = false
 	if err != nil {
 		log.Printf("ui: 加载更多评论失败: %v", err)
-		s.notice = "加载更多评论失败：" + briefReason(err)
+		s.notice = "加载更多评论失败：" + s.briefReason(err)
 		s.refresh()
 		return
 	}
@@ -285,7 +285,7 @@ func (s *Shell) applyCommentWrite(okMessage string, err error) {
 	s.commentReplyInput = ""
 	if err != nil {
 		log.Printf("ui: 评论写失败: %v", err)
-		s.notice = "操作失败：" + briefReason(err)
+		s.notice = "操作失败：" + s.briefReason(err)
 		s.refresh()
 		return
 	}

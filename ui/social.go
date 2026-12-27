@@ -211,7 +211,7 @@ func (s *Shell) applySocialList(gen uint64, tab int, page *SocialListPage, err e
 	if err != nil {
 		log.Printf("ui: 社交列表加载失败: %v", err)
 		s.socialState[tab] = stateError
-		s.socialErr[tab] = briefReason(err)
+		s.socialErr[tab] = s.briefReason(err)
 		return
 	}
 	if page == nil || len(page.Users) == 0 {
@@ -234,7 +234,7 @@ func (s *Shell) applySocialBlacklist(gen uint64, page *SocialBlacklistPage, err 
 	if err != nil {
 		log.Printf("ui: 黑名单加载失败: %v", err)
 		s.socialState[socialTabBlacklist] = stateError
-		s.socialErr[socialTabBlacklist] = briefReason(err)
+		s.socialErr[socialTabBlacklist] = s.briefReason(err)
 		return
 	}
 	if page == nil || len(page.Items) == 0 {
@@ -302,7 +302,7 @@ func (s *Shell) toggleSocialFollow() {
 		s.update(func() {
 			s.socialActionBusy = false
 			if err != nil {
-				s.socialActionErr = briefReason(err)
+				s.socialActionErr = s.briefReason(err)
 				return
 			}
 			if s.socialUser != nil {
@@ -366,7 +366,7 @@ func (s *Shell) applySocialMessages(gen uint64, hist *SocialHistoryView, err err
 	if err != nil {
 		log.Printf("ui: 私信加载失败: %v", err)
 		s.socialChatState = stateError
-		s.socialChatErr = briefReason(err)
+		s.socialChatErr = s.briefReason(err)
 		return
 	}
 	if hist == nil || len(hist.Messages) == 0 {
@@ -394,7 +394,7 @@ func (s *Shell) sendSocialMessage() {
 		s.update(func() {
 			s.socialActionBusy = false
 			if err != nil {
-				s.socialChatErr = briefReason(err)
+				s.socialChatErr = s.briefReason(err)
 				return
 			}
 			s.socialChatText = ""
@@ -417,7 +417,7 @@ func (s *Shell) removeBlacklistItem(item SocialBlacklistItem) {
 		s.update(func() {
 			s.socialActionBusy = false
 			if err != nil {
-				s.socialActionErr = briefReason(err)
+				s.socialActionErr = s.briefReason(err)
 				return
 			}
 			s.socialState[socialTabBlacklist] = stateIdle

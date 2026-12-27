@@ -98,7 +98,7 @@ func (s *Shell) applyArtistDirectory(gen uint64, dir *ArtistDirectoryPage, err e
 	if err != nil {
 		log.Printf("ui: 歌手目录加载失败: %v", err)
 		s.artistDirState = stateError
-		s.artistDirErr = briefReason(err)
+		s.artistDirErr = s.briefReason(err)
 		return
 	}
 	s.artistDir = dir

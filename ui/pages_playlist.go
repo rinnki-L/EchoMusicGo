@@ -106,7 +106,7 @@ func (s *Shell) applyPlaylist(gen uint64, songs []domain.SearchSong, err error) 
 	if err != nil {
 		log.Printf("ui: 歌单曲目加载失败: %v", err)
 		s.detailState = stateError
-		s.detailErr = briefReason(err)
+		s.detailErr = s.briefReason(err)
 		return
 	}
 	if len(songs) == 0 {
@@ -132,7 +132,7 @@ func (s *Shell) applyPlaylistDetailed(gen uint64, rows []PlaylistTrackRow, revis
 	if err != nil {
 		log.Printf("ui: 歌单曲目加载失败: %v", err)
 		s.detailState = stateError
-		s.detailErr = briefReason(err)
+		s.detailErr = s.briefReason(err)
 		return
 	}
 	s.detailRevision = revision
@@ -563,7 +563,7 @@ func (s *Shell) applyRename(cloudListID uint64, title string, err error) {
 	s.detailBusy = false
 	if err != nil {
 		log.Printf("ui: 重命名歌单失败: %v", err)
-		s.notice = "重命名失败：" + briefReason(err)
+		s.notice = "重命名失败：" + s.briefReason(err)
 		s.refresh()
 		return
 	}
@@ -612,7 +612,7 @@ func (s *Shell) applyUploadCover(newURL string, canceled bool, err error) {
 	s.detailBusy = false
 	if err != nil {
 		log.Printf("ui: 上传歌单封面失败: %v", err)
-		s.notice = "上传封面失败：" + briefReason(err)
+		s.notice = "上传封面失败：" + s.briefReason(err)
 		s.refresh()
 		return
 	}
@@ -654,7 +654,7 @@ func (s *Shell) applyDeletePlaylist(err error) {
 	s.detailBusy = false
 	if err != nil {
 		log.Printf("ui: 删除歌单失败: %v", err)
-		s.notice = "删除歌单失败：" + briefReason(err)
+		s.notice = "删除歌单失败：" + s.briefReason(err)
 		s.refresh()
 		return
 	}
@@ -718,7 +718,7 @@ func (s *Shell) applyTrackWrite(cloudListID uint64, action string, err error) {
 	s.detailBusy = false
 	if err != nil {
 		log.Printf("ui: %s失败: %v", action, err)
-		s.notice = action + "失败：" + briefReason(err)
+		s.notice = action + "失败：" + s.briefReason(err)
 		s.refresh()
 		return
 	}
@@ -779,7 +779,7 @@ func (s *Shell) applyCreatePlaylist(title string, err error) {
 	s.libraryBusy = false
 	if err != nil {
 		log.Printf("ui: 新建歌单失败: %v", err)
-		s.notice = "新建歌单失败：" + briefReason(err)
+		s.notice = "新建歌单失败：" + s.briefReason(err)
 		s.refresh()
 		return
 	}

@@ -224,7 +224,7 @@ func (s *Shell) copySongInfo(row SearchRow) {
 		return
 	}
 	if err := s.deps.CopyText(text); err != nil {
-		s.notice = "复制失败：" + briefReason(err)
+		s.notice = "复制失败：" + s.briefReason(err)
 		s.refresh()
 		return
 	}
@@ -283,7 +283,7 @@ func (s *Shell) addSongToPlaylist(cloudListID uint64, title string, song domain.
 		s.update(func() {
 			if err != nil {
 				log.Printf("ui: 加入歌单失败: %v", err)
-				s.notice = "加入「" + title + "」失败：" + briefReason(err)
+				s.notice = "加入「" + title + "」失败：" + s.briefReason(err)
 			} else {
 				s.notice = "已加入「" + title + "」"
 			}

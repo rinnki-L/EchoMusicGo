@@ -549,6 +549,16 @@ type ShellDeps struct {
 	LoadVolume func() (float64, error)
 	SaveVolume func(volume float64) error
 
+	// LoadUserAgreement / SaveUserAgreement 读写「用户协议已同意」标记（首次
+	// 启动弹协议对话框，同意后持久化）。nil 时不弹、视为已同意。
+	LoadUserAgreement func() (bool, error)
+	SaveUserAgreement func(bool) error
+
+	// LoadLayout / SaveLayout 读写播放栏/侧栏布局自定义（顺序、隐藏、折叠）。
+	// nil 时用缺省布局，改动只在本次运行生效。
+	LoadLayout func() (UILayoutPrefs, error)
+	SaveLayout func(UILayoutPrefs) error
+
 	// LoadPlayMode / SavePlayMode 读写播放模式偏好（sequence/loop/single/shuffle）。
 	// nil 时按顺序播放，切模式只在本次运行生效。
 	LoadPlayMode func() (string, error)
@@ -956,6 +966,28 @@ func NewShell(deps ShellDeps) *Shell {
 			}
 		} else {
 			log.Printf("ui: 读取音量偏好失败: %v", err)
+		}
+	}
+	// 用户协议：默认视为已同意（未接线或读取失败时不挡启动）；只有明确读到
+	// 未同意才在首帧弹出协议对话框（对齐上游 UserAgreementDialog）。
+	s.agreementAccepted = true
+	if deps.LoadUserAgreement != nil {
+		if accepted, err := deps.LoadUserAgreement(); err == nil {
+			s.agreementAccepted = accepted
+			if !accepted {
+				s.agreementOpen = true
+			}
+		} else {
+			log.Printf("ui: 读取用户协议标记失败: %v", err)
+		}
+	}
+	// 布局自定义：先落缺省，读到持久化再覆盖（缺省即旧界面）。
+	s.applyLayoutPrefs(UILayoutPrefs{})
+	if deps.LoadLayout != nil {
+		if lp, err := deps.LoadLayout(); err == nil {
+			s.applyLayoutPrefs(lp)
+		} else {
+			log.Printf("ui: 读取布局偏好失败: %v", err)
 		}
 	}
 	if deps.Queue != nil {

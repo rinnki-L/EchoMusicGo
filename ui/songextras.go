@@ -144,7 +144,7 @@ func (s *Shell) applySongQuality(gen uint64, v *SongQualityView, err error) {
 	if err != nil {
 		log.Printf("ui: 音质权限加载失败: %v", err)
 		s.xQualityState = stateError
-		s.xQualityErr = briefReason(err)
+		s.xQualityErr = s.briefReason(err)
 		return
 	}
 	s.xQuality = v
@@ -162,7 +162,7 @@ func (s *Shell) applySongClimax(gen uint64, v *SongClimaxView, err error) {
 	if err != nil {
 		log.Printf("ui: 高潮段加载失败: %v", err)
 		s.xClimaxState = stateError
-		s.xClimaxErr = briefReason(err)
+		s.xClimaxErr = s.briefReason(err)
 		return
 	}
 	if v == nil || v.EndMS <= v.StartMS {
@@ -183,7 +183,7 @@ func (s *Shell) applySongRankingDetail(gen uint64, v *SongRankingDetailView, err
 	if err != nil {
 		log.Printf("ui: 上榜详情加载失败: %v", err)
 		s.xRankingState = stateError
-		s.xRankingErr = briefReason(err)
+		s.xRankingErr = s.briefReason(err)
 		return
 	}
 	s.xRanking = v
@@ -201,7 +201,7 @@ func (s *Shell) applyArtistImages(gen uint64, imgs []string, err error) {
 	if err != nil {
 		log.Printf("ui: 歌手图片加载失败: %v", err)
 		s.xImagesState = stateError
-		s.xImagesErr = briefReason(err)
+		s.xImagesErr = s.briefReason(err)
 		return
 	}
 	s.xSongImages = imgs

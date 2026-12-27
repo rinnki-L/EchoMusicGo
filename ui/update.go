@@ -95,7 +95,7 @@ func (s *Shell) setAutoUpdate(on bool) {
 	if err := s.deps.SetAutoUpdate(on); err != nil {
 		log.Printf("ui: 保存自动检查更新失败: %v", err)
 		s.autoUpdate = !on
-		s.notice = "保存「自动检查更新」失败：" + briefReason(err)
+		s.notice = "保存「自动检查更新」失败：" + s.briefReason(err)
 		return
 	}
 	if on {
@@ -113,7 +113,7 @@ func (s *Shell) setAutoDownload(on bool) {
 	if err := s.deps.SetAutoDownload(on); err != nil {
 		log.Printf("ui: 保存自动下载更新失败: %v", err)
 		s.autoDownload = !on
-		s.notice = "保存「自动下载并安装」失败：" + briefReason(err)
+		s.notice = "保存「自动下载并安装」失败：" + s.briefReason(err)
 		return
 	}
 	if on {

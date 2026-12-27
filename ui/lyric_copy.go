@@ -97,7 +97,7 @@ func (s *Shell) copyText(text, label string) {
 		return
 	}
 	if err := copyFn(text); err != nil {
-		s.notice = "复制失败：" + briefReason(err)
+		s.notice = "复制失败：" + s.briefReason(err)
 		return
 	}
 	s.notice = "已复制" + label

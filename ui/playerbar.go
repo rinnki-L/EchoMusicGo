@@ -89,55 +89,18 @@ func (s *Shell) playerBar(c *ui.Context) {
 			})
 		})
 
-		// ---- 右段：模式 / 队列 / 歌词 / 资料（36 按钮）+ 音量 ----
+		// ---- 右段：可选动作按布局顺序排列 + 固定指示器 + 音量 ----
 		ui.Column(c).Width(sideW).Gap(1).Justify(ui.Center).Children(func() {
 			ui.Row(c).FillWidth().Justify(ui.End).AlignItems(ui.Center).Gap(4).Children(func() {
-				mode := s.currentPlayMode()
-				modeLabel := "播放模式：" + playModeLabel(mode)
-				if playerIconButton(c, playModeIcon(mode), modeLabel, playModeLabel(mode)+"（点击切换）").Clicked() {
-					s.cyclePlayMode()
-				}
-				queueLen := 0
-				if s.queue != nil {
-					queueLen = s.queue.Len()
-				}
-				queueLabel := fmt.Sprintf("队列 (%d)", queueLen)
-				if playerIconButton(c, iconQueue, queueLabel, fmt.Sprintf("播放队列 (%d)", queueLen)).Clicked() {
-					s.queueOpen = !s.queueOpen
-				}
-				if s.deps.Cast != nil {
-					s.castBarButton(c)
-				}
-				if playerIconButton(c, iconLyrics, "歌词", "显示歌词").Clicked() {
-					s.toggleLyrics()
-				}
-				if s.deps.ToggleMini != nil {
-					if playerIconButton(c, iconPictureInPicture, "迷你播放器", "打开迷你播放器").Clicked() {
-						s.deps.ToggleMini()
+				// 可重排/隐藏的动作（顺序见 layout_prefs.go）；未知 id 在
+				// playerBarAction 里被忽略，缺省布局即旧界面。
+				for _, id := range s.playerBarOrderNow() {
+					if s.playerBarHidden[id] {
+						continue
 					}
+					s.playerBarAction(c, id)
 				}
-				if s.deps.ToggleDesktopLyrics != nil {
-					if playerIconButton(c, iconLyrics, "桌面歌词", "打开桌面歌词").Clicked() {
-						s.deps.ToggleDesktopLyrics()
-					}
-				}
-				if playerIconButton(c, iconNote, "播放页", "打开 Now Playing").Clicked() {
-					s.toggleNowPlaying()
-				}
-				if playerIconButton(c, iconInfo, "资料", "歌曲资料").Clicked() {
-					if s.hasPlaying {
-						s.openSongInfo(s.nowPlaying)
-					} else {
-						s.notice = "先在搜索或歌单里播放一首歌，再看歌曲资料"
-					}
-				}
-				// 插件贡献的播放栏小组件（无声明的插件时整块不渲染，默认界面不变）。
-				for i := 0; i < len(s.pluginWidgets) && i < 3; i++ {
-					w := s.pluginWidgets[i]
-					if playerIconButton(c, iconSparkles, w.Label, "插件："+w.PluginName+" · "+w.Label).Clicked() {
-						s.clickPluginWidget(w)
-					}
-				}
+				// sleep/speed 指示器与「更多」不参与重排，固定在末尾。
 				s.sleepTimerBarIndicator(c)
 				s.speedBarIndicator(c)
 				if playerIconButton(c, iconMore, "更多", "倍速 / A-B 循环 / 定时关闭").Clicked() {
@@ -146,8 +109,12 @@ func (s *Shell) playerBar(c *ui.Context) {
 			})
 
 			ui.Row(c).FillWidth().Gap(6).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconVolume).Size(14, 14).TextColor(t.TextMuted)
-				vol := ui.Slider(c, &s.volume, 0, 1).Grow(1).MaxWidth(120)
+				volColor := t.TextMuted
+				if s.volume > 1 {
+					volColor = t.Warning // >100% 是软件增益，给一个安静的警示色（对齐上游 boost mark）
+				}
+				ui.Icon(c, iconVolume).Size(14, 14).TextColor(volColor)
+				vol := ui.Slider(c, &s.volume, 0, volumeMax).Grow(1).MaxWidth(120)
 				if vol.Changed() {
 					s.volume = clampUnit(s.volume)
 					if s.player != nil {
@@ -203,6 +170,68 @@ func playerIconButton(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element
 	return b.Children(func() {
 		ui.Icon(c, icon).Size(20, 20).TextColor(color)
 	})
+}
+
+// playerBarAction 按 id 画一个播放栏右侧动作按钮；未知 id 或所需依赖缺失时
+// 不画（保持默认界面对「未接线」的宽容）。顺序与显隐由 layout_prefs 决定。
+func (s *Shell) playerBarAction(c *ui.Context, id string) {
+	switch id {
+	case "mode":
+		mode := s.currentPlayMode()
+		modeLabel := "播放模式：" + playModeLabel(mode)
+		if playerIconButton(c, playModeIcon(mode), modeLabel, playModeLabel(mode)+"（点击切换）").Clicked() {
+			s.cyclePlayMode()
+		}
+	case "queue":
+		queueLen := 0
+		if s.queue != nil {
+			queueLen = s.queue.Len()
+		}
+		queueLabel := fmt.Sprintf("队列 (%d)", queueLen)
+		if playerIconButton(c, iconQueue, queueLabel, fmt.Sprintf("播放队列 (%d)", queueLen)).Clicked() {
+			s.queueOpen = !s.queueOpen
+		}
+	case "cast":
+		if s.deps.Cast != nil {
+			s.castBarButton(c)
+		}
+	case "lyrics":
+		if playerIconButton(c, iconLyrics, "歌词", "显示歌词").Clicked() {
+			s.toggleLyrics()
+		}
+	case "mini":
+		if s.deps.ToggleMini != nil {
+			if playerIconButton(c, iconPictureInPicture, "迷你播放器", "打开迷你播放器").Clicked() {
+				s.deps.ToggleMini()
+			}
+		}
+	case "desktoplyric":
+		if s.deps.ToggleDesktopLyrics != nil {
+			if playerIconButton(c, iconLyrics, "桌面歌词", "打开桌面歌词").Clicked() {
+				s.deps.ToggleDesktopLyrics()
+			}
+		}
+	case "nowplaying":
+		if playerIconButton(c, iconNote, "播放页", "打开 Now Playing").Clicked() {
+			s.toggleNowPlaying()
+		}
+	case "info":
+		if playerIconButton(c, iconInfo, "资料", "歌曲资料").Clicked() {
+			if s.hasPlaying {
+				s.openSongInfo(s.nowPlaying)
+			} else {
+				s.notice = "先在搜索或歌单里播放一首歌，再看歌曲资料"
+			}
+		}
+	case "plugins":
+		// 插件贡献的播放栏小组件（无声明时整块不渲染，默认界面不变）。
+		for i := 0; i < len(s.pluginWidgets) && i < 3; i++ {
+			w := s.pluginWidgets[i]
+			if playerIconButton(c, iconSparkles, w.Label, "插件："+w.PluginName+" · "+w.Label).Clicked() {
+				s.clickPluginWidget(w)
+			}
+		}
+	}
 }
 
 func clampF(v, lo, hi float64) float64 {

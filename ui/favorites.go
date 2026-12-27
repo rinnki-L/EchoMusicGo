@@ -83,7 +83,7 @@ func (s *Shell) applyFavorites(gen uint64, songs []domain.SearchSong, err error)
 	if err != nil {
 		log.Printf("ui: 我喜爱的音乐加载失败: %v", err)
 		s.favState = stateError
-		s.favErr = briefReason(err)
+		s.favErr = s.briefReason(err)
 		return
 	}
 	if len(songs) == 0 {
@@ -127,7 +127,7 @@ func (s *Shell) applyFavoritesFollowing(gen uint64, rows []FollowUserRow, err er
 	if err != nil {
 		log.Printf("ui: 关注列表加载失败: %v", err)
 		s.favFollowState = stateError
-		s.favFollowErr = briefReason(err)
+		s.favFollowErr = s.briefReason(err)
 		return
 	}
 	singers := make([]FollowUserRow, 0, len(rows))
@@ -196,7 +196,7 @@ func (s *Shell) applyFavoritesVideos(gen uint64, page uint32, res *domain.Page[F
 	if err != nil {
 		log.Printf("ui: 收藏视频加载失败: %v", err)
 		s.favVideoState = stateError
-		s.favVideoErr = briefReason(err)
+		s.favVideoErr = s.briefReason(err)
 		s.favVideos = nil
 		return
 	}

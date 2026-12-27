@@ -34,14 +34,16 @@ type shellSearch struct {
 	searchLoadingMore bool
 	searchMoreGen     uint64
 
-	// 搜索页结果页签：searchTab 是当前选中（0 歌曲 … 5 MV）。五个非歌曲页签
+	// 搜索页结果页签：searchTab 是当前选中（0 歌曲 … 6 用户）。各非歌曲页签
 	// 各有一份独立分页状态（searchTab[T]），切换页签 / 改关键词互不串结果。
+	// 用户页签没有上游端点，userSearch 只承载「暂不支持」状态。
 	searchTab      int
 	albumSearch    searchTab[domain.AlbumSummary]
 	artistSearch   searchTab[domain.ArtistSummary]
 	playlistSearch searchTab[domain.PlaylistSummary]
 	lyricSearch    searchTab[domain.LyricHit]
 	mvSearch       searchTab[domain.MvSummary]
+	userSearch     searchTab[struct{}]
 
 	// 热搜
 	hotGroups []domain.HotSearchGroup
@@ -650,6 +652,13 @@ type shellSidebar struct {
 	// side_custom.go 的 mineCollapsed / savedCollapsed）。
 	mineCollapsed  bool
 	savedCollapsed bool
+
+	// 布局自定义（见 layout_prefs.go）：播放栏右侧控件顺序/隐藏、侧栏分组
+	// 顺序与主导航折叠。启动时由 LoadLayout 覆盖缺省。
+	playerBarOrder      []string
+	playerBarHidden     map[string]bool
+	sidebarGroupOrder   []string
+	sidebarNavCollapsed bool
 }
 
 // shellCommand 收纳 Shell 中「Ctrl+K 命令面板。」领域的字段（匿名嵌入，s.field 访问不变）。
@@ -721,6 +730,15 @@ type shellLogin struct {
 	loggedIn  bool
 	nickname  string
 	avatarURL string
+
+	// 用户协议：agreementAccepted 是持久化标记的界面副本；agreementOpen 控制
+	// 首帧协议对话框。authExpiredOpen 控制「登录已过期」引导框；
+	// authExpiredDismissed 让用户「稍后再说」后不再被后续错误反复弹窗，
+	// 直到重新登录 / 退出登录时复位。
+	agreementAccepted    bool
+	agreementOpen        bool
+	authExpiredOpen      bool
+	authExpiredDismissed bool
 
 	loginOpen   bool
 	login       loginState

@@ -126,7 +126,7 @@ func (s *Shell) applyLyrics(gen uint64, song domain.SearchSong, doc *LyricDoc, e
 	if err != nil {
 		log.Printf("ui: 歌词加载失败: %v", err)
 		s.lyricsState = stateError
-		s.lyricsErr = "歌词加载失败：" + briefReason(err)
+		s.lyricsErr = "歌词加载失败：" + s.briefReason(err)
 		return
 	}
 	if doc == nil || len(doc.Lines) == 0 {

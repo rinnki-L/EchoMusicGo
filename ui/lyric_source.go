@@ -87,7 +87,7 @@ func (s *Shell) applyLyricCandidates(gen uint64, song domain.SearchSong, cands [
 	if err != nil {
 		log.Printf("ui: 歌词候选加载失败: %v", err)
 		s.lyricCandState = stateError
-		s.lyricCandErr = "歌词候选加载失败：" + briefReason(err)
+		s.lyricCandErr = "歌词候选加载失败：" + s.briefReason(err)
 		return
 	}
 	s.lyricCands = cands
@@ -161,7 +161,7 @@ func (s *Shell) applyLyricPreview(gen uint64, doc *LyricDoc, err error) {
 	if err != nil {
 		log.Printf("ui: 歌词预览失败: %v", err)
 		s.lyricPreviewState = stateError
-		s.lyricPreviewErr = briefReason(err)
+		s.lyricPreviewErr = s.briefReason(err)
 		return
 	}
 	if doc == nil || len(doc.Lines) == 0 {
@@ -218,7 +218,7 @@ func (s *Shell) adjustLyricOffset(deltaMS int64) {
 	if save := s.deps.SaveLyricOffset; save != nil {
 		if err := save(s.nowPlaying.ID, s.lyricOffset); err != nil {
 			log.Printf("ui: 保存歌词偏移失败: %v", err)
-			s.notice = "保存歌词偏移失败：" + briefReason(err)
+			s.notice = "保存歌词偏移失败：" + s.briefReason(err)
 		}
 	}
 	s.rebuildLyricDoc()

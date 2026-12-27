@@ -113,7 +113,7 @@ func (s *Shell) miniView(c *ui.Context) {
 		// 音量行：拖动立即生效，松手保存（与设置页/播放栏同一链路）。
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconVolume).Size(14, 14).TextColor(t.TextMuted)
-			vol := ui.Slider(c, &s.volume, 0, 1).Grow(1).Label("音量")
+			vol := ui.Slider(c, &s.volume, 0, volumeMax).Grow(1).Label("音量")
 			if vol.Changed() {
 				s.volume = clampUnit(s.volume)
 				if s.player != nil {

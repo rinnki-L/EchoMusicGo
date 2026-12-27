@@ -111,7 +111,7 @@ func (s *Shell) applySongInfo(gen uint64, info *SongInfo, err error) {
 	if err != nil {
 		log.Printf("ui: 歌曲资料加载失败: %v", err)
 		s.songInfoState = stateError
-		s.songInfoErr = briefReason(err)
+		s.songInfoErr = s.briefReason(err)
 		return
 	}
 	s.songInfo = info

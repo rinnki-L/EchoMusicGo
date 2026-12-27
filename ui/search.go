@@ -76,7 +76,7 @@ func (s *Shell) applyDefaultSearch(gen uint64, words *DefaultSearchWords, err er
 		// 默认词只是入口提示，失败不挡搜索：留一句原因即可。
 		log.Printf("ui: 默认搜索词加载失败: %v", err)
 		s.searchDefaultState = stateError
-		s.searchDefaultErr = briefReason(err)
+		s.searchDefaultErr = s.briefReason(err)
 		return
 	}
 	if words == nil || len(words.Words) == 0 {
@@ -159,7 +159,7 @@ func (s *Shell) applyHotSearches(gen uint64, groups []domain.HotSearchGroup, err
 		// 热搜失败不影响搜索：只隐藏该区块并留一句提示。
 		log.Printf("ui: 热搜加载失败: %v", err)
 		s.hotState = stateError
-		s.hotErr = briefReason(err)
+		s.hotErr = s.briefReason(err)
 		return
 	}
 	if len(groups) == 0 {
@@ -197,7 +197,7 @@ func (s *Shell) applySearchHistory(gen uint64, terms []string, err error) {
 	if err != nil {
 		log.Printf("ui: 搜索历史读取失败: %v", err)
 		s.historyState = stateError
-		s.historyErr = briefReason(err)
+		s.historyErr = s.briefReason(err)
 		return
 	}
 	s.history = terms
@@ -219,7 +219,7 @@ func (s *Shell) clearSearchHistory() {
 	if err := s.deps.ClearSearchHistory(); err != nil {
 		log.Printf("ui: 清空搜索历史失败: %v", err)
 		s.historyState = stateError
-		s.historyErr = briefReason(err)
+		s.historyErr = s.briefReason(err)
 		return
 	}
 	s.historyGen++ // 作废在途读取，避免清空后被旧结果填回
@@ -316,7 +316,7 @@ func (s *Shell) applySuggest(gen uint64, words []string, err error) {
 	if err != nil {
 		log.Printf("ui: 联想加载失败: %v", err)
 		s.suggestState = stateError
-		s.suggestErr = briefReason(err)
+		s.suggestErr = s.briefReason(err)
 		return
 	}
 	if len(words) == 0 {

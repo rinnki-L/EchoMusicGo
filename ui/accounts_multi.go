@@ -52,7 +52,7 @@ func (s *Shell) applyAccounts(gen uint64, list []AccountRow, err error) {
 		log.Printf("ui: 账号列表加载失败: %v", err)
 		s.accounts = nil
 		s.accountsState = stateError
-		s.accountsErr = briefReason(err)
+		s.accountsErr = s.briefReason(err)
 		return
 	}
 	s.accounts = list
@@ -78,7 +78,7 @@ func (s *Shell) switchAccount(userID uint64) {
 			s.accountsBusy = false
 			if err != nil {
 				log.Printf("ui: 切换账号失败: %v", err)
-				s.notice = "切换账号失败：" + briefReason(err)
+				s.notice = "切换账号失败：" + s.briefReason(err)
 				s.refresh()
 				return
 			}
@@ -118,7 +118,7 @@ func (s *Shell) confirmDeleteAccount(userID uint64) {
 			s.accountsBusy = false
 			if err != nil {
 				log.Printf("ui: 删除账号失败: %v", err)
-				s.notice = "删除账号失败：" + briefReason(err)
+				s.notice = "删除账号失败：" + s.briefReason(err)
 				s.refresh()
 				return
 			}

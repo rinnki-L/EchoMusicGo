@@ -75,7 +75,7 @@ func (s *Shell) applyHomeRecommendations(gen uint64, songs []domain.SearchSong, 
 	if err != nil {
 		log.Printf("ui: 为你推荐加载失败: %v", err)
 		s.homeState = stateError
-		s.homeErr = briefReason(err)
+		s.homeErr = s.briefReason(err)
 		return
 	}
 	seen := make(map[string]struct{}, len(songs))
@@ -118,7 +118,7 @@ func (s *Shell) applyMoreHomeRecommendations(gen uint64, songs []domain.SearchSo
 	if err != nil {
 		log.Printf("ui: 为你推荐加载失败: %v", err)
 		// 追加失败保留已有行，只给一行提示（与上游 append 失败清 loadingMore 一致）。
-		s.homeNote = "换一批失败：" + briefReason(err) + "。稍后再试"
+		s.homeNote = "换一批失败：" + s.briefReason(err) + "。稍后再试"
 		return
 	}
 	if s.homeSeen == nil {
@@ -176,7 +176,7 @@ func (s *Shell) applyStyleRecommendations(gen uint64, page *StylePage, err error
 	if err != nil {
 		log.Printf("ui: 风格推荐加载失败: %v", err)
 		s.styleState = stateError
-		s.styleErr = briefReason(err)
+		s.styleErr = s.briefReason(err)
 		return
 	}
 	if page != nil {
@@ -267,7 +267,7 @@ func (s *Shell) applyEditorPlaylists(gen uint64, cards []playlistcard.PlaylistCa
 	if err != nil {
 		log.Printf("ui: 编辑精选加载失败: %v", err)
 		s.editorState = stateError
-		s.editorErr = briefReason(err)
+		s.editorErr = s.briefReason(err)
 		return
 	}
 	if len(cards) == 0 {
