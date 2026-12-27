@@ -58,12 +58,21 @@ type Source struct {
 // err 只进日志，不上抛到 UI。
 type NextFunc func(ctx context.Context) (Source, bool, error)
 
+// maxPlaybackSpeed 是倍速上限，与 MyGo audio.Player.SetSpeed 的钳制值一致
+// （audio.go:434）。UI 只暴露到 5x，但内核能力到 16x，这里不擅自压低。
+const maxPlaybackSpeed = 16
+
 // Player 持有 MyGo audio.Player 与当前 source。切歌时 Close 旧的，避免泄漏。
 type Player struct {
 	mu     sync.Mutex
 	inner  *mygoaudio.Player
 	source Source
 	volume float64
+
+	// speed 是播放倍速（1=原速）；preservesPitch 为真时变速保持音高。
+	// 两者都与音量一样在 adoptInner 时重应用到新音源（切歌不丢）。
+	speed          float64
+	preservesPitch bool
 
 	// 自动续播：next 由 SetNext 注入；advancing 防 OnEnd 重入；
 	// gen 每次成功切歌递增，用于丢弃过期的结束回调与在途续播。
@@ -91,7 +100,7 @@ type Player struct {
 
 // New 返回一个未打开音源的 Player。
 func New() *Player {
-	p := &Player{volume: 1}
+	p := &Player{volume: 1, speed: 1}
 	p.startPlayback = p.Play
 	return p
 }
@@ -303,9 +312,19 @@ func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, src Source
 		p.endInner = inner
 	}
 	v := p.volume
+	speed := p.speed
+	pitch := p.preservesPitch
 	p.mu.Unlock()
 
 	inner.SetVolume(v)
+	// 倍速/保调与音量一样随切歌重应用：新音源默认 1x/不保调，不重设会丢。
+	// speed<=0 只可能出现在零值构造（正常经 New 为 1），此时交给 MyGo 忽略。
+	if speed > 0 {
+		inner.SetSpeed(speed)
+	}
+	if pitch {
+		inner.SetPreservesPitch(true)
+	}
 	if old != nil {
 		old.Close()
 	}
@@ -643,6 +662,51 @@ func (p *Player) Volume() float64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.volume
+}
+
+// SetSpeed 设置播放倍速（1=原速）。无效值（<=0 或 Inf）忽略，上限
+// maxPlaybackSpeed 与 MyGo 一致；是否保持音高交给 SetPreservesPitch。
+// 变化立即作用于当前音源，并在切歌（adoptInner）时重新应用。
+func (p *Player) SetSpeed(v float64) {
+	if !(v > 0) || math.IsInf(v, 0) {
+		return
+	}
+	if v > maxPlaybackSpeed {
+		v = maxPlaybackSpeed
+	}
+	p.mu.Lock()
+	p.speed = v
+	inner := p.inner
+	p.mu.Unlock()
+	if inner != nil {
+		inner.SetSpeed(v)
+	}
+}
+
+// Speed 返回当前倍速（默认 1）。
+func (p *Player) Speed() float64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.speed
+}
+
+// SetPreservesPitch 设置变速时是否保持音高（默认 false，与 MyGo/HTML 一致：
+// false 变速变调，true 时间伸缩保调）。变化立即作用于当前音源并在切歌时重应用。
+func (p *Player) SetPreservesPitch(on bool) {
+	p.mu.Lock()
+	p.preservesPitch = on
+	inner := p.inner
+	p.mu.Unlock()
+	if inner != nil {
+		inner.SetPreservesPitch(on)
+	}
+}
+
+// PreservesPitch 报告变速是否保持音高。
+func (p *Player) PreservesPitch() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.preservesPitch
 }
 
 func (p *Player) Seek(t time.Duration) {
