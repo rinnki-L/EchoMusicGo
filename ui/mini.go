@@ -90,7 +90,7 @@ func (s *Shell) miniView(c *ui.Context) {
 				if iconButton(c, iconPrev, "上一首", "上一首").Clicked() {
 					s.prevSong()
 				}
-				if accentPlayButton(c, s.player != nil && s.player.Playing(), 32).Clicked() {
+				if accentPlayButton(c, s.player != nil && s.player.Playing(), 32, s.lang()).Clicked() {
 					s.togglePlay()
 				}
 				if iconButton(c, iconNext, "下一首", "下一首").Clicked() {

@@ -89,7 +89,7 @@ func (s *Shell) npAnalysisPane(c *ui.Context, pos time.Duration, accent ui.Color
 			if iconButtonColor(c, iconPrev, "上一首", "上一首", white.Alpha(0.85)).Clicked() {
 				s.prevSong()
 			}
-			if accentPlayButton(c, pl.Playing(), icon*1.15).Clicked() {
+			if accentPlayButton(c, pl.Playing(), icon*1.15, s.lang()).Clicked() {
 				s.togglePlay()
 			}
 			if iconButtonColor(c, iconNext, "下一首", "下一首", white.Alpha(0.85)).Clicked() {

@@ -240,7 +240,7 @@ func (s *Shell) purchasedPage(c *ui.Context) {
 				return
 			}
 			if p.purTab == 0 && p.purSongState == stateLoaded && len(p.purSongRows) > 0 {
-				if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
+				if pillButton(c, iconPlay, s.tr("播放全部"), t.Accent, t.AccentText).Clicked() {
 					s.playRows(p.purSongRows, 0)
 				}
 				if !s.selectionActiveFor(selectionScopePurchased) {

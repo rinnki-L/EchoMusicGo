@@ -15,17 +15,27 @@ import "github.com/egoist/mygo/ui"
 type settingsKit struct {
 	t    *ui.Theme
 	rows int
+	// tr 是当前界面语言的翻译函数；nil 时原样显示中文。
+	tr func(string) string
 }
 
 // newSettingsKit 开始一页设置。每组自己重置行序号（分隔线只画在组内的
 // 第二行起）。
 func (s *Shell) settingsKit(c *ui.Context) *settingsKit {
-	return &settingsKit{t: c.Theme()}
+	return &settingsKit{t: c.Theme(), tr: s.tr}
+}
+
+// local 翻译设置页文案；未收录的键回退中文。
+func (k *settingsKit) local(text string) string {
+	if k.tr == nil {
+		return text
+	}
+	return k.tr(text)
 }
 
 // group 是带标题的设置卡片。标题 12.5/600 muted，卡片 20 圆角 + hairline。
 func (k *settingsKit) group(c *ui.Context, title string, rows func()) {
-	ui.Text(c, title).FontSize(12.5).FontWeight(600).
+	ui.Text(c, k.local(title)).FontSize(12.5).FontWeight(600).
 		TextColor(k.t.TextMuted).Margin(18, 0, 8, 16)
 	card := ui.Column(c).FillWidth().Background(k.t.Surface).
 		Radius(PaneRadius).Border(0.5, k.t.Border)
@@ -73,9 +83,9 @@ func (k *settingsKit) rowOfWrap(c *ui.Context, label, desc string, subRow, wrap 
 	})
 	row.Children(func() {
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Text(c, label).FontSize(14).FontWeight(500).Shrink(1).MinWidth(0)
+			ui.Text(c, k.local(label)).FontSize(14).FontWeight(500).Shrink(1).MinWidth(0)
 			if desc != "" {
-				ui.Text(c, desc).FontSize(12.5).TextColor(k.t.TextMuted).LineHeight(1.4)
+				ui.Text(c, k.local(desc)).FontSize(12.5).TextColor(k.t.TextMuted).LineHeight(1.4)
 			}
 		})
 		controls := ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0)
@@ -94,7 +104,11 @@ func settingSwitch(c *ui.Context, on *bool) ui.Element {
 
 // settingPick 是几个短选项共用的分段控件（Cloudy 只有这一个分段控件）。
 func (k *settingsKit) pick(c *ui.Context, name string, selected *int, labels ...string) bool {
-	return cloudySegmentedNamed(c, name, selected, labels...)
+	localized := make([]string, len(labels))
+	for i, label := range labels {
+		localized[i] = k.local(label)
+	}
+	return cloudySegmentedNamed(c, k.local(name), selected, localized...)
 }
 
 // settingChoose 是「值 + ⌄」：点按打开一个选择（动作由调用方给出）。

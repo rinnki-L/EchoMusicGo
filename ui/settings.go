@@ -83,7 +83,7 @@ func (s *Shell) chooseQuality(q string) {
 
 func (s *Shell) settingsPage(c *ui.Context) {
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		cloudyHeadingActions(c, "设置", "音质、音量、歌词与外观")
+		cloudyHeadingActions(c, s.tr("设置"), s.tr("音质、音量、歌词与外观"))
 		pageScroll(c, 4, func() {
 			k := s.settingsKit(c)
 			// 外观 → 播放 → 歌词 → 窗口 → 关于，按 Cloudy 设置分类排列。
@@ -133,6 +133,10 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			s.normalizationSection(c, k)
 			// 音频输出设备只读说明（后端不支持选择）追加在最末。
 			s.audioOutputSection(c, k)
+			// W4：主题中心 / 自定义背景与语言切换追加在最末，避免推动
+			// 既有设置项改变测试点击坐标。
+			s.themeCenterSection(c, k)
+			s.languageSection(c, k)
 		})
 	})
 }

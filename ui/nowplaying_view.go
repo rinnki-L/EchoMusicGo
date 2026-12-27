@@ -186,7 +186,7 @@ func (s *Shell) npFlyLayer(c *ui.Context, x, y, ww, hh, w, h, k float32,
 			})
 
 		play := npLerpRect(g.playS, g.playE, k)
-		accentPlayButton(c, s.npPlaying(), play.W).
+		accentPlayButton(c, s.npPlaying(), play.W, s.lang()).
 			Absolute().Left(play.X - x).Top(play.Y - y).Opacity(flyK)
 	})
 }

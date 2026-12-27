@@ -219,7 +219,7 @@ func (s *Shell) playlistPage(c *ui.Context) {
 func (s *Shell) playlistDetailHeader(c *ui.Context, t *ui.Theme, row PlaylistRow, kind, title, meta string) {
 	s.detailPageHeader(c, t, row.CoverURL, kind, title, meta, func() {
 		if s.detailState == stateLoaded && len(s.detailTracks) > 0 {
-			if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
+			if pillButton(c, iconPlay, s.tr("播放全部"), t.Accent, t.AccentText).Clicked() {
 				s.playRows(s.detailTracks, 0)
 			}
 		}

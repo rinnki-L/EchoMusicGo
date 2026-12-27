@@ -37,7 +37,7 @@ func (s *Shell) playerMoreMenu(c *ui.Context) {
 		panel := ui.Column(c).Absolute().Right(20).Bottom(104).Width(width).
 			Padding(14).Gap(10)
 		s.pane(panel, CardRadius, false).Children(func() {
-			ui.Text(c, "播放设置").FontSize(13).FontWeight(700).TextColor(ink.text)
+			ui.Text(c, s.tr("播放设置")).FontSize(13).FontWeight(700).TextColor(ink.text)
 			s.playerMoreSpeed(c, ink) // 播放速度（Task 6）
 			s.playerMoreLoop(c, ink)  // A-B 循环（Task 2）
 			s.playerMoreSleep(c, ink) // 定时关闭（Task 5）
@@ -67,7 +67,7 @@ func (s *Shell) menuRowButton(c *ui.Context, label string, ink paneInk, do func(
 
 // playerMoreLoop 是 A-B 循环区块：设 A / 设 B / 清除 + 当前区间显示。
 func (s *Shell) playerMoreLoop(c *ui.Context, ink paneInk) {
-	menuSectionTitle(c, "A-B 循环", ink)
+	menuSectionTitle(c, s.tr("A-B 循环"), ink)
 
 	appliedA, appliedB, applied := time.Duration(0), time.Duration(0), false
 	if lp, ok := s.player.(interface {
@@ -77,7 +77,7 @@ func (s *Shell) playerMoreLoop(c *ui.Context, ink paneInk) {
 	}
 
 	// 状态行
-	status := "未设置"
+	status := s.tr("未设置")
 	if applied {
 		status = formatClock(appliedA) + " – " + formatClock(appliedB)
 	} else if s.loopHasA {
@@ -86,7 +86,7 @@ func (s *Shell) playerMoreLoop(c *ui.Context, ink paneInk) {
 	ui.Text(c, status).FontSize(12).TextColor(ink.muted)
 
 	ui.Row(c).FillWidth().Gap(8).Children(func() {
-		s.menuRowButton(c, "设 A（当前）", ink, func() {
+		s.menuRowButton(c, s.tr("设 A（当前）"), ink, func() {
 			pos := s.playerPosition()
 			s.loopHasA, s.loopA = true, pos
 			if s.loopHasB {
@@ -94,7 +94,7 @@ func (s *Shell) playerMoreLoop(c *ui.Context, ink paneInk) {
 			}
 			s.refresh()
 		})
-		s.menuRowButton(c, "设 B（当前）", ink, func() {
+		s.menuRowButton(c, s.tr("设 B（当前）"), ink, func() {
 			pos := s.playerPosition()
 			s.loopHasB, s.loopB = true, pos
 			if s.loopHasA {
@@ -104,7 +104,7 @@ func (s *Shell) playerMoreLoop(c *ui.Context, ink paneInk) {
 		})
 	})
 	if applied {
-		s.menuRowButton(c, "清除 A-B", ink, func() {
+		s.menuRowButton(c, s.tr("清除 A-B"), ink, func() {
 			s.clearLoopRange()
 			s.refresh()
 		})

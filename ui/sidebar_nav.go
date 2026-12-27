@@ -37,13 +37,13 @@ func (s *Shell) sidebarTopItems(c *ui.Context, t *ui.Theme) {
 	}
 	for _, item := range items {
 		entry := item
-		s.sidebarNavRow(c, t, navIcon(entry.p), entry.label, s.page == entry.p, func() {
+		s.sidebarNavRow(c, t, navIcon(entry.p), s.tr(entry.label), s.page == entry.p, func() {
 			s.navigate(entry.p)
 		})
 	}
 	// 搜索提交后动态出现「搜索结果」，点它回到上次搜索结果。
 	if strings.TrimSpace(s.searchKeyword) != "" {
-		s.sidebarNavRow(c, t, iconSearch, "搜索结果", s.page == pageSearch, func() {
+		s.sidebarNavRow(c, t, iconSearch, s.tr("搜索结果"), s.page == pageSearch, func() {
 			s.openLastSearch()
 		})
 	}
@@ -127,12 +127,12 @@ func (s *Shell) sidebarGroups(c *ui.Context, t *ui.Theme) {
 		case "mine":
 			if s.loggedIn && s.deps.MyPlaylists != nil {
 				owned, _ := s.splitPlaylists()
-				s.sidebarGroup(c, t, "我的歌单", owned, &s.mineCollapsed, true)
+				s.sidebarGroup(c, t, s.tr("我的歌单"), owned, &s.mineCollapsed, true)
 			}
 		case "saved":
 			if s.loggedIn && s.deps.MyPlaylists != nil {
 				_, collected := s.splitPlaylists()
-				s.sidebarGroup(c, t, "收藏的歌单", collected, &s.savedCollapsed, false)
+				s.sidebarGroup(c, t, s.tr("收藏的歌单"), collected, &s.savedCollapsed, false)
 			}
 		}
 	}
@@ -150,8 +150,8 @@ func (s *Shell) sidebarPlaylistGroups(c *ui.Context, t *ui.Theme) {
 		return
 	}
 	owned, collected := s.splitPlaylists()
-	s.sidebarGroup(c, t, "我的歌单", owned, &s.mineCollapsed, true)
-	s.sidebarGroup(c, t, "收藏的歌单", collected, &s.savedCollapsed, false)
+	s.sidebarGroup(c, t, s.tr("我的歌单"), owned, &s.mineCollapsed, true)
+	s.sidebarGroup(c, t, s.tr("收藏的歌单"), collected, &s.savedCollapsed, false)
 }
 
 // sidebarCollapsedPlaylists 在 64px 图标条里逐条列出歌单：36 高行 + 居中
@@ -316,10 +316,10 @@ func (s *Shell) sidebarPlaylistRow(c *ui.Context, t *ui.Theme, row PlaylistRow) 
 // 设置/退出登录），未登录时是扫码登录。
 func (s *Shell) sidebarAccount(c *ui.Context, t *ui.Theme) {
 	if !s.loggedIn {
-		if primaryButton(c, "扫码登录").Clicked() {
+		if primaryButton(c, s.tr("扫码登录")).Clicked() {
 			s.openLogin()
 		}
-		ui.Text(c, "未登录：可浏览首页与排行榜，歌单与每日推荐需登录").
+		ui.Text(c, s.tr("未登录：可浏览首页与排行榜，歌单与每日推荐需登录")).
 			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
 		return
 	}
@@ -331,7 +331,7 @@ func (s *Shell) sidebarAccount(c *ui.Context, t *ui.Theme) {
 		avatar = s.covers.get(url)
 	}
 	btn := ui.ButtonBase(c).FillWidth().Height(40).Padding(0, 8).Gap(10).
-		Radius(RadiusSmall).AlignItems(ui.Center).Justify(ui.Start).Label("账号菜单")
+		Radius(RadiusSmall).AlignItems(ui.Center).Justify(ui.Start).Label(s.tr("账号菜单"))
 	if s.sidebarCollapsed {
 		btn = btn.Padding(0).Gap(0).Justify(ui.Center)
 	}
@@ -347,17 +347,17 @@ func (s *Shell) sidebarAccount(c *ui.Context, t *ui.Theme) {
 		}
 		ui.Column(c).Gap(2).Grow(1).Children(func() {
 			ui.Text(c, name).FontSize(BodySize).MaxLines(1)
-			ui.Text(c, "已登录").TextColor(t.TextMuted).FontSize(CaptionSize)
+			ui.Text(c, s.tr("已登录")).TextColor(t.TextMuted).FontSize(CaptionSize)
 		})
 		ui.Icon(c, iconChevronUp).Size(14, 14).TextColor(t.TextMuted)
 	})
 	if btn.Clicked() {
 		b := btn.Bounds()
 		s.openCloudyMenu(b.X, b.Y+b.H+4, []cloudyMenuItem{
-			{Label: "我的主页", Icon: iconUser, Do: func() { s.navigate(pageProfile) }},
-			{Label: "任务中心", Icon: iconTasks, Do: func() { s.navigate(pageTasks) }},
-			{Label: "设置", Icon: iconSettings, Do: func() { s.navigate(pageSettings) }},
-			{Label: "退出登录", Icon: iconClose, Danger: true, Do: func() { s.logout() }},
+			{Label: s.tr("我的主页"), Icon: iconUser, Do: func() { s.navigate(pageProfile) }},
+			{Label: s.tr("任务中心"), Icon: iconTasks, Do: func() { s.navigate(pageTasks) }},
+			{Label: s.tr("设置"), Icon: iconSettings, Do: func() { s.navigate(pageSettings) }},
+			{Label: s.tr("退出登录"), Icon: iconClose, Danger: true, Do: func() { s.logout() }},
 		})
 	}
 }

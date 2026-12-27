@@ -27,6 +27,7 @@ func (s *Shell) View(c *ui.Context) {
 	// 每帧重建时挂上 Cloudy 主题：MyGo 每次构建前会把主题重置为系统
 	// 外观，所以不能只在首次进入时设；dark 读的就是系统外观。
 	s.pal = s.applyTheme(c)
+	s.ensureThemeBackground()
 	s.ensurePluginContribs()
 	s.npMorphInit()
 	// 背景氛围跟当前播放封面走：每帧只查缓存（主色在封面解码时已算好）。
@@ -101,13 +102,17 @@ func (s *Shell) View(c *ui.Context) {
 	}
 	// Cloudy 的壳：侧栏从窗口顶一直到脚，主区在右侧（标题栏 + 页面 +
 	// 浮动播放栏）。这样顶部条只压在内容区上，不会横穿侧栏。
-	ui.Row(c).Fill().Children(func() {
-		s.sidebar(c)
-		ui.Column(c).Fill().Grow(1).Children(func() {
-			s.titleBar(c)
-			ui.Box(c).Fill().Grow(1).Children(func() {
-				s.contentArea(c)
-				s.playerBar(c)
+	// 自定义背景画在最底层，壳的表面色在背景存在时半透明。
+	ui.Box(c).Fill().Children(func() {
+		s.themeBackground(c)
+		ui.Row(c).Fill().Children(func() {
+			s.sidebar(c)
+			ui.Column(c).Fill().Grow(1).Children(func() {
+				s.titleBar(c)
+				ui.Box(c).Fill().Grow(1).Children(func() {
+					s.contentArea(c)
+					s.playerBar(c)
+				})
 			})
 		})
 	})
@@ -282,7 +287,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 		sideBg = sidebar.AnimateColor("bg", s.pal.sidebar,
 			ui.Animation{Duration: 700 * time.Millisecond, Ease: ui.EaseInOut})
 	}
-	sidebar.Background(sideBg).DragWindow()
+	sidebar.Background(s.themeSurface(sideBg)).DragWindow()
 	sidebar.Children(func() {
 		// 顶部不设品牌区：搜索框与折叠按钮同一行，和下方导航行共用
 		// 14px 侧边距与 6px 行距，视觉起点与内容区标题栏对齐。
@@ -305,7 +310,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 				// Cloudy 的全局搜索在侧栏顶部；提交后切到搜索页，沿用原来的
 				// 搜索/历史/联想逻辑。提交后侧栏会出现动态「搜索结果」项。
 				field := ui.SearchField(c.Key("sidebarSearch"), &s.query).
-					Label("全局搜索").Placeholder("搜索歌曲").Grow(1)
+					Label(s.tr("全局搜索")).Placeholder(s.tr("搜索歌曲")).Grow(1)
 				if s.focusSidebarSearch {
 					field = field.AutoFocus()
 					s.focusSidebarSearch = false
@@ -403,7 +408,7 @@ func (s *Shell) contentArea(c *ui.Context) {
 		bg = panel.AnimateColor("bg", s.pal.bg,
 			ui.Animation{Duration: 700 * time.Millisecond, Ease: ui.EaseInOut})
 	}
-	panel.Background(bg)
+	panel.Background(s.themeSurface(bg))
 	panel.Padding(20, PageInset, 84+12, PageInset).Gap(10).Children(func() {
 		// 切页：新页按方向推入，旧页按反方向离场，340ms 同时进行。
 		frame := s.pageSlideMotion(c)

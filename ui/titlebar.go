@@ -37,8 +37,8 @@ const titleBarHeight float32 = 46
 func (s *Shell) titleBar(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().Height(titleBarHeight).Padding(0, 10).Gap(4).
-		Background(s.pal.bg).DragWindow().Children(func() {
-		if iconButton(c, iconBack, "后退", "返回上一页").Clicked() {
+		Background(s.themeSurface(s.pal.bg)).DragWindow().Children(func() {
+		if iconButton(c, iconBack, s.tr("后退"), s.tr("返回上一页")).Clicked() {
 			s.navBack()
 		}
 		hasForward := len(s.forward) > 0
@@ -51,16 +51,16 @@ func (s *Shell) titleBar(c *ui.Context) {
 		if forwardBtn.Clicked() {
 			s.navForward()
 		}
-		if iconButton(c, iconRefresh, "刷新当前页", "重新加载当前页").Clicked() {
+		if iconButton(c, iconRefresh, s.tr("刷新当前页"), s.tr("重新加载当前页")).Clicked() {
 			s.refreshPage()
 		}
 
 		// 任务中心入口：常驻标题栏，进行中的任务数写进悬停提示。
-		taskTip := "任务中心"
+		taskTip := s.tr("任务中心")
 		if n := s.activeTaskCount(); n > 0 {
-			taskTip = fmt.Sprintf("任务中心（%d 个进行中）", n)
+			taskTip = fmt.Sprintf("%s（%d 个进行中）", s.tr("任务中心"), n)
 		}
-		if iconButton(c, iconTasks, "任务中心", taskTip).Clicked() {
+		if iconButton(c, iconTasks, s.tr("任务中心"), taskTip).Clicked() {
 			s.navigate(pageTasks)
 		}
 

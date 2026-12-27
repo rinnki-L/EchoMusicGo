@@ -65,14 +65,14 @@ func (s *Shell) playerBar(c *ui.Context) {
 		// ---- 中段：上一首 / 播放暂停（40 圆形 accent）/ 下一首 + 两侧时间进度 ----
 		ui.Column(c).Grow(1).MinWidth(150).Gap(2).Justify(ui.Center).Children(func() {
 			ui.Row(c).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Gap(8).Children(func() {
-				if playerTransportButton(c, iconPrev, "上一首", "上一首").Clicked() {
+				if playerTransportButton(c, iconPrev, s.tr("上一首"), s.tr("上一首")).Clicked() {
 					s.prevSong()
 				}
 				playing := s.player != nil && s.player.Playing()
-				if accentPlayButton(c, playing, 40).Clicked() {
+				if accentPlayButton(c, playing, 40, s.lang()).Clicked() {
 					s.togglePlay()
 				}
-				if playerTransportButton(c, iconNext, "下一首", "下一首").Clicked() {
+				if playerTransportButton(c, iconNext, s.tr("下一首"), s.tr("下一首")).Clicked() {
 					s.nextSong()
 				}
 			})
@@ -103,7 +103,7 @@ func (s *Shell) playerBar(c *ui.Context) {
 				// sleep/speed 指示器与「更多」不参与重排，固定在末尾。
 				s.sleepTimerBarIndicator(c)
 				s.speedBarIndicator(c)
-				if playerIconButton(c, iconMore, "更多", "倍速 / A-B 循环 / 定时关闭").Clicked() {
+				if playerIconButton(c, iconMore, s.tr("更多"), s.tr("倍速 / A-B 循环 / 定时关闭")).Clicked() {
 					s.togglePlayerMenu()
 				}
 			})
@@ -196,23 +196,23 @@ func (s *Shell) playerBarAction(c *ui.Context, id string) {
 			s.castBarButton(c)
 		}
 	case "lyrics":
-		if playerIconButton(c, iconLyrics, "歌词", "显示歌词").Clicked() {
+		if playerIconButton(c, iconLyrics, s.tr("歌词"), s.tr("显示歌词")).Clicked() {
 			s.toggleLyrics()
 		}
 	case "mini":
 		if s.deps.ToggleMini != nil {
-			if playerIconButton(c, iconPictureInPicture, "迷你播放器", "打开迷你播放器").Clicked() {
+			if playerIconButton(c, iconPictureInPicture, s.tr("迷你播放器"), s.tr("打开迷你播放器")).Clicked() {
 				s.deps.ToggleMini()
 			}
 		}
 	case "desktoplyric":
 		if s.deps.ToggleDesktopLyrics != nil {
-			if playerIconButton(c, iconLyrics, "桌面歌词", "打开桌面歌词").Clicked() {
+			if playerIconButton(c, iconLyrics, s.tr("桌面歌词"), s.tr("打开桌面歌词")).Clicked() {
 				s.deps.ToggleDesktopLyrics()
 			}
 		}
 	case "nowplaying":
-		if playerIconButton(c, iconNote, "播放页", "打开 Now Playing").Clicked() {
+		if playerIconButton(c, iconNote, s.tr("播放页"), s.tr("打开 Now Playing")).Clicked() {
 			s.toggleNowPlaying()
 		}
 	case "info":

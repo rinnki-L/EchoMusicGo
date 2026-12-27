@@ -135,7 +135,7 @@ func (s *Shell) npStage(c *ui.Context, pos time.Duration, accent ui.Color, w, h 
 				if iconButtonColor(c, iconPrev, "上一首", "上一首", white).Clicked() {
 					s.prevSong()
 				}
-				if accentPlayButton(c, s.npPlaying(), 44).Clicked() {
+				if accentPlayButton(c, s.npPlaying(), 44, s.lang()).Clicked() {
 					s.togglePlay()
 				}
 				if iconButtonColor(c, iconNext, "下一首", "下一首", white).Clicked() {

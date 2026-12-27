@@ -146,8 +146,8 @@ func (s *Shell) openSongMenu(x, y float32, row SearchRow, onClick func(), opts .
 		remove = opts[0].remove
 	}
 	items := []cloudyMenuItem{
-		{Label: "立即播放", Icon: iconPlay, Do: onClick},
-		{Label: "下一首播放", Icon: iconNext, Do: func() {
+		{Label: s.tr("立即播放"), Icon: iconPlay, Do: onClick},
+		{Label: s.tr("下一首播放"), Icon: iconNext, Do: func() {
 			if s.queue == nil {
 				return
 			}
@@ -161,7 +161,7 @@ func (s *Shell) openSongMenu(x, y float32, row SearchRow, onClick func(), opts .
 				s.refresh()
 			}
 		}},
-		{Label: "排队候播", Icon: iconQueue, Do: func() {
+		{Label: s.tr("排队候播"), Icon: iconQueue, Do: func() {
 			if s.queue == nil {
 				return
 			}
@@ -171,16 +171,16 @@ func (s *Shell) openSongMenu(x, y float32, row SearchRow, onClick func(), opts .
 		}},
 	}
 	if s.deps.AddPlaylistTracks != nil {
-		items = append(items, cloudyMenuItem{Label: "加入歌单", Icon: iconListPlus, Do: func() {
+		items = append(items, cloudyMenuItem{Label: s.tr("加入歌单"), Icon: iconListPlus, Do: func() {
 			s.openAddSongToPlaylistMenu(x, y, row.Song)
 		}})
 	}
-	items = append(items, cloudyMenuItem{Label: "歌曲详情", Icon: iconInfo, Do: func() {
+	items = append(items, cloudyMenuItem{Label: s.tr("歌曲详情"), Icon: iconInfo, Do: func() {
 		s.openSongInfo(row.Song)
 	}})
 	if len(row.Song.Artists) > 0 && row.Song.Artists[0].ID != nil {
 		id, name := *row.Song.Artists[0].ID, row.Song.Artists[0].Name
-		items = append(items, cloudyMenuItem{Label: "查看歌手", Icon: iconArtists, Do: func() { s.openArtist(id, name) }})
+		items = append(items, cloudyMenuItem{Label: s.tr("查看歌手"), Icon: iconArtists, Do: func() { s.openArtist(id, name) }})
 	}
 	if albumID, err := strconv.ParseUint(row.Song.AlbumID, 10, 64); err == nil {
 		title := ""
@@ -188,14 +188,14 @@ func (s *Shell) openSongMenu(x, y float32, row SearchRow, onClick func(), opts .
 			title = *row.Song.AlbumTitle
 		}
 		id := albumID
-		items = append(items, cloudyMenuItem{Label: "查看专辑", Icon: iconLibrary, Do: func() { s.openAlbum(id, title) }})
+		items = append(items, cloudyMenuItem{Label: s.tr("查看专辑"), Icon: iconLibrary, Do: func() { s.openAlbum(id, title) }})
 	}
 	if remove != nil {
-		items = append(items, cloudyMenuItem{Label: "从歌单删除", Icon: iconMinus, Do: remove, Danger: true})
+		items = append(items, cloudyMenuItem{Label: s.tr("从歌单删除"), Icon: iconMinus, Do: remove, Danger: true})
 	}
 	items = append(items,
-		cloudyMenuItem{Label: "分享", Icon: iconShare, Do: func() { s.shareSongRow(row) }},
-		cloudyMenuItem{Label: "复制信息", Icon: iconCopy, Do: func() { s.copySongInfo(row) }},
+		cloudyMenuItem{Label: s.tr("分享"), Icon: iconShare, Do: func() { s.shareSongRow(row) }},
+		cloudyMenuItem{Label: s.tr("复制信息"), Icon: iconCopy, Do: func() { s.copySongInfo(row) }},
 	)
 	s.openCloudyMenu(x, y, items)
 }

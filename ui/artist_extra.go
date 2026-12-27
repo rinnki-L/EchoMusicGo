@@ -203,23 +203,10 @@ func (s *Shell) artistExtraSections(c *ui.Context, t *ui.Theme) {
 
 	if len(extra.Hotwords) > 0 {
 		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			cloudySectionTitle(c, "热词找歌")
-			ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
-				for _, h := range extra.Hotwords {
-					word := h.Word
-					label := word
-					if h.Frequency != nil {
-						label = fmt.Sprintf("%s · %d", word, *h.Frequency)
-					}
-					bg := t.SurfaceHover
-					if s.artistHotwordActive == word {
-						bg = t.Accent
-					}
-					if pillButton(c, nil, label, bg, t.Text).Clicked() {
-						s.ensureHotwordSongs(word)
-					}
-				}
-			})
+			cloudySectionTitle(c, "热词词云")
+			ui.Text(c, "词越大代表出现频次越高；点词条按词找歌").
+				FontSize(11.5).TextColor(t.TextMuted)
+			s.artistWordCloud(c, t, extra.Hotwords)
 			s.artistHotwordResult(c, t)
 		})
 	}

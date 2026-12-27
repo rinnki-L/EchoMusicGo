@@ -110,7 +110,7 @@ func (s *Shell) npTransport(c *ui.Context, white ui.Color) {
 		if iconButtonColor(c, iconPrev, "上一首", "上一首", white).Clicked() {
 			s.prevSong()
 		}
-		if accentPlayButton(c, s.npPlaying(), 52).Clicked() {
+		if accentPlayButton(c, s.npPlaying(), 52, s.lang()).Clicked() {
 			s.togglePlay()
 		}
 		if iconButtonColor(c, iconNext, "下一首", "下一首", white).Clicked() {

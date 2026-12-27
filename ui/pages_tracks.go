@@ -130,7 +130,7 @@ func (s *Shell) tracksPage(c *ui.Context) {
 			if s.tracksState != stateLoaded || len(s.tracksRows) == 0 {
 				return
 			}
-			if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
+			if pillButton(c, iconPlay, s.tr("播放全部"), t.Accent, t.AccentText).Clicked() {
 				s.playRows(s.tracksRows, 0)
 			}
 			if pillButton(c, iconModeShuffle, "随机播放", t.SurfaceHover, t.Text).Clicked() {

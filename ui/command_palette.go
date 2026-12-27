@@ -16,9 +16,10 @@ type commandItem struct {
 	run         func()
 }
 
-// commands 是面板的全部命令；顺序即无输入时的展示顺序。
+// commands 是面板的全部命令；顺序即无输入时的展示顺序。标签与提示
+// 都经过当前语言表，未收录的命令保持中文。
 func (s *Shell) commands() []commandItem {
-	return []commandItem{
+	items := []commandItem{
 		{label: "为你推荐", hint: "首页：每日推荐与榜单", icon: iconHome, run: func() { s.navigate(pageHome) }},
 		{label: "每日推荐", hint: "根据口味每日更新", icon: iconCalendar, run: func() { s.navigate(pageDaily) }},
 		{label: "排行榜", hint: "官方榜单与全部榜单", icon: iconCharts, run: func() { s.navigate(pageCharts) }},
@@ -48,6 +49,11 @@ func (s *Shell) commands() []commandItem {
 		{label: "歌词面板", hint: "打开或收起歌词", icon: iconLyrics, run: s.toggleLyrics},
 		{label: "切换播放模式", hint: "顺序 / 循环 / 单曲 / 随机", icon: iconModeLoop, run: s.cyclePlayMode},
 	}
+	for i := range items {
+		items[i].label = s.tr(items[i].label)
+		items[i].hint = s.tr(items[i].hint)
+	}
+	return items
 }
 
 // filteredCommands 按输入过滤；空输入返回全部。
@@ -114,7 +120,7 @@ func (s *Shell) commandPalette(c *ui.Context) {
 			Width(width).Height(height).Padding(14).Gap(10)
 		s.pane(panel, DialogRadius, false).Children(func() {
 			field := ui.SearchField(c.Key("cmd-query"), &s.cmdQuery).
-				Label("搜索命令").Placeholder("输入命令名…").FillWidth()
+				Label(s.tr("搜索命令")).Placeholder(s.tr("输入命令名…")).FillWidth()
 			if field.Changed() {
 				s.cmdSelected = 0
 			}

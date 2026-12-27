@@ -40,7 +40,7 @@ func (s *Shell) applyPreservesPitch(on bool) {
 
 // playerMoreSpeed 画「播放速度」区块。
 func (s *Shell) playerMoreSpeed(c *ui.Context, ink paneInk) {
-	menuSectionTitle(c, "播放速度", ink)
+	menuSectionTitle(c, s.tr("播放速度"), ink)
 
 	// 当前倍速 + 保调开关。
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
