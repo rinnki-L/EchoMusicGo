@@ -88,7 +88,7 @@ func (s *Shell) showMV(m domain.MvSummary, idStr string) {
 	s.mvID = idStr
 	s.mvHash = strings.TrimSpace(m.Hash)
 	s.mvTitle = m.Title
-	s.mvCoverURL = m.ThumbnailFile
+	s.mvCoverURL = mvCoverURL(m)
 	s.mvArtists = mvArtistNames(m.Artists)
 	s.mvDurationMS = m.DurationMS
 	s.mvDetail = nil
@@ -406,4 +406,13 @@ func mvArtistNames(artists []domain.ArtistRef) []string {
 		}
 	}
 	return out
+}
+
+// mvCoverURL 返回 MV 封面地址：优先 search 计算出的 CoverURL（上游
+// mvhdpic/400 拼接），为空时回退原始 ThumbnailFile（Pic），两者都可能为空。
+func mvCoverURL(m domain.MvSummary) string {
+	if m.CoverURL != "" {
+		return m.CoverURL
+	}
+	return m.ThumbnailFile
 }

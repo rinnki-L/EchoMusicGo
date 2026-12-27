@@ -313,7 +313,7 @@ func (s *Shell) mvSearchBody(c *ui.Context, t *ui.Theme) {
 			bg := rowHoverBackground(t, false, body.Hovered())
 			body = body.Background(body.AnimateColor("bg", bg, motionAnim(motionHover)))
 			body.Children(func() {
-				s.coverElem(c, m.ThumbnailFile, 64, 38, CoverMedia)
+				s.coverElem(c, mvCoverURL(m), 64, 38, CoverMedia)
 				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
 					ui.Text(c, title).FontSize(BodySize).MaxLines(1).MinWidth(0)
 					if sub != "" {

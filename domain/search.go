@@ -75,7 +75,7 @@ type LyricHit struct {
 	Excerpt  string           `json:"excerpt"`
 }
 
-// MvSummary 对齐 domain.rs:87-95。
+// MvSummary 对齐 domain.rs:87-96。
 type MvSummary struct {
 	ID            *uint64     `json:"id"`
 	Hash          string      `json:"hash"`
@@ -83,6 +83,7 @@ type MvSummary struct {
 	Artists       []ArtistRef `json:"artists"`
 	DurationMS    *uint64     `json:"duration_ms"`
 	ThumbnailFile string      `json:"thumbnail_file"`
+	CoverURL      string      `json:"cover_url"`
 }
 
 // Text / Range 对齐 domain/search.rs:1-14：搜索展示文本与 UTF-16 highlight 区间。

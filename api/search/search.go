@@ -671,6 +671,11 @@ func convertMvRow(row any) (domain.MvSummary, *apierr.ApiError) {
 	if err := decodeFrom(row, &m); err != nil {
 		return domain.MvSummary{}, apierr.Decode()
 	}
+	// search.rs:682-687：Pic 是 provider MV 图片命名空间里的文件名。
+	coverURL := ""
+	if m.Thumbnail != "" {
+		coverURL = "https://imge.kugou.com/mvhdpic/400/" + m.Thumbnail
+	}
 	return domain.MvSummary{
 		ID:            m.ID,
 		Hash:          m.Hash,
@@ -678,5 +683,6 @@ func convertMvRow(row any) (domain.MvSummary, *apierr.ApiError) {
 		Artists:       artists(m.Singers),
 		DurationMS:    milliseconds(m.Duration),
 		ThumbnailFile: m.Thumbnail,
+		CoverURL:      coverURL,
 	}, nil
 }
