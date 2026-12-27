@@ -198,7 +198,7 @@ func (s *Shell) npPhotoWallPane(c *ui.Context, pos time.Duration, accent ui.Colo
 					if i >= len(items) {
 						break
 					}
-					s.pwTile(c, c.Key(i), &items[i], i, float32(col)*l.pitch, float32(r)*l.pitch, tile,
+					s.pwTile(c, &items[i], i, float32(col)*l.pitch, float32(r)*l.pitch, tile,
 						i == cur, i == hover, accent, white)
 				}
 			}
@@ -247,8 +247,8 @@ func pwShows(l pwLayout, i int, off ui.Point, w, h, top, foot float32) bool {
 }
 
 // pwTile 画一张封面卡片。
-func (s *Shell) pwTile(c *ui.Context, key any, song *domain.SearchSong, i int, x, y, tile float32, cur, hover bool, accent, white ui.Color) {
-	card := ui.Box(c.Key(key)).Absolute().Left(x).Top(y).Size(tile, tile).Radius(14).Label(songTitle(*song))
+func (s *Shell) pwTile(c *ui.Context, song *domain.SearchSong, i int, x, y, tile float32, cur, hover bool, accent, white ui.Color) {
+	card := ui.Box(c.Key(i)).Absolute().Left(x).Top(y).Size(tile, tile).Radius(14).Label(songTitle(*song))
 	if cur {
 		card = card.Shadow(0, 14, 30, -8, accent.Alpha(0.6))
 	} else if hover {

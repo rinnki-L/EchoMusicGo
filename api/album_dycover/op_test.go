@@ -4,6 +4,9 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"probe/api"
+	"probe/apiutil"
 )
 
 func TestConvertValid(t *testing.T) {
@@ -83,5 +86,66 @@ func TestExecuteBuildsParams(t *testing.T) {
 func TestExecuteMissingInput(t *testing.T) {
 	if _, err := Execute(context.Background(), &fakeArtwork{}, Query{}); err == nil {
 		t.Fatal("缺 album_audio_id 与 album_id 应报错")
+	}
+}
+
+func TestConvertDecodeError(t *testing.T) {
+	if _, err := Convert([]byte("not json"), 1); err == nil {
+		t.Fatal("坏 JSON 应报 decode 错误")
+	}
+}
+
+type errArtwork struct{}
+
+func (errArtwork) AlbumArtwork(context.Context, map[string]string) ([]byte, error) {
+	return nil, context.DeadlineExceeded
+}
+
+func TestExecuteTransportError(t *testing.T) {
+	if _, err := Execute(context.Background(), errArtwork{}, Query{AlbumID: 1}); err == nil {
+		t.Fatal("artwork 传输错误应透传")
+	}
+}
+
+func TestVideoURLsFiltered(t *testing.T) {
+	// 非 http(s) / 无 host / 带凭据 一律丢弃。
+	v := &wireVideo{
+		H264URL:       strptr("ftp://x/y.mp4"),
+		H264BackupURL: []string{"https://user:pw@h/x.mp4", "notaurl", "https://ok/x.mp4"},
+	}
+	got := videoURLs(v)
+	if len(got) != 1 || got[0] != "https://ok/x.mp4" {
+		t.Fatalf("应只保留合法 URL，得 %v", got)
+	}
+}
+
+func strptr(s string) *string { return &s }
+
+// 注册 Handler 联调：fakeClient 同时满足 api.Client 与 ArtworkClient。
+type handlerClient struct{ fakeArtwork }
+
+func (handlerClient) RequestEndpoint(context.Context, apiutil.Identity, apiutil.Endpoint) ([]byte, error) {
+	return nil, nil
+}
+
+func TestRegisteredHandler(t *testing.T) {
+	entry, ok := api.Lookup(api.OpAlbumDycover)
+	if !ok {
+		t.Fatal("album_dycover 未注册")
+	}
+	q := entry.NewQuery().(*Query)
+	q.AlbumAudioID = 5
+	raw := []byte(`{"status":1,"error_code":0,"data":[{"dycover":{"h264_url":"https://cdn.example/a.mp4"}}]}`)
+	cl := handlerClient{fakeArtwork: fakeArtwork{raw: raw}}
+	got, err := entry.Handler(context.Background(), &cl, apiutil.Identity{MID: "m", DFID: "d"}, q)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	if cover, ok := got.(*DynamicCover); !ok || cover == nil || len(cover.URLs) != 1 {
+		t.Fatalf("Handler 返回不符: %#v", got)
+	}
+	// 查询类型不对时固定报错。
+	if _, err := entry.Handler(context.Background(), &cl, apiutil.Identity{}, "wrong"); err == nil {
+		t.Fatal("查询类型不匹配应报错")
 	}
 }
