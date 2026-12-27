@@ -111,6 +111,9 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			s.diagnosticsSection(c, k)
 			s.updateSection(c, k)
 			k.group(c, "关于", func() { s.aboutSection(c, k) })
+			// 均衡器追加在页面末尾：既有测试的点击坐标/可视区依赖前面区块
+			// 位置，新增大区块（10 段滑杆）追加在末尾不会把窗口开关挤出。
+			s.equalizerSection(c, k)
 		})
 	})
 }

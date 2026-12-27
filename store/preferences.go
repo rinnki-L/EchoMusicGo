@@ -89,6 +89,13 @@ type Preferences struct {
 	// 播放行为：启动恢复上次播放（默认开）、切歌淡入淡出（默认关）。
 	PlaybackResume bool `json:"playback_resume"`
 	PlaybackFade   bool `json:"playback_fade,omitempty"`
+	// 均衡器（EQ）：开关、临时旁路、前级 dB、10 段增益 dB 与当前预设名。
+	// EQGains 为空表示尚未设置过（UI 按平直处理）；老偏好文件缺键即走默认。
+	EQEnabled bool      `json:"eq_enabled,omitempty"`
+	EQBypass  bool      `json:"eq_bypass,omitempty"`
+	EQPreamp  float64   `json:"eq_preamp,omitempty"`
+	EQGains   []float64 `json:"eq_gains,omitempty"`
+	EQPreset  string    `json:"eq_preset,omitempty"`
 	// ShortcutOverrides 是窗口快捷键自定义：动作名 → 编码后的按键。
 	ShortcutOverrides map[string]string `json:"shortcut_overrides,omitempty"`
 	// GlobalShortcutsEnabled 控制全局快捷键是否注册（默认开启）；
@@ -148,6 +155,11 @@ type preferencesWire struct {
 	LyricSnap               *bool              `json:"lyric_snap,omitempty"`
 	PlaybackResume          *bool              `json:"playback_resume,omitempty"`
 	PlaybackFade            *bool              `json:"playback_fade,omitempty"`
+	EQEnabled               *bool              `json:"eq_enabled,omitempty"`
+	EQBypass                *bool              `json:"eq_bypass,omitempty"`
+	EQPreamp                *float64           `json:"eq_preamp,omitempty"`
+	EQGains                 *[]float64         `json:"eq_gains,omitempty"`
+	EQPreset                *string            `json:"eq_preset,omitempty"`
 	ShortcutOverrides       *map[string]string `json:"shortcut_overrides,omitempty"`
 	GlobalShortcutsEnabled  *bool              `json:"global_shortcuts_enabled,omitempty"`
 	GlobalShortcutOverrides *map[string]string `json:"global_shortcut_overrides,omitempty"`
@@ -299,6 +311,25 @@ func loadPreferences(st *Store) (Preferences, error) {
 	if wire.PlaybackFade != nil {
 		prefs.PlaybackFade = *wire.PlaybackFade
 	}
+	if wire.EQEnabled != nil {
+		prefs.EQEnabled = *wire.EQEnabled
+	}
+	if wire.EQBypass != nil {
+		prefs.EQBypass = *wire.EQBypass
+	}
+	if wire.EQPreamp != nil {
+		prefs.EQPreamp = clampEQDB(*wire.EQPreamp, -24, 12)
+	}
+	if wire.EQGains != nil {
+		gains := make([]float64, len(*wire.EQGains))
+		for i, g := range *wire.EQGains {
+			gains[i] = clampEQDB(g, -12, 12)
+		}
+		prefs.EQGains = gains
+	}
+	if wire.EQPreset != nil {
+		prefs.EQPreset = *wire.EQPreset
+	}
 	if wire.ShortcutOverrides != nil {
 		prefs.ShortcutOverrides = *wire.ShortcutOverrides
 	}
@@ -386,6 +417,20 @@ func clampGlassOpacity(v int) int {
 		return 100
 	}
 	return v
+}
+
+// clampEQDB 把 EQ 增益/前级收敛到 [lo, hi]；NaN 归 0。
+func clampEQDB(v, lo, hi float64) float64 {
+	switch {
+	case v != v: // NaN
+		return 0
+	case v < lo:
+		return lo
+	case v > hi:
+		return hi
+	default:
+		return v
+	}
 }
 
 // clampVolume 把音量收敛到 [0,1]；越界值不报错，避免坏配置让播放不可用。

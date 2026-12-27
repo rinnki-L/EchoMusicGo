@@ -588,6 +588,14 @@ type shellSettings struct {
 	// 播放行为：启动恢复上次播放（默认开）/ 切歌淡入淡出（默认关）。
 	playbackResume bool
 	playbackFade   bool
+	// 均衡器：界面状态、拖动待存标记与「当前正在拖的滑杆」（-1 空闲，
+	// 0..9 是频段，EQBandCount 是前级）。滑杆松手才落盘，避免拖动中频繁写盘。
+	eq       EQState
+	eqDirty  bool
+	eqSlider int
+	// eqHeld 记录各滑杆是否仍被指针按住（MyGo Slider 的 Dragging() 恒 false，
+	// 用 HandleInput 自行跟踪按下/松开）。索引同 eqSlider。
+	eqHeld [EQBandCount + 1]bool
 }
 
 // shellSidebar 收纳 Shell 中「侧栏：0 宽表示默认 232；collapsed 时退成 64 的图标条。」领域的字段（匿名嵌入，s.field 访问不变）。
