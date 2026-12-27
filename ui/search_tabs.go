@@ -155,50 +155,122 @@ func loadMoreSearchTab[T any](s *Shell, tab *searchTab[T],
 	}()
 }
 
-// searchTabBody 渲染当前非歌曲页签。各页签复用同一套三态/分页骨架，
-// 仅行内容按类型不同（专辑/歌手/歌单用卡片，歌词显示摘要，MV 显示封面/时长）。
+// searchTabBody 按当前页签渲染对应结果：专辑/歌手/歌单用内容卡，歌词行显示
+// 摘要，MV 行显示封面/时长。各页签共用 searchTabStatus/searchTabFooter。
 func (s *Shell) searchTabBody(c *ui.Context, t *ui.Theme) {
 	switch s.searchTab {
 	case searchTabAlbums:
-		searchTabList(s, c, t, &s.albumSearch, "还没有找到相关专辑：换个关键词试试", albumTabMeta)
+		s.albumSearchBody(c, t)
 	case searchTabArtists:
-		searchTabList(s, c, t, &s.artistSearch, "还没有找到相关歌手：换个关键词试试", artistTabMeta)
+		s.artistSearchBody(c, t)
 	case searchTabPlaylists:
-		searchTabList(s, c, t, &s.playlistSearch, "还没有找到相关歌单：换个关键词试试", playlistTabMeta)
+		s.playlistSearchBody(c, t)
 	case searchTabLyrics:
-		searchTabList(s, c, t, &s.lyricSearch, "还没有找到相关歌词：换个关键词试试", lyricTabMeta)
+		s.lyricSearchBody(c, t)
 	case searchTabMvs:
-		searchTabList(s, c, t, &s.mvSearch, "还没有找到相关 MV（MV 功能待接入）：换个关键词试试", mvTabMeta)
+		s.mvSearchBody(c, t)
 	}
 }
 
-// searchTabList 是各页签共用的三态 + 分页列表骨架：加载骨架、空/错/未接入文案、
-// 行内容、加载更多。行内容由 meta 决定标题与副文本（commit 3 换成卡片渲染）。
-func searchTabList[T any](s *Shell, c *ui.Context, t *ui.Theme, tab *searchTab[T],
-	empty string, meta func(T) (string, string)) {
-	if tab.state == stateLoading {
-		cloudySkeletonRows(c, pageShimmer(c), 6)
-		return
-	}
-	if stateView(c, tab.state, tab.err, empty, stateViewText{
+// searchTabStatus 渲染空/错/未接入/idle 文案；加载态由各 body 用骨架单独处理。
+func searchTabStatus[T any](c *ui.Context, tab *searchTab[T], empty string) bool {
+	return stateView(c, tab.state, tab.err, empty, stateViewText{
 		loading:     "加载中…",
 		errorMsg:    "加载失败：" + tab.err + "。可换个关键词或稍后重试",
 		unavailable: tab.err,
-	}) {
+	})
+}
+
+// searchTabFooter 渲染「加载更多失败」提示与「加载更多」胶囊。
+func searchTabFooter[T any](s *Shell, c *ui.Context, t *ui.Theme, tab *searchTab[T]) {
+	if tab.moreErr != "" {
+		ui.Text(c, "加载更多失败："+tab.moreErr+"。可再点一次重试").
+			TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+	}
+	if !tab.hasMore() {
+		return
+	}
+	ui.Row(c).FillWidth().Padding(0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+		label := "加载更多"
+		if tab.more {
+			label = "加载中…"
+		}
+		if pillButton(c, nil, label, t.SurfaceHover, t.Text).Clicked() {
+			s.searchTabLoadMore()
+		}
+	})
+}
+
+// searchCardGrid 是专辑/歌手/歌单页签共用的卡片网格：加载骨架、三态、
+// 响应式网格 + 加载更多。build 给出单张 ContentCard 的标题/封面/形态。
+func searchCardGrid[T any](s *Shell, c *ui.Context, t *ui.Theme, tab *searchTab[T],
+	empty, skeletonLabel string, build func(item T, width float32) ContentCard) {
+	if tab.state == stateLoading {
+		cloudySkeletonCardsLabeled(c, pageShimmer(c), 8, skeletonLabel)
+		return
+	}
+	if searchTabStatus(c, tab, empty) {
+		return
+	}
+	cols := s.homeColumns(c, 150)
+	width := s.homeCardWidth(c, cols)
+	ui.Scroll(c).FillWidth().Grow(1).Children(func() {
+		ui.Column(c).FillWidth().Gap(10).Children(func() {
+			ui.Grid(c).Columns(cols).GapX(20).GapY(28).Children(func() {
+				for i := range tab.rows {
+					s.contentCard(c, t, build(tab.rows[i], width))
+				}
+			})
+			searchTabFooter(s, c, t, tab)
+		})
+	})
+}
+
+func (s *Shell) albumSearchBody(c *ui.Context, t *ui.Theme) {
+	searchCardGrid(s, c, t, &s.albumSearch, "还没有找到相关专辑：换个关键词试试", "专辑加载中…",
+		func(a domain.AlbumSummary, width float32) ContentCard {
+			title, sub := albumCardText(a)
+			return ContentCard{Title: title, Subtitle: sub, CoverURL: a.CoverURL, Width: width, Cover: CoverCard}
+		})
+}
+
+func (s *Shell) artistSearchBody(c *ui.Context, t *ui.Theme) {
+	searchCardGrid(s, c, t, &s.artistSearch, "还没有找到相关歌手：换个关键词试试", "歌手加载中…",
+		func(a domain.ArtistSummary, width float32) ContentCard {
+			title, sub := artistTabMeta(a)
+			return ContentCard{Title: title, Subtitle: sub, CoverURL: a.AvatarURL, Width: width, Cover: CoverCircle}
+		})
+}
+
+func (s *Shell) playlistSearchBody(c *ui.Context, t *ui.Theme) {
+	searchCardGrid(s, c, t, &s.playlistSearch, "还没有找到相关歌单：换个关键词试试", "歌单加载中…",
+		func(p domain.PlaylistSummary, width float32) ContentCard {
+			title, sub := playlistTabMeta(p)
+			return ContentCard{Title: title, Subtitle: sub, CoverURL: p.CoverURL, Width: width, Cover: CoverCard}
+		})
+}
+
+// lyricSearchBody 用行列表显示歌词命中：标题 + 「歌手 · 歌词摘要」。
+func (s *Shell) lyricSearchBody(c *ui.Context, t *ui.Theme) {
+	tab := &s.lyricSearch
+	if tab.state == stateLoading {
+		cloudySkeletonRows(c, pageShimmer(c), 8)
+		return
+	}
+	if searchTabStatus(c, tab, "还没有找到相关歌词：换个关键词试试") {
 		return
 	}
 	ui.Column(c).FillWidth().Grow(1).Gap(2).Children(func() {
 		s.entryList(c, &tab.list, len(tab.rows), func(i int) {
-			title, sub := meta(tab.rows[i])
-			body := ui.Row(c).FillWidth().Height(54).Gap(12).Padding(0, 12).
+			h := tab.rows[i]
+			title, sub := lyricTabMeta(h)
+			body := ui.Row(c).FillWidth().Height(58).Gap(12).Padding(0, 12).
 				Radius(CardRadius).AlignItems(ui.Center)
 			bg := rowHoverBackground(t, false, body.Hovered())
 			body = body.Background(body.AnimateColor("bg", bg, motionAnim(motionHover)))
 			body.Children(func() {
+				s.coverElem(c, h.Song.CoverURL, 38, 38, CoverMedia)
 				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-					if title == "" {
-						title = "未知内容"
-					}
 					ui.Text(c, title).FontSize(BodySize).MaxLines(1).MinWidth(0)
 					if sub != "" {
 						ui.Text(c, sub).FontSize(CaptionSize).TextColor(t.TextMuted).MaxLines(1)
@@ -206,29 +278,43 @@ func searchTabList[T any](s *Shell, c *ui.Context, t *ui.Theme, tab *searchTab[T
 				})
 			})
 		}).Grow(1)
-		if tab.moreErr != "" {
-			ui.Text(c, "加载更多失败："+tab.moreErr+"。可再点一次重试").
-				TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
-		}
-		if tab.hasMore() {
-			ui.Row(c).FillWidth().Padding(0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-				label := "加载更多"
-				if tab.more {
-					label = "加载中…"
-				}
-				if pillButton(c, nil, label, t.SurfaceHover, t.Text).Clicked() {
-					s.searchTabLoadMore()
-				}
+		searchTabFooter(s, c, t, tab)
+	})
+}
+
+// mvSearchBody 用行列表显示 MV 命中：封面 + 标题 + 「歌手 · 时长」。
+func (s *Shell) mvSearchBody(c *ui.Context, t *ui.Theme) {
+	tab := &s.mvSearch
+	if tab.state == stateLoading {
+		cloudySkeletonRows(c, pageShimmer(c), 8)
+		return
+	}
+	if searchTabStatus(c, tab, "还没有找到相关 MV（MV 功能待接入）：换个关键词试试") {
+		return
+	}
+	ui.Column(c).FillWidth().Grow(1).Gap(2).Children(func() {
+		s.entryList(c, &tab.list, len(tab.rows), func(i int) {
+			m := tab.rows[i]
+			title, sub := mvTabMeta(m)
+			body := ui.Row(c).FillWidth().Height(58).Gap(12).Padding(0, 12).
+				Radius(CardRadius).AlignItems(ui.Center)
+			bg := rowHoverBackground(t, false, body.Hovered())
+			body = body.Background(body.AnimateColor("bg", bg, motionAnim(motionHover)))
+			body.Children(func() {
+				s.coverElem(c, m.ThumbnailFile, 64, 38, CoverMedia)
+				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
+					ui.Text(c, title).FontSize(BodySize).MaxLines(1).MinWidth(0)
+					if sub != "" {
+						ui.Text(c, sub).FontSize(CaptionSize).TextColor(t.TextMuted).MaxLines(1)
+					}
+				})
 			})
-		}
+		}).Grow(1)
+		searchTabFooter(s, c, t, tab)
 	})
 }
 
 // ---------------- 各页签的标题/副文本 ----------------
-
-func albumTabMeta(a domain.AlbumSummary) (string, string) {
-	return albumCardText(a)
-}
 
 func artistTabMeta(a domain.ArtistSummary) (string, string) {
 	title := a.Name

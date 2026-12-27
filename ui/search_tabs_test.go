@@ -160,3 +160,119 @@ func TestSearchAlbumTabUnavailable(t *testing.T) {
 		t.Fatalf("未接入文案未渲染：%v", tt.Texts())
 	}
 }
+
+// ---- commit 3：结果卡片 / 歌词摘要 / MV 封面时长 ----
+
+// renderSearchTabShell 造一个已提交搜索、指定页签的搜索页，等页签首屏回调后
+// 返回 Tester，供卡片/行渲染断言复用。
+func renderSearchTabShell(t *testing.T, q *callbackQueue, deps ShellDeps, tab int) (*Shell, *ui.Tester) {
+	t.Helper()
+	deps.Update = q.update
+	s := newTestShell(deps)
+	s.page = pageSearch
+	s.searchStarted = true
+	s.query = "晴天"
+	s.searchKeyword = "晴天"
+	s.suggestInput = "晴天"
+	s.searchCommitted = true
+	s.searchState = stateLoaded
+	s.results = mapRows([]domain.SearchSong{song("0", "晴天")})
+	s.searchTab = tab
+	tt := ui.NewTester(ShellView(s), 960, 720)
+	tt.Frame()   // 触发页签懒加载
+	q.wait(t, 1) // 页签首屏回调
+	tt.Frame()
+	return s, tt
+}
+
+func TestSearchAlbumTabRendersCards(t *testing.T) {
+	q := newCallbackQueue()
+	s, tt := renderSearchTabShell(t, q, ShellDeps{
+		SearchAlbums: func(ctx context.Context, kw string, page, size uint32) (*domain.Page[domain.AlbumSummary], error) {
+			return albumPageOf([]domain.AlbumSummary{albumSummary(5, "叶惠美")}, page, size, 1), nil
+		},
+	}, searchTabAlbums)
+	if s.albumSearch.state != stateLoaded {
+		t.Fatalf("album state=%v", s.albumSearch.state)
+	}
+	if !tt.HasText("叶惠美") {
+		t.Fatalf("专辑卡未渲染：%v", tt.Texts())
+	}
+}
+
+func TestSearchArtistTabRendersCards(t *testing.T) {
+	q := newCallbackQueue()
+	_, tt := renderSearchTabShell(t, q, ShellDeps{
+		SearchArtists: func(ctx context.Context, kw string, page, size uint32) (*domain.Page[domain.ArtistSummary], error) {
+			id, songs := uint64(9), uint64(600)
+			return &domain.Page[domain.ArtistSummary]{
+				Page: &page, PageSize: &size, Total: ptrU64(1),
+				Items: []domain.ArtistSummary{{ID: &id, Name: "周杰伦", AvatarURL: "https://a/x.jpg", SongCount: &songs}},
+			}, nil
+		},
+	}, searchTabArtists)
+	if !tt.HasText("周杰伦") {
+		t.Fatalf("歌手卡未渲染：%v", tt.Texts())
+	}
+	if !tt.HasText("600 首") {
+		t.Fatalf("歌手卡副文本未渲染：%v", tt.Texts())
+	}
+}
+
+func TestSearchPlaylistTabRendersCards(t *testing.T) {
+	q := newCallbackQueue()
+	_, tt := renderSearchTabShell(t, q, ShellDeps{
+		SearchPlaylists: func(ctx context.Context, kw string, page, size uint32) (*domain.Page[domain.PlaylistSummary], error) {
+			id, songs := uint64(9), uint32(50)
+			return &domain.Page[domain.PlaylistSummary]{
+				Page: &page, PageSize: &size, Total: ptrU64(1),
+				Items: []domain.PlaylistSummary{{ID: &id, Title: "热歌", CreatorName: "小编", CoverURL: "https://s/x.jpg", SongCount: &songs}},
+			}, nil
+		},
+	}, searchTabPlaylists)
+	if !tt.HasText("热歌") {
+		t.Fatalf("歌单卡未渲染：%v", tt.Texts())
+	}
+	if !tt.HasText("小编") {
+		t.Fatalf("歌单卡副文本未渲染：%v", tt.Texts())
+	}
+}
+
+func TestSearchLyricTabShowsExcerpt(t *testing.T) {
+	q := newCallbackQueue()
+	_, tt := renderSearchTabShell(t, q, ShellDeps{
+		SearchLyrics: func(ctx context.Context, kw string, page, size uint32) (*domain.Page[domain.LyricHit], error) {
+			return &domain.Page[domain.LyricHit]{
+				Page: &page, PageSize: &size, Total: ptrU64(1),
+				Items: []domain.LyricHit{{
+					Song:    domain.SongSummary{ID: "1", Title: "晴天", Artists: []domain.ArtistRef{{Name: "周杰伦"}}},
+					Excerpt: "故事的小黄花",
+				}},
+			}, nil
+		},
+	}, searchTabLyrics)
+	if !tt.HasText("晴天") || !tt.HasText("故事的小黄花") {
+		t.Fatalf("歌词摘要未渲染：%v", tt.Texts())
+	}
+}
+
+func TestSearchMvTabShowsCoverAndDuration(t *testing.T) {
+	q := newCallbackQueue()
+	_, tt := renderSearchTabShell(t, q, ShellDeps{
+		SearchMvs: func(ctx context.Context, kw string, page, size uint32) (*domain.Page[domain.MvSummary], error) {
+			dur := uint64(269000)
+			return &domain.Page[domain.MvSummary]{
+				Page: &page, PageSize: &size, Total: ptrU64(1),
+				Items: []domain.MvSummary{{Title: "晴天 MV", DurationMS: &dur, ThumbnailFile: "https://p/x.jpg"}},
+			}, nil
+		},
+	}, searchTabMvs)
+	if !tt.HasText("晴天 MV") {
+		t.Fatalf("MV 标题未渲染：%v", tt.Texts())
+	}
+	if !tt.HasText("4:29") {
+		t.Fatalf("MV 时长未渲染：%v", tt.Texts())
+	}
+}
+
+func ptrU64(v uint64) *uint64 { return &v }
