@@ -171,6 +171,8 @@ func navIcon(p page) *ui.SVG {
 		return iconSettings
 	case pageListenRank:
 		return iconCharts
+	case pageListenTogether:
+		return iconUser
 	}
 	return iconDiscover
 }

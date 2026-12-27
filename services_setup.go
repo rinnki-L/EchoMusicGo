@@ -179,6 +179,9 @@ func newAppServices() (*appServices, func()) {
 	s.cloudUpload = services.NewCloudUpload(st, client)
 	// t7 音效广场：目录浏览 + 音效文件下载/管理（下载函数用 HTTP GET）。
 	s.effects = services.NewEffects(st, client, services.HTTPEffectFetcher(nil))
+	// 扩展 P3：一起听（房间/队列同步/聊天/断线重连）。
+	s.listenTogether = services.NewListenTogether(st, client)
+	s.ltPoller = newListenTogetherPoller(s.listenTogether)
 	// 方向 B：账号安全与资料管理（设备列表/踢线/资料编辑/头像）。
 	s.accountSecurity = services.NewAccountSecurity(st, client)
 	// t7-social：社交关系（关注/粉丝/好友/访客/黑名单/私信）。

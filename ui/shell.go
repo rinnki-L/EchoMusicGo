@@ -604,6 +604,19 @@ type ShellDeps struct {
 	// 各子函数为 nil 时对应功能显示「未接入」，不影响其它页面。
 	Plugin PluginDeps
 
+	// --- 一起听（扩展 P3）---
+	// 房间发现 / 创建 / 加入 / 房间综合视图 / 轮询（心跳+同步+重连）/ 离开 / 解散 /
+	// 聊天开关 / 发送聊天。nil 时对应区块显示「未接入」。
+	ListenTogetherRooms      func(ctx context.Context, page, pageSize uint32, tags string) (*LTDiscoverView, error)
+	ListenTogetherCreate     func(ctx context.Context, name string, privacy uint8, capacity uint32) (string, error)
+	ListenTogetherJoin       func(ctx context.Context, roomID string) error
+	ListenTogetherRoom       func(ctx context.Context, roomID string) (*LTRoomView, error)
+	ListenTogetherTick       func(ctx context.Context, roomID string, heartbeatSeconds uint64) (*LTTickView, error)
+	ListenTogetherLeave      func(ctx context.Context, roomID string) error
+	ListenTogetherDismiss    func(ctx context.Context, roomID string) error
+	ListenTogetherUpdateChat func(ctx context.Context, roomID string, enabled bool) error
+	ListenTogetherChatSend   func(ctx context.Context, roomID, text, nickname, avatarURL string) error
+
 	// Update 把状态变更送回 UI 线程（真实窗口传 win.Update）。
 	// nil 时直接执行，供无窗口 Tester 使用。
 	Update func(func())
@@ -666,6 +679,8 @@ const (
 	// effects_brand_detail/effects_match/get_model）。三分类浏览 + 下载 +
 	// 已下载文件管理；应用音效（卷积/VPF）待播放器 DSP。
 	pageEffects
+	// pageListenTogether 是「一起听」页（扩展 P3：房间/队列同步/聊天）。
+	pageListenTogether
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -767,6 +782,8 @@ type Shell struct {
 	shellEffects
 	// 投屏面板状态（DLNA/UPnP）。
 	shellCast
+	// 扩展 P3：一起听 UI 状态。
+	shellListen
 }
 
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。

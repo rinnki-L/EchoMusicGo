@@ -71,6 +71,9 @@ func (s *Shell) View(c *ui.Context) {
 	if s.page == pageListenRank {
 		s.ensureListenRank()
 	}
+	if s.page == pageListenTogether {
+		s.ensureListenTogether()
+	}
 	if s.page == pagePersonalFM {
 		s.ensurePersonalFM()
 	}
@@ -189,6 +192,8 @@ func (s *Shell) switchPage(p page) {
 		s.ensurePlugins()
 	case pageEffects:
 		s.ensureEffects()
+	case pageListenTogether:
+		s.ensureListenTogether()
 	}
 }
 
@@ -463,6 +468,8 @@ func (s *Shell) pageContent(c *ui.Context, p page) {
 		s.pluginsPage(c)
 	case pageEffects:
 		s.effectsPage(c)
+	case pageListenTogether:
+		s.listenTogetherPage(c)
 	}
 }
 

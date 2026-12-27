@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -101,9 +102,12 @@ type appServices struct {
 	preference   *services.PreferenceService
 	backup       *services.BackupService
 	cloudUpload  *services.CloudUploadService
-
 	// 插件系统：本地插件安装/启停/授权/卸载与扩展点（plugin 包）。
 	plugin *plugin.Manager
+
+	// 扩展 P3：一起听
+	listenTogether *services.ListenTogetherService
+	ltPoller       *listenTogetherPoller
 }
 
 // shellHandlers 是 ShellDeps 里跨窗口/进程的回调，由 main() 的窗口装配提供。
@@ -158,6 +162,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	album, artist, lyrics, cloud := s.album, s.artist, s.lyrics, s.cloud
 	youthHistory, preference, backup, cloudUpload := s.youthHistory, s.preference, s.backup, s.cloudUpload
 	effects := s.effects
+	listenTogether, ltPoller := s.listenTogether, s.ltPoller
 	auth, loginMethods, accountSecurity := s.auth, s.loginMethods, s.accountSecurity
 	social := s.social
 	toggleMini, toggleDesktopLyrics := h.toggleMini, h.toggleDesktopLyrics
@@ -1081,6 +1086,76 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		ExportBackup:         backup.Export,
 		ImportBackup:         backup.Import,
 		CloudUploadSupported: cloudUpload.CloudUploadSupported,
+		// ---- 扩展 P3：一起听 ----
+		ListenTogetherRooms: func(ctx context.Context, page, pageSize uint32, tags string) (*appui.LTDiscoverView, error) {
+			p, err := listenTogether.Rooms(ctx, page, pageSize, tags)
+			if err != nil || p == nil {
+				return nil, err
+			}
+			v := &appui.LTDiscoverView{Ended: boolDeref(p.Ended), Cursor: u64Deref(p.Cursor)}
+			for _, r := range p.Items {
+				card := appui.LTRoomCard{
+					ID: r.ID, Name: r.Name, OwnerName: r.Owner.Name,
+					MemberCount: r.MemberCount, BackgroundURL: strDeref(r.BackgroundURL),
+				}
+				if r.CurrentSong != nil {
+					card.CurrentTitle = r.CurrentSong.Song.Title
+				}
+				v.Items = append(v.Items, card)
+			}
+			return v, nil
+		},
+		ListenTogetherCreate: func(ctx context.Context, name string, privacy uint8, capacity uint32) (string, error) {
+			session, err := listenTogether.RoomCreate(ctx, name, privacy, capacity)
+			if err != nil || session == nil {
+				return "", err
+			}
+			return session.RoomID, nil
+		},
+		ListenTogetherJoin: func(ctx context.Context, roomID string) error {
+			_, err := listenTogether.RoomJoin(ctx, roomID)
+			return err
+		},
+		ListenTogetherRoom: func(ctx context.Context, roomID string) (*appui.LTRoomView, error) {
+			return buildListenRoomView(ctx, listenTogether, roomID)
+		},
+		ListenTogetherTick: func(ctx context.Context, roomID string, heartbeatSeconds uint64) (*appui.LTTickView, error) {
+			res, reconnects, err := ltPoller.tick(ctx, roomID, heartbeatSeconds)
+			v := &appui.LTTickView{Hearted: res.Hearted, Rejoined: res.Rejoined, Reconnects: reconnects}
+			if res.Playback != nil {
+				np := &appui.LTNowPlaying{
+					Hash: res.Playback.Hash, SongID: res.Playback.SongID,
+					PositionMS: res.Playback.PositionMS, PlayMode: res.Playback.PlayModeCode,
+				}
+				if res.Playback.PauseCode != nil {
+					np.Paused = *res.Playback.PauseCode == 2
+					np.PauseKnown = true
+				}
+				if len(res.Playback.Songs) > 0 {
+					np.Title = res.Playback.Songs[0].Song.Title
+				}
+				v.Playback = np
+			}
+			return v, err
+		},
+		ListenTogetherLeave: func(ctx context.Context, roomID string) error {
+			ltPoller.forget(roomID)
+			_, err := listenTogether.RoomLeave(ctx, roomID)
+			return err
+		},
+		ListenTogetherDismiss: func(ctx context.Context, roomID string) error {
+			ltPoller.forget(roomID)
+			_, err := listenTogether.RoomDismiss(ctx, roomID)
+			return err
+		},
+		ListenTogetherUpdateChat: func(ctx context.Context, roomID string, enabled bool) error {
+			_, err := listenTogether.RoomUpdateChat(ctx, roomID, enabled)
+			return err
+		},
+		ListenTogetherChatSend: func(ctx context.Context, roomID, text, nickname, avatarURL string) error {
+			_, err := listenTogether.ChatSend(ctx, roomID, text, nickname, avatarURL)
+			return err
+		},
 		// ---- B4：评论读一页 + 发 / 回复 / 删除 ----
 		Comments: func(ctx context.Context, resource, id string, page, pageSize uint32) ([]appui.CommentRow, string, uint64, error) {
 			entries, resID, total, err := commentWrite.Comments(ctx, commentResource(resource), id, page, pageSize)
@@ -1974,4 +2049,142 @@ func toEffectFileRow(f services.EffectFile) appui.EffectFileRow {
 		ID: f.ID, Name: f.Name, Source: f.Source, Author: f.Author,
 		SoundPath: f.SoundPath, VPFPath: f.VPFPath, SizeBytes: f.SizeBytes, DownloadedAt: f.DownloadedAt,
 	}
+}
+
+// ---- 扩展 P3：一起听 ----
+
+// listenTogetherPoller 按房间维护断线重连协调器（ListenTogetherSync 是有状态的：
+// lastHeartbeat / 重连计数），避免每次轮询重建、丢失心跳节奏。
+type listenTogetherPoller struct {
+	mu    sync.Mutex
+	svc   *services.ListenTogetherService
+	syncs map[string]*services.ListenTogetherSync
+}
+
+func newListenTogetherPoller(svc *services.ListenTogetherService) *listenTogetherPoller {
+	return &listenTogetherPoller{svc: svc, syncs: map[string]*services.ListenTogetherSync{}}
+}
+
+func (p *listenTogetherPoller) tick(ctx context.Context, roomID string, heartbeatSeconds uint64) (services.ListenTogetherTick, int, error) {
+	p.mu.Lock()
+	coord := p.syncs[roomID]
+	if coord == nil {
+		coord = p.svc.NewSync(roomID, heartbeatSeconds)
+		p.syncs[roomID] = coord
+	}
+	p.mu.Unlock()
+	res := coord.Tick(ctx, time.Now())
+	return res, coord.Reconnects(), res.Err
+}
+
+func (p *listenTogetherPoller) forget(roomID string) {
+	p.mu.Lock()
+	delete(p.syncs, roomID)
+	p.mu.Unlock()
+}
+
+// buildListenRoomView 汇总房间信息：会话状态（房主/心跳）+ 详情 + 成员 + 队列 +
+// 最新聊天。详情失败不影响基础会话展示；成员/队列/聊天各自容错。
+func buildListenRoomView(ctx context.Context, svc *services.ListenTogetherService, roomID string) (*appui.LTRoomView, error) {
+	session, err := svc.RoomState(ctx, roomID)
+	if err != nil {
+		return nil, err
+	}
+	v := &appui.LTRoomView{ID: roomID}
+	if session != nil {
+		if session.RoomID != "" {
+			v.ID = session.RoomID
+		}
+		v.Name = session.Name
+		v.ChatCode = session.ChatCode
+		v.ActiveCode = session.ActiveCode
+		if session.ChatCode != nil {
+			v.ChatEnabled = *session.ChatCode == 1
+		}
+		if session.Owner != nil {
+			v.IsOwner = *session.Owner
+		}
+		if session.HeartbeatSec != nil {
+			v.HeartbeatSec = *session.HeartbeatSec
+		}
+		if session.OwnerProfile != nil {
+			v.OwnerID = session.OwnerProfile.ID
+			v.OwnerName = session.OwnerProfile.Name
+		}
+	}
+	if detail, derr := svc.Detail(ctx, roomID); derr == nil && detail != nil {
+		if detail.Name != "" {
+			v.Name = detail.Name
+		}
+		v.MemberCount = detail.MemberCount
+		v.OwnerID = detail.Owner.ID
+		v.OwnerName = detail.Owner.Name
+		if detail.BackgroundURL != nil {
+			v.BackgroundURL = *detail.BackgroundURL
+		}
+		if detail.ChatCode != nil {
+			v.ChatCode = detail.ChatCode
+			v.ChatEnabled = *detail.ChatCode == 1
+		}
+		if detail.PrivacyCode != nil {
+			v.PrivacyCode = detail.PrivacyCode
+		}
+		if detail.ActiveCode != nil {
+			v.ActiveCode = detail.ActiveCode
+		}
+	}
+	if members, merr := svc.Members(ctx, roomID, 50); merr == nil && members != nil {
+		for _, m := range members.Items {
+			v.Members = append(v.Members, appui.LTMember{ID: m.ID, Name: m.Name, AvatarURL: strDeref(m.AvatarURL)})
+		}
+	}
+	if pl, perr := svc.Playlist(ctx, roomID, nil); perr == nil && pl != nil {
+		v.Version = pl.Version
+		for _, item := range pl.Items {
+			v.Queue = append(v.Queue, listenTogetherSong(item.Song))
+		}
+	}
+	if page, cerr := svc.ChatHistory(ctx, roomID, ""); cerr == nil && page != nil {
+		for _, m := range page.Items {
+			v.Chat = append(v.Chat, appui.LTChatMessageView{
+				ID: m.ID, AuthorName: m.Author.Name, AuthorAvatar: strDeref(m.Author.AvatarURL),
+				Text: m.Text, SentAt: m.SentAtSeconds,
+			})
+		}
+	}
+	return v, nil
+}
+
+// listenTogetherSong 把房间歌曲（含房间事实）映射成与搜索/歌单一致的 SearchSong。
+func listenTogetherSong(s domain.DiscoverySong) domain.SearchSong {
+	facts := domain.CatalogSongFacts{
+		PaymentType:      s.Metadata.PaymentType,
+		FailureCode:      s.Metadata.FailureCode,
+		OldCopyrightCode: s.Metadata.OldCopyrightCode,
+		Resources:        s.Metadata.Resources,
+	}
+	rights := s.Metadata.Rights
+	facts.Rights = &rights
+	return domain.SearchSong{AudioID: s.Metadata.AudioID, SongSummary: s.SongSummary, Metadata: facts}
+}
+
+func strDeref(v *string) string {
+	if v == nil {
+		return ""
+	}
+	return *v
+}
+
+func u64Deref(v *uint64) uint64 {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+
+func boolDeref(v *bool) bool {
+	if v == nil {
+		return false
+	}
+	return *v
 }

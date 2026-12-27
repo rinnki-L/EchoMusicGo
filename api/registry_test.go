@@ -168,6 +168,11 @@ import (
 	_ "probe/api/user_follow_message"
 	_ "probe/api/user_friends"
 	_ "probe/api/user_visitors"
+
+	// 一起听（扩展 P3）：房间 / 队列同步 / 聊天
+	_ "probe/api/listen_together_chat"
+	_ "probe/api/listen_together_music"
+	_ "probe/api/listen_together_room"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -232,6 +237,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpArtistSongHotword, api.OpArtistSongHotwordSongs,
 		api.OpYouthClassifyVersion, api.OpYouthClassifySongs, api.OpYouthAudioExtend, api.OpYouthAudioCover,
 		api.OpYouthListenRank, api.OpYouthListenRankTotal, api.OpYouthPlayhistoryGet, api.OpYouthPlayhistoryUpload,
+		api.OpListenTogetherRoom, api.OpListenTogetherMusic, api.OpListenTogetherChat,
 		api.OpCommentRankTopliked, api.OpCommentRankNewest, api.OpCommentImageUpload,
 		api.OpRankTop, api.OpRankList, api.OpTopIp, api.OpTopPlaylist,
 		api.OpEverydayRecommend, api.OpEverydayStyleRecommend,
