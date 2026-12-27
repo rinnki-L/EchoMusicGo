@@ -226,6 +226,10 @@ func (s *Shell) cloudPage(c *ui.Context) {
 					s.reloadCloud()
 				}
 			}
+		}, func() {
+			if s.loggedIn {
+				s.cloudUploadAction(c)
+			}
 		})
 
 		if !s.loggedIn {
