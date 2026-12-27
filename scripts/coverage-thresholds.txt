@@ -34,6 +34,8 @@ probe/api/discovery_card_recommend 40.9
 probe/api/discovery_card_single 40.9
 probe/api/discovery_card_tag 38.0
 probe/api/discoverycards 86.4
+probe/api/everyday_history 66.7
+probe/api/everyday_more 70.8
 probe/api/everyday_recommend 68.8
 probe/api/everyday_style_recommend 64.7
 probe/api/favorite_count 62.0

@@ -90,6 +90,8 @@ import (
 	_ "probe/api/album_detail"
 	_ "probe/api/artist_detail"
 	_ "probe/api/comment_count"
+	_ "probe/api/everyday_history"
+	_ "probe/api/everyday_more"
 	_ "probe/api/everyday_recommend"
 	_ "probe/api/everyday_style_recommend"
 	_ "probe/api/favorite_count"
@@ -161,6 +163,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpSearchDefault, api.OpAlbumDetail, api.OpArtistDetail,
 		api.OpRankTop, api.OpRankList, api.OpTopIp, api.OpTopPlaylist,
 		api.OpEverydayRecommend, api.OpEverydayStyleRecommend,
+		api.OpEverydayHistory, api.OpEverydayMore,
 		api.OpRegisterDev,
 		api.OpAlbumSongs, api.OpArtistSongs, api.OpArtistAlbums, api.OpRankAudio,
 		api.OpHomeDiscover, api.OpTopSong, api.OpTopAlbum, api.OpPersonalFm,

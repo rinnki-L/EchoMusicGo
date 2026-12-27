@@ -84,6 +84,12 @@ type shellDiscovery struct {
 	dailyState searchState
 	dailyErr   string
 	dailyGen   uint64
+	// 每日推荐历史日期目录与「追加 30」的状态（everyday_history / everyday_more）。
+	dailyDays      []DailyHistoryDay
+	dailyDayLabel  string // 当前查看的日期文案；空串=今天
+	dailyMoreState searchState
+	dailyMoreErr   string
+	dailyMoreGen   uint64
 
 	topCards []playlistcard.PlaylistCard
 	topState searchState

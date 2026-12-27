@@ -183,6 +183,22 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return out, nil
 		},
+		// 每日推荐历史目录 / 选日回看 / 追加 30（everyday_history / everyday_more）。
+		DailyHistory: func(ctx context.Context) ([]appui.DailyHistoryDay, error) {
+			days, err := discovery.DailyHistory(ctx)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]appui.DailyHistoryDay, 0, len(days))
+			for _, day := range days {
+				out = append(out, appui.DailyHistoryDay{
+					Date: day.Date, HistoryName: day.HistoryName, Title: day.Title,
+				})
+			}
+			return out, nil
+		},
+		DailyHistorySongs: discovery.DailyHistorySongs,
+		DailyMore:         discovery.DailyMore,
 		TopPlaylists: func(ctx context.Context) ([]playlistcard.PlaylistCard, error) {
 			// 660 是「推荐」分类；分类值非法时 api 层会返回 input 错误。
 			return discovery.TopPlaylists(ctx, "660")

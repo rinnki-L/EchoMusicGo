@@ -131,6 +131,9 @@ func (s *Shell) dailyPage(c *ui.Context) {
 					})
 				})
 			})
+			if s.dailyState == stateLoaded {
+				s.dailyHistoryRow(c, t)
+			}
 			s.selectionToolbar(c, t, selectionScopeDaily, len(s.daily), false)
 			if loading {
 				cloudySkeletonRows(c, pageShimmer(c), 8)
@@ -155,6 +158,46 @@ func (s *Shell) dailyPage(c *ui.Context) {
 				}, pick)
 			})
 		})
+	})
+}
+
+// dailyHistoryRow 渲染每日推荐页的历史日期选择与「追加 30」入口：
+// 历史日期来自 everyday_history，追加走 everyday_more。两者都未接线时整行省略。
+func (s *Shell) dailyHistoryRow(c *ui.Context, t *ui.Theme) {
+	if len(s.dailyDays) == 0 && s.deps.DailyMore == nil {
+		return
+	}
+	ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+		if len(s.dailyDays) > 0 {
+			ui.Text(c, "历史").FontSize(12).TextColor(t.TextMuted)
+			for i := range s.dailyDays {
+				day := s.dailyDays[i]
+				label := day.Title
+				if label == "" {
+					label = day.Date
+				}
+				if pillButton(c, nil, label, t.SurfaceHover, t.Text).Clicked() {
+					s.loadHistoryDay(day)
+				}
+			}
+		}
+		if s.dailyDayLabel != "" {
+			if pillButton(c, nil, "回到今天", t.Accent, t.AccentText).Clicked() {
+				s.loadDaily()
+			}
+		}
+		if s.deps.DailyMore != nil {
+			label := "追加 30"
+			if s.dailyMoreState == stateLoading {
+				label = "追加中…"
+			}
+			if pillButton(c, nil, label, t.SurfaceHover, t.Text).Clicked() {
+				s.appendDailyMore()
+			}
+		}
+		if s.dailyMoreState == stateError && s.dailyMoreErr != "" {
+			ui.Text(c, s.dailyMoreErr).FontSize(12).TextColor(t.TextMuted)
+		}
 	})
 }
 

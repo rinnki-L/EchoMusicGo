@@ -66,11 +66,13 @@ func (s *Shell) loadDaily() {
 		return
 	}
 	s.dailyState = stateLoading
+	s.dailyDayLabel = ""
 	daily := s.deps.DailyRecommend
 	go func() {
 		songs, err := daily(context.Background())
 		s.update(func() { s.applyDaily(gen, songs, err) })
 	}()
+	s.loadDailyHistory()
 }
 
 func (s *Shell) applyDaily(gen uint64, songs []domain.SearchSong, err error) {
@@ -90,6 +92,103 @@ func (s *Shell) applyDaily(gen uint64, songs []domain.SearchSong, err error) {
 	}
 	s.daily = mapRows(songs)
 	s.dailyState = stateLoaded
+}
+
+// DailyHistoryDay 是每日推荐历史日期选择器的界面 view model。
+type DailyHistoryDay struct {
+	Date        string
+	HistoryName string
+	Title       string
+}
+
+// loadDailyHistory 拉历史日期目录（everyday_history list）。失败只记日志、不
+// 覆盖今天已加载的列表；目录为空时选择器不显示。
+func (s *Shell) loadDailyHistory() {
+	if s.deps.DailyHistory == nil {
+		return
+	}
+	fetch := s.deps.DailyHistory
+	go func() {
+		days, err := fetch(context.Background())
+		s.update(func() {
+			if err != nil {
+				log.Printf("ui: 历史日推目录加载失败: %v", err)
+				return
+			}
+			s.dailyDays = days
+		})
+	}()
+}
+
+// loadHistoryDay 用 everyday_history song 模式回看某个历史日期，替换当前列表。
+func (s *Shell) loadHistoryDay(day DailyHistoryDay) {
+	if s.deps.DailyHistorySongs == nil {
+		return
+	}
+	s.dailyGen++
+	gen := s.dailyGen
+	s.dailyState = stateLoading
+	s.dailyErr = ""
+	s.dailyDayLabel = day.Title
+	if s.dailyDayLabel == "" {
+		s.dailyDayLabel = day.Date
+	}
+	fetch := s.deps.DailyHistorySongs
+	name, date := day.HistoryName, day.Date
+	go func() {
+		songs, err := fetch(context.Background(), name, date)
+		s.update(func() {
+			if gen != s.dailyGen {
+				return
+			}
+			if err != nil {
+				log.Printf("ui: 历史日推加载失败: %v", err)
+				s.dailyState = stateError
+				s.dailyErr = briefReason(err)
+				return
+			}
+			if len(songs) == 0 {
+				s.daily = nil
+				s.dailyState = stateEmpty
+				return
+			}
+			s.daily = mapRows(songs)
+			s.dailyState = stateLoaded
+		})
+	}()
+}
+
+// appendDailyMore 用 everyday_more 追加一批当日推荐到当前列表尾部。
+func (s *Shell) appendDailyMore() {
+	if s.deps.DailyMore == nil || s.dailyMoreState == stateLoading {
+		return
+	}
+	s.dailyMoreGen++
+	gen := s.dailyMoreGen
+	s.dailyMoreState = stateLoading
+	s.dailyMoreErr = ""
+	fetch := s.deps.DailyMore
+	go func() {
+		songs, err := fetch(context.Background())
+		s.update(func() {
+			if gen != s.dailyMoreGen {
+				return
+			}
+			if err != nil {
+				log.Printf("ui: 日推追加失败: %v", err)
+				s.dailyMoreState = stateError
+				s.dailyMoreErr = briefReason(err)
+				return
+			}
+			extra := mapRows(songs)
+			if len(extra) == 0 {
+				s.dailyMoreState = stateEmpty
+				return
+			}
+			s.daily = append(s.daily, extra...)
+			s.dailyMoreState = stateLoaded
+		})
+	}()
 }
 
 func (s *Shell) loadTopPlaylists() {
