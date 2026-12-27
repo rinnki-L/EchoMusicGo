@@ -179,23 +179,23 @@ func (s *Session) Open(ctx context.Context) error {
 	s.mu.Unlock()
 
 	if err := s.options(ctx); err != nil {
-		s.closeTransport()
+		s.Close()
 		return err
 	}
 	if err := s.prepareMediaPorts(); err != nil {
-		s.closeTransport()
+		s.Close()
 		return err
 	}
 	if err := s.announce(ctx); err != nil {
-		s.closeTransport()
+		s.Close()
 		return err
 	}
 	if err := s.setup(ctx); err != nil {
-		s.closeTransport()
+		s.Close()
 		return err
 	}
 	if err := s.record(ctx); err != nil {
-		s.closeTransport()
+		s.Close()
 		return err
 	}
 	return nil

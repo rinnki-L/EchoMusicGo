@@ -10,10 +10,9 @@
 // SOAP action, plus our own Range-capable relay (the Qt host used a separate
 // NetworkPreferences media server; here the relay plays that role).
 //
-// AirPlay (RAOP) is intentionally NOT implemented: a faithful sender needs
-// FairPlay/HomeKit pairing, an encrypted RTSP handshake, ALAC encoding and NTP/PTP
-// timing sync. None of that is reproducible in pure Go within this track, and
-// faking it would be a broken promise, so only DLNA/UPnP is offered.
+// AirPlay is implemented separately in the cast/airplay subpackage (RAOP /
+// AirPlay 1): this file only covers DLNA/UPnP. See docs/architecture/16-airplay.md
+// for the explicit boundary (AirPlay 2/FairPlay/PTP are not implemented).
 package cast
 
 import (

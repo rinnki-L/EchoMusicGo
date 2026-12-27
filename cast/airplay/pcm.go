@@ -37,12 +37,14 @@ func (s *PCMSource) Write(samples []float32, channels, rate int) {
 	if len(samples) == 0 || channels <= 0 || rate <= 0 {
 		return
 	}
+	// 双轨交叠时两个解码 goroutine 会同时调用 Write；转换器状态与环形缓冲
+	// 必须一起串行化。
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	converted := s.conv.convert(samples, channels, rate)
 	if len(converted) == 0 {
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if len(converted) >= len(s.ring) {
 		copy(s.ring, converted[len(converted)-len(s.ring):])
 		s.head = 0

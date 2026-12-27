@@ -335,9 +335,6 @@ func (c *mdnsCache) apply(records []dnsRecord, now time.Time) bool {
 			if rec.IP == nil {
 				continue
 			}
-			if !c.hostUsed(name) {
-				continue
-			}
 			ent := c.addr[name]
 			ent.ips = appendUniqueIP(ent.ips, rec.IP)
 			ent.expires = exp
@@ -346,15 +343,6 @@ func (c *mdnsCache) apply(records []dnsRecord, now time.Time) bool {
 		}
 	}
 	return changed
-}
-
-func (c *mdnsCache) hostUsed(host string) bool {
-	for _, s := range c.srv {
-		if s.target == host {
-			return true
-		}
-	}
-	return false
 }
 
 func isAirplayService(name string) bool {
