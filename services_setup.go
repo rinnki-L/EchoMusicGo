@@ -121,6 +121,8 @@ func newAppServices() (*appServices, func()) {
 	s.audiobook = services.NewAudiobook(st, client)
 	// t7 MV：MV 详情/取址/权限/收藏。
 	s.mv = services.NewMv(st, client)
+	// t7 音效广场：目录浏览 + 音效文件下载/管理（下载函数用 HTTP GET）。
+	s.effects = services.NewEffects(st, client, services.HTTPEffectFetcher(nil))
 	// 方向 B：账号安全与资料管理（设备列表/踢线/资料编辑/头像）。
 	s.accountSecurity = services.NewAccountSecurity(st, client)
 	s.queue = s.playback.Queue()

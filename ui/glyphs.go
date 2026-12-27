@@ -157,6 +157,8 @@ func navIcon(p page) *ui.SVG {
 		return iconRecent
 	case pageCloud:
 		return iconCloud
+	case pageEffects:
+		return iconHeadset
 	case pageSettings:
 		return iconSettings
 	}

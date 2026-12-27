@@ -166,3 +166,9 @@ probe/player 69.5
 probe/services 75.5
 probe/store 71.8
 probe/ui 67.7
+probe/api/audioeffect 96.2
+probe/api/effects_artist 45.1
+probe/api/effects_brand 61.3
+probe/api/effects_brand_detail 63.6
+probe/api/effects_match 59.5
+probe/api/get_model 60.5

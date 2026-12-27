@@ -375,6 +375,20 @@ type ShellDeps struct {
 	// DeleteCloud 删除一个云盘文件（kv_id + album_audio_id）。nil 时不显示删除按钮。
 	DeleteCloud func(ctx context.Context, fileID, albumAudioID uint64) error
 
+	// --- 音效广场（services.EffectsService 适配）---
+	// 三分类目录：歌手音效 / 耳机专属（品牌 + 型号 + 耳机匹配）/ 音效市场。
+	// 都是公开数据；nil 时对应区块显示「未接入」。
+	EffectsArtist      func(ctx context.Context, page, pageSize uint32) (*EffectListPage, error)
+	EffectsBrand       func(ctx context.Context, page, pageSize uint32) (*EffectBrandPage, error)
+	EffectsBrandModels func(ctx context.Context, brandID uint64, page, pageSize uint32) (*EffectListPage, error)
+	EffectsMatch       func(ctx context.Context) (*EffectRow, error)
+	EffectsMarket      func(ctx context.Context, page, pageSize, sort uint32) (*EffectListPage, error)
+	// 音效文件下载/管理：EffectsDownload 下载一个音效到本地；
+	// EffectsDownloaded 列出已下载；EffectsDelete 按 ID 删除。
+	EffectsDownload   func(ctx context.Context, req EffectDownloadRow) (EffectFileRow, error)
+	EffectsDownloaded func() ([]EffectFileRow, error)
+	EffectsDelete     func(id uint64) error
+
 	// Login 登录编排。
 	Login LoginDeps
 	// LoginMethods 额外登录方式（QQ / 微信）编排；全部为 nil 时只保留酷狗二维码。
@@ -602,6 +616,10 @@ const (
 	// pageMV 是 MV 详情/播放页（从搜索页 MV 页签进入；video_detail + video_url，
 	// 视频用 MyGo 系统媒体框架播放）。返回目标记在 Shell.back 栈里。
 	pageMV
+	// pageEffects 是「音效广场」页（effects_artist/effects_brand/
+	// effects_brand_detail/effects_match/get_model）。三分类浏览 + 下载 +
+	// 已下载文件管理；应用音效（卷积/VPF）待播放器 DSP。
+	pageEffects
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -690,6 +708,9 @@ type Shell struct {
 
 	// t6a：资料与推荐线的 UI 状态（定义见 extra_state.go）。
 	shellExtra
+
+	// 音效广场（定义见 effects.go）。
+	shellEffects
 }
 
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。

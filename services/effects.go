@@ -14,6 +14,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -352,4 +354,42 @@ func effectFileStem(id uint64, name string) string {
 		clean = clean[:40]
 	}
 	return fmt.Sprintf("%d-%s", id, clean)
+}
+
+// maxEffectFileBytes 限制单个音效资源下载大小，避免异常响应吃满内存/磁盘。
+const maxEffectFileBytes = 64 << 20 // 64 MiB
+
+// HTTPEffectFetcher 返回基于 HTTP GET 的默认资源下载器。hc 为 nil 时用带
+// 超时的默认 client。只接受 http/https，坏地址/超限/非 200 都返回安全的
+// apierr（不含 URL/凭证）。
+func HTTPEffectFetcher(hc *http.Client) EffectFetcher {
+	if hc == nil {
+		hc = &http.Client{Timeout: 60 * time.Second}
+	}
+	return func(ctx context.Context, rawURL string) ([]byte, error) {
+		u, err := url.Parse(rawURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+			return nil, apierr.New(apierr.KindInput, "音效资源地址无效")
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+		if err != nil {
+			return nil, apierr.New(apierr.KindInput, "音效资源地址无效")
+		}
+		resp, err := hc.Do(req)
+		if err != nil {
+			return nil, apierr.Coerce(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil, apierr.New(apierr.KindHTTP, "下载音效资源失败")
+		}
+		data, err := io.ReadAll(io.LimitReader(resp.Body, maxEffectFileBytes+1))
+		if err != nil {
+			return nil, apierr.New(apierr.KindTransport, "读取音效资源失败")
+		}
+		if len(data) > maxEffectFileBytes {
+			return nil, apierr.ResourceLimit()
+		}
+		return data, nil
+	}
 }
