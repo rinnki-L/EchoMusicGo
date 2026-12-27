@@ -29,20 +29,20 @@ func (a *AuthService) SetAccounts(lib *store.Library) error {
 	if !found || creds.UserID == 0 || creds.Token == "" {
 		return nil
 	}
-	if _, exists, aerr := lib.Account(creds.UserID); aerr != nil {
-		return aerr
-	} else if !exists {
-		if serr := lib.SaveAccount(store.Account{
-			UserID:            creds.UserID,
-			Token:             creds.Token,
-			RefreshCredential: creds.RefreshCredential,
-			Nickname:          creds.Nickname,
-			AvatarURL:         creds.AvatarURL,
-			SavedAtUnix:       creds.SavedAtUnix,
-			Active:            true,
-		}); serr != nil {
-			return serr
-		}
+	// 用当前 credentials.json 覆盖账号表（token/refresh/nickname/avatar/时间）：
+	// 既回填首次迁移，也在每次启动时刷新已存在账号的令牌，避免沿用过期的旧
+	// token。SaveAccount 是 upsert（ON CONFLICT(user_id) DO UPDATE），不会新增
+	// 重复行，也不改动 active（随后由 SetActiveAccount 统一修正）。
+	if err := lib.SaveAccount(store.Account{
+		UserID:            creds.UserID,
+		Token:             creds.Token,
+		RefreshCredential: creds.RefreshCredential,
+		Nickname:          creds.Nickname,
+		AvatarURL:         creds.AvatarURL,
+		SavedAtUnix:       creds.SavedAtUnix,
+		Active:            true,
+	}); err != nil {
+		return err
 	}
 	return lib.SetActiveAccount(creds.UserID)
 }
