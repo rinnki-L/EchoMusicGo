@@ -110,11 +110,16 @@ const (
 	OpPlaylistTracksDel  Operation = "playlist_tracks_del"
 	OpPlaylistTracksSort Operation = "playlist_tracks_sort"
 	OpUserHistory        Operation = "user_history"
+	// 听歌偏好（t6b）：读取/差分更新当前账号推荐偏好。
+	OpUserPreference       Operation = "user_preference"
+	OpUserPreferenceUpdate Operation = "user_preference_update"
 
 	// P2 云盘（user_cloud*）：列表/取址/删除。匹配/上传（BSS）无生产调用，已删除。
 	OpUserCloud    Operation = "user_cloud"
 	OpUserCloudURL Operation = "user_cloud_url"
 	OpUserCloudDel Operation = "user_cloud_del"
+	// 云盘上传（t6b）：五阶段协议；BSS 直传不可用时校验后返回 unsupported。
+	OpUserCloudUpload Operation = "user_cloud_upload"
 
 	// 方向 B（账号安全与资料管理）：登录设备列表/踢线 + 资料编辑/头像上传与更新。
 	OpLoginDevice      Operation = "login_device"
@@ -132,6 +137,11 @@ const (
 	OpUserGradeInfo         Operation = "user_grade_info"
 	OpUserGradeProgress     Operation = "user_grade_progress"
 	OpYouthListenLevelRank  Operation = "youth_listen_level_rank"
+	// 概念听歌排行/云历史（t6b 传输线）：周/全部排行 + 累计 + 云历史读/写。
+	OpYouthListenRank        Operation = "youth_listen_rank"
+	OpYouthListenRankTotal   Operation = "youth_listen_rank_total"
+	OpYouthPlayhistoryGet    Operation = "youth_playhistory_get"
+	OpYouthPlayhistoryUpload Operation = "youth_playhistory_upload"
 	// 收藏智能分类（t6a）：分类版本/分类歌曲/歌曲扩展/收藏封面兜底。
 	OpYouthClassifyVersion Operation = "youth_classify_version"
 	OpYouthClassifySongs   Operation = "youth_classify_songs"

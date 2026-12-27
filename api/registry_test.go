@@ -52,12 +52,15 @@ import (
 	_ "probe/api/user_history"
 	_ "probe/api/user_info"
 	_ "probe/api/user_playlist"
+	_ "probe/api/user_preference"
+	_ "probe/api/user_preference_update"
 	_ "probe/api/user_vip_detail"
 	_ "probe/api/verify_user_info"
 
 	// P2 云盘（user_cloud*）
 	_ "probe/api/user_cloud"
 	_ "probe/api/user_cloud_del"
+	_ "probe/api/user_cloud_upload"
 	_ "probe/api/user_cloud_url"
 
 	// 方向 B（账号安全与资料管理）
@@ -138,6 +141,12 @@ import (
 	_ "probe/api/video_detail"
 	_ "probe/api/video_privilege"
 	_ "probe/api/video_url"
+
+	// t6b 传输线：概念听歌排行/云历史
+	_ "probe/api/youth_listen_rank"
+	_ "probe/api/youth_listen_rank_total"
+	_ "probe/api/youth_playhistory_get"
+	_ "probe/api/youth_playhistory_upload"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -201,6 +210,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpArtistInfo, api.OpArtistAuthor, api.OpArtistMemory, api.OpArtistMemoryListened,
 		api.OpArtistSongHotword, api.OpArtistSongHotwordSongs,
 		api.OpYouthClassifyVersion, api.OpYouthClassifySongs, api.OpYouthAudioExtend, api.OpYouthAudioCover,
+		api.OpYouthListenRank, api.OpYouthListenRankTotal, api.OpYouthPlayhistoryGet, api.OpYouthPlayhistoryUpload,
 		api.OpCommentRankTopliked, api.OpCommentRankNewest, api.OpCommentImageUpload,
 		api.OpRankTop, api.OpRankList, api.OpTopIp, api.OpTopPlaylist,
 		api.OpEverydayRecommend, api.OpEverydayStyleRecommend,
@@ -212,7 +222,8 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpPlaylistAdd, api.OpPlaylistDel, api.OpPlaylistUpdate,
 		api.OpPlaylistTracksAdd, api.OpPlaylistTracksDel, api.OpPlaylistTracksSort,
 		api.OpUserHistory,
-		api.OpUserCloud, api.OpUserCloudURL, api.OpUserCloudDel,
+		api.OpUserPreference, api.OpUserPreferenceUpdate,
+		api.OpUserCloud, api.OpUserCloudURL, api.OpUserCloudDel, api.OpUserCloudUpload,
 		api.OpLoginDevice, api.OpLoginDeviceKick, api.OpUserUpdate,
 		api.OpUserAvatarUpload, api.OpUserUpdateAvatar,
 		api.OpUserBatchUnionVipinfo, api.OpUserPurchasedSongs, api.OpUserPurchasedAlbums,

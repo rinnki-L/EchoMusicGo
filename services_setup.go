@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"log"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -37,6 +38,13 @@ func newAppServices() (*appServices, func()) {
 	}
 
 	p := player.New()
+	// 音频磁盘缓存：分块流的按块 LRU 缓存，减少重复播放/来回 Seek 的网络请求。
+	// 目录不可用时静默退回无缓存路径（不影响播放）。
+	if dc, derr := player.NewDiskCache(filepath.Join(st.Dir(), "cache", "audio"), 0); derr == nil {
+		p.SetDiskCache(dc)
+	} else {
+		log.Printf("音频磁盘缓存不可用，本次不启用: %v", derr)
+	}
 	// 播放防休眠：播放时占用一次 mygo.Power.KeepAwake（display=false：屏幕可关、
 	// 系统不睡），暂停/停止/自然播完（无续播时）/退出时由 player 释放。获取器
 	// 注入到 player，player 包本身不依赖 mygo，便于单测。
@@ -90,9 +98,18 @@ func newAppServices() (*appServices, func()) {
 	cancelRegister()
 
 	s.auth = services.NewAuth(st, client)
+	if err := s.auth.SetAccounts(lib); err != nil {
+		log.Printf("多账号表初始化失败，退回单账号: %v", err)
+	}
+	// 登录自动续期：墙钟调度，到期前续、失败退避、重启按 SavedAtUnix 恢复。
+	// 令牌只在 store 的 0600 文件里流转，日志不打印凭证。
+	renewal := services.NewRenewal(s.auth, st)
+	stopRenewal := renewal.Start(context.Background())
 	s.library = services.NewLibrary(st, lib, client)
 	s.discovery = services.NewDiscovery(st, client, nil)
 	s.playback = services.NewPlayback(st, lib, client, p)
+	// 播放地址域名亲和：按历史成功/失败给 CDN 域名打分并优选，减少取址失败。
+	s.playback.SetAffinity(services.NewDomainAffinity(st))
 	// 启动恢复上次播放的队列/当前曲（进度在首次播放时 Seek 过去）。
 	s.playback.Restore()
 	s.lyrics = services.NewLyrics(st, client)
@@ -121,6 +138,11 @@ func newAppServices() (*appServices, func()) {
 	s.audiobook = services.NewAudiobook(st, client)
 	// t7 MV：MV 详情/取址/权限/收藏。
 	s.mv = services.NewMv(st, client)
+	// t6b 传输线：听歌排行/云历史、听歌偏好、备份恢复、云盘上传。
+	s.youthHistory = services.NewYouthHistory(st, client)
+	s.preference = services.NewPreference(st, client)
+	s.backup = services.NewBackup(st)
+	s.cloudUpload = services.NewCloudUpload(st, client)
 	// 方向 B：账号安全与资料管理（设备列表/踢线/资料编辑/头像）。
 	s.accountSecurity = services.NewAccountSecurity(st, client)
 	s.queue = s.playback.Queue()
@@ -241,6 +263,7 @@ func newAppServices() (*appServices, func()) {
 
 	return s, func() {
 		// 退出前结算当前曲的听歌时长，再关库（关库后写入会失败）。
+		stopRenewal()
 		s.playback.FlushListenedDuration()
 		lib.Close()
 	}

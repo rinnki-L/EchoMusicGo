@@ -551,6 +551,24 @@ type ShellDeps struct {
 	AlbumAudios          func(ctx context.Context, albumID uint64) (*AlbumExtraView, error)
 	AudiobookSearch      func(ctx context.Context, keyword string, page, pageSize uint32) ([]AlbumExtraCard, error)
 
+	// --- t6b 传输线 UI ---
+	// ListenRank 拉听歌排行（kind: 0=周 1=全部）。nil 时排行页显示未接入。
+	ListenRank func(ctx context.Context, kind uint32) (*ListenRankView, error)
+	// YouthPlayHistory 拉一页概念云历史（cursor 空=首页）。
+	YouthPlayHistory func(ctx context.Context, cursor string) (*YouthHistoryPage, error)
+	// LoadPreference / SavePreference 读写听歌偏好；nil 时偏好分组显示未接入。
+	LoadPreference func(ctx context.Context) (*PreferenceView, error)
+	SavePreference func(ctx context.Context, patch PreferencePatch) error
+	// Accounts / SwitchAccount / DeleteAccount 是多账号列表与切换；nil 时不显示。
+	Accounts      func() ([]AccountRow, error)
+	SwitchAccount func(userID uint64) error
+	DeleteAccount func(userID uint64) error
+	// ExportBackup / ImportBackup 备份导出/导入（字节级，文件对话框在 UI 侧）。
+	ExportBackup func(passphrase string) ([]byte, error)
+	ImportBackup func(data []byte, passphrase string) error
+	// CloudUploadSupported 报告云盘上传外部传输是否可用；nil/false 时按钮提示不可用。
+	CloudUploadSupported func() bool
+
 	// Update 把状态变更送回 UI 线程（真实窗口传 win.Update）。
 	// nil 时直接执行，供无窗口 Tester 使用。
 	Update func(func())
@@ -602,6 +620,9 @@ const (
 	// pageMV 是 MV 详情/播放页（从搜索页 MV 页签进入；video_detail + video_url，
 	// 视频用 MyGo 系统媒体框架播放）。返回目标记在 Shell.back 栈里。
 	pageMV
+	// pageListenRank 是「听歌排行 / 云历史」页（t6b item1：youth_listen_rank +
+	// youth_playhistory_get）。
+	pageListenRank
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -690,6 +711,9 @@ type Shell struct {
 
 	// t6a：资料与推荐线的 UI 状态（定义见 extra_state.go）。
 	shellExtra
+
+	// t6b：传输线 UI 状态（听歌排行/云历史、听歌偏好、多账号、备份、云盘上传）。
+	shellTransport
 }
 
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。

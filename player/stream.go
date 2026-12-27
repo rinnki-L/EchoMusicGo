@@ -98,12 +98,13 @@ type preload struct {
 
 // open 用探测结果构造流。range 模式只是建立读取器，不发请求；
 // 缺的块在首次读到它时才拉取。ctx 的生命周期决定流的生命周期。
-func (pl *preload) open(ctx context.Context, headers map[string]string) *stream {
+// cache 非 nil 时，分块读取会先命中磁盘缓存，未命中再回源并回填。
+func (pl *preload) open(ctx context.Context, headers map[string]string, cache *DiskCache) *stream {
 	if pl.mode == streamBuffered {
 		return &stream{rs: bytes.NewReader(pl.full), mode: streamBuffered, size: int64(len(pl.full))}
 	}
 	return &stream{
-		rs:   newRangeReader(ctx, pl.srcURL, headers, pl.size, pl.blocks),
+		rs:   newRangeReader(ctx, pl.srcURL, headers, pl.size, pl.blocks, cache),
 		mode: streamRange,
 		size: pl.size,
 	}
@@ -289,9 +290,13 @@ type rangeReader struct {
 	closed bool
 	blocks map[int64]*streamBlock
 	use    uint64
+
+	// 磁盘缓存（可选）：非 nil 时块读取先查缓存、命中即返回、未命中回源后回填。
+	cache *DiskCache
+	scope string
 }
 
-func newRangeReader(ctx context.Context, rawURL string, headers map[string]string, size int64, seeds map[int64][]byte) *rangeReader {
+func newRangeReader(ctx context.Context, rawURL string, headers map[string]string, size int64, seeds map[int64][]byte, cache *DiskCache) *rangeReader {
 	ctx, cancel := context.WithCancel(ctx)
 	r := &rangeReader{
 		url:     rawURL,
@@ -300,6 +305,8 @@ func newRangeReader(ctx context.Context, rawURL string, headers map[string]strin
 		ctx:     ctx,
 		cancel:  cancel,
 		blocks:  make(map[int64]*streamBlock),
+		cache:   cache,
+		scope:   cacheScope(rawURL),
 	}
 	for idx, data := range seeds {
 		if len(data) == 0 {
@@ -445,9 +452,15 @@ func (r *rangeReader) prefetch(idx int64) {
 	go r.fill(blk, idx)
 }
 
-// fill 拉取一块。失败时从缓存移除，让后续按需读重试；ctx 取消时
-// 在途请求一并中止（不设全局错误，避免一次预读失败毒化整条流）。
+// fill 拉取一块。优先命中磁盘缓存；未命中回源成功后再回填缓存。失败时从缓存
+// 移除，让后续按需读重试；ctx 取消时在途请求一并中止（不设全局错误，避免一次
+// 预读失败毒化整条流）。
 func (r *rangeReader) fill(blk *streamBlock, idx int64) {
+	if data, ok := r.cachedBlock(idx); ok {
+		blk.data, blk.err = data, nil
+		close(blk.ready)
+		return
+	}
 	data, err := r.fetchBlock(idx)
 	blk.data, blk.err = data, err
 	close(blk.ready)
@@ -457,7 +470,44 @@ func (r *rangeReader) fill(blk *streamBlock, idx int64) {
 			delete(r.blocks, idx)
 		}
 		r.mu.Unlock()
+		return
 	}
+	r.storeBlock(idx, data)
+}
+
+// expectedBlockLen 返回 idx 块应有的字节数。
+func (r *rangeReader) expectedBlockLen(idx int64) int {
+	r.mu.Lock()
+	size := r.size
+	r.mu.Unlock()
+	start := idx * streamBlockSize
+	if start >= size {
+		return 0
+	}
+	end := min(start+streamBlockSize, size)
+	return int(end - start)
+}
+
+// cachedBlock 尝试从磁盘缓存取块；长度必须与块边界一致，否则按未命中。
+func (r *rangeReader) cachedBlock(idx int64) ([]byte, bool) {
+	if r.cache == nil {
+		return nil, false
+	}
+	want := r.expectedBlockLen(idx)
+	if want <= 0 {
+		return nil, false
+	}
+	return r.cache.Get(blockCacheKey(r.scope, idx), want)
+}
+
+func (r *rangeReader) storeBlock(idx int64, data []byte) {
+	if r.cache == nil || len(data) == 0 {
+		return
+	}
+	if want := r.expectedBlockLen(idx); want > 0 && len(data) != want {
+		return // 半块不入盘，交给下次按需读
+	}
+	r.cache.Put(blockCacheKey(r.scope, idx), data)
 }
 
 // evictLocked 在插入 keep 后把缓存压回上限。只淘汰已就绪的块，

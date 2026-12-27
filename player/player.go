@@ -110,6 +110,9 @@ type Player struct {
 	// preload 是最近一次 Preload 的探测结果，Open 命中同 source 时消费掉。
 	preload *preload
 
+	// diskCache 是分块流的磁盘缓存（可选）；nil 时走无缓存路径。
+	diskCache *DiskCache
+
 	// startPlayback 在自动续播打开新音源后调用；默认 p.Play，
 	// 测试替换为 no-op 以避开声卡。
 	startPlayback func()
@@ -126,6 +129,14 @@ func New() *Player {
 	return p
 }
 
+// SetDiskCache 注入分块流的磁盘缓存；nil 关闭缓存（无缓存回退）。
+func (p *Player) SetDiskCache(cache *DiskCache) {
+	if p == nil {
+		return
+	}
+	p.diskCache = cache
+}
+
 // Open 打开一个音源；ctx 贯穿整个流的读取期（取消会中止后续读取）。
 // 先主 URL，失败（网络/HTTP 非 2xx/解码失败）再依次尝试 Backup；
 // 一旦打开成功就不再换源。命中 Preload 缓存的同一 source 时以它起手，
@@ -139,7 +150,7 @@ func (p *Player) Open(ctx context.Context, src Source) error {
 	var lastErr error
 	eq := p.EQ()
 	if pl := p.takePreload(src); pl != nil {
-		inner, tap, eqd, err := openSourceStream(pl.open(ctx, src.Headers), eq)
+		inner, tap, eqd, err := openSourceStream(pl.open(ctx, src.Headers, p.diskCache), eq)
 		if err == nil {
 			p.adoptInner(inner, tap, eqd, src)
 			return nil
@@ -151,7 +162,7 @@ func (p *Player) Open(ctx context.Context, src Source) error {
 	}
 
 	for _, u := range urls {
-		st, err := openURL(ctx, u, src.Headers)
+		st, err := openURLWithCache(ctx, u, src.Headers, p.diskCache)
 		if err != nil {
 			lastErr = err
 			if ctx.Err() != nil {
@@ -176,11 +187,15 @@ func (p *Player) Open(ctx context.Context, src Source) error {
 // openURL 探测一个 URL 并构造流（分块模式不发第二次请求，首块已随
 // 探测响应拿到）。
 func openURL(ctx context.Context, rawURL string, headers map[string]string) (*stream, error) {
+	return openURLWithCache(ctx, rawURL, headers, nil)
+}
+
+func openURLWithCache(ctx context.Context, rawURL string, headers map[string]string, cache *DiskCache) (*stream, error) {
 	pl, err := probe(ctx, rawURL, headers, 1)
 	if err != nil {
 		return nil, err
 	}
-	return pl.open(ctx, headers), nil
+	return pl.open(ctx, headers, cache), nil
 }
 
 // openSourceStream 把流交给 MyGo 解析文件头。解码失败时关掉流再回退，

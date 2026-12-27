@@ -119,5 +119,7 @@ func (s *Shell) refreshPage() {
 			s.mvDetailErr = ""
 			s.loadMVDetail(s.mvGen)
 		}
+	case pageListenRank:
+		s.loadListenRank()
 	}
 }

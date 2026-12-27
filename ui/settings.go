@@ -115,6 +115,9 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			// 均衡器追加在页面末尾：既有测试的点击坐标/可视区依赖前面区块
 			// 位置，新增大区块（10 段滑杆）追加在末尾不会把窗口开关挤出。
 			s.equalizerSection(c, k)
+			// t6b：听歌偏好与数据备份追加在最后，避免推动既有区块改变点击坐标。
+			s.preferenceSection(c, k)
+			s.backupSection(c, k)
 		})
 	})
 }

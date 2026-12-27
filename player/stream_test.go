@@ -261,7 +261,7 @@ func TestRangeReaderSeekIntoMiddleSkipsStart(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	// 不带种子、直接从中间开始读：证明 Seek 不会从头下载。
-	r := newRangeReader(ctx, srv.URL, nil, int64(len(data)), nil)
+	r := newRangeReader(ctx, srv.URL, nil, int64(len(data)), nil, nil)
 	defer r.Close()
 
 	mid := int64(2<<20 + 123)

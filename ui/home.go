@@ -293,6 +293,8 @@ func (s *Shell) profilePage(c *ui.Context) {
 			}
 			// 头像 / 昵称 / 简介 / 会员徽标 / 资料事实（AccountService.Overview）。
 			s.accountSection(c, t)
+			// 多账号切换 / 删除（accounts 表 + 身份刷新）。
+			s.accountsSection(c, t)
 			// 最近播放（本机历史，复用「最近播放」页的数据）。
 			s.profileRecentSection(c, t)
 			// 创建 / 收藏歌单（MyPlaylists，按 Kind 拆分）。
