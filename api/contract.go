@@ -128,6 +128,11 @@ const (
 	OpUserGradeInfo         Operation = "user_grade_info"
 	OpUserGradeProgress     Operation = "user_grade_progress"
 	OpYouthListenLevelRank  Operation = "youth_listen_level_rank"
+	// 收藏智能分类（t6a）：分类版本/分类歌曲/歌曲扩展/收藏封面兜底。
+	OpYouthClassifyVersion Operation = "youth_classify_version"
+	OpYouthClassifySongs   Operation = "youth_classify_songs"
+	OpYouthAudioExtend     Operation = "youth_audio_extend"
+	OpYouthAudioCover      Operation = "youth_audio_cover"
 
 	// B2（可分发版）：歌单补齐 3 端点。
 	OpPlaylistTags   Operation = "playlist_tags"

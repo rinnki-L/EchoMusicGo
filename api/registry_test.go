@@ -118,6 +118,10 @@ import (
 	_ "probe/api/song_ranking"
 	_ "probe/api/top_ip"
 	_ "probe/api/top_playlist"
+	_ "probe/api/youth_audio_cover"
+	_ "probe/api/youth_audio_extend"
+	_ "probe/api/youth_classify_songs"
+	_ "probe/api/youth_classify_version"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -180,6 +184,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpSongExponent, api.OpSongExponentRank, api.OpSongExponentTrend, api.OpPlayPageRelated,
 		api.OpArtistInfo, api.OpArtistAuthor, api.OpArtistMemory, api.OpArtistMemoryListened,
 		api.OpArtistSongHotword, api.OpArtistSongHotwordSongs,
+		api.OpYouthClassifyVersion, api.OpYouthClassifySongs, api.OpYouthAudioExtend, api.OpYouthAudioCover,
 		api.OpRankTop, api.OpRankList, api.OpTopIp, api.OpTopPlaylist,
 		api.OpEverydayRecommend, api.OpEverydayStyleRecommend,
 		api.OpEverydayHistory, api.OpEverydayMore,

@@ -138,6 +138,11 @@ probe/api/user_vip_detail 79.2
 probe/api/userkit 98.0
 probe/api/verify_user_info 78.3
 probe/api/youth_listen_level_rank 73.6
+probe/api/youth 28.8
+probe/api/youth_classify_version 73.7
+probe/api/youth_classify_songs 70.7
+probe/api/youth_audio_extend 75.5
+probe/api/youth_audio_cover 64.3
 probe/apierr 82.2
 probe/apiutil 75.2
 probe/domain 68.5
