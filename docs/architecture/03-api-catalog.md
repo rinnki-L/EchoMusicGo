@@ -5,7 +5,7 @@
 > 小节补登（§3.1/§3.2/§3.3/§3.5/§5），全量重采不在本轮范围。
 > Go 版已注册的 operation 以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test | wc -l`
 > 或 `bash scripts/ci-stats.sh` 实测为准；本文不再写“已实现/剩余”快照。
-> `verify_user_info` 在上游 `470c938` 无独立 `Request` 枚举、按任务注册。
+> `verify_user_info` 在上游 `470c938`/`b46fd2f` 均无独立 `Request` 枚举、按任务注册。
 > 另有共享 helper 包（`catalog`/`recommend`/`comment`/`apivalidate`/`rankcatalog`/
 > `playlistcard`/`playlistsong`/`loginkit`/`userkit`，以及本轮新增的 `aifree`/
 > `discoverycards`/`songfacts`/`socialkit`/`listentogetherkit`/`youthkit`/`preferencekit`/
