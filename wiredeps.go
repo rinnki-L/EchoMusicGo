@@ -801,16 +801,42 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return mapLyricDoc(doc), nil
 		},
-		LoadLyricOffset:  func(songID string) (int64, bool, error) { return lib.LyricOffset(songID) },
-		SaveLyricOffset:  func(songID string, offsetMS int64) error { return lib.SetLyricOffset(songID, offsetMS) },
-		ClearLyricOffset: func(songID string) error { return lib.ClearLyricOffset(songID) },
+		LoadLyricOffset: func(songID string) (int64, bool, error) {
+			if lib == nil {
+				return 0, false, nil
+			}
+			return lib.LyricOffset(songID)
+		},
+		SaveLyricOffset: func(songID string, offsetMS int64) error {
+			if lib == nil {
+				return nil
+			}
+			return lib.SetLyricOffset(songID, offsetMS)
+		},
+		ClearLyricOffset: func(songID string) error {
+			if lib == nil {
+				return nil
+			}
+			return lib.ClearLyricOffset(songID)
+		},
 		LoadLyricChoice: func(songID string) (string, string, bool, error) {
+			if lib == nil {
+				return "", "", false, nil
+			}
 			return lib.LyricChoice(songID)
 		},
 		SaveLyricChoice: func(songID, sourceID, accessKey string) error {
+			if lib == nil {
+				return nil
+			}
 			return lib.SetLyricChoice(songID, sourceID, accessKey)
 		},
-		ClearLyricChoice: func(songID string) error { return lib.ClearLyricChoice(songID) },
+		ClearLyricChoice: func(songID string) error {
+			if lib == nil {
+				return nil
+			}
+			return lib.ClearLyricChoice(songID)
+		},
 		CopyText: func(text string) error {
 			return mygo.Clipboard.Write(transfer.TextData(text))
 		},
