@@ -176,6 +176,13 @@ func resolveAndFill(ctx context.Context, client Client, id apiutil.Identity, q *
 	return nil
 }
 
+// SubmitResolved 暴露 comment_write.rs:159-266 的 submit_resolved：调用方已按
+// 资源自身协议解析好 childrenid/name 后直接提交（弹幕端点即此路径，不会走
+// 歌曲评论池二次解析）。mode: 0=send，1=reply，2=del。
+func SubmitResolved(ctx context.Context, client Client, id apiutil.Identity, q Query, mode uint8) (*Acknowledgement, error) {
+	return submitResolved(ctx, client, id, q, mode)
+}
+
 // submitResolved 对齐 comment_write.rs:159-266：commentsv3/add / commentsv2/reply /
 // commentsv2/delcomment 的公共装配。
 func submitResolved(ctx context.Context, client Client, id apiutil.Identity, q Query, mode uint8) (*Acknowledgement, error) {
