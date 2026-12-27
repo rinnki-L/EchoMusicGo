@@ -230,6 +230,16 @@ type ShellDeps struct {
 	MvDetail  func(ctx context.Context, id string) (*MvDetail, error)
 	MvStream  func(ctx context.Context, hash string) (*MvStream, error)
 	MvCollect func(ctx context.Context, id uint64, collect bool) error
+	// 弹幕（W5）：歌曲弹幕用于播放页，MV 弹幕用于 MV 页。
+	// BarrageSong/BarrageVideo 读第一页（服务层固定 1/100）；nil 时显示未接入。
+	// SendBarrageSong/SendBarrageVideo 单次提交，成功只代表平台已受理。
+	BarrageSong      func(ctx context.Context, hash string) (*BarrageData, error)
+	BarrageVideo     func(ctx context.Context, hash string) (*BarrageData, error)
+	SendBarrageSong  func(ctx context.Context, hash, name, content string) error
+	SendBarrageVideo func(ctx context.Context, hash, name, content string) error
+	// LoadBarrage / SaveBarrage 读写弹幕开关与外观参数；nil 时只在本次运行生效。
+	LoadBarrage func() (BarragePrefs, error)
+	SaveBarrage func(BarragePrefs) error
 	// Play 完成取址 + Open + Play + 播放历史；由服务层实现。
 	Play func(ctx context.Context, song domain.SearchSong) error
 	// Preload 可选：播放成功后预取下一首（player.Preload 适配）。
@@ -916,6 +926,8 @@ type Shell struct {
 
 	shellMV
 
+	shellBarrage
+
 	shellNav
 
 	shellFM
@@ -1139,6 +1151,15 @@ func NewShell(deps ShellDeps) *Shell {
 	if deps.LoadDesktopLyricSize != nil {
 		if v, err := deps.LoadDesktopLyricSize(); err == nil && v >= 16 && v <= 72 {
 			s.desktopLyricSize = v
+		}
+	}
+	// 弹幕：默认关闭，外观参数取上游默认档；读到偏好再覆盖。
+	s.applyBarragePrefs(BarragePrefs{Opacity: 100, Speed: 1, FontSize: 16, Density: 2, Area: 50})
+	if deps.LoadBarrage != nil {
+		if p, err := deps.LoadBarrage(); err == nil {
+			s.applyBarragePrefs(p)
+		} else {
+			log.Printf("ui: 读取弹幕偏好失败: %v", err)
 		}
 	}
 	s.desktopLyricNextLine = true

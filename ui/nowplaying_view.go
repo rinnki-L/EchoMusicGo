@@ -138,6 +138,14 @@ func (s *Shell) nowPlayingView(c *ui.Context) {
 			Opacity(bodyK).Children(func() {
 			s.npBody(c, pos, accent, bodyW, max(hh, 96), white)
 		})
+		// 弹幕层覆盖在主体之上；默认关闭时完全不建元素。
+		if s.barrageEnabled && s.hasPlaying {
+			ui.Box(c).Absolute().Left(0).Top(96).Width(bodyW).Height(max(0, hh-96)).
+				Children(func() {
+					s.barrageLayer(c, barrageModeSong, s.nowPlaying.Hash)
+				})
+		}
+		s.npBarragePanel(c, ww, hh, white)
 		s.npFlyLayer(c, x, y, ww, hh, w, h, k, pos, accent, white)
 	})
 }
@@ -315,6 +323,13 @@ func (s *Shell) npTabsBar(c *ui.Context, w float32, white ui.Color) {
 		if sb.Clicked() {
 			bd := sb.Bounds()
 			s.npSceneMenu(c, bd.X, bd.Y+bd.H+4)
+		}
+		bLabel := "弹幕"
+		if s.barrageEnabled {
+			bLabel = "弹幕 · 开"
+		}
+		if pillButton(c, nil, bLabel, white.Alpha(0.14), white).Clicked() {
+			s.toggleBarragePanel(barrageModeSong)
 		}
 		cmt := "评论"
 		if s.npCommentCnt > 0 {
