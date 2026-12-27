@@ -19,8 +19,14 @@ probe/api/album_songs 81.3
 probe/api/longaudio_album_detail 73.3
 probe/api/apivalidate 98.0
 probe/api/artist_albums 80.4
+probe/api/artist_author 75.9
 probe/api/artist_detail 71.0
+probe/api/artist_info 76.7
 probe/api/artist_lists 78.9
+probe/api/artist_memory 73.1
+probe/api/artist_memory_listened 58.8
+probe/api/artist_song_hotword 63.2
+probe/api/artist_song_hotword_songs 75.0
 probe/api/artist_songs 88.9
 probe/api/barrage 88.9
 probe/api/captcha_sent 68.8

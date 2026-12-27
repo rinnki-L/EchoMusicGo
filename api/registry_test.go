@@ -26,7 +26,13 @@ import (
 	// S4 第二批：P2 写操作与历史（2026-11-30）
 	_ "probe/api/album_songs"
 	_ "probe/api/artist_albums"
+	_ "probe/api/artist_author"
+	_ "probe/api/artist_info"
 	_ "probe/api/artist_lists"
+	_ "probe/api/artist_memory"
+	_ "probe/api/artist_memory_listened"
+	_ "probe/api/artist_song_hotword"
+	_ "probe/api/artist_song_hotword_songs"
 	_ "probe/api/artist_songs"
 	_ "probe/api/home_discover"
 	_ "probe/api/krm_audio"
@@ -172,6 +178,8 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpAlbumAudios, api.OpLongaudioAlbumDetail,
 		api.OpAIFreeScene, api.OpAIFreeSceneRecommend,
 		api.OpSongExponent, api.OpSongExponentRank, api.OpSongExponentTrend, api.OpPlayPageRelated,
+		api.OpArtistInfo, api.OpArtistAuthor, api.OpArtistMemory, api.OpArtistMemoryListened,
+		api.OpArtistSongHotword, api.OpArtistSongHotwordSongs,
 		api.OpRankTop, api.OpRankList, api.OpTopIp, api.OpTopPlaylist,
 		api.OpEverydayRecommend, api.OpEverydayStyleRecommend,
 		api.OpEverydayHistory, api.OpEverydayMore,

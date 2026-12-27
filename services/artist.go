@@ -14,7 +14,13 @@ import (
 	"fmt"
 
 	"probe/api/artist_albums"
+	"probe/api/artist_author"
 	"probe/api/artist_detail"
+	"probe/api/artist_info"
+	"probe/api/artist_memory"
+	"probe/api/artist_memory_listened"
+	"probe/api/artist_song_hotword"
+	"probe/api/artist_song_hotword_songs"
 	"probe/api/artist_songs"
 	"probe/apierr"
 	"probe/domain"
@@ -120,4 +126,80 @@ func (s *ArtistService) Albums(ctx context.Context, artistID uint64, page, pageS
 	return artist_albums.Execute(ctx, s.client, id, artist_albums.Query{
 		ID: artistID, Page: page, PageSize: pageSize,
 	})
+}
+
+// ---- 歌手资料增强（t6a）：资料章节 / 合作歌手 / 听歌足迹 / 热词找歌 ----
+
+// Info 拉歌手资料章节与听众画像（artist_info）。
+func (s *ArtistService) Info(ctx context.Context, artistID uint64) (*artist_info.ArtistInfo, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	return artist_info.Execute(ctx, s.client, id, artist_info.Query{ArtistID: artistID})
+}
+
+// Author 拉歌手创作者资料与合作歌手（artist_author）。
+func (s *ArtistService) Author(ctx context.Context, artistID uint64) (*artist_author.Profiles, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	return artist_author.Execute(ctx, s.client, id, artist_author.Query{ArtistID: artistID})
+}
+
+// Memory 拉歌手听歌足迹（artist_memory）。
+func (s *ArtistService) Memory(ctx context.Context, artistID uint64) (*artist_memory.Memory, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	return artist_memory.Execute(ctx, s.client, id, artist_memory.Query{ArtistID: artistID})
+}
+
+// MemoryListened 拉歌手「听过的歌」分页（artist_memory_listened）。
+func (s *ArtistService) MemoryListened(ctx context.Context, artistID uint64, page, pageSize uint32) (*artist_memory_listened.Listened, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	page, pageSize = normalizePage(page, pageSize, albumSongPageSize, albumSongMaxPageSize)
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	return artist_memory_listened.Execute(ctx, s.client, id, artist_memory_listened.Query{ArtistID: artistID, Page: page, PageSize: pageSize})
+}
+
+// Hotwords 拉歌手热词（artist_song_hotword）。
+func (s *ArtistService) Hotwords(ctx context.Context, artistID uint64) (*artist_song_hotword.HotWords, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	return artist_song_hotword.Execute(ctx, s.client, id, artist_song_hotword.Query{ArtistID: artistID})
+}
+
+// HotwordSongs 按热词找歌（artist_song_hotword_songs）。
+func (s *ArtistService) HotwordSongs(ctx context.Context, artistID uint64, word string, page, pageSize uint32) (*artist_song_hotword_songs.HotSongs, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	page, pageSize = normalizePage(page, pageSize, albumSongPageSize, albumSongMaxPageSize)
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	return artist_song_hotword_songs.Execute(ctx, s.client, id, artist_song_hotword_songs.Query{ArtistID: artistID, Word: word, Page: page, PageSize: pageSize})
 }
