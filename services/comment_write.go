@@ -77,6 +77,38 @@ func (s *CommentWriteService) Comments(ctx context.Context, resource comment.Res
 	return entries, pageResult.ResourceID, total, nil
 }
 
+// RankedComments 读一页「最热/最新」评论排行（comment_rank_topliked / newest）。
+// newest=true 走 /r/v1/rank/newest，否则 /r/v1/rank/topliked；必须带歌曲 hash。
+func (s *CommentWriteService) RankedComments(ctx context.Context, id, hash string, page, pageSize uint32, newest bool) ([]CommentEntry, uint64, error) {
+	if err := s.ready(); err != nil {
+		return nil, 0, err
+	}
+	identity, err := Identity(s.st)
+	if err != nil {
+		return nil, 0, err
+	}
+	path := "/r/v1/rank/topliked"
+	if newest {
+		path = "/r/v1/rank/newest"
+	}
+	pageResult, apiErr := comment.FetchRank(ctx, s.client, identity, comment.RankQuery{
+		ID: id, Hash: hash, Page: page, PageSize: pageSize,
+	}, path)
+	if apiErr != nil {
+		return nil, 0, apiErr
+	}
+	uid := strconv.FormatUint(identity.UserID, 10)
+	entries := make([]CommentEntry, 0, len(pageResult.Comments))
+	for _, c := range pageResult.Comments {
+		entries = append(entries, CommentEntry{Comment: c, Mine: identity.UserID != 0 && c.UserID == uid})
+	}
+	var total uint64
+	if pageResult.Total != nil {
+		total = *pageResult.Total
+	}
+	return entries, total, nil
+}
+
 // Send 发评论（mode=0）。music 传 mix 非 nil、id 可空（服务内解析 childrenid）；
 // album/playlist 传 id 且 mix 为 nil。
 func (s *CommentWriteService) Send(ctx context.Context, resource comment.Resource, id string, mix *uint64, name, content string) (*commentwrite.Acknowledgement, error) {

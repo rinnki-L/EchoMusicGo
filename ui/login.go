@@ -228,8 +228,12 @@ func (s *Shell) logout() {
 			s.cloudHistoryGen++
 			s.daily = nil
 			s.dailyState = stateEmpty
+			s.dailyDays = nil
+			s.dailyDayLabel = ""
+			s.dailyMoreState = stateIdle
 			s.libraryGen++ // 丢弃在途的旧账号响应
 			s.dailyGen++
+			s.dailyMoreGen++
 			s.detailGen++
 			s.detailTracks = nil
 			s.detailState = stateIdle

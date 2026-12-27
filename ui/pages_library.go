@@ -102,6 +102,9 @@ func (s *Shell) libraryPage(c *ui.Context) {
 		s.accountSection(c, t)
 		// 会员 / 资产区块（批量会员 / 已购 / 等级 / 等级榜）。独立三态。
 		s.assetSection(c, t)
+		// item2：收藏智能分类卡片（youth_classify_version 服务端定义 + 计数）。
+		s.ensureFavoriteClassify()
+		s.libraryClassifySection(c, t)
 
 		if s.libraryState == stateLoading {
 			cloudySkeletonRowsLabeled(c, pageShimmer(c), 6, "歌单加载中…")

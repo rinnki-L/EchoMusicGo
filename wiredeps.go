@@ -2,15 +2,18 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
 	mygoupdater "github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/transfer"
 
+	"probe/api/comment"
 	"probe/api/playlist_sort"
 	"probe/api/playlist_update"
 	"probe/api/playlistcard"
@@ -76,6 +79,11 @@ type appServices struct {
 	auth            *services.AuthService
 	loginMethods    *services.LoginMethodsService
 	accountSecurity *services.AccountSecurityService
+	// t6a 资料与推荐
+	songFootprint    *services.SongFootprintService
+	freeListen       *services.FreeListenService
+	favoriteClassify *services.FavoriteClassifyService
+	audiobook        *services.AudiobookService
 }
 
 // shellHandlers 是 ShellDeps 里跨窗口/进程的回调，由 main() 的窗口装配提供。
@@ -248,6 +256,22 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return out, nil
 		},
+		// 每日推荐历史目录 / 选日回看 / 追加 30（everyday_history / everyday_more）。
+		DailyHistory: func(ctx context.Context) ([]appui.DailyHistoryDay, error) {
+			days, err := discovery.DailyHistory(ctx)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]appui.DailyHistoryDay, 0, len(days))
+			for _, day := range days {
+				out = append(out, appui.DailyHistoryDay{
+					Date: day.Date, HistoryName: day.HistoryName, Title: day.Title,
+				})
+			}
+			return out, nil
+		},
+		DailyHistorySongs: discovery.DailyHistorySongs,
+		DailyMore:         discovery.DailyMore,
 		TopPlaylists: func(ctx context.Context) ([]playlistcard.PlaylistCard, error) {
 			// 660 是「推荐」分类；分类值非法时 api 层会返回 input 错误。
 			return discovery.TopPlaylists(ctx, "660")
@@ -707,6 +731,197 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return out, nil
 		},
+		// item5：音乐指数 + 趋势（song_exponent + song_exponent_trend，近 90 天）。
+		SongExponent: func(ctx context.Context, mixSongID uint64) (*appui.SongExponentView, error) {
+			exp, err := s.songFootprint.Exponent(ctx, mixSongID)
+			if err != nil {
+				return nil, err
+			}
+			view := &appui.SongExponentView{Days: 90}
+			if exp != nil {
+				view.ID = exp.ID
+				view.IndexText = rawText(exp.Index)
+				view.IndexChange = exp.IndexChange
+				view.Rank = exp.Rank
+				view.RankChange = rawText(exp.RankChange)
+				view.Listeners = exp.Listeners
+			}
+			if trend, terr := s.songFootprint.ExponentTrend(ctx, mixSongID, 90); terr == nil && trend != nil {
+				for _, p := range trend.Points {
+					view.Points = append(view.Points, appui.SongExponentPoint{
+						Label: time.Unix(p.Timestamp, 0).Format("01-02"),
+						Value: p.Index,
+					})
+				}
+			}
+			return view, nil
+		},
+		// item4：歌手资料增强（artist_info + artist_author + artist_memory + artist_song_hotword）。
+		ArtistProfileExtra: func(ctx context.Context, artistID uint64) (*appui.ArtistProfileExtra, error) {
+			out := &appui.ArtistProfileExtra{}
+			if info, err := s.artist.Info(ctx, artistID); err != nil {
+				out.Failures = append(out.Failures, "资料")
+			} else if info != nil {
+				for _, sec := range info.Sections {
+					out.Sections = append(out.Sections, appui.ArtistProfileSection{Title: sec.Title, Content: sec.Content})
+				}
+				for _, l := range info.Listeners {
+					out.Listeners = append(out.Listeners, appui.ArtistListenerRow{Label: rawText(l.Label), Count: l.Count})
+				}
+				out.Songs, out.Albums, out.Videos = info.Songs, info.Albums, info.Videos
+			}
+			if prof, err := s.artist.Author(ctx, artistID); err != nil {
+				out.Failures = append(out.Failures, "合作歌手")
+			} else if prof != nil {
+				for _, p := range prof.Profiles {
+					for _, c := range p.Collaborators {
+						out.Collaborators = append(out.Collaborators, appui.ArtistCollaboratorRow{
+							Name: rawText(c.Name), Avatar: c.Avatar, Role: rawText(c.Roles), Songs: c.Songs,
+						})
+					}
+				}
+			}
+			if mem, err := s.artist.Memory(ctx, artistID); err != nil {
+				out.Failures = append(out.Failures, "听歌足迹")
+			} else if mem != nil {
+				out.Memory = &appui.ArtistMemoryView{
+					Plays: mem.Stats.Plays, Duration: mem.Stats.Duration, FollowDays: mem.Stats.FollowDays,
+					FirstListen: rawText(mem.Stats.FirstListen), Fans: mem.Stats.Fans, Total: mem.Stats.Total,
+				}
+			}
+			if hw, err := s.artist.Hotwords(ctx, artistID); err != nil {
+				out.Failures = append(out.Failures, "热词")
+			} else if hw != nil {
+				for _, w := range hw.Words {
+					out.Hotwords = append(out.Hotwords, appui.ArtistHotwordRow{Word: rawText(w.Word), Frequency: w.Frequency})
+				}
+			}
+			if len(out.Sections) == 0 && len(out.Listeners) == 0 && len(out.Collaborators) == 0 &&
+				out.Memory == nil && len(out.Hotwords) == 0 && out.Songs == nil {
+				return nil, nil
+			}
+			return out, nil
+		},
+		ArtistHotwordSongs: func(ctx context.Context, artistID uint64, word string) ([]domain.SearchSong, error) {
+			res, err := s.artist.HotwordSongs(ctx, artistID, word, 1, 50)
+			if err != nil || res == nil {
+				return nil, err
+			}
+			out := make([]domain.SearchSong, 0, len(res.Items))
+			for _, it := range res.Items {
+				arts := make([]domain.ArtistRef, 0, len(it.Artists))
+				for _, a := range it.Artists {
+					arts = append(arts, domain.ArtistRef{ID: a.ID, Name: rawText(a.Name)})
+				}
+				out = append(out, domain.SearchSong{SongSummary: domain.SongSummary{
+					ID: it.ID, Title: rawText(it.Title), Hash: rawText(it.Hash),
+					AlbumID: it.AlbumID, DurationMS: it.DurationMS, Artists: arts,
+				}})
+			}
+			return out, nil
+		},
+		// item7：概念场景（ai_free_scene 场景目录 + ai_free_scene_recommend 推荐流）。
+		FreeListenScenes: func(ctx context.Context) ([]appui.FreeListenScene, error) {
+			scenes, err := s.freeListen.Scenes(ctx)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]appui.FreeListenScene, 0, len(scenes))
+			for _, sc := range scenes {
+				var tag int64
+				if sc.TagID != nil {
+					tag = *sc.TagID
+				}
+				out = append(out, appui.FreeListenScene{ID: sc.ID, Name: sc.Name, TagID: tag, IconURL: sc.IconURL})
+			}
+			return out, nil
+		},
+		FreeListenSceneSongs: func(ctx context.Context, tagID int64) ([]domain.SearchSong, error) {
+			if tagID <= 0 {
+				return nil, nil
+			}
+			return s.freeListen.SceneSongs(ctx, uint32(tagID))
+		},
+		// item2：收藏智能分类卡片（youth_classify_version 定义 + 计数）。
+		FavoriteClassify: func(ctx context.Context) (*appui.FavoriteClassifyView, error) {
+			cls, err := s.favoriteClassify.Version(ctx, 0)
+			if err != nil {
+				return nil, err
+			}
+			if cls == nil {
+				return nil, nil
+			}
+			view := &appui.FavoriteClassifyView{Visible: cls.Visible != nil && *cls.Visible}
+			if cls.Minimum != nil {
+				view.Minimum = *cls.Minimum
+			}
+			for _, card := range cls.Cards {
+				var typ uint64
+				if card.Type != nil {
+					typ = *card.Type
+				}
+				aid := ""
+				if card.ArtistID != nil {
+					aid = *card.ArtistID
+				}
+				name := rawText(card.Name)
+				var count int
+				if card.Count != nil {
+					count = int(*card.Count)
+				}
+				key := strconv.FormatUint(typ, 10) + ":" + aid + ":" + name
+				view.Cards = append(view.Cards, appui.FavoriteClassifyCard{Key: key, Name: name, Type: int64(typ), Count: count})
+			}
+			return view, nil
+		},
+		// item8：有声书识别（专辑分类 category==2）+ 增强字段。
+		AlbumAudios: func(ctx context.Context, albumID uint64) (*appui.AlbumExtraView, error) {
+			cats, err := s.audiobook.Categories(ctx, []uint64{albumID})
+			if err != nil {
+				return nil, err
+			}
+			view := &appui.AlbumExtraView{}
+			if cat, ok := cats[strconv.FormatUint(albumID, 10)]; ok {
+				view.Category = strconv.FormatUint(uint64(cat), 10)
+				view.Audiobook = services.IsAudiobook(cat)
+			}
+			if audios, aerr := s.album.Audios(ctx, albumID, 1, 1); aerr == nil && audios != nil && audios.Detail != nil {
+				view.DurationMS = audios.Detail.DurationMS
+				view.Tags = audios.Detail.Tags
+				view.RatingCount = audios.Detail.RatingCount
+			}
+			return view, nil
+		},
+		// item8：有声书搜索（category=2 搜专辑）。
+		AudiobookSearch: func(ctx context.Context, keyword string, page, pageSize uint32) ([]appui.AlbumExtraCard, error) {
+			pageRes, err := s.audiobook.SearchAlbums(ctx, keyword, page, pageSize)
+			if err != nil || pageRes == nil {
+				return nil, err
+			}
+			out := make([]appui.AlbumExtraCard, 0, len(pageRes.Items))
+			for _, a := range pageRes.Items {
+				var id uint64
+				if a.ID != nil {
+					id = *a.ID
+				}
+				names := make([]string, 0, len(a.Artists))
+				for _, artist := range a.Artists {
+					if artist.Name != "" {
+						names = append(names, artist.Name)
+					}
+				}
+				var count *uint64
+				if a.SongCount != nil {
+					v := uint64(*a.SongCount)
+					count = &v
+				}
+				out = append(out, appui.AlbumExtraCard{
+					AlbumID: id, Title: a.Title, Creator: strings.Join(names, "、"),
+					CoverURL: a.CoverURL, SongCount: count,
+				})
+			}
+			return out, nil
+		},
 		// ---- B4：评论读一页 + 发 / 回复 / 删除 ----
 		Comments: func(ctx context.Context, resource, id string, page, pageSize uint32) ([]appui.CommentRow, string, uint64, error) {
 			entries, resID, total, err := commentWrite.Comments(ctx, commentResource(resource), id, page, pageSize)
@@ -722,9 +937,30 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 					UserID: c.UserID, UserName: c.UserName, AvatarURL: c.AvatarURL,
 					Content: c.Content, CreatedAt: c.CreatedAt,
 					Likes: c.Likes.Count, ReplyCount: c.ReplyCount, Mine: e.Mine,
+					Images: commentImages(c.Images),
 				})
 			}
 			return rows, resID, total, nil
+		},
+		// item6：评论热门/最新排行（comment_rank_topliked / newest）。
+		CommentsRank: func(ctx context.Context, id, hash string, page, pageSize uint32, newest bool) ([]appui.CommentRow, uint64, error) {
+			entries, total, err := commentWrite.RankedComments(ctx, id, hash, page, pageSize, newest)
+			if err != nil {
+				return nil, 0, err
+			}
+			rows := make([]appui.CommentRow, 0, len(entries))
+			for _, e := range entries {
+				c := e.Comment
+				rows = append(rows, appui.CommentRow{
+					ID: c.ID, ThreadID: c.ThreadID, ParentID: c.ParentID,
+					ParentUserID: c.ParentUserID, ParentContent: c.ParentContent,
+					UserID: c.UserID, UserName: c.UserName, AvatarURL: c.AvatarURL,
+					Content: c.Content, CreatedAt: c.CreatedAt,
+					Likes: c.Likes.Count, ReplyCount: c.ReplyCount, Mine: e.Mine,
+					Images: commentImages(c.Images),
+				})
+			}
+			return rows, total, nil
 		},
 		SendComment: func(ctx context.Context, resource, id string, mixSongID uint64, name, content string) error {
 			var mix *uint64
@@ -818,17 +1054,27 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			return appui.AvatarUpdate{AvatarURL: res.AvatarURL, ReviewPending: res.ReviewPending}, nil
 		},
 		// 专辑详情：元数据 + 分页曲目（pageSize 传 0 由服务层取上游默认值）。
+		// 详情走 album_audios 联合响应，拿时长/标签/曲风/评分等增强字段。
 		AlbumDetail: func(ctx context.Context, albumID uint64) (*appui.AlbumInfo, error) {
-			detail, err := album.Detail(ctx, albumID)
-			if err != nil || detail == nil {
+			audios, err := album.Audios(ctx, albumID, 1, 1)
+			if err != nil {
 				return nil, err
 			}
+			if audios == nil || audios.Detail == nil {
+				return nil, nil
+			}
+			detail := audios.Detail
 			info := &appui.AlbumInfo{
 				Title:       detail.Title,
 				Artists:     detail.Artists,
 				CoverURL:    detail.CoverURL,
 				PublishedAt: detail.PublishedAt,
 				Publisher:   detail.Publisher,
+				Description: detail.Description,
+				Category:    detail.Category,
+				DurationMS:  detail.DurationMS,
+				Tags:        detail.Tags,
+				RatingCount: detail.RatingCount,
 			}
 			if detail.ID != nil {
 				info.ID = *detail.ID
@@ -1334,6 +1580,30 @@ func mapStatEntries(entries []store.StatEntry) []appui.StatEntry {
 			Title: e.Title, Subtitle: e.Subtitle, CoverURL: e.CoverURL,
 			PlayCount: e.PlayCount, ListenedMS: e.ListenedMS,
 		})
+	}
+	return out
+}
+
+// rawText 把 JSON 原始值转成展示文本：字符串去引号，数字/布尔原样，缺失给空串。
+func rawText(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	s := strings.TrimSpace(string(raw))
+	if s == "null" {
+		return ""
+	}
+	return strings.Trim(s, `"`)
+}
+
+// commentImages 把 api/comment 的配图映射成 UI 视图模型。
+func commentImages(in []comment.Image) []appui.CommentImage {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]appui.CommentImage, 0, len(in))
+	for _, img := range in {
+		out = append(out, appui.CommentImage{URL: img.URL, Width: img.Width, Height: img.Height})
 	}
 	return out
 }

@@ -26,7 +26,13 @@ import (
 	// S4 第二批：P2 写操作与历史（2026-11-30）
 	_ "probe/api/album_songs"
 	_ "probe/api/artist_albums"
+	_ "probe/api/artist_author"
+	_ "probe/api/artist_info"
 	_ "probe/api/artist_lists"
+	_ "probe/api/artist_memory"
+	_ "probe/api/artist_memory_listened"
+	_ "probe/api/artist_song_hotword"
+	_ "probe/api/artist_song_hotword_songs"
 	_ "probe/api/artist_songs"
 	_ "probe/api/home_discover"
 	_ "probe/api/krm_audio"
@@ -87,21 +93,38 @@ import (
 	_ "probe/api/user_listen_report"
 
 	// L1-P1（逐批登记）
+	_ "probe/api/ai_free_scene"
+	_ "probe/api/ai_free_scene_recommend"
+	_ "probe/api/album_audios"
 	_ "probe/api/album_detail"
 	_ "probe/api/artist_detail"
 	_ "probe/api/comment_count"
+	_ "probe/api/comment_image_upload"
+	_ "probe/api/comment_rank_newest"
+	_ "probe/api/comment_rank_topliked"
+	_ "probe/api/everyday_history"
+	_ "probe/api/everyday_more"
 	_ "probe/api/everyday_recommend"
 	_ "probe/api/everyday_style_recommend"
 	_ "probe/api/favorite_count"
+	_ "probe/api/longaudio_album_detail"
+	_ "probe/api/play_page_related"
 	_ "probe/api/rank_list"
 	_ "probe/api/rank_top"
 	_ "probe/api/search_default"
 	_ "probe/api/search_hot"
 	_ "probe/api/search_lyric"
 	_ "probe/api/search_suggest"
+	_ "probe/api/song_exponent"
+	_ "probe/api/song_exponent_rank"
+	_ "probe/api/song_exponent_trend"
 	_ "probe/api/song_ranking"
 	_ "probe/api/top_ip"
 	_ "probe/api/top_playlist"
+	_ "probe/api/youth_audio_cover"
+	_ "probe/api/youth_audio_extend"
+	_ "probe/api/youth_classify_songs"
+	_ "probe/api/youth_classify_version"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -159,8 +182,16 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpSongRanking,
 		api.OpCommentCount, api.OpFavoriteCount,
 		api.OpSearchDefault, api.OpAlbumDetail, api.OpArtistDetail,
+		api.OpAlbumAudios, api.OpLongaudioAlbumDetail,
+		api.OpAIFreeScene, api.OpAIFreeSceneRecommend,
+		api.OpSongExponent, api.OpSongExponentRank, api.OpSongExponentTrend, api.OpPlayPageRelated,
+		api.OpArtistInfo, api.OpArtistAuthor, api.OpArtistMemory, api.OpArtistMemoryListened,
+		api.OpArtistSongHotword, api.OpArtistSongHotwordSongs,
+		api.OpYouthClassifyVersion, api.OpYouthClassifySongs, api.OpYouthAudioExtend, api.OpYouthAudioCover,
+		api.OpCommentRankTopliked, api.OpCommentRankNewest, api.OpCommentImageUpload,
 		api.OpRankTop, api.OpRankList, api.OpTopIp, api.OpTopPlaylist,
 		api.OpEverydayRecommend, api.OpEverydayStyleRecommend,
+		api.OpEverydayHistory, api.OpEverydayMore,
 		api.OpRegisterDev,
 		api.OpAlbumSongs, api.OpArtistSongs, api.OpArtistAlbums, api.OpRankAudio,
 		api.OpHomeDiscover, api.OpTopSong, api.OpTopAlbum, api.OpPersonalFm,

@@ -198,6 +198,9 @@ func (s *Shell) searchPage(c *ui.Context) {
 		}
 		// 热搜 / 历史 / 联想三选一；三者都不碰曲目列表。
 		s.searchTopBlocks(c, t)
+		// item8：有声书搜索结果（独立于歌曲结果）。
+		s.ensureAudiobookSearch()
+		s.audiobookSearchSection(c, t)
 		// 有搜索上下文（提交过，或已有加载/结果/空/错态）才显示结果区；
 		// 纯 idle + 未提交时只留热搜/历史/联想。
 		if !s.searchResultsActive() {

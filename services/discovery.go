@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"probe/api/everyday_history"
+	"probe/api/everyday_more"
 	"probe/api/everyday_recommend"
 	"probe/api/playlist_detail"
 	"probe/api/playlist_track_all"
@@ -169,6 +171,76 @@ func (d *DiscoveryService) DailyRecommendations(ctx context.Context) (*everyday_
 	}
 	d.put(key, daily)
 	return cloneDaily(daily), nil
+}
+
+// DailyHistory 拉每日推荐的历史日期目录（everyday_history list），带 TTL 缓存。
+// 返回的目录里含今天的日期；界面可选择其中任意一天回看当日曲目。
+func (d *DiscoveryService) DailyHistory(ctx context.Context) ([]everyday_history.Day, error) {
+	if err := d.ready(); err != nil {
+		return nil, err
+	}
+	const key = "everyday_history"
+	if v, ok := d.get(key); ok {
+		if days, ok := v.([]everyday_history.Day); ok {
+			return append([]everyday_history.Day(nil), days...), nil
+		}
+		return nil, fmt.Errorf("services: 历史日推缓存类型异常")
+	}
+	id, err := identityFromStore(d.st)
+	if err != nil {
+		return nil, err
+	}
+	history, err := everyday_history.Execute(ctx, d.client, id, everyday_history.Query{Mode: everyday_history.ModeList})
+	if err != nil {
+		return nil, err
+	}
+	days := []everyday_history.Day{}
+	if history != nil {
+		days = history.Days
+	}
+	d.put(key, days)
+	return append([]everyday_history.Day(nil), days...), nil
+}
+
+// DailyHistorySongs 拉某一历史日期的曲目（everyday_history song）。不缓存：
+// 历史某天的曲目集合是稳定事实，但按月回看的次数很低，缓存收益不值得引入过期语义。
+func (d *DiscoveryService) DailyHistorySongs(ctx context.Context, historyName, date string) ([]domain.SearchSong, error) {
+	if err := d.ready(); err != nil {
+		return nil, err
+	}
+	id, err := identityFromStore(d.st)
+	if err != nil {
+		return nil, err
+	}
+	history, err := everyday_history.Execute(ctx, d.client, id, everyday_history.Query{
+		Mode: everyday_history.ModeSong, HistoryName: historyName, Date: date,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if history == nil {
+		return nil, apierr.New(apierr.KindDecode, "历史日推为空响应")
+	}
+	return discoverySongs(history.Songs), nil
+}
+
+// DailyMore 追加一批当日推荐（everyday_more）。不缓存：追加语义要求每次取新一批。
+func (d *DiscoveryService) DailyMore(ctx context.Context) ([]domain.SearchSong, error) {
+	if err := d.ready(); err != nil {
+		return nil, err
+	}
+	id, err := identityFromStore(d.st)
+	if err != nil {
+		return nil, err
+	}
+	more, err := everyday_more.Execute(ctx, d.client, id)
+	if err != nil {
+		return nil, err
+	}
+	if more == nil {
+		return nil, apierr.New(apierr.KindDecode, "日推追加为空响应")
+	}
+	return discoverySongs(more.Songs), nil
 }
 
 // 公开歌单曲目的分页参数。playlist_track_all 的 PageSize 上限是 200

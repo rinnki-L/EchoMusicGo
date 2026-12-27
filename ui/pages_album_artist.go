@@ -32,6 +32,12 @@ type AlbumInfo struct {
 	CoverURL    string
 	PublishedAt string
 	Publisher   string
+	// 增强字段（album_audios 联合响应）：缺省时不影响既有展示。
+	Description string
+	Category    string
+	DurationMS  *uint64
+	Tags        []string
+	RatingCount *uint64
 }
 
 // ArtistInfo 是歌手详情页的展示数据（services.ArtistService.Detail 的适配目标）。
@@ -351,6 +357,7 @@ func (s *Shell) loadMoreAlbumSongs() {
 
 func (s *Shell) albumPage(c *ui.Context) {
 	t := c.Theme()
+	s.ensureAlbumExtra()
 	info := s.albumInfo
 	title := s.albumTitle
 	if title == "" && info != nil {
@@ -387,6 +394,10 @@ func (s *Shell) albumPage(c *ui.Context) {
 					if meta := s.albumMeta(); meta != "" {
 						ui.Text(c, meta).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
 					}
+					if extra := s.albumExtraMeta(); extra != "" {
+						ui.Text(c, extra).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
+					}
+					s.albumAudiobookTag(c, t)
 					s.albumInfoStateLine(c, t)
 				})
 			}
@@ -457,6 +468,29 @@ func (s *Shell) albumMeta() string {
 }
 
 // albumInfoStateLine 只渲染元数据的加载/失败提示；成功时不占位。
+// albumExtraMeta 拼增强元数据（曲风/时长/标签/评分人数）；缺哪项跳过哪项。
+func (s *Shell) albumExtraMeta() string {
+	info := s.albumInfo
+	if info == nil {
+		return ""
+	}
+	parts := make([]string, 0, 4)
+	if info.Category != "" {
+		parts = append(parts, info.Category)
+	}
+	if info.DurationMS != nil && *info.DurationMS > 0 {
+		secs := *info.DurationMS / 1000
+		parts = append(parts, fmt.Sprintf("时长 %d:%02d", secs/60, secs%60))
+	}
+	if len(info.Tags) > 0 {
+		parts = append(parts, strings.Join(info.Tags, "/"))
+	}
+	if info.RatingCount != nil && *info.RatingCount > 0 {
+		parts = append(parts, fmt.Sprintf("%d 人评分", *info.RatingCount))
+	}
+	return strings.Join(parts, " · ")
+}
+
 func (s *Shell) albumInfoStateLine(c *ui.Context, t *ui.Theme) {
 	if s.albumInfoState == stateLoading {
 		// 加载中由头部扫光骨架表达，不再叠一行文字。
@@ -677,6 +711,7 @@ func (s *Shell) loadMoreArtistAlbums() {
 
 func (s *Shell) artistPage(c *ui.Context) {
 	t := c.Theme()
+	s.ensureArtistExtra()
 	name := s.artistName
 	if s.artistInfo != nil && s.artistInfo.Name != "" {
 		name = s.artistInfo.Name
@@ -717,6 +752,7 @@ func (s *Shell) artistPage(c *ui.Context) {
 			}
 		})
 		ui.Divider(c)
+		s.artistExtraSections(c, t)
 		if cloudySegmentedNamed(c, "歌手内容", &s.artistTab, "热门歌曲", "专辑") {
 			// 切换页签时清空多选：歌曲下标不能带到专辑列表上。
 			s.sel = shellSelection{}

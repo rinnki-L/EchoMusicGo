@@ -47,6 +47,7 @@ func (s *Shell) homePage(c *ui.Context) {
 	t := c.Theme()
 	// 榜单卡要前 3 首真实试听（rank_audio）；同一代榜单只拉一次。
 	s.ensureRankPreviews()
+	s.ensureScenes()
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
 		// 区块间距按 Cloudy section 的 Margin(34,0,14,0)：页内 gap 交给
 		// 各区块自己的 MarginTop(34)，问候语到 deck 只留 heading 的 18。
@@ -67,6 +68,8 @@ func (s *Shell) homePage(c *ui.Context) {
 			} {
 				ui.Column(c).MarginTop(34).Children(section)
 			}
+			// item7：概念场景（场景切换 + 推荐流）。
+			ui.Column(c).MarginTop(34).Children(func() { s.homeScenesSection(c, t) })
 			// 底部「风格推荐」与上方「今日为你推荐」同一套区块/卡片系统。
 			s.homeStyleSection(c, t)
 		})
@@ -131,6 +134,9 @@ func (s *Shell) dailyPage(c *ui.Context) {
 					})
 				})
 			})
+			if s.dailyState == stateLoaded {
+				s.dailyHistoryRow(c, t)
+			}
 			s.selectionToolbar(c, t, selectionScopeDaily, len(s.daily), false)
 			if loading {
 				cloudySkeletonRows(c, pageShimmer(c), 8)
@@ -155,6 +161,46 @@ func (s *Shell) dailyPage(c *ui.Context) {
 				}, pick)
 			})
 		})
+	})
+}
+
+// dailyHistoryRow 渲染每日推荐页的历史日期选择与「追加 30」入口：
+// 历史日期来自 everyday_history，追加走 everyday_more。两者都未接线时整行省略。
+func (s *Shell) dailyHistoryRow(c *ui.Context, t *ui.Theme) {
+	if len(s.dailyDays) == 0 && s.deps.DailyMore == nil {
+		return
+	}
+	ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+		if len(s.dailyDays) > 0 {
+			ui.Text(c, "历史").FontSize(12).TextColor(t.TextMuted)
+			for i := range s.dailyDays {
+				day := s.dailyDays[i]
+				label := day.Title
+				if label == "" {
+					label = day.Date
+				}
+				if pillButton(c, nil, label, t.SurfaceHover, t.Text).Clicked() {
+					s.loadHistoryDay(day)
+				}
+			}
+		}
+		if s.dailyDayLabel != "" {
+			if pillButton(c, nil, "回到今天", t.Accent, t.AccentText).Clicked() {
+				s.loadDaily()
+			}
+		}
+		if s.deps.DailyMore != nil {
+			label := "追加 30"
+			if s.dailyMoreState == stateLoading {
+				label = "追加中…"
+			}
+			if pillButton(c, nil, label, t.SurfaceHover, t.Text).Clicked() {
+				s.appendDailyMore()
+			}
+		}
+		if s.dailyMoreState == stateError && s.dailyMoreErr != "" {
+			ui.Text(c, s.dailyMoreErr).FontSize(12).TextColor(t.TextMuted)
+		}
 	})
 }
 

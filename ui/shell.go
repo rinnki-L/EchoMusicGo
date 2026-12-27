@@ -181,7 +181,15 @@ type ShellDeps struct {
 	// 发现页
 	Ranks          func(ctx context.Context) ([]rankcatalog.Rank, error)
 	DailyRecommend func(ctx context.Context) ([]domain.SearchSong, error)
-	TopPlaylists   func(ctx context.Context) ([]playlistcard.PlaylistCard, error)
+	// DailyHistory 拉每日推荐历史日期目录（services.DiscoveryService.DailyHistory 适配）。
+	// nil 时不显示历史日期选择器，只保留今天的推荐。
+	DailyHistory func(ctx context.Context) ([]DailyHistoryDay, error)
+	// DailyHistorySongs 拉某个历史日期的曲目（services.DiscoveryService.DailyHistorySongs 适配）。
+	DailyHistorySongs func(ctx context.Context, historyName, date string) ([]domain.SearchSong, error)
+	// DailyMore 追加一批当日推荐（services.DiscoveryService.DailyMore 适配）。
+	// nil 时不显示「追加 30」按钮。
+	DailyMore    func(ctx context.Context) ([]domain.SearchSong, error)
+	TopPlaylists func(ctx context.Context) ([]playlistcard.PlaylistCard, error)
 	// RankSongs 拉榜单曲目（services.DiscoveryService.RankSongs 适配）。
 	RankSongs func(ctx context.Context, rankID uint64) ([]domain.SearchSong, error)
 	// PublicPlaylistTracks 拉推荐歌单曲目（services.DiscoveryService.PublicPlaylistTracks 适配）。
@@ -505,6 +513,18 @@ type ShellDeps struct {
 	// FetchCover 可选：测试注入假下载器；nil 用 HTTP 下载并缩放到 256px。
 	FetchCover func(ctx context.Context, url string) ([]byte, error)
 
+	// --- t6a 资料与推荐 UI（歌曲听歌足迹 / 歌手资料增强 / 评论排行 / 概念场景 /
+	// 收藏智能分类 / 有声书）。全部 nil 时对应区块显示「未接入」。---
+	SongExponent         func(ctx context.Context, mixSongID uint64) (*SongExponentView, error)
+	ArtistProfileExtra   func(ctx context.Context, artistID uint64) (*ArtistProfileExtra, error)
+	ArtistHotwordSongs   func(ctx context.Context, artistID uint64, word string) ([]domain.SearchSong, error)
+	CommentsRank         func(ctx context.Context, id, hash string, page, pageSize uint32, newest bool) ([]CommentRow, uint64, error)
+	FreeListenScenes     func(ctx context.Context) ([]FreeListenScene, error)
+	FreeListenSceneSongs func(ctx context.Context, tagID int64) ([]domain.SearchSong, error)
+	FavoriteClassify     func(ctx context.Context) (*FavoriteClassifyView, error)
+	AlbumAudios          func(ctx context.Context, albumID uint64) (*AlbumExtraView, error)
+	AudiobookSearch      func(ctx context.Context, keyword string, page, pageSize uint32) ([]AlbumExtraCard, error)
+
 	// Update 把状态变更送回 UI 线程（真实窗口传 win.Update）。
 	// nil 时直接执行，供无窗口 Tester 使用。
 	Update func(func())
@@ -636,6 +656,9 @@ type Shell struct {
 	shellPlayerBar
 
 	shellLogin
+
+	// t6a：资料与推荐线的 UI 状态（定义见 extra_state.go）。
+	shellExtra
 }
 
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。

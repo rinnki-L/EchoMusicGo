@@ -240,3 +240,40 @@ func TestAlbumSongsFeedsQueue(t *testing.T) {
 		t.Fatal("SearchSong 内嵌摘要不应为空")
 	}
 }
+
+const albumAudiosJSON = `{"status":1,"error_code":0,"data":{
+	"album_info":{"album_id":"77","album_name":"测试专辑","album_audios_timelength":3600000,
+	 "album_tags":[{"desc":"流行","type":3}],"grade_count":12},
+	"song_data":{"total":1,"extra":{"disc_cnt":2},"song_list":[
+	  {"base":{"album_id":"77","album_audio_id":"1001","audio_name":"第一首"},
+	   "audio_info":{"hash":"H1","duration":180000},
+	   "album_info":{"album_name":"测试专辑","cover":"https://img/{size}/a.jpg"},
+	   "authors":[{"author_id":5,"author_name":"歌手"}]}]}}}`
+
+func TestAlbumAudiosAndCategories(t *testing.T) {
+	st := openStore(t)
+	c := &fakeClient{responses: [][]byte{
+		[]byte(albumAudiosJSON),
+		[]byte(`{"status":1,"error_code":0,"data":[{"album_id":77,"category":2}]}`),
+	}}
+	s := NewAlbum(st, c)
+
+	audios, err := s.Audios(context.Background(), 77, 1, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if audios.Detail == nil || audios.Detail.DurationMS == nil || *audios.Detail.DurationMS != 3600000 {
+		t.Fatalf("audios detail: %+v", audios.Detail)
+	}
+	if len(audios.Page.Items) != 1 || audios.Page.Items[0].Song.Title != "第一首" {
+		t.Fatalf("audios tracks: %+v", audios.Page.Items)
+	}
+
+	cats, err := s.Categories(context.Background(), []uint64{77})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cats["77"] != 2 {
+		t.Fatalf("categories: %+v", cats)
+	}
+}

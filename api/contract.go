@@ -50,25 +50,53 @@ const (
 	OpTopIp                  Operation = "top_ip"
 	OpEverydayRecommend      Operation = "everyday_recommend"
 	OpEverydayStyleRecommend Operation = "everyday_style_recommend"
-	OpPersonalFm             Operation = "personal_fm"
-	OpHomeDiscover           Operation = "home_discover"
-	OpRankTop                Operation = "rank_top"
-	OpRankList               Operation = "rank_list"
-	OpRankAudio              Operation = "rank_audio"
-	OpAlbumDetail            Operation = "album_detail"
-	OpAlbumSongs             Operation = "album_songs"
-	OpArtistDetail           Operation = "artist_detail"
-	OpArtistSongs            Operation = "artist_songs" // 上游 operation=artist_songs，module=artist_audios_new.rs
-	OpArtistAlbums           Operation = "artist_albums"
-	OpArtistLists            Operation = "artist_lists"
+	// 每日推荐历史目录/选日曲目与 VIP 追加一批（上游 module/everyday_history.rs、
+	// module/everyday_more.rs），由 t6a 数据线移植。
+	OpEverydayHistory Operation = "everyday_history"
+	OpEverydayMore    Operation = "everyday_more"
+	// 概念免费听：场景配置 + 场景推荐流（上游 module/ai_free_scene.rs、
+	// module/ai_free_scene_recommend.rs）。
+	OpAIFreeSceneRecommend Operation = "ai_free_scene_recommend"
+	OpAIFreeScene          Operation = "ai_free_scene"
+	OpPersonalFm           Operation = "personal_fm"
+	OpHomeDiscover         Operation = "home_discover"
+	OpRankTop              Operation = "rank_top"
+	OpRankList             Operation = "rank_list"
+	OpRankAudio            Operation = "rank_audio"
+	OpAlbumDetail          Operation = "album_detail"
+	OpAlbumSongs           Operation = "album_songs"
+	// 专辑资料增强：album_audios（联合响应，时长/标签/曲风/评分/动态封面/曲目）
+	// 与 longaudio_album_detail（专辑内容分类，有声书识别用）。
+	OpAlbumAudios          Operation = "album_audios"
+	OpLongaudioAlbumDetail Operation = "longaudio_album_detail"
+	OpArtistDetail         Operation = "artist_detail"
+	OpArtistSongs          Operation = "artist_songs" // 上游 operation=artist_songs，module=artist_audios_new.rs
+	OpArtistAlbums         Operation = "artist_albums"
+	OpArtistLists          Operation = "artist_lists"
+	// 歌手资料增强（t6a）：资料章节/合作歌手/听歌足迹/热词找歌。
+	OpArtistInfo             Operation = "artist_info"
+	OpArtistAuthor           Operation = "artist_author"
+	OpArtistMemory           Operation = "artist_memory"
+	OpArtistMemoryListened   Operation = "artist_memory_listened"
+	OpArtistSongHotword      Operation = "artist_song_hotword"
+	OpArtistSongHotwordSongs Operation = "artist_song_hotword_songs"
 	OpCommentCount           Operation = "comment_count"
 	OpFavoriteCount          Operation = "favorite_count"
-	OpSearchHot              Operation = "search_hot"
-	OpSearchDefault          Operation = "search_default"
-	OpSearchSuggest          Operation = "search_suggest"
-	OpSearchLyric            Operation = "search_lyric"
-	OpKrmAudio               Operation = "krm_audio"
-	OpSongRanking            Operation = "song_ranking"
+	// 评论增强（t6a）：热门/最新排行 + 配图上传（BSS 未接入 → KindUnsupported）。
+	OpCommentRankTopliked Operation = "comment_rank_topliked"
+	OpCommentRankNewest   Operation = "comment_rank_newest"
+	OpCommentImageUpload  Operation = "comment_image_upload"
+	OpSearchHot           Operation = "search_hot"
+	OpSearchDefault       Operation = "search_default"
+	OpSearchSuggest       Operation = "search_suggest"
+	OpSearchLyric         Operation = "search_lyric"
+	OpKrmAudio            Operation = "krm_audio"
+	OpSongRanking         Operation = "song_ranking"
+	// 听歌足迹（歌曲资料页）：音乐指数、上榜记录、指数趋势、播放页「与我有关」。
+	OpSongExponent      Operation = "song_exponent"
+	OpSongExponentRank  Operation = "song_exponent_rank"
+	OpSongExponentTrend Operation = "song_exponent_trend"
+	OpPlayPageRelated   Operation = "play_page_related"
 
 	// S0 先行：设备注册（原 P2，但他是所有真机请求的前置，提到 L0 之后）。
 	OpRegisterDev Operation = "register_dev"
@@ -104,6 +132,11 @@ const (
 	OpUserGradeInfo         Operation = "user_grade_info"
 	OpUserGradeProgress     Operation = "user_grade_progress"
 	OpYouthListenLevelRank  Operation = "youth_listen_level_rank"
+	// 收藏智能分类（t6a）：分类版本/分类歌曲/歌曲扩展/收藏封面兜底。
+	OpYouthClassifyVersion Operation = "youth_classify_version"
+	OpYouthClassifySongs   Operation = "youth_classify_songs"
+	OpYouthAudioExtend     Operation = "youth_audio_extend"
+	OpYouthAudioCover      Operation = "youth_audio_cover"
 
 	// B2（可分发版）：歌单补齐 3 端点。
 	OpPlaylistTags   Operation = "playlist_tags"

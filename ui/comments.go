@@ -29,6 +29,7 @@ type CommentRow struct {
 	CreatedAt     string
 	Likes         *uint64
 	ReplyCount    *uint64
+	Images        []CommentImage
 	Mine          bool
 }
 
@@ -274,6 +275,22 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 			s.rollCount(c, title, SectionSize, 700, t.Text).
 				LetterSpacing(-0.3).Margin(0, 0, 8, 0)
 			ui.Spacer(c).Grow(1)
+			if s.deps.CommentsRank != nil {
+				hotBg := t.SurfaceHover
+				if !s.commentSortNewest {
+					hotBg = t.Accent
+				}
+				newBg := t.SurfaceHover
+				if s.commentSortNewest {
+					newBg = t.Accent
+				}
+				if pillButton(c, nil, "热门", hotBg, t.Text).Clicked() {
+					s.loadRankedComments(false)
+				}
+				if pillButton(c, nil, "最新", newBg, t.Text).Clicked() {
+					s.loadRankedComments(true)
+				}
+			}
 			if iconButton(c, iconRefresh, "刷新评论", "刷新评论").Clicked() && s.songInfoSongID != 0 {
 				s.loadComments(s.songInfoSongID)
 			}
@@ -322,6 +339,7 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 							TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1).Wrap()
 					}
 					ui.Text(c, comment.Content).FontSize(BodySize).Wrap()
+					s.commentImagesRow(c, comment.Images)
 					// 元信息 + 操作
 					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 						if comment.ReplyCount != nil && *comment.ReplyCount > 0 {

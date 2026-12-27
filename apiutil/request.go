@@ -85,6 +85,12 @@ const (
 	OriginAlbumCover      Origin = "album_cover" // 动态专辑封面 CDN（album_dycover.rs:96-112）
 	OriginSumComment      Origin = "sum_comment"
 	OriginVideoCollect    Origin = "video_collect"
+	// 自 t6a 数据线移植起新增（对齐上游 request.rs:119-130 Origin 枚举）：
+	//   WebGateway 与 Gateway 同 host，但走 web 签名（request.rs:569）；
+	//   MiniYueku / AudioExtend 是独立 CDN host（request.rs:614/621）。
+	OriginWebGateway  Origin = "web_gateway"
+	OriginMiniYueku   Origin = "mini_yueku"
+	OriginAudioExtend Origin = "audio_extend"
 )
 
 // endpointHost 对齐 request.rs:594-617 的完整 origin→host 映射。
@@ -104,9 +110,13 @@ func endpointHost(origin Origin, baseURL string) (string, bool) {
 		return "https://mcloudservice.kugou.com", true
 	case OriginAlbumCover:
 		return "https://kmrcdn.service.kugou.com", true
+	case OriginAudioExtend:
+		return "https://openapicdn.kugou.com", true
+	case OriginMiniYueku:
+		return "https://miniyueku.kugou.com", true
 	case OriginVideoCollect:
 		return "https://collectservice.kugou.com", true
-	case OriginGateway, OriginDeviceLogout, OriginSumComment:
+	case OriginGateway, OriginWebGateway, OriginDeviceLogout, OriginSumComment:
 		return baseURL, true
 	case OriginTracker:
 		return "https://trackercdngz.kugou.com", true
@@ -322,7 +332,7 @@ func (c *Client) assembleEndpoint(id Identity, ep Endpoint, cloud, clearDefaults
 	if !cloud {
 		var signed string
 		switch ep.Origin {
-		case OriginQrLogin, OriginDeviceLogout, OriginSumComment:
+		case OriginQrLogin, OriginDeviceLogout, OriginSumComment, OriginWebGateway:
 			signed = SignatureWeb(defaults, ep.Body)
 		default:
 			signed = SignatureAndroid(defaults, ep.Body)
