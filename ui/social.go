@@ -105,7 +105,7 @@ var socialTabLabels = []string{"关注", "粉丝", "好友", "访客", "黑名�
 type shellSocial struct {
 	socialTab int
 
-	socialGen   uint64
+	socialGen   [socialTabCount]uint64
 	socialState [socialTabCount]searchState
 	socialErr   [socialTabCount]string
 
@@ -153,8 +153,8 @@ func (s *Shell) loadSocialTab(tab int) {
 		s.socialErr[tab] = "未接入社交服务"
 		return
 	}
-	s.socialGen++
-	gen := s.socialGen
+	s.socialGen[tab]++
+	gen := s.socialGen[tab]
 	s.socialState[tab] = stateLoading
 	s.socialErr[tab] = ""
 	ctx := context.Background()
@@ -199,7 +199,13 @@ func (s *Shell) loadSocialTab(tab int) {
 }
 
 func (s *Shell) applySocialList(gen uint64, tab int, page *SocialListPage, err error) {
-	if gen != s.socialGen {
+	if gen != s.socialGen[tab] {
+		// 过期响应（该页签已被更新的请求取代）：丢弃。若它不是当前页签且仍停在
+		// loading，复位为 idle 以便下次进入重拉；若是当前页签则保持不动，交给更新
+		// 的在途请求收尾，避免「复位→下一帧立刻重拉」的逐帧死循环。
+		if tab != s.socialTab && s.socialState[tab] == stateLoading {
+			s.socialState[tab] = stateIdle
+		}
 		return
 	}
 	if err != nil {
@@ -218,7 +224,11 @@ func (s *Shell) applySocialList(gen uint64, tab int, page *SocialListPage, err e
 }
 
 func (s *Shell) applySocialBlacklist(gen uint64, page *SocialBlacklistPage, err error) {
-	if gen != s.socialGen {
+	if gen != s.socialGen[socialTabBlacklist] {
+		// 过期响应：黑名单不是当前页签且仍 loading 时复位 idle（同上，避免死循环）。
+		if socialTabBlacklist != s.socialTab && s.socialState[socialTabBlacklist] == stateLoading {
+			s.socialState[socialTabBlacklist] = stateIdle
+		}
 		return
 	}
 	if err != nil {
