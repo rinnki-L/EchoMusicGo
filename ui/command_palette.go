@@ -36,6 +36,7 @@ func (s *Shell) commands() []commandItem {
 		{label: "云盘", hint: "音乐云盘", icon: iconCloud, run: func() { s.navigate(pageCloud) }},
 		{label: "任务中心", hint: "后台任务进度、重试与取消", icon: iconTasks, run: func() { s.navigate(pageTasks) }},
 		{label: "插件", hint: "安装、启停与授权插件", icon: iconSparkles, run: func() { s.navigate(pagePlugins) }},
+		{label: "音效广场", hint: "歌手音效 / 耳机专属 / 音效市场", icon: iconHeadset, run: func() { s.navigate(pageEffects) }},
 		{label: "设置", hint: "外观、播放与账号", icon: iconSettings, run: func() { s.navigate(pageSettings) }},
 		{label: "播放 / 暂停", hint: "控制当前播放", icon: iconPlay, run: s.togglePlay},
 		{label: "下一首", hint: "队列切歌", icon: iconNext, run: s.nextSong},

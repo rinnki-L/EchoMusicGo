@@ -14,6 +14,7 @@ import (
 	mygoupdater "github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/transfer"
 
+	"probe/api/audioeffect"
 	"probe/api/comment"
 	"probe/api/playlist_sort"
 	"probe/api/playlist_update"
@@ -77,6 +78,7 @@ type appServices struct {
 	artistDirectory *services.ArtistDirectoryService
 	songInfo        *services.SongInfoService
 	mv              *services.MvService
+	effects         *services.EffectsService
 	commentWrite    *services.CommentWriteService
 	favorite        *services.FavoriteService
 	album           *services.AlbumService
@@ -152,6 +154,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	commentWrite, favorite := s.commentWrite, s.favorite
 	album, artist, lyrics, cloud := s.album, s.artist, s.lyrics, s.cloud
 	youthHistory, preference, backup, cloudUpload := s.youthHistory, s.preference, s.backup, s.cloudUpload
+	effects := s.effects
 	auth, loginMethods, accountSecurity := s.auth, s.loginMethods, s.accountSecurity
 	toggleMini, toggleDesktopLyrics := h.toggleMini, h.toggleDesktopLyrics
 	showMain, quit := h.showMain, h.quit
@@ -1363,6 +1366,71 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		DeleteCloud: func(ctx context.Context, fileID, albumAudioID uint64) error {
 			return cloud.Delete(ctx, fileID, albumAudioID)
 		},
+		// 音效广场：三分类目录 + 下载/文件管理（services.EffectsService 适配）。
+		EffectsArtist: func(ctx context.Context, page, pageSize uint32) (*appui.EffectListPage, error) {
+			res, err := effects.Artist(ctx, page, pageSize)
+			if err != nil {
+				return nil, err
+			}
+			return effectListPage(res), nil
+		},
+		EffectsBrand: func(ctx context.Context, page, pageSize uint32) (*appui.EffectBrandPage, error) {
+			res, err := effects.Brand(ctx, page, pageSize)
+			if err != nil {
+				return nil, err
+			}
+			rows := make([]appui.EffectBrandRow, 0, len(res.Items))
+			for _, b := range res.Items {
+				rows = append(rows, appui.EffectBrandRow{ID: b.ID, Name: b.Name, IconURL: b.IconURL, ModelCount: b.ModelCount})
+			}
+			return &appui.EffectBrandPage{Rows: rows, Page: valueU32(res.Page), PageSize: valueU32(res.PageSize), Total: res.Total}, nil
+		},
+		EffectsBrandModels: func(ctx context.Context, brandID uint64, page, pageSize uint32) (*appui.EffectListPage, error) {
+			res, err := effects.BrandModels(ctx, brandID, page, pageSize)
+			if err != nil {
+				return nil, err
+			}
+			return effectListPage(res), nil
+		},
+		EffectsMatch: func(ctx context.Context) (*appui.EffectRow, error) {
+			e, err := effects.Match(ctx)
+			if err != nil || e == nil {
+				return nil, err
+			}
+			row := toEffectRow(*e)
+			return &row, nil
+		},
+		EffectsMarket: func(ctx context.Context, page, pageSize, sort uint32) (*appui.EffectListPage, error) {
+			res, err := effects.Market(ctx, page, pageSize, sort)
+			if err != nil {
+				return nil, err
+			}
+			return effectListPage(res), nil
+		},
+		EffectsDownload: func(ctx context.Context, req appui.EffectDownloadRow) (appui.EffectFileRow, error) {
+			rec, err := effects.Download(ctx, services.EffectDownloadRequest{
+				ID: req.ID, Name: req.Name, Source: req.Source, Author: req.Author,
+				SoundURLs: req.SoundURLs, VPFURLs: req.VPFURLs,
+			})
+			if err != nil {
+				return appui.EffectFileRow{}, err
+			}
+			return toEffectFileRow(rec), nil
+		},
+		EffectsDownloaded: func() ([]appui.EffectFileRow, error) {
+			files, err := effects.Downloaded()
+			if err != nil {
+				return nil, err
+			}
+			rows := make([]appui.EffectFileRow, 0, len(files))
+			for _, f := range files {
+				rows = append(rows, toEffectFileRow(f))
+			}
+			return rows, nil
+		},
+		EffectsDelete: func(id uint64) error {
+			return effects.Delete(id)
+		},
 		Login: appui.LoginDeps{
 			Start: func(ctx context.Context) (string, string, error) {
 				session, err := auth.Start(ctx)
@@ -1848,4 +1916,44 @@ func prefWeightView(w user_preference.WeightPreference) appui.PreferenceWeightVi
 		out.Summary = strings.Join(parts, "、")
 	}
 	return out
+}
+
+// ---------------- 音效广场 UI 适配 ----------------
+
+func valueU32(p *uint32) uint32 {
+	if p == nil {
+		return 0
+	}
+	return *p
+}
+
+func derefString(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+func toEffectRow(e audioeffect.Effect) appui.EffectRow {
+	return appui.EffectRow{
+		ID: e.ID, Name: e.Name, Author: e.Author, Intro: e.Intro, IconURL: e.IconURL,
+		Labels: e.Labels, UserCount: e.UserCount, Source: e.Source,
+		SoundURLs: e.SoundURLs, VPFURLs: e.VPFURLs, FileSize: e.FileSize,
+		UnavailableReason: derefString(e.UnavailableReason),
+	}
+}
+
+func effectListPage(p domain.Page[audioeffect.Effect]) *appui.EffectListPage {
+	rows := make([]appui.EffectRow, 0, len(p.Items))
+	for _, e := range p.Items {
+		rows = append(rows, toEffectRow(e))
+	}
+	return &appui.EffectListPage{Rows: rows, Page: valueU32(p.Page), PageSize: valueU32(p.PageSize), Total: p.Total}
+}
+
+func toEffectFileRow(f services.EffectFile) appui.EffectFileRow {
+	return appui.EffectFileRow{
+		ID: f.ID, Name: f.Name, Source: f.Source, Author: f.Author,
+		SoundPath: f.SoundPath, VPFPath: f.VPFPath, SizeBytes: f.SizeBytes, DownloadedAt: f.DownloadedAt,
+	}
 }

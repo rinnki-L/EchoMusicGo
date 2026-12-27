@@ -79,6 +79,9 @@ func (s *Shell) View(c *ui.Context) {
 	if s.page == pageArtists {
 		s.ensureArtistDirectory()
 	}
+	if s.page == pageEffects {
+		s.ensureEffects()
+	}
 	if s.page == pageSongInfo {
 		s.ensureSongInfo()
 	}
@@ -179,6 +182,8 @@ func (s *Shell) switchPage(p page) {
 		s.ensureListenRank()
 	case pagePlugins:
 		s.ensurePlugins()
+	case pageEffects:
+		s.ensureEffects()
 	}
 }
 
@@ -451,6 +456,8 @@ func (s *Shell) pageContent(c *ui.Context, p page) {
 		s.tasksPage(c)
 	case pagePlugins:
 		s.pluginsPage(c)
+	case pageEffects:
+		s.effectsPage(c)
 	}
 }
 

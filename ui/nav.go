@@ -123,5 +123,7 @@ func (s *Shell) refreshPage() {
 		s.loadListenRank()
 	case pageTasks:
 		// 任务中心的数据每帧从 deps.Tasks 读取，刷新只需重绘一帧。
+	case pageEffects:
+		s.reloadEffects()
 	}
 }

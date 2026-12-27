@@ -179,6 +179,15 @@ const (
 	OpMvCollect        Operation = "mv_collect"
 	OpMvCollectDel     Operation = "mv_collect_del"
 	OpUserVideoCollect Operation = "user_video_collect"
+
+	// 音效广场与音效文件（2026-12-27）：音效市场与音效师/耳机型号目录。
+	// effects_artist / effects_brand / effects_brand_detail / effects_match 走公共
+	// CDN（origin=effects_catalog，clear_defaults）；get_model 走普通网关。
+	OpEffectsArtist      Operation = "effects_artist"
+	OpEffectsBrand       Operation = "effects_brand"
+	OpEffectsBrandDetail Operation = "effects_brand_detail"
+	OpEffectsMatch       Operation = "effects_match"
+	OpGetModel           Operation = "get_model"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。
