@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"log"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"probe/apiutil"
 	"probe/domain"
 	"probe/player"
+	"probe/plugin"
 	"probe/services"
 	"probe/store"
 )
@@ -36,6 +38,15 @@ func newAppServices() (*appServices, func()) {
 		log.Fatal(err)
 	}
 
+	// 插件管理器：本地插件根目录在配置目录下的 plugins/。初始化失败只告警，
+	// 不阻断启动（插件是可选能力，界面会显示「未接入」）。
+	var plg *plugin.Manager
+	if mgr, perr := plugin.OpenManager(filepath.Join(st.Dir(), "plugins")); perr != nil {
+		log.Printf("plugin: 初始化插件管理器失败: %v", perr)
+	} else {
+		plg = mgr
+	}
+
 	p := player.New()
 	// 播放防休眠：播放时占用一次 mygo.Power.KeepAwake（display=false：屏幕可关、
 	// 系统不睡），暂停/停止/自然播完（无续播时）/退出时由 player 释放。获取器
@@ -44,7 +55,7 @@ func newAppServices() (*appServices, func()) {
 
 	// 系统媒体控制（MPRIS/SMTC/MPNowPlaying）：更新系统媒体面板并接收媒体键。
 	mediaCtl := services.NewMediaControl()
-	s := &appServices{st: st, lib: lib, p: p, mediaCtl: mediaCtl}
+	s := &appServices{st: st, lib: lib, p: p, mediaCtl: mediaCtl, plugin: plg}
 	// 睡眠定时：墙钟计时，到点暂停播放或退出应用；可选「播完当前曲」（到点
 	// 不打断当前曲，等自然播完再执行，期间 SetNext 见 ShouldHaltAtTrackEnd
 	// 为真则不续播）。曲目自然播完经 player.SetTrackEndHook 通知它。

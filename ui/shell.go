@@ -551,6 +551,10 @@ type ShellDeps struct {
 	AlbumAudios          func(ctx context.Context, albumID uint64) (*AlbumExtraView, error)
 	AudiobookSearch      func(ctx context.Context, keyword string, page, pageSize uint32) ([]AlbumExtraCard, error)
 
+	// 插件系统：一个聚合字段承载插件管理页与扩展点（页面/设置/播放栏）。
+	// 各子函数为 nil 时对应功能显示「未接入」，不影响其它页面。
+	Plugin PluginDeps
+
 	// Update 把状态变更送回 UI 线程（真实窗口传 win.Update）。
 	// nil 时直接执行，供无窗口 Tester 使用。
 	Update func(func())
@@ -602,6 +606,8 @@ const (
 	// pageMV 是 MV 详情/播放页（从搜索页 MV 页签进入；video_detail + video_url，
 	// 视频用 MyGo 系统媒体框架播放）。返回目标记在 Shell.back 栈里。
 	pageMV
+	// pagePlugins 是插件管理页（安装/启停/授权/卸载 + 声明式扩展点）。
+	pagePlugins
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -690,6 +696,9 @@ type Shell struct {
 
 	// t6a：资料与推荐线的 UI 状态（定义见 extra_state.go）。
 	shellExtra
+
+	// 插件系统：管理与扩展点状态（定义见 plugin.go）。
+	shellPlugins
 }
 
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。

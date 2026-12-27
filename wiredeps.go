@@ -21,6 +21,7 @@ import (
 	"probe/api/videokit"
 	"probe/domain"
 	"probe/player"
+	"probe/plugin"
 	"probe/services"
 	"probe/store"
 	appui "probe/ui"
@@ -86,6 +87,9 @@ type appServices struct {
 	freeListen       *services.FreeListenService
 	favoriteClassify *services.FavoriteClassifyService
 	audiobook        *services.AudiobookService
+
+	// 插件系统：本地插件安装/启停/授权/卸载与扩展点（plugin 包）。
+	plugin *plugin.Manager
 }
 
 // shellHandlers 是 ShellDeps 里跨窗口/进程的回调，由 main() 的窗口装配提供。
@@ -1519,8 +1523,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		UpdateStatus:    updateStatus,
 		CheckUpdates:    checkUpdates,
 		SetAutoUpdate:   setAutoUpdate,
-		SetAutoDownload: setAutoDownload,
-		StorageInfo: func() (string, string) {
+		SetAutoDownload: setAutoDownload, StorageInfo: func() (string, string) {
 			return st.Dir(), filepath.Join(st.Dir(), store.LibraryFileName)
 		},
 		GlobalShortcuts: func() []appui.ShortcutInfo {
@@ -1572,6 +1575,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				return nil
 			})
 		},
+		Plugin: pluginDepsFor(s.plugin),
 		Update: updater,
 	}
 }

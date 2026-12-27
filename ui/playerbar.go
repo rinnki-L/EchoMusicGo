@@ -128,6 +128,13 @@ func (s *Shell) playerBar(c *ui.Context) {
 						s.notice = "先在搜索或歌单里播放一首歌，再看歌曲资料"
 					}
 				}
+				// 插件贡献的播放栏小组件（无声明的插件时整块不渲染，默认界面不变）。
+				for i := 0; i < len(s.pluginWidgets) && i < 3; i++ {
+					w := s.pluginWidgets[i]
+					if playerIconButton(c, iconSparkles, w.Label, "插件："+w.PluginName+" · "+w.Label).Clicked() {
+						s.clickPluginWidget(w)
+					}
+				}
 				s.sleepTimerBarIndicator(c)
 				s.speedBarIndicator(c)
 				if playerIconButton(c, iconMore, "更多", "倍速 / A-B 循环 / 定时关闭").Clicked() {
