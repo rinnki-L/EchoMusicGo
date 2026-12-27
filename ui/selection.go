@@ -33,6 +33,7 @@ const (
 	selectionScopeDaily
 	selectionScopeRecent
 	selectionScopeArtistSongs
+	selectionScopeFavorites
 )
 
 // selectionDialog 是需要二次确认的批量动作（账号写操作）。
@@ -63,6 +64,8 @@ func selectionPage(scope selectionScope) page {
 		return pageRecent
 	case selectionScopeArtistSongs:
 		return pageArtist
+	case selectionScopeFavorites:
+		return pageFavorites
 	default:
 		return -1
 	}
@@ -101,6 +104,8 @@ func (s *Shell) selectionRows(scope selectionScope) []SearchRow {
 		return s.recentSelectionRows()
 	case selectionScopeArtistSongs:
 		return s.artistSongs.rows
+	case selectionScopeFavorites:
+		return s.favTracks
 	default:
 		return nil
 	}
@@ -590,6 +595,10 @@ func (s *Shell) applySelectionWrite(action string, count, changed int, err error
 	s.notice = msg
 	s.sel = shellSelection{}
 	s.loadLibrary()
+	// 在我喜爱的音乐页取消/加入收藏后，重新读取默认收藏歌单，保证列表同步。
+	if s.page == pageFavorites {
+		s.loadFavorites()
+	}
 	s.refresh()
 }
 

@@ -78,6 +78,7 @@ func newAppServices() (*appServices, func()) {
 	s.lyrics = services.NewLyrics(st, client)
 	s.searchSvc = services.NewSearch(st, client)
 	s.history = services.NewHistory(lib)
+	s.stats = services.NewStats(lib, s.history)
 	s.album = services.NewAlbum(st, client)
 	s.artist = services.NewArtist(st, client)
 	s.personalFM = services.NewPersonalFM(st, client)

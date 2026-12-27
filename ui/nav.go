@@ -92,6 +92,10 @@ func (s *Shell) refreshPage() {
 		if s.recentTab == 1 {
 			s.loadCloudHistory("", false)
 		}
+	case pageStats:
+		s.loadStats()
+	case pageFavorites:
+		s.loadFavorites()
 	case pageAlbum:
 		s.showAlbum(s.albumID, s.albumTitle)
 	case pageArtist:

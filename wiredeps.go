@@ -47,6 +47,7 @@ type appServices struct {
 	library         *services.LibraryService
 	playlistWrite   *services.PlaylistWriteService
 	history         *services.HistoryService
+	stats           *services.StatsService
 	account         *services.AccountService
 	asset           *services.AssetService
 	cloudHistory    *services.CloudHistoryService
@@ -92,6 +93,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	discovery, personalFM := s.discovery, s.personalFM
 	searchSvc := s.searchSvc
 	library, playlistWrite, history := s.library, s.playlistWrite, s.history
+	stats := s.stats
 	account, asset := s.account, s.asset
 	cloudHistory, artistDirectory, songInfo := s.cloudHistory, s.artistDirectory, s.songInfo
 	commentWrite, favorite := s.commentWrite, s.favorite
@@ -487,6 +489,35 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			return rows, nil
 		},
 		ClearPlayHistory: history.ClearPlayHistory,
+		Stats: func(ctx context.Context) (*appui.StatsOverview, error) {
+			res, err := stats.Overview(ctx, 10, 30)
+			if err != nil {
+				return nil, err
+			}
+			ov := &appui.StatsOverview{
+				Week: mapStatWindow(res.Stats.Week),
+				All:  mapStatWindow(res.Stats.All),
+			}
+			ov.Recent = make([]appui.RecentPlayRow, 0, len(res.Recent))
+			for _, e := range res.Recent {
+				ov.Recent = append(ov.Recent, appui.RecentPlayRow{
+					Song:     domain.SearchSong{SongSummary: e.Song},
+					PlayedAt: e.PlayedAt, Source: e.Source, HasMeta: e.HasMetadata,
+				})
+			}
+			return ov, nil
+		},
+		FavoriteTracks: func(ctx context.Context) ([]domain.SearchSong, error) {
+			songs, err := favorite.LikedTracks(ctx)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]domain.SearchSong, 0, len(songs))
+			for _, song := range songs {
+				out = append(out, services.SongFromSummary(song))
+			}
+			return out, nil
+		},
 		// ---- 无入口端点接线（账号资料 / 云端历史 / 歌手分类 / 歌曲资料 / 默认搜索词）----
 		// 账号资料：user_detail + user_info + user_vip_detail。
 		Account: func(ctx context.Context) (*appui.AccountInfo, error) {
@@ -1119,4 +1150,27 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		},
 		Update: updater,
 	}
+}
+
+// mapStatWindow 把 store 的统计窗口映射成界面 view model。
+func mapStatWindow(w store.StatWindow) appui.StatsWindow {
+	return appui.StatsWindow{
+		TotalPlays:      w.TotalPlays,
+		TotalListenedMS: w.TotalListenedMS,
+		TopSongs:        mapStatEntries(w.TopSongs),
+		TopArtists:      mapStatEntries(w.TopArtists),
+		TopAlbums:       mapStatEntries(w.TopAlbums),
+	}
+}
+
+// mapStatEntries 把统计榜单映射成界面 view model。
+func mapStatEntries(entries []store.StatEntry) []appui.StatEntry {
+	out := make([]appui.StatEntry, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, appui.StatEntry{
+			Title: e.Title, Subtitle: e.Subtitle, CoverURL: e.CoverURL,
+			PlayCount: e.PlayCount, ListenedMS: e.ListenedMS,
+		})
+	}
+	return out
 }

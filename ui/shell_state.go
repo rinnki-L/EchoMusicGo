@@ -270,6 +270,27 @@ type shellRecent struct {
 	cloudHistoryMoreErr string
 }
 
+// shellStats 收纳 Shell 中「听歌统计」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellStats struct {
+	// --- 听歌统计 ---
+	statsData  *StatsOverview
+	statsState searchState
+	statsErr   string
+	statsGen   uint64
+	// statsTab 是窗口页签：0 = 本周，1 = 全部。
+	statsTab int
+}
+
+// shellFavorites 收纳 Shell 中「我喜爱的音乐」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellFavorites struct {
+	// --- 我喜爱的音乐（默认收藏歌单）---
+	favTracks []SearchRow
+	favState  searchState
+	favErr    string
+	favGen    uint64
+	favList   ui.ListState
+}
+
 // shellAccount 收纳 Shell 中「「我的」账号资料（user_detail + user_info + user_vip_detail）」领域的字段（匿名嵌入，s.field 访问不变）。
 type shellAccount struct {
 	// --- 「我的」账号资料（user_detail + user_info + user_vip_detail）---

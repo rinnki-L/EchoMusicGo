@@ -60,6 +60,12 @@ func (s *Shell) View(c *ui.Context) {
 			s.ensureCloudHistory()
 		}
 	}
+	if s.page == pageStats {
+		s.ensureStats()
+	}
+	if s.page == pageFavorites {
+		s.ensureFavorites()
+	}
 	if s.page == pagePersonalFM {
 		s.ensurePersonalFM()
 	}
@@ -142,6 +148,12 @@ func (s *Shell) switchPage(p page) {
 		if s.recentTab == 1 {
 			s.loadCloudHistory("", false)
 		}
+	case pageStats:
+		// 每次进入统计页都重读：别的页面播放后次数/时长会变。
+		s.loadStats()
+	case pageFavorites:
+		// 每次进入都重读：收藏歌单可能在别处被改。
+		s.loadFavorites()
 	case pageCloud:
 		// 云盘首屏由 ensureCloud 按需加载（未登录时先给登录引导）。
 		s.ensureCloud()
@@ -391,6 +403,10 @@ func (s *Shell) pageContent(c *ui.Context, p page) {
 		s.tracksPage(c)
 	case pageRecent:
 		s.recentPage(c)
+	case pageStats:
+		s.statsPage(c)
+	case pageFavorites:
+		s.favoritesPage(c)
 	case pageAlbum:
 		s.albumPage(c)
 	case pageArtist:
