@@ -1081,6 +1081,9 @@ func (p *Player) SetFade(on bool) {
 	vol := p.volume
 	gd := p.gaind
 	p.mu.Unlock()
+	if !on {
+		p.dropPrepared()
+	}
 	if inner != nil {
 		setEffectiveVolume(inner, gd, vol)
 	}
