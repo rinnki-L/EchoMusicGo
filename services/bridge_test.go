@@ -186,6 +186,133 @@ func TestSearchPageFunc_FirstPageHasMore(t *testing.T) {
 	}
 }
 
+// 各 kind 的分页搜索保留服务端 page/total，并命中的正确路径；表驱动覆盖
+// 专辑/歌手/歌单/歌词/MV，断言首条字段与路径，防止类型断言或路由串位。
+func TestSearchKindPageFunc_RoutesAndKeepsPageTotal(t *testing.T) {
+	cases := []struct {
+		name    string
+		raw     string
+		path    string
+		call    func(c *fakeClient) (any, error)
+		check   func(t *testing.T, v any)
+		keyword string
+	}{
+		{
+			name: "album",
+			raw:  `{"status":1,"error_code":0,"data":{"page":2,"pagesize":20,"total":41,"lists":[{"albumid":5,"albumname":"叶惠美","singers":[{"id":3520,"name":"周杰伦"}],"img":"https://x/{size}.jpg","songcount":11,"publish_time":"2003-07-31"}]}}`,
+			path: "/v1/search/album",
+			call: func(c *fakeClient) (any, error) {
+				return SearchAlbumsPageFunc(c, AnonymousIdentity())(context.Background(), "周杰伦", 2, 20)
+			},
+			check: func(t *testing.T, v any) {
+				pg := v.(*domain.Page[domain.AlbumSummary])
+				if pg.Page == nil || *pg.Page != 2 || pg.Total == nil || *pg.Total != 41 {
+					t.Fatalf("分页未保留: %+v", pg)
+				}
+				if len(pg.Items) != 1 || pg.Items[0].Title != "叶惠美" {
+					t.Fatalf("专辑条不符: %+v", pg.Items)
+				}
+			},
+		},
+		{
+			name: "artist",
+			raw:  `{"status":1,"error_code":0,"data":{"total":3,"lists":[{"AuthorId":3520,"AuthorName":"周杰伦","Avatar":"https://a/{size}.jpg","AlbumCount":40,"AudioCount":600,"FansNum":9000}]}}`,
+			path: "/v1/search/author",
+			call: func(c *fakeClient) (any, error) {
+				return SearchArtistsPageFunc(c, AnonymousIdentity())(context.Background(), "周杰伦", 1, 30)
+			},
+			check: func(t *testing.T, v any) {
+				pg := v.(*domain.Page[domain.ArtistSummary])
+				if pg.Total == nil || *pg.Total != 3 || len(pg.Items) != 1 || pg.Items[0].Name != "周杰伦" {
+					t.Fatalf("歌手条不符: %+v", pg)
+				}
+			},
+		},
+		{
+			name: "playlist",
+			raw:  `{"status":1,"error_code":0,"data":{"lists":[{"specialid":9,"specialname":"热歌","gid":"g-1","suid":"u-1","nickname":"小编","img":"https://s/x.jpg","song_count":50,"play_count":"123456"}]}}`,
+			path: "/v1/search/special",
+			call: func(c *fakeClient) (any, error) {
+				return SearchPlaylistsPageFunc(c, AnonymousIdentity())(context.Background(), "热歌", 1, 30)
+			},
+			check: func(t *testing.T, v any) {
+				pg := v.(*domain.Page[domain.PlaylistSummary])
+				if len(pg.Items) != 1 || pg.Items[0].Title != "热歌" || pg.Items[0].GlobalID != "g-1" {
+					t.Fatalf("歌单条不符: %+v", pg.Items)
+				}
+			},
+		},
+		{
+			name: "lyric",
+			raw:  `{"status":1,"error_code":0,"data":{"lists":[{"MixSongID":32144422,"FileHash":"H","SongName":"晴天","Singers":[{"id":1,"name":"A"}],"AlbumID":"9","TimeLength":269,"Image":"https://i/{size}.jpg","LyricID":77,"Lyric":"故事的小黄花"}]}}`,
+			path: "/v1/search/lyric",
+			call: func(c *fakeClient) (any, error) {
+				return SearchLyricsPageFunc(c, AnonymousIdentity())(context.Background(), "小黄花", 1, 30)
+			},
+			check: func(t *testing.T, v any) {
+				pg := v.(*domain.Page[domain.LyricHit])
+				if len(pg.Items) != 1 || pg.Items[0].Song.Title != "晴天" || pg.Items[0].Excerpt != "故事的小黄花" {
+					t.Fatalf("歌词条不符: %+v", pg.Items)
+				}
+			},
+		},
+		{
+			name: "mv",
+			raw:  `{"status":1,"error_code":0,"data":{"lists":[{"MvID":88,"MvHash":"MVHASH","MvName":"晴天 MV","Singers":[{"id":1,"name":"A"}],"Duration":269,"Pic":"https://p/{size}.jpg"}]}}`,
+			path: "/v1/search/mv",
+			call: func(c *fakeClient) (any, error) {
+				return SearchMvsPageFunc(c, AnonymousIdentity())(context.Background(), "晴天", 1, 30)
+			},
+			check: func(t *testing.T, v any) {
+				pg := v.(*domain.Page[domain.MvSummary])
+				if len(pg.Items) != 1 || pg.Items[0].Title != "晴天 MV" {
+					t.Fatalf("MV 条不符: %+v", pg.Items)
+				}
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &fakeClient{responses: [][]byte{[]byte(tc.raw)}}
+			v, err := tc.call(c)
+			if err != nil {
+				t.Fatalf("搜索失败: %v", err)
+			}
+			if len(c.endpoints) != 1 || c.endpoints[0].Path != tc.path {
+				t.Fatalf("路径不符: %+v", c.endpoints)
+			}
+			tc.check(t, v)
+		})
+	}
+}
+
+// 分页归一化：page=0→1，pageSize=0→30，越界→上限 100；endpoint 上带的是归一后的值。
+func TestSearchKindPageFunc_NormalizesPaging(t *testing.T) {
+	raw := []byte(`{"status":1,"error_code":0,"data":{"page":1,"pagesize":30,"total":0,"lists":[]}}`)
+	c := &fakeClient{responses: [][]byte{raw, raw, raw}}
+	fetch := SearchAlbumsPageFunc(c, AnonymousIdentity())
+	if _, err := fetch(context.Background(), "x", 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fetch(context.Background(), "x", 1, 500); err != nil {
+		t.Fatal(err)
+	}
+	if c.endpoints[0].Params["page"] != "1" || c.endpoints[0].Params["pagesize"] != "30" {
+		t.Errorf("0/0 应归一为 1/30: %v", c.endpoints[0].Params)
+	}
+	if c.endpoints[1].Params["pagesize"] != "100" {
+		t.Errorf("越界应收敛到 100: %v", c.endpoints[1].Params)
+	}
+}
+
+// 传输错误应原样透传，不吞。
+func TestSearchKindPageFunc_TransportError(t *testing.T) {
+	c := &fakeClient{err: errors.New("网络错误")}
+	if _, err := SearchAlbumsPageFunc(c, AnonymousIdentity())(context.Background(), "x", 1, 30); err == nil {
+		t.Fatal("传输错误应透传")
+	}
+}
+
 func TestSearchPageFunc_LastPageNoMore(t *testing.T) {
 	// total=3、page=2、size=2 → 已到末页。
 	raw := []byte(`{"status":1,"error_code":0,"data":{"page":2,"pagesize":2,"total":3,"lists":[{"MixSongID":"3","FileHash":"c","SongName":"丙","Singers":[{"id":3,"name":"歌手"}]}]}}`)

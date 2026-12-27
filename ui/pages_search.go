@@ -67,6 +67,8 @@ func (s *Shell) beginSearch(keyword string) uint64 {
 	s.searchHasMore = false
 	s.searchLoadingMore = false
 	s.searchMoreGen++
+	// 新搜索：作废并清空所有非歌曲页签，它们会按新关键词懒加载。
+	s.resetSearchTabs()
 	// 提交后收起联想区；同时作废在途联想，迟到的联想词不再显示。
 	// suggestInput 一并对齐，避免下一帧把「刚提交的关键词」当成新输入重新防抖。
 	s.searchCommitted = true
@@ -196,27 +198,63 @@ func (s *Shell) searchPage(c *ui.Context) {
 		}
 		// 热搜 / 历史 / 联想三选一；三者都不碰曲目列表。
 		s.searchTopBlocks(c, t)
-		if s.searchState == stateLoading {
-			// 加载中给 Cloudy 扫光骨架占位，避免结果区一片空白。
-			cloudySkeletonRows(c, pageShimmer(c), 6)
+		// 有搜索上下文（提交过，或已有加载/结果/空/错态）才显示结果区；
+		// 纯 idle + 未提交时只留热搜/历史/联想。
+		if !s.searchResultsActive() {
 			return
 		}
-		if s.searchState != stateLoaded {
+		// 结果页签只在真正提交过搜索后出现；未提交但已有结果（测试/历史回填）
+		// 按歌曲列表渲染，保持既有布局。
+		if !s.searchCommitted {
+			s.searchSongsBody(c, t)
 			return
 		}
-		if len(s.results) == 0 {
-			cloudyEmpty(c, "没有找到相关结果")
+		s.searchTabsBar(c, t)
+		if s.searchTab == searchTabSongs {
+			s.searchSongsBody(c, t)
 			return
 		}
-		// 列表工具区：唯一一处「找到 N 首 · 关键词」，多选按钮也归到这里，
-		// 不再悬在标题右上角。多选进行中由批量操作条接管这一行。
-		if s.selectionActiveFor(selectionScopeSearch) {
-			s.selectionToolbar(c, t, selectionScopeSearch, len(s.results), false)
-		} else {
-			s.searchListHeader(c, t)
-		}
-		s.searchRows(c, t)
+		s.ensureSearchTabLoaded()
+		s.searchTabBody(c, t)
 	})
+}
+
+// searchResultsActive 报告是否应显示结果页签与结果区：提交过搜索，或当前已有
+// 加载/结果/空/错态（含测试直接塞入的 results）。纯 idle + 未提交时为 false。
+func (s *Shell) searchResultsActive() bool {
+	if s.searchCommitted {
+		return true
+	}
+	switch s.searchState {
+	case stateLoading, stateLoaded, stateEmpty, stateError:
+		return true
+	}
+	return false
+}
+
+// searchSongsBody 渲染「歌曲」页签：加载骨架 / 空态 / 列表工具行 / 曲目行。
+// 与其它页签独立：它只读 searchState/results，不碰各 kind 页签的状态。
+func (s *Shell) searchSongsBody(c *ui.Context, t *ui.Theme) {
+	if s.searchState == stateLoading {
+		// 加载中给 Cloudy 扫光骨架占位，避免结果区一片空白。
+		cloudySkeletonRows(c, pageShimmer(c), 6)
+		return
+	}
+	if s.searchState != stateLoaded {
+		return
+	}
+	if len(s.results) == 0 {
+		cloudyEmpty(c, "没有找到相关结果")
+		return
+	}
+	// 列表工具区：唯一一处「找到 N 首 · 关键词」，多选按钮也归到这里，
+	// 不再悬在标题右上角。多选进行中由批量操作条接管这一行。
+	if s.selectionActiveFor(selectionScopeSearch) {
+		s.selectionToolbar(c, t, selectionScopeSearch, len(s.results), false)
+	} else {
+		s.searchListHeader(c, t)
+	}
+	s.searchRows(c, t)
 }
 
 // searchListHeader 是搜索结果列表上方的工具行：左侧命中数与关键词，
@@ -385,6 +423,8 @@ func (s *Shell) clearSearchQuery() {
 	s.resetSuggestNav(true)
 	s.searchGen++
 	s.searchMoreGen++
+	s.resetSearchTabs()
+	s.searchTab = searchTabSongs
 	s.searchState = stateIdle
 	s.searchStatus = "输入歌名，回车或点「搜索歌曲」开始"
 	s.results = nil

@@ -271,6 +271,7 @@ func (s *Shell) syncSuggestions(c *ui.Context) {
 			s.searchState = stateIdle
 			s.searchStatus = ""
 			s.results = nil
+			s.resetSearchTabs() // 关键词已变：各页签旧结果作废
 		}
 		if keyword == "" {
 			s.suggestState = stateIdle

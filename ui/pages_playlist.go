@@ -44,6 +44,25 @@ func (s *Shell) openPlaylist(row PlaylistRow) {
 //   - 收藏歌单：云歌单端点对它返回 count=0，改走公开端点（CreatorGlobalID）；
 //   - 其余：只读的 PlaylistTracks。
 func (s *Shell) loadPlaylistTracks(gen uint64, row PlaylistRow) {
+	// 公开歌单（搜索结果 / 推荐歌单）：没有 cloud_list_id，只有 global id，
+	// 走公开两跳（CollectedPlaylistTracks），只读、无 file_id。
+	if row.CloudListID == 0 {
+		gid := row.PublicGlobalID()
+		if gid == "" {
+			s.applyPlaylist(gen, nil, fmt.Errorf("公开歌单缺少公开标识"))
+			return
+		}
+		if s.deps.CollectedPlaylistTracks == nil {
+			s.applyPlaylist(gen, nil, fmt.Errorf("未接入公开歌单曲目服务"))
+			return
+		}
+		load := s.deps.CollectedPlaylistTracks
+		go func() {
+			rows, err := load(context.Background(), gid)
+			s.update(func() { s.applyPlaylistDetailed(gen, rows, 0, err) })
+		}()
+		return
+	}
 	if !row.Collected() && s.deps.PlaylistTracksDetailed != nil {
 		load := s.deps.PlaylistTracksDetailed
 		go func() {
@@ -151,8 +170,11 @@ func (s *Shell) playlistPage(c *ui.Context) {
 	t := c.Theme()
 	row := s.detailRow
 	kind := "自建歌单"
-	if row.Collected() {
+	switch {
+	case row.Collected():
 		kind = "收藏歌单"
+	case row.CloudListID == 0:
+		kind = "公开歌单"
 	}
 	count := row.SongCount
 	if s.detailState == stateLoaded {
@@ -324,7 +346,7 @@ func (s *Shell) playlistDetailList(c *ui.Context, t *ui.Theme, row PlaylistRow, 
 // canManagePlaylist 报告当前详情页是否可做歌单级写操作（改名/删除）：
 // 只看是否收藏歌单，与曲目是否加载成功无关（空歌单也应能改名/删除）。
 func (s *Shell) canManagePlaylist() bool {
-	return !s.detailRow.Collected()
+	return !s.detailRow.Collected() && s.detailRow.CloudListID != 0
 }
 
 // canEditTracks 报告曲目行是否可做行级写操作（移出/拖动排序）：
