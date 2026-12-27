@@ -465,12 +465,22 @@ func (c *CastService) doConnect(cmd castCmd) error {
 	c.mu.Unlock()
 
 	if cmd.song != nil && c.resolve != nil {
-		if src, rerr := c.resolve(ctx, *cmd.song); rerr == nil {
-			if cs, ok := toCastSource(src); ok {
-				if lerr := sess.Load(ctx, mediaFromSong(*cmd.song), cs); lerr == nil {
-					_ = sess.Play(ctx)
-				}
-			}
+		src, rerr := c.resolve(ctx, *cmd.song)
+		if rerr != nil {
+			c.setErr(briefCastErr(rerr))
+			return nil
+		}
+		cs, ok := toCastSource(src)
+		if !ok {
+			c.setErr("音源没有可用地址")
+			return nil
+		}
+		if lerr := sess.Load(ctx, mediaFromSong(*cmd.song), cs); lerr != nil {
+			c.setErr(briefCastErr(lerr))
+			return nil
+		}
+		if perr := sess.Play(ctx); perr != nil {
+			c.setErr(briefCastErr(perr))
 		}
 	}
 	return nil
