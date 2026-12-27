@@ -20,6 +20,10 @@ const (
 	pollInterval = time.Second
 	// endSlack：判定自然播完时，允许位置距终点 2.5s 内（DlnaSession::naturalEnd）。
 	endSlack = 2500 * time.Millisecond
+	// loopBackSlack：判定「设备单曲循环回卷」时，新位置须小于该值且上一位置
+	// 已贴近终点（DlnaSession::loopRestart）。部分渲染器不报 STOPPED 而是把
+	// 同一曲循环重来，这时靠位置回卷识别一次自然结束，供上层续播。
+	loopBackSlack = 3 * time.Second
 	// offlineLimit：连续多少次轮询失败视为设备失联。
 	offlineLimit = 3
 	// closePollWait：Session.Close 等待轮询 goroutine 退出的上限。轮询用 4s
@@ -41,6 +45,8 @@ type Session struct {
 	status     Status
 	onState    func(Status)
 	onEnded    func()
+	onExpired  func()
+	sinkProto  string
 	endedFired bool
 	seenPlay   bool
 	lastPos    time.Duration
@@ -76,6 +82,42 @@ func (s *Session) SetOnEnded(fn func()) {
 	s.mu.Lock()
 	s.onEnded = fn
 	s.mu.Unlock()
+}
+
+// SetOnSourceExpired registers a callback fired when the relay's upstream for the
+// current token answers 401/403/410 (signed URL expired). The upper layer should
+// re-Resolve and Load a fresh source.
+func (s *Session) SetOnSourceExpired(fn func()) {
+	s.mu.Lock()
+	s.onExpired = fn
+	s.mu.Unlock()
+}
+
+// ProtocolInfo returns the renderer's advertised Sink protocolInfo (best-effort,
+// empty when unknown). Not a credential; safe to surface.
+func (s *Session) ProtocolInfo() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sinkProto
+}
+
+// FetchProtocolInfo does a best-effort ConnectionManager GetProtocolInfo to learn
+// which MIME/format the renderer accepts. Errors are ignored (device may lack
+// ConnectionManager); a failure never blocks loading or playback.
+func (s *Session) FetchProtocolInfo(ctx context.Context) {
+	cm := s.dev.ConnectionManager()
+	if cm == nil {
+		return
+	}
+	out, err := s.dev.Action(ctx, cm, "GetProtocolInfo", nil)
+	if err != nil {
+		return
+	}
+	if sink := out["Sink"]; sink != "" {
+		s.mu.Lock()
+		s.sinkProto = sink
+		s.mu.Unlock()
+	}
 }
 
 // Status returns the latest mirrored status.
@@ -171,6 +213,24 @@ func (s *Session) Load(ctx context.Context, m Media, src Source) error {
 	s.offline = 0
 	start := s.pollStop == nil
 	s.mu.Unlock()
+
+	// 源过期（401/403/410）时，仅当命中的是当前 token 才通知上层重载，避免
+	// 旧 token 的迟到回调误触发。
+	tok := lastPathSegment(mediaURL)
+	if s.relay != nil {
+		s.relay.SetOnExpired(func(t string) {
+			if t != tok {
+				return
+			}
+			s.mu.Lock()
+			cb := s.onExpired
+			cur := s.token
+			s.mu.Unlock()
+			if t == cur && cb != nil {
+				cb()
+			}
+		})
+	}
 
 	if start {
 		s.startPoll()
@@ -288,6 +348,9 @@ func (s *Session) Close() {
 	if release != nil {
 		release()
 	}
+	if s.relay != nil {
+		s.relay.SetOnExpired(nil)
+	}
 	if stopCh != nil {
 		close(stopCh)
 		if doneCh != nil {
@@ -373,6 +436,8 @@ func (s *Session) pollOnce() {
 	}
 
 	s.mu.Lock()
+	prev := s.lastPos
+	loopRestart := detectLoopRestart(prev, position, s.status.Duration, playing)
 	if position >= 0 {
 		s.status.Position = position
 		if playing {
@@ -391,6 +456,11 @@ func (s *Session) pollOnce() {
 		ended = true
 		s.endedFired = true
 	}
+	// 设备单曲循环回卷（不报 STOPPED）：也当作一次自然结束，供上层续播。
+	if !ended && loopRestart && s.seenPlay && !s.endedFired && s.status.Duration > 0 {
+		ended = true
+		s.endedFired = true
+	}
 	onEnded := s.onEnded
 	s.mu.Unlock()
 
@@ -400,6 +470,26 @@ func (s *Session) pollOnce() {
 	}
 }
 
+// detectLoopRestart reports whether a playing renderer wrapped the position back
+// to the start after being near the end — i.e. it looped the single track instead
+// of stopping. Used to synthesize one natural-end so the queue advances
+// (DlnaSession::loopRestart). A user seek from near-end to near-start may also
+// match; firing onEnded once for it is harmless.
+func detectLoopRestart(prev, pos, dur time.Duration, playing bool) bool {
+	if !playing || dur <= 0 || prev <= 0 || pos < 0 {
+		return false
+	}
+	if prev < dur-endSlack { // 上一位置还不够贴近终点
+		return false
+	}
+	if pos > loopBackSlack { // 新位置不在开头附近
+		return false
+	}
+	return pos+loopBackSlack < prev // 明确回卷
+}
+
+// markOffline marks a poll failure; after offlineLimit consecutive failures the
+// session reports not-playing.
 func (s *Session) markOffline() {
 	s.mu.Lock()
 	s.offline++

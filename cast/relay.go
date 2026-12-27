@@ -39,12 +39,13 @@ type relayEntry struct {
 
 // Relay is a tiny authenticated reverse proxy bound to the LAN address.
 type Relay struct {
-	mu      sync.RWMutex
-	srv     *http.Server
-	ln      net.Listener
-	baseURL string
-	entries map[string]*relayEntry
-	client  *http.Client
+	mu        sync.RWMutex
+	srv       *http.Server
+	ln        net.Listener
+	baseURL   string
+	entries   map[string]*relayEntry
+	client    *http.Client
+	onExpired func(token string)
 }
 
 // NewRelay returns an unstarted relay.
@@ -108,12 +109,34 @@ func (r *Relay) Register(src Source) (string, func()) {
 	return strings.TrimRight(base, "/") + "/" + token, release
 }
 
+// SetOnExpired registers a callback invoked (asynchronously) when the upstream
+// for a registered token answers 401/403/410 — i.e. the signed URL expired. The
+// session uses it to trigger a fresh Resolve + Load. token is the relay path
+// segment; it is never logged.
+func (r *Relay) SetOnExpired(fn func(token string)) {
+	r.mu.Lock()
+	r.onExpired = fn
+	r.mu.Unlock()
+}
+
+// expired reports whether status means the upstream signed URL is no longer
+// valid, and fires the callback if set.
+func (r *Relay) notifyExpired(token string) {
+	r.mu.RLock()
+	fn := r.onExpired
+	r.mu.RUnlock()
+	if fn != nil {
+		go fn(token)
+	}
+}
+
 // Close stops serving and drops all entries.
 func (r *Relay) Close() {
 	r.mu.Lock()
 	srv, ln := r.srv, r.ln
 	r.srv, r.ln, r.baseURL = nil, nil, ""
 	r.entries = make(map[string]*relayEntry)
+	r.onExpired = nil
 	r.mu.Unlock()
 	if srv != nil {
 		_ = srv.Close()
@@ -150,10 +173,10 @@ func (r *Relay) handle(w http.ResponseWriter, req *http.Request) {
 		http.NotFound(w, req)
 		return
 	}
-	r.proxy(w, req, e.source)
+	r.proxy(w, req, token, e.source)
 }
 
-func (r *Relay) proxy(w http.ResponseWriter, req *http.Request, src Source) {
+func (r *Relay) proxy(w http.ResponseWriter, req *http.Request, token string, src Source) {
 	up, err := http.NewRequestWithContext(req.Context(), http.MethodGet, src.URL, nil)
 	if err != nil {
 		http.Error(w, "bad source", http.StatusBadGateway)
@@ -171,6 +194,13 @@ func (r *Relay) proxy(w http.ResponseWriter, req *http.Request, src Source) {
 		return
 	}
 	defer resp.Body.Close()
+	// 401/403/410：签名 URL 已失效/被拒。触发上层重新取址+装载（异步），并把
+	// 错误回给渲染器让它重试；不把失效 URL 或凭证写进日志。
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusGone {
+		r.notifyExpired(token)
+		http.Error(w, "upstream source expired", http.StatusBadGateway)
+		return
+	}
 	for _, h := range proxyHeaders {
 		if v := resp.Header.Get(h); v != "" {
 			w.Header().Set(h, v)
