@@ -11,6 +11,28 @@ import (
 	"probe/domain/jsonutil"
 )
 
+// Body 对齐 util/ai_free_listen.rs:35-41 body：免费听分页请求体。
+// source==1 走匿名列表（无 userid/apiver）；否则带 userid 与 apiver=2。
+// page/pagesize 至少为 1（上游 page.max(1)/pagesize.max(1)）。
+func Body(id apiutil.Identity, page, pagesize, source uint32) []byte {
+	if page < 1 {
+		page = 1
+	}
+	if pagesize < 1 {
+		pagesize = 1
+	}
+	var body map[string]any
+	if source == 1 {
+		body = map[string]any{"page": page, "pagesize": pagesize, "source": 1}
+	} else {
+		body = map[string]any{
+			"page": page, "pagesize": pagesize, "source": 2, "userid": id.UserID, "apiver": 2,
+		}
+	}
+	encoded, _ := json.Marshal(body)
+	return encoded
+}
+
 // Params 对齐 util/ai_free_listen.rs:params：固定 appid/clientver=11621 身份参数 +
 // 对精确发送字节的 android 签名。签名先算后加，与上游一致。
 func Params(id apiutil.Identity, body []byte, now int64) map[string]string {

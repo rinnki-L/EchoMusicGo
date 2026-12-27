@@ -58,13 +58,16 @@ const (
 	// module/ai_free_scene_recommend.rs）。
 	OpAIFreeSceneRecommend Operation = "ai_free_scene_recommend"
 	OpAIFreeScene          Operation = "ai_free_scene"
-	OpPersonalFm           Operation = "personal_fm"
-	OpHomeDiscover         Operation = "home_discover"
-	OpRankTop              Operation = "rank_top"
-	OpRankList             Operation = "rank_list"
-	OpRankAudio            Operation = "rank_audio"
-	OpAlbumDetail          Operation = "album_detail"
-	OpAlbumSongs           Operation = "album_songs"
+	// 免费听分页歌曲流（上游 module/ai_recommend_song.rs，GET 语义的
+	// /concepts/v1/ai/recommend_song，数字 body 分页）。
+	OpAIRecommendSong Operation = "ai_recommend_song"
+	OpPersonalFm      Operation = "personal_fm"
+	OpHomeDiscover    Operation = "home_discover"
+	OpRankTop         Operation = "rank_top"
+	OpRankList        Operation = "rank_list"
+	OpRankAudio       Operation = "rank_audio"
+	OpAlbumDetail     Operation = "album_detail"
+	OpAlbumSongs      Operation = "album_songs"
 	// 专辑资料增强：album_audios（联合响应，时长/标签/曲风/评分/动态封面/曲目）
 	// 与 longaudio_album_detail（专辑内容分类，有声书识别用）。
 	OpAlbumAudios          Operation = "album_audios"
