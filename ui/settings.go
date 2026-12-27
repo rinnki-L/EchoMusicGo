@@ -123,6 +123,8 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			s.pluginSettingsSection(c, k)
 			// 开机自启（仅 Linux）也追加在最末。
 			s.autostartSection(c, k)
+			// 网络增强（DoH / 系统代理）追加在最末。
+			s.networkSection(c, k)
 		})
 	})
 }

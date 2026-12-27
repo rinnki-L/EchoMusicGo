@@ -186,6 +186,11 @@ type Client struct {
 	timeoutMS uint64
 	baseURL   string
 	proxyPort uint16
+	// 可选网络增强（见 doh.go / systemproxy.go）。
+	dohEnabled  bool
+	dohEndpoint string
+	dohResolver *dohResolver
+	systemProxy bool
 }
 
 // NewClient 对齐 request.rs:283-293：baseURL 默认 https://gateway.kugou.com。
@@ -217,8 +222,25 @@ func (c *Client) resetTransport() error {
 			return err
 		}
 		transport.Proxy = http.ProxyURL(proxyURL)
+	} else if c.systemProxy {
+		// 可选：读取系统代理（环境变量优先，其次 Linux gsettings）。读不到就直连，
+		// 诚实降级——不猜测、不经由不可信代理。见 systemproxy.go。
+		if raw, ok := ReadSystemProxy(); ok {
+			if proxyURL, perr := url.Parse(raw); perr == nil && proxyURL.Host != "" {
+				transport.Proxy = http.ProxyURL(proxyURL)
+			} else {
+				transport.Proxy = nil
+			}
+		} else {
+			transport.Proxy = nil
+		}
 	} else {
 		transport.Proxy = nil // 对齐 .no_proxy()
+	}
+	// 可选 DoH：自定义拨号先经 DoH 解析 A/AAAA 再连 IP，TLS SNI 仍按 URL host。
+	// 显式启用 DoH 时不回退系统 DNS（对齐上游「explicit DoH never falls back」）。
+	if c.dohEnabled && c.dohResolver != nil {
+		transport.DialContext = c.dohResolver.DialContext
 	}
 	c.http = &http.Client{
 		Transport: transport,
