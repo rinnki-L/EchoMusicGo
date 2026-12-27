@@ -329,19 +329,29 @@ func (s *Shell) playlistDetailList(c *ui.Context, t *ui.Theme, row PlaylistRow, 
 			onPlay:    func() { s.playRows(s.detailTracks, idx) },
 			album:     wide,
 		}
-		// 行尾只留「移出」；上移/下移已由头部的三种排序取代。移出按屏幕
-		// 行下标取 file_id（detailFiles 已与显示顺序对齐），任何排序下都可用；
-		// 拖动排序只在默认顺序下挂（见 prepareDetailReorder）。
-		if editable && !selecting &&
-			s.deps.RemovePlaylistTracks != nil && idx < len(s.detailFiles) && s.detailFiles[idx] != 0 {
-			opts.actions = func(c *ui.Context) {
-				if s.detailBusy {
-					ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
-					return
-				}
+		// 行尾保留「移出」（自建歌单且带 file_id 时），并始终给一个「更多」菜单：
+		// 菜单里可立即/下一首/排队播放、加入歌单、详情、分享、复制信息，自建歌单
+		// 行还会多一条危险色的「从歌单删除」。移出按屏幕行下标取 file_id。
+		canRemove := editable && s.deps.RemovePlaylistTracks != nil &&
+			idx < len(s.detailFiles) && s.detailFiles[idx] != 0
+		rowIdx := idx
+		opts.actions = func(c *ui.Context) {
+			if s.detailBusy {
+				ui.Text(c, "处理中…").TextColor(t.TextMuted).FontSize(CaptionSize)
+				return
+			}
+			var removeFn func()
+			if canRemove {
 				if iconButton(c, iconMinus, "移出", "从歌单移出").Clicked() {
-					s.removeTrack(idx)
+					s.removeTrack(rowIdx)
 				}
+				removeFn = func() { s.removeTrack(rowIdx) }
+			}
+			more := iconButton(c, iconMore, "更多", "歌曲菜单")
+			if more.Clicked() {
+				b := more.Bounds()
+				s.openSongMenu(b.X, b.Y+b.H+4, track, func() { s.playRows(s.detailTracks, rowIdx) },
+					songMenuOptions{remove: removeFn})
 			}
 		}
 		s.detailTrackRow(c, t, track, idx, opts)
