@@ -16,11 +16,12 @@ import (
 )
 
 // librarySchemaVersion 是当前程序支持的最高版本。
-const librarySchemaVersion = 1
+const librarySchemaVersion = 2
 
 // migrations 按版本顺序排列：migrations[0] 把库从 v0 升到 v1。
 var migrations = []func(*sql.Tx) error{
 	migrateV1,
+	migrateV2,
 }
 
 func migrateV1(tx *sql.Tx) error {
@@ -60,6 +61,23 @@ func migrateV1(tx *sql.Tx) error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_play_history_song_time
 			ON play_history(song_id, played_at DESC)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(stmt); err != nil {
+			return libErr("store: 无法创建资料库表", err)
+		}
+	}
+	return nil
+}
+
+// migrateV2 新增单曲歌词偏移表：按 song_id 保存 offset_ms（毫秒，±1h）。
+func migrateV2(tx *sql.Tx) error {
+	statements := []string{
+		`CREATE TABLE IF NOT EXISTS lyric_offsets (
+			song_id    TEXT PRIMARY KEY,
+			offset_ms  INTEGER NOT NULL DEFAULT 0,
+			updated_at INTEGER NOT NULL DEFAULT 0
+		)`,
 	}
 	for _, stmt := range statements {
 		if _, err := tx.Exec(stmt); err != nil {
