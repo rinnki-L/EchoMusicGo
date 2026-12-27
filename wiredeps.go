@@ -2057,6 +2057,9 @@ func mapMvDetail(video *videokit.Video) *appui.MvDetail {
 	if video.ID != nil {
 		detail.ID = strconv.FormatUint(*video.ID, 10)
 	}
+	if video.SongID != nil {
+		detail.CommentID = *video.SongID
+	}
 	for _, a := range video.Artists {
 		if strings.TrimSpace(a.Name) != "" {
 			detail.Artists = append(detail.Artists, a.Name)

@@ -33,6 +33,9 @@ type MvDetail struct {
 	DurationMS      *uint64
 	PlayCount       *uint64
 	CollectionCount *uint64
+	// CommentID 是关联歌曲的 album_audio_id（video_detail 的 SongID）。酷狗无视频
+	// 评论资源，评论挂在关联歌曲的 music 资源上；0 表示无关联歌曲、不可评论。
+	CommentID uint64
 }
 
 // MvStream 是 MV 直链（services.MvService.Stream 的适配目标）。
@@ -100,6 +103,16 @@ func (s *Shell) showMV(m domain.MvSummary, idStr string) {
 	s.mvCollected = false
 	s.mvCollectErr = ""
 	s.mvGen++
+	// 评论跟随 MV 关联歌曲：清空旧评论态，等详情回来后再加载。
+	s.comments = nil
+	s.commentsResourceID = ""
+	s.commentResource = ""
+	s.commentTargetID = 0
+	s.commentState = stateIdle
+	s.commentErr = ""
+	s.commentInput = ""
+	s.commentReplyActive = false
+	s.commentDeleteID = ""
 	s.page = pageMV
 	s.notice = ""
 	switch {
@@ -154,6 +167,9 @@ func (s *Shell) applyMVDetail(gen uint64, detail *MvDetail, err error) {
 	}
 	if detail.DurationMS != nil {
 		s.mvDurationMS = detail.DurationMS
+	}
+	if detail.CommentID != 0 && s.page == pageMV {
+		s.loadVideoComments(detail.CommentID)
 	}
 }
 
@@ -278,6 +294,14 @@ func (s *Shell) mvPage(c *ui.Context) {
 		})
 		s.mvHeaderCard(c, t)
 		s.mvVideoSection(c, t)
+		if s.mvDetail != nil {
+			if s.mvDetail.CommentID != 0 {
+				s.commentsSection(c, t)
+			} else {
+				ui.Text(c, "这条 MV 没有关联歌曲，暂不支持评论").
+					TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+			}
+		}
 	})
 }
 

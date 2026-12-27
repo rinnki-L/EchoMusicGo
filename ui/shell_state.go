@@ -364,9 +364,13 @@ type shellSongInfo struct {
 	songInfoGen    uint64
 	songInfoSongID uint64
 
-	// --- 评论（B4，挂在歌曲资料页）---
+	// --- 评论（B4，挂在歌曲资料页 / MV 详情页）---
 	comments           []CommentRow
 	commentsResourceID string
+	// commentResource 是当前评论资源类型（music 等），commentTargetID 是资源 id。
+	// 歌曲资料页用当前曲目 MixSongID；MV 详情页用其关联歌曲的 album_audio_id。
+	commentResource    string
+	commentTargetID    uint64
 	commentState       searchState
 	commentErr         string
 	commentGen         uint64
