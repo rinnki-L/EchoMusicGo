@@ -602,6 +602,10 @@ type shellPlayerBar struct {
 	loopHasB bool
 	loopA    time.Duration
 	loopB    time.Duration
+	// 睡眠定时的界面选择：动作（0=暂停 1=退出）、是否播完当前曲、自定义分钟滑杆。
+	sleepAction    int
+	sleepFinish    bool
+	sleepCustomMin float64
 }
 
 // shellLogin 收纳 Shell 中「账号 / 登录」领域的字段（匿名嵌入，s.field 访问不变）。

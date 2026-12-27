@@ -103,6 +103,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	auth, loginMethods, accountSecurity := s.auth, s.loginMethods, s.accountSecurity
 	toggleMini, toggleDesktopLyrics := h.toggleMini, h.toggleDesktopLyrics
 	showMain, quit := h.showMain, h.quit
+	sleepTimer := s.sleepTimer
 	desktopLyricPosition := h.desktopLyricPosition
 	desktopLyricSize := h.desktopLyricSize
 	moveDesktopLyrics := h.moveDesktopLyrics
@@ -172,6 +173,33 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		},
 		Queue:  queue,
 		Player: p,
+		// 定时关闭：UI 传分钟与动作字符串，映射到 services.SleepTimer。
+		SleepTimerStart: func(minutes int, action string, finishCurrent bool) {
+			if sleepTimer == nil || minutes <= 0 {
+				return
+			}
+			a := services.SleepActionPause
+			if action == "quit" {
+				a = services.SleepActionQuit
+			}
+			sleepTimer.Start(time.Duration(minutes)*time.Minute, a, finishCurrent)
+		},
+		SleepTimerCancel: func() {
+			if sleepTimer != nil {
+				sleepTimer.Cancel()
+			}
+		},
+		SleepTimerState: func() (time.Duration, bool, bool, string, bool) {
+			if sleepTimer == nil {
+				return 0, false, false, "pause", false
+			}
+			st := sleepTimer.State()
+			action := "pause"
+			if st.Action == services.SleepActionQuit {
+				action = "quit"
+			}
+			return st.Remaining, st.Active, st.Pending, action, st.FinishCurrent
+		},
 		// 榜单合并 rank_top 的推荐顺序（rank_list 只补字段），对齐上游 mergeRanks。
 		Ranks: discovery.MergedRanks,
 		DailyRecommend: func(ctx context.Context) ([]domain.SearchSong, error) {

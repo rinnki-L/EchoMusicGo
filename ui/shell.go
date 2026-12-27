@@ -137,6 +137,13 @@ type ShellDeps struct {
 	// Player 播放栏控制；nil 时播放栏只显示状态。
 	Player PlayerControl
 
+	// 定时关闭（睡眠定时）。Start 以分钟为单位起计时；Cancel 取消；
+	// State 返回剩余/是否活动/是否在等曲末/动作(pause|quit)/是否播完当前曲。
+	// 三者都为 nil 时「更多」弹层的定时区块显示「未接入」。
+	SleepTimerStart  func(minutes int, action string, finishCurrent bool)
+	SleepTimerCancel func()
+	SleepTimerState  func() (remaining time.Duration, active, pending bool, action string, finishCurrent bool)
+
 	// 发现页
 	Ranks          func(ctx context.Context) ([]rankcatalog.Rank, error)
 	DailyRecommend func(ctx context.Context) ([]domain.SearchSong, error)
@@ -582,6 +589,7 @@ func NewShell(deps ShellDeps) *Shell {
 	s.page = pageHome
 	s.player = deps.Player
 	s.volume = 1
+	s.sleepCustomMin = 30
 	s.login = loginClosed
 	s.topPick = -1
 	s.artistDirSex = -1

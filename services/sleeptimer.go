@@ -111,6 +111,36 @@ func (t *SleepTimer) Pending() bool {
 	return t.active && t.pending
 }
 
+// SleepTimerState 是一次性快照，供 UI/接线读取当前定时状态。
+type SleepTimerState struct {
+	Active        bool
+	Pending       bool
+	Remaining     time.Duration
+	Action        SleepTimerAction
+	FinishCurrent bool
+}
+
+// State 返回当前定时状态快照（一次加锁读全部字段，避免多次读取不一致）。
+func (t *SleepTimer) State() SleepTimerState {
+	if t == nil {
+		return SleepTimerState{}
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	st := SleepTimerState{
+		Active:        t.active,
+		Pending:       t.active && t.pending,
+		Action:        t.action,
+		FinishCurrent: t.finishCurrent,
+	}
+	if t.active && !t.pending {
+		if d := t.deadline.Sub(t.now()); d > 0 {
+			st.Remaining = d
+		}
+	}
+	return st
+}
+
 // Remaining 返回墙钟剩余时间与是否仍在计时。pending（等曲末）阶段剩余为 0。
 func (t *SleepTimer) Remaining() (time.Duration, bool) {
 	if t == nil {
