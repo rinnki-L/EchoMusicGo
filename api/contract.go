@@ -154,6 +154,23 @@ const (
 	// 补齐：歌单封面上传 / 听歌上报（CSCC）。
 	OpPlaylistPicUpload Operation = "playlist_pic_upload"
 	OpUserListenReport  Operation = "user_listen_report"
+
+	// 社交关系 12 端点（feat/t7-social）：关注 / 粉丝 / 好友 / 访客 / 黑名单 / 私信。
+	// 对齐上游 module/{artist_follow,artist_unfollow,user_follow,user_follow_add,
+	// user_follow_del,user_follow_message,user_follow_chat,user_fans,user_friends,
+	// user_visitors,blacklist,blacklist_list}.rs。
+	OpArtistFollow      Operation = "artist_follow"
+	OpArtistUnfollow    Operation = "artist_unfollow"
+	OpUserFollow        Operation = "user_follow"
+	OpUserFollowAdd     Operation = "user_follow_add"
+	OpUserFollowDel     Operation = "user_follow_del"
+	OpUserFollowMessage Operation = "user_follow_message"
+	OpUserFollowChat    Operation = "user_follow_chat"
+	OpUserFans          Operation = "user_fans"
+	OpUserFriends       Operation = "user_friends"
+	OpUserVisitors      Operation = "user_visitors"
+	OpBlacklist         Operation = "blacklist"
+	OpBlacklistList     Operation = "blacklist_list"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。

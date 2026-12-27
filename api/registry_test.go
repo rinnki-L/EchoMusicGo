@@ -125,6 +125,20 @@ import (
 	_ "probe/api/youth_audio_extend"
 	_ "probe/api/youth_classify_songs"
 	_ "probe/api/youth_classify_version"
+
+	// 社交关系 12 端点（feat/t7-social）
+	_ "probe/api/artist_follow"
+	_ "probe/api/artist_unfollow"
+	_ "probe/api/blacklist"
+	_ "probe/api/blacklist_list"
+	_ "probe/api/user_fans"
+	_ "probe/api/user_follow"
+	_ "probe/api/user_follow_add"
+	_ "probe/api/user_follow_chat"
+	_ "probe/api/user_follow_del"
+	_ "probe/api/user_follow_message"
+	_ "probe/api/user_friends"
+	_ "probe/api/user_visitors"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -208,6 +222,10 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpLoginQq, api.OpLoginOpenplat, api.OpLoginQqQrCreate, api.OpLoginQqQrCheck,
 		api.OpLoginWxCreate, api.OpLoginWxCheck,
 		api.OpPlaylistPicUpload, api.OpUserListenReport,
+		api.OpArtistFollow, api.OpArtistUnfollow, api.OpUserFollow,
+		api.OpUserFollowAdd, api.OpUserFollowDel, api.OpUserFollowMessage,
+		api.OpUserFollowChat, api.OpUserFans, api.OpUserFriends,
+		api.OpUserVisitors, api.OpBlacklist, api.OpBlacklistList,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)

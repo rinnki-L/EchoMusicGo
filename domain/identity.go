@@ -134,6 +134,9 @@ type SocialUser struct {
 	Identity         ProfileIdentity     `json:"identity"`
 	Membership       SocialMembership    `json:"membership"`
 	IdentityFacts    SocialIdentityFacts `json:"identity_facts"`
+	// ProviderExtension 对齐 domain.rs:299 的 provider_extension（friends 行
+	// #[serde(flatten)] 的原始扩展字段）；其余端点为空对象。
+	ProviderExtension json.RawMessage `json:"provider_extension,omitempty"`
 }
 
 // SocialIdentityFacts 对齐 domain.rs:301-313：provider 事实保持可空；
