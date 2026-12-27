@@ -19,6 +19,7 @@ import (
 const (
 	manifestFileName = "plugin.json"
 	stateFileName    = "state.json"
+	stagingPrefix    = ".install-"
 )
 
 // 安装大小上限：总字节与单文件字节，防止把巨大/恶意目录灌进配置目录。
@@ -119,10 +120,24 @@ func OpenManager(root string) (*Manager, error) {
 		return nil, fmt.Errorf("plugin: 无法创建插件目录: %w", err)
 	}
 	m := &Manager{root: root, entries: make(map[string]*Entry)}
+	m.cleanupStaging()
 	if err := m.reload(); err != nil {
 		return nil, err
 	}
 	return m, nil
+}
+
+// cleanupStaging 清理上次崩溃遗留的安装暂存目录（best effort）。
+func (m *Manager) cleanupStaging() {
+	dirs, err := os.ReadDir(m.root)
+	if err != nil {
+		return
+	}
+	for _, d := range dirs {
+		if d.IsDir() && strings.HasPrefix(d.Name(), stagingPrefix) {
+			_ = os.RemoveAll(filepath.Join(m.root, d.Name()))
+		}
+	}
 }
 
 // Root 返回插件根目录。
@@ -323,10 +338,33 @@ func (m *Manager) InstallDir(srcDir string) (Entry, error) {
 	if err := m.checkInstallDependenciesLocked(manifest); err != nil {
 		return Entry{}, err
 	}
-	if err := copyPluginTree(srcDir, dest); err != nil {
-		_ = os.RemoveAll(dest)
+
+	// 安装事务：先复制到 root 下的暂存目录 → 校验源与副本一致 → 原子 rename 发布。
+	// 任一步失败都只清理暂存，不会留下 <root>/<id> 的半装目录。
+	staging, err := os.MkdirTemp(m.root, stagingPrefix+manifest.ID+"-")
+	if err != nil {
+		return Entry{}, fmt.Errorf("plugin: 创建安装暂存目录失败: %w", err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = os.RemoveAll(staging)
+		}
+	}()
+	sourceDigest, err := hashPluginTree(srcDir)
+	if err != nil {
+		return Entry{}, fmt.Errorf("plugin: 校验安装源失败: %w", err)
+	}
+	if err := copyPluginTree(srcDir, staging); err != nil {
 		return Entry{}, err
 	}
+	if _, err := verifyStagedPluginTree(staging, sourceDigest, manifest); err != nil {
+		return Entry{}, err
+	}
+	if err := os.Rename(staging, dest); err != nil {
+		return Entry{}, fmt.Errorf("plugin: 发布插件目录失败: %w", err)
+	}
+	committed = true
 
 	e := &Entry{
 		Manifest:    manifest,
