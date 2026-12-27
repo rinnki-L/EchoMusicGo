@@ -123,6 +123,16 @@ type Preferences struct {
 	NormalizeEnabled    bool    `json:"normalize_enabled,omitempty"`
 	NormalizeTargetLUFS float64 `json:"normalize_target_lufs,omitempty"`
 	NormalizeMaxGainDB  float64 `json:"normalize_max_gain_db,omitempty"`
+	// 弹幕（W5）：默认关闭；两个开关分别控制播放页（歌曲）与 MV 页。
+	// 外观参数共享：透明度 20..100、速度 0.5..2、字号 12..28、
+	// 密度 1/2/3（稀疏/适中/密集）、显示区域 25/50/100（顶部/上半屏/全屏）。
+	BarrageEnabled   bool    `json:"barrage_enabled,omitempty"`
+	BarrageMVEnabled bool    `json:"barrage_mv_enabled,omitempty"`
+	BarrageOpacity   int     `json:"barrage_opacity,omitempty"`
+	BarrageSpeed     float64 `json:"barrage_speed,omitempty"`
+	BarrageFontSize  int     `json:"barrage_font_size,omitempty"`
+	BarrageDensity   int     `json:"barrage_density,omitempty"`
+	BarrageArea      int     `json:"barrage_area,omitempty"`
 	// 均衡器（EQ）：开关、临时旁路、前级 dB、10 段增益 dB 与当前预设名。
 	// EQGains 为空表示尚未设置过（UI 按平直处理）；老偏好文件缺键即走默认。
 	EQEnabled bool      `json:"eq_enabled,omitempty"`
@@ -151,6 +161,12 @@ func DefaultPreferences() Preferences {
 		DesktopLyricBold:       true,
 		LyricSnap:              true,
 		GlobalShortcutsEnabled: true,
+		// 弹幕默认关闭（避免干扰），外观参数取上游 BarragePanel 默认档。
+		BarrageOpacity:  100,
+		BarrageSpeed:    1,
+		BarrageFontSize: 16,
+		BarrageDensity:  2,
+		BarrageArea:     50,
 	}
 }
 
@@ -203,6 +219,13 @@ type preferencesWire struct {
 	EQPreamp                *float64           `json:"eq_preamp,omitempty"`
 	EQGains                 *[]float64         `json:"eq_gains,omitempty"`
 	EQPreset                *string            `json:"eq_preset,omitempty"`
+	BarrageEnabled          *bool              `json:"barrage_enabled,omitempty"`
+	BarrageMVEnabled        *bool              `json:"barrage_mv_enabled,omitempty"`
+	BarrageOpacity          *int               `json:"barrage_opacity,omitempty"`
+	BarrageSpeed            *float64           `json:"barrage_speed,omitempty"`
+	BarrageFontSize         *int               `json:"barrage_font_size,omitempty"`
+	BarrageDensity          *int               `json:"barrage_density,omitempty"`
+	BarrageArea             *int               `json:"barrage_area,omitempty"`
 	ShortcutOverrides       *map[string]string `json:"shortcut_overrides,omitempty"`
 	GlobalShortcutsEnabled  *bool              `json:"global_shortcuts_enabled,omitempty"`
 	GlobalShortcutOverrides *map[string]string `json:"global_shortcut_overrides,omitempty"`
@@ -400,6 +423,32 @@ func loadPreferences(st *Store) (Preferences, error) {
 	if wire.EQPreset != nil {
 		prefs.EQPreset = *wire.EQPreset
 	}
+	if wire.BarrageEnabled != nil {
+		prefs.BarrageEnabled = *wire.BarrageEnabled
+	}
+	if wire.BarrageMVEnabled != nil {
+		prefs.BarrageMVEnabled = *wire.BarrageMVEnabled
+	}
+	if wire.BarrageOpacity != nil {
+		prefs.BarrageOpacity = clampRangeInt(*wire.BarrageOpacity, 20, 100, 100)
+	}
+	if wire.BarrageSpeed != nil {
+		prefs.BarrageSpeed = clampRangeFloat(*wire.BarrageSpeed, 0.5, 2, 1)
+	}
+	if wire.BarrageFontSize != nil {
+		prefs.BarrageFontSize = clampRangeInt(*wire.BarrageFontSize, 12, 28, 16)
+	}
+	if wire.BarrageDensity != nil {
+		prefs.BarrageDensity = clampRangeInt(*wire.BarrageDensity, 1, 3, 2)
+	}
+	if wire.BarrageArea != nil {
+		switch *wire.BarrageArea {
+		case 25, 50, 100:
+			prefs.BarrageArea = *wire.BarrageArea
+		default:
+			prefs.BarrageArea = 50
+		}
+	}
 	if wire.ShortcutOverrides != nil {
 		prefs.ShortcutOverrides = *wire.ShortcutOverrides
 	}
@@ -501,6 +550,23 @@ func clampEQDB(v, lo, hi float64) float64 {
 	default:
 		return v
 	}
+}
+
+// clampRangeInt 把整型偏好收敛到 [lo, hi]；越界用 fallback（不是端点值），
+// 避免坏配置把弹幕字体等直接拉到极端。
+func clampRangeInt(v, lo, hi, fallback int) int {
+	if v < lo || v > hi {
+		return fallback
+	}
+	return v
+}
+
+// clampRangeFloat 把浮点偏好收敛到 [lo, hi]；NaN 或越界用 fallback。
+func clampRangeFloat(v, lo, hi, fallback float64) float64 {
+	if v != v || v < lo || v > hi {
+		return fallback
+	}
+	return v
 }
 
 // clampVolume 把音量收敛到 [0,1.5]（150% 软件增益上限）；越界值不报错，
