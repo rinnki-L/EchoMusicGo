@@ -381,3 +381,16 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.16.8 | 设置 → 网络 → DoH / 使用系统代理 | 开启 DoH 后正常解析域名；开启系统代理后走环境变量/gsettings 代理；读不到代理则直连 | 待真网（单测用 httptest 假 DoH 与注入 gsettings；真实端点/代理待验） |
 
 - 自动化已覆盖（非真机）：`services/lyrics_yrc_test.go` / `services/lyrics_embedded_test.go`（用上游 parser-conformance 用例）、`embeddedcover/*_test.go`、`services/backup_plugins_test.go`、`services/account_import_test.go`、`internal/diag/signal_test.go`（含子进程 SIGABRT）、`internal/platform/*_test.go`、`apiutil/network_test.go`。以上只证明解析/状态机/文件操作，不等于真机出声、真网连通或桌面集成成功。
+
+### 10.17 W3 免费听页 / 概念推荐卡（fix/w3-discovery）
+
+`ai_recommend_song` 免费听分页（无限滚动）+ `discovery_card_{single,recommend,tag}` 概念卡（首页多类卡渲染）。
+
+| # | 操作 | 期望 | 状态 |
+| --- | --- | --- | --- |
+| 10.17.1 | 侧栏进入「免费听」页，下滑到底 | 首屏加载一页（30 首）；滚动接近底部自动补下一页（或点「加载更多」）；到底显示「已经到底了」；标题取回包 card_title | 待真网（分页/追加/到底单测覆盖；真网取流与无限滚动体验待验） |
+| 10.17.2 | 免费听页「播放全部 / 随机播放」或点单曲 | 结果进 player.Queue 并起播，切歌/续播正常 | 待真机（队列映射单测；真机出声需登录态） |
+| 10.17.3 | 首页「概念推荐」区块 | 拉一批概念卡（discovery_card_recommend），每卡显示标题/说明/歌曲横排；3103 风格卡显示标签分组胶囊；点「查看全部」或分组进对应曲目列表 | 待真网（批处理解析/分组切片/进列表单测；真网多卡回包形态待验） |
+| 10.17.4 | 概念卡子卡个别失败 | 该卡跳过、不影响其它卡渲染（服务层逐子卡解码容错） | 待真网（RecommendCards 单测覆盖跳过逻辑；真网业务错误回包待验） |
+
+- 自动化已覆盖（非真机）：`api/ai_recommend_song`（签名固定向量/默认分页/source=1 匿名/不回退歌名）、`api/discoverycards`（11 卡签名/3103 两路/3107 数字分页/分组预览/批处理解析）、`api/discovery_card_{single,recommend,tag}`（注册与路径）、`services`（FreeListenSongPage 分页/DiscoveryCardService.Single/Tag/RecommendCards）、`ui/w3_discovery_test.go`（分页状态机/错误/空/迟到丢弃/开卡进列表）。以上只证明协议装配与状态机，不等于真网回包、真机出声与无限滚动手感。
