@@ -182,6 +182,12 @@ import (
 	// t7 听歌识曲：原始 PCM 指纹上传
 	_ "probe/api/audio_match"
 
+	// W5 弹幕：歌曲弹幕读/发 + MV 弹幕读/发
+	_ "probe/api/song_barrage"
+	_ "probe/api/song_barrage_send"
+	_ "probe/api/video_barrage"
+	_ "probe/api/video_barrage_send"
+
 	// 歌曲长尾（2026-12-27 重新移植）：音质权限 / 歌手图片 / 高潮段 / 上榜详情
 	_ "probe/api/images_audio"
 	_ "probe/api/privilege_lite"
@@ -286,6 +292,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpUserVisitors, api.OpBlacklist, api.OpBlacklistList,
 		api.OpAudioMatch,
 		api.OpPrivilegeLite, api.OpImagesAudio, api.OpSongClimax, api.OpSongRankingFilter,
+		api.OpSongBarrage, api.OpSongBarrageSend, api.OpVideoBarrage, api.OpVideoBarrageSend,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)

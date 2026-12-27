@@ -36,6 +36,9 @@
 >   其中 `user_cloud_upload` 已于 t6b 重新实现并接线，见 §4.2；`user_cloud_match` 仍不搬）
 > - 偏好 2：`user_preference` / `user_preference_update`
 > - 弹幕 2：`song_barrage` / `song_barrage_send`
+>   —— **W5 已重新移植并接线**：`api/song_barrage` / `api/song_barrage_send` +
+>   `api/video_barrage` / `api/video_barrage_send`（MV 弹幕同时接入），
+>   由播放页/MV 页弹幕层与面板消费，见 §3.3/§5。
 > - 歌曲长尾 5：`song_climax` / `song_ranking_filter` / `images_audio` / `album_dycover` / `privilege_lite`
 >
 > 附带删除的 0 调用服务/存储符号见对应提交说明。
@@ -103,7 +106,8 @@
 `CommentRankTopliked`✅ `CommentRankNewest`✅（`api/comment_rank_*`，`CommentWriteService.RankedComments`；`comment_music_main.rs` rank 分支）
 `CommentImageUpload`✅（`api/comment_image_upload`，评论图片上传）
 ~~`CommentMusic`~~ ❌ ~~`CommentAlbum`~~ ❌ ~~`CommentPlaylist`~~ ❌ ~~`CommentFloor`~~ ❌
-~~`CommentMusicClassify`~~ ❌ ~~`CommentMusicHotword`~~ ❌ ~~`SongBarrage`~~ ❌ ~~`SongBarrageSend`~~ ❌（独立包不搬）
+~~`CommentMusicClassify`~~ ❌ ~~`CommentMusicHotword`~~ ❌
+`SongBarrage`✅ `SongBarrageSend`✅（W5 重新接入：`api/song_barrage` / `api/song_barrage_send`，播放页弹幕层与面板消费）
 > 评论读生产走 `api/comment` 聚合包：歌曲评论 All 主路径为 `comment_music_main.rs:22-96`
 > 的 `GET /commentmain/v1/cmtlist`（`comment.Fetch(..., ModeAll)`，带 `hash`→`extdata`、
 > `ver=10/reply_version=3`、首页 `show_classify/is_show_hot_word=1`）；legacy
@@ -112,9 +116,9 @@
 
 > MV/视频相关端点：`VideoDetail` `VideoUrl` `VideoPrivilege` `KmrAudioMv` `MvCollect`
 > `MvCollectDel` `UserVideoCollect` 已于 2026-12-27 重新接入（见 §5）。弹幕
-> （`VideoBarrage` / `VideoBarrageSend`）仍不搬——弹幕需长连接/轮询
-> 且与播放页强耦合，评估见 §5。`KtvBgVideo` 已接（`api/ktv_bg_video`，KTV 皮肤背景，
-> `services/playback.go`）。
+> （`VideoBarrage` / `VideoBarrageSend`）已在 W5 接入（`api/video_barrage` /
+> `api/video_barrage_send`，MV 页弹幕层与面板消费）。`KtvBgVideo` 已接
+> （`api/ktv_bg_video`，KTV 皮肤背景，`services/playback.go`）。
 
 ### 3.4 搜索完善（4）
 `SearchHot`✅ `SearchDefault`✅ `SearchSuggest`✅ `SearchLyric`✅
@@ -190,7 +194,7 @@ Go 侧均已有对应包（按功能分组；数量以 `scripts/ci-stats.sh` 与
 | 类别 | Operation |
 | --- | --- |
 | 登录方式 | `LoginQq`✅ `LoginQqQrCreate`✅ `LoginQqQrCheck`✅ `LoginWxCreate`✅ `LoginWxCheck`✅ `LoginOpenplat`✅ |
-| MV / 视频（已接 7） | `VideoDetail`✅ `VideoUrl`✅ `VideoPrivilege`✅ `KmrAudioMv`✅ `MvCollect`✅ `MvCollectDel`✅ `UserVideoCollect`✅（2026-12-27 重新接入）。弹幕 `VideoBarrage`/`VideoBarrageSend` 不搬：需长连接/轮询且无稳定离线契约，播放页先用静态弹幕占位或不做 |
+| MV / 视频（已接 9） | `VideoDetail`✅ `VideoUrl`✅ `VideoPrivilege`✅ `KmrAudioMv`✅ `MvCollect`✅ `MvCollectDel`✅ `UserVideoCollect`✅（2026-12-27 重新接入）；`VideoBarrage`✅ `VideoBarrageSend`✅（W5：`api/video_barrage` / `api/video_barrage_send`，MV 页弹幕层与面板） |
 | 音效 / 耳机目录（已接 5） | `EffectsArtist`✅ `EffectsBrand`✅ `EffectsBrandDetail`✅ `EffectsMatch`✅ `GetModel`✅（2026-12-27：协议+服务+音效广场页/下载/文件管理；W3 起 `.irs/.wav` 脉冲响应走播放器纯 Go FFT 卷积试听/应用 + 干湿比；VPF 闭源参数包显式不支持） |
 | 听歌识曲（已接 1） | `AudioMatch`✅（2026-12-27）：`api/audio_match` 上传 8kHz 单声道 s16le 原始 PCM 指纹（Origin=Gateway，octet-stream body 参与 android 签名）。系统音频采集：MyGo v0.11.1 的 `audio` 仅播放、无录音/回环 API 也无 `plugins/audiocapture`，故接线层用系统录音工具（pw-record/parecord/arecord/ffmpeg）兜底；工具缺失时界面退化为「选音频文件识别」（MyGo 内置解码器降采样到 8k）。真机采集待验 |
 | 一起听（已接 3） | `ListenTogetherRoom`✅ `ListenTogetherMusic`✅ `ListenTogetherChat`✅（`api/listentogetherkit` + `services` 断线重连 + `ui/lisentogether.go`） |
@@ -351,7 +355,7 @@ Go 侧均已有对应包（按功能分组；数量以 `scripts/ci-stats.sh` 与
 ## 7. 状态与去向
 
 - **已实现**：以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test` 或 `bash scripts/ci-stats.sh` 为准；本文 §2–§6 只保留上游映射与批次，不再维护逐端点状态表。
-- **明确不做**：MV 弹幕（`video_barrage*`）、AirPlay（投屏仅 DLNA/UPnP）。
+- **明确不做**：AirPlay（投屏仅 DLNA/UPnP）。
 - **已接入**：社交关系 12（feat/t7-social，§4.4）；插件系统（feat/t7-plugin，§4.5；声明式清单，无 QML 级自绘 SDK）；音效 / 耳机目录 5 端点（`effects_artist`/`effects_brand`/`effects_brand_detail`/`effects_match`/`get_model`，音效广场页支持浏览/下载/文件管理；W3 起 `.irs/.wav` 脉冲响应实时卷积试听/应用 + 干湿比，VPF 闭源参数包显式不支持）；一起听 3（feat/t7-listentogether）；听歌识曲 `audio_match`（系统音频采集用系统录音工具兜底、缺失退化为文件识别，真机采集待验）；投屏 DLNA/UPnP（真机渲染器待验）。
 - **传输未接入**：头像上传（imgphp multipart）对应 operation 返回 `KindUnsupported`，界面显示“暂不支持”，不伪装成功；云盘上传（BSS）的 `user_cloud_upload` 五阶段协议已实现并接线（`services/cloud_upload.go`），但运行时 `CloudUploadSupported()=false`——apiutil 未实现 BSS 直传，服务层返回 `KindUnsupported`，UI 显示「当前版本不支持」，不伪造成功。
 - **界面入口**：是否“有端点没入口”随 UI 迭代变化，不在 API 目录里抄；当前可用页面与缺口见 `AGENTS.md`「当前状态」与 `11-cloudy-only.md`。

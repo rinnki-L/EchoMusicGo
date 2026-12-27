@@ -130,6 +130,9 @@ type appServices struct {
 	// t7 听歌识曲
 	audioMatch *services.AudioMatchService
 
+	// W5 弹幕
+	barrage *services.BarrageService
+
 	// 听歌时长归属：listenedSongID 是本曲数据库 song_id 的当前归属。切歌时
 	// （手动 Play 或自动续播 SetNext）都用它把「上一曲」的媒体播放位置结算进
 	// 其最近一条播放历史，再把归属切到新曲。两条切曲路径共用 switchListenedSong，
@@ -227,6 +230,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	cloudHistory, artistDirectory, songInfo := s.cloudHistory, s.artistDirectory, s.songInfo
 	songExtras := s.songExtras
 	mv := s.mv
+	barrage := s.barrage
 	commentWrite, favorite := s.commentWrite, s.favorite
 	album, artist, lyrics, cloud := s.album, s.artist, s.lyrics, s.cloud
 	youthHistory, preference, backup, cloudUpload := s.youthHistory, s.preference, s.backup, s.cloudUpload
@@ -336,6 +340,68 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				return nil
 			}
 			return mv.Collect(ctx, id, collect)
+		},
+		// ---- W5 弹幕：歌曲/MV 读取与发送 + 偏好持久化 ----
+		BarrageSong: func(ctx context.Context, hash string) (*appui.BarrageData, error) {
+			if barrage == nil {
+				return nil, nil
+			}
+			page, err := barrage.Song(ctx, hash)
+			if err != nil || page == nil {
+				return nil, err
+			}
+			return mapBarrageData(page), nil
+		},
+		BarrageVideo: func(ctx context.Context, hash string) (*appui.BarrageData, error) {
+			if barrage == nil {
+				return nil, nil
+			}
+			page, err := barrage.Video(ctx, hash)
+			if err != nil || page == nil {
+				return nil, err
+			}
+			return mapBarrageData(page), nil
+		},
+		SendBarrageSong: func(ctx context.Context, hash, name, content string) error {
+			if barrage == nil {
+				return nil
+			}
+			_, err := barrage.SendSong(ctx, hash, name, content)
+			return err
+		},
+		SendBarrageVideo: func(ctx context.Context, hash, name, content string) error {
+			if barrage == nil {
+				return nil
+			}
+			_, err := barrage.SendVideo(ctx, hash, name, content)
+			return err
+		},
+		LoadBarrage: func() (appui.BarragePrefs, error) {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				return appui.BarragePrefs{}, err
+			}
+			return appui.BarragePrefs{
+				SongEnabled: prefs.BarrageEnabled,
+				MVEnabled:   prefs.BarrageMVEnabled,
+				Opacity:     prefs.BarrageOpacity,
+				Speed:       prefs.BarrageSpeed,
+				FontSize:    prefs.BarrageFontSize,
+				Density:     prefs.BarrageDensity,
+				Area:        prefs.BarrageArea,
+			}, nil
+		},
+		SaveBarrage: func(p appui.BarragePrefs) error {
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.BarrageEnabled = p.SongEnabled
+				prefs.BarrageMVEnabled = p.MVEnabled
+				prefs.BarrageOpacity = p.Opacity
+				prefs.BarrageSpeed = p.Speed
+				prefs.BarrageFontSize = p.FontSize
+				prefs.BarrageDensity = p.Density
+				prefs.BarrageArea = p.Area
+				return nil
+			})
 		},
 		Play: func(ctx context.Context, song domain.SearchSong) error {
 			cachePlayedSong(song)
@@ -2360,6 +2426,21 @@ func mapMvDetail(video *videokit.Video) *appui.MvDetail {
 		}
 	}
 	return detail
+}
+
+// mapBarrageData 把 services.BarragePage 映射成界面 BarrageData。
+func mapBarrageData(page *services.BarragePage) *appui.BarrageData {
+	if page == nil {
+		return nil
+	}
+	out := &appui.BarrageData{ResourceID: page.ResourceID, Total: page.Total}
+	out.Comments = make([]appui.BarrageItem, 0, len(page.Comments))
+	for _, c := range page.Comments {
+		out.Comments = append(out.Comments, appui.BarrageItem{
+			Content: c.Content, UserID: c.UserID, Mine: c.Mine,
+		})
+	}
+	return out
 }
 
 // mapLyricDoc 把 services.Lyrics 映射成界面 LyricDoc，逐字时间轴一并搬过去

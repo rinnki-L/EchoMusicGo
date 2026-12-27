@@ -102,6 +102,7 @@ func (s *Shell) showMV(m domain.MvSummary, idStr string) {
 	s.mvPlayerErr = ""
 	s.mvCollected = false
 	s.mvCollectErr = ""
+	s.barragePanel = false
 	s.mvGen++
 	// 评论跟随 MV 关联歌曲：清空旧评论态，等详情回来后再加载。
 	s.comments = nil
@@ -297,6 +298,7 @@ func (s *Shell) mvPage(c *ui.Context) {
 		})
 		s.mvHeaderCard(c, t)
 		s.mvVideoSection(c, t)
+		s.mvBarragePanel(c, t)
 		if s.mvDetail != nil {
 			if s.mvDetail.CommentID != 0 {
 				s.commentsSection(c, t)
@@ -354,6 +356,13 @@ func (s *Shell) mvHeaderCard(c *ui.Context, t *ui.Theme) {
 			if pillButton(c, heart, collectLabel, t.SurfaceHover, t.Text).Clicked() {
 				s.toggleMVCollect()
 			}
+			bLabel := "弹幕"
+			if s.barrageMVEnabled {
+				bLabel = "弹幕 · 开"
+			}
+			if pillButton(c, nil, bLabel, t.SurfaceHover, t.Text).Clicked() {
+				s.toggleBarragePanel(barrageModeMV)
+			}
 		})
 		if s.mvStreamErr != "" {
 			ui.Text(c, "播放失败："+s.mvStreamErr).TextColor(t.Danger).FontSize(CaptionSize).Wrap()
@@ -368,6 +377,7 @@ func (s *Shell) mvVideoSection(c *ui.Context, t *ui.Theme) {
 	if s.mvPlayer != nil {
 		ui.Box(c).FillWidth().AspectRatio(16.0 / 9.0).Background(t.Surface).Children(func() {
 			ui.Video(c, s.mvPlayer).Fill().Fit(ui.Contain)
+			s.barrageLayer(c, barrageModeMV, s.mvHash)
 		})
 		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 			label := "暂停"
@@ -376,6 +386,13 @@ func (s *Shell) mvVideoSection(c *ui.Context, t *ui.Theme) {
 			}
 			if pillButton(c, nil, label, t.SurfaceHover, t.Text).Clicked() {
 				s.toggleMVPlay()
+			}
+			bLabel := "弹幕"
+			if s.barrageMVEnabled {
+				bLabel = "弹幕 · 开"
+			}
+			if pillButton(c, nil, bLabel, t.SurfaceHover, t.Text).Clicked() {
+				s.toggleBarragePanel(barrageModeMV)
 			}
 			ui.Text(c, fmt.Sprintf("%s / %s",
 				formatDuration(s.mvPlayer.Position()), formatDuration(s.mvPlayer.Duration()))).

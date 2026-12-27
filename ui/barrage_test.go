@@ -1,0 +1,213 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+const barrageTestHash = "0123456789abcdef0123456789abcdef"
+
+func TestBarragePrefsDefaultOffAndClamp(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	if s.barrageEnabled || s.barrageMVEnabled {
+		t.Fatalf("弹幕必须默认关闭：song=%v mv=%v", s.barrageEnabled, s.barrageMVEnabled)
+	}
+	if s.barrageOpacity != 100 || s.barrageSpeed != 1 || s.barrageFontSize != 16 ||
+		s.barrageDensity != 2 || s.barrageArea != 50 {
+		t.Fatalf("默认外观不符：%+v", s.currentBarragePrefs())
+	}
+	p := normalizeBarragePrefs(BarragePrefs{Opacity: 1, Speed: 9, FontSize: 99, Density: 0, Area: 33})
+	if p.Opacity != 20 || p.Speed != 1 || p.FontSize != 16 || p.Density != 2 || p.Area != 50 {
+		t.Fatalf("越界未收敛：%+v", p)
+	}
+}
+
+func TestBarrageIntervalAndTravel(t *testing.T) {
+	if barrageInterval(1) != 4500*time.Millisecond ||
+		barrageInterval(2) != 2800*time.Millisecond ||
+		barrageInterval(3) != 1400*time.Millisecond {
+		t.Fatalf("密度间隔不符：%v/%v/%v", barrageInterval(1), barrageInterval(2), barrageInterval(3))
+	}
+	// 100px/s × 1× 跑 100+50 px = 1.5s。
+	if got := barrageTravel(100, 50, 1); got != 1500*time.Millisecond {
+		t.Fatalf("travel=%v", got)
+	}
+	if got := barrageTravel(100, 50, 2); got != 750*time.Millisecond {
+		t.Fatalf("2x travel=%v", got)
+	}
+}
+
+func TestBarragePanelOpensAndPersists(t *testing.T) {
+	var saved []BarragePrefs
+	s, _ := npTestShell(t, ShellDeps{
+		SaveBarrage: func(p BarragePrefs) error {
+			saved = append(saved, p)
+			return nil
+		},
+	})
+	tt := openNP(t, s)
+	if err := tt.Click("弹幕"); err != nil {
+		t.Fatalf("打开弹幕面板失败：%v", err)
+	}
+	tt.Frame()
+	if !s.barragePanel || s.barragePanelMode != barrageModeSong {
+		t.Fatalf("面板未打开：open=%v mode=%d", s.barragePanel, s.barragePanelMode)
+	}
+	if !tt.HasText("显示弹幕") || !tt.HasText("发送") || !tt.HasText("透明度") {
+		t.Fatalf("面板内容缺失：%q", tt.Texts())
+	}
+	if err := tt.Click("显示弹幕"); err != nil {
+		t.Fatalf("点击显示弹幕失败：%v", err)
+	}
+	tt.Frame()
+	if !s.barrageEnabled {
+		t.Fatal("开关未打开")
+	}
+	if len(saved) == 0 || !saved[len(saved)-1].SongEnabled || saved[len(saved)-1].MVEnabled {
+		t.Fatalf("未保存开关：%+v", saved)
+	}
+}
+
+func TestBarrageLoadsAndSpawns(t *testing.T) {
+	calls := 0
+	s, _ := npTestShell(t, ShellDeps{
+		BarrageSong: func(_ context.Context, hash string) (*BarrageData, error) {
+			calls++
+			if hash != barrageTestHash {
+				t.Fatalf("hash=%q", hash)
+			}
+			return &BarrageData{ResourceID: "154262", Comments: []BarrageItem{
+				{Content: "第一条弹幕"}, {Content: "第二条弹幕"},
+			}}, nil
+		},
+	})
+	s.nowPlaying.Hash = barrageTestHash
+	s.barrageEnabled = true
+	tt := openNP(t, s)
+	for i := 0; i < 120 && len(s.barrageFlights) == 0; i++ {
+		tt.Advance(50 * time.Millisecond)
+		tt.Frame()
+	}
+	if calls != 1 {
+		t.Fatalf("读取次数=%d，期望 1", calls)
+	}
+	if s.barrageState != stateLoaded {
+		t.Fatalf("state=%v err=%q", s.barrageState, s.barrageErr)
+	}
+	if len(s.barrageFlights) == 0 {
+		t.Fatalf("没有弹幕起飞：pool=%d state=%v", len(s.barragePool), s.barrageState)
+	}
+	if s.barrageFlights[0].Text == "" {
+		t.Fatalf("flight=%+v", s.barrageFlights[0])
+	}
+}
+
+func TestBarrageDisableClearsAndStopsLoading(t *testing.T) {
+	calls := 0
+	s, _ := npTestShell(t, ShellDeps{
+		BarrageSong: func(context.Context, string) (*BarrageData, error) {
+			calls++
+			return &BarrageData{Comments: []BarrageItem{{Content: "x"}}}, nil
+		},
+	})
+	s.nowPlaying.Hash = barrageTestHash
+	s.barrageEnabled = true
+	s.barrageEnsureLoaded(barrageModeSong, barrageTestHash)
+	for i := 0; i < 20; i++ {
+		s.updateGate.frame()
+		time.Sleep(time.Millisecond)
+	}
+	s.barrageFlights = []barrageFlight{{Text: "x"}}
+	s.setBarrageEnabled(barrageModeSong, false)
+	if s.barrageEnabled {
+		t.Fatal("关闭失败")
+	}
+	if len(s.barrageFlights) != 0 || len(s.barragePool) != 0 || s.barrageScope != "" {
+		t.Fatalf("关闭未清空：flights=%d pool=%d scope=%q", len(s.barrageFlights), len(s.barragePool), s.barrageScope)
+	}
+	before := calls
+	s.barrageEnsureLoaded(barrageModeSong, barrageTestHash)
+	if calls != before {
+		t.Fatal("关闭后不应再加载")
+	}
+}
+
+func TestBarrageSendSuccessAndFailure(t *testing.T) {
+	var gotHash, gotName, gotContent string
+	s, _ := npTestShell(t, ShellDeps{
+		SendBarrageSong: func(_ context.Context, hash, name, content string) error {
+			gotHash, gotName, gotContent = hash, name, content
+			return nil
+		},
+	})
+	s.nowPlaying.Hash = barrageTestHash
+	s.loggedIn = true
+	s.barrageDraft = "  测试弹幕  "
+	s.barrageSend(barrageModeSong)
+	for i := 0; i < 20; i++ {
+		s.updateGate.frame()
+		time.Sleep(time.Millisecond)
+	}
+	if gotHash != barrageTestHash || gotContent != "测试弹幕" || gotName != "晴天" {
+		t.Fatalf("发送参数 hash=%q name=%q content=%q", gotHash, gotName, gotContent)
+	}
+	if s.barrageDraft != "" {
+		t.Fatalf("成功后草稿未清空：%q", s.barrageDraft)
+	}
+	if !strings.Contains(s.notice, "平台审核") || s.barragePanel {
+		t.Fatalf("成功提示/关面板不符：notice=%q panel=%v", s.notice, s.barragePanel)
+	}
+
+	s2, _ := npTestShell(t, ShellDeps{
+		SendBarrageSong: func(context.Context, string, string, string) error {
+			return errors.New("boom")
+		},
+	})
+	s2.nowPlaying.Hash = barrageTestHash
+	s2.loggedIn = true
+	s2.barrageDraft = "失败弹幕"
+	s2.barrageSend(barrageModeSong)
+	for i := 0; i < 20; i++ {
+		s2.updateGate.frame()
+		time.Sleep(time.Millisecond)
+	}
+	if !s2.barrageStatusErr || !strings.Contains(s2.barrageStatus, "发送失败") {
+		t.Fatalf("失败状态=%q err=%v", s2.barrageStatus, s2.barrageStatusErr)
+	}
+	if s2.barrageDraft != "失败弹幕" {
+		t.Fatalf("失败不应清草稿：%q", s2.barrageDraft)
+	}
+}
+
+func TestBarrageSendValidation(t *testing.T) {
+	s, _ := npTestShell(t, ShellDeps{})
+	s.nowPlaying.Hash = barrageTestHash
+	s.barrageSend(barrageModeSong) // 未登录
+	if !s.barrageStatusErr || !strings.Contains(s.barrageStatus, "登录") {
+		t.Fatalf("未登录状态=%q", s.barrageStatus)
+	}
+	s.loggedIn = true
+	s.barrageDraft = strings.Repeat("字", 101)
+	s.barrageSend(barrageModeSong)
+	if !strings.Contains(s.barrageStatus, "100 字") {
+		t.Fatalf("超长状态=%q", s.barrageStatus)
+	}
+}
+
+func TestBarrageMVPanelUsesMVEnabled(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.page = pageMV
+	s.mvHash = barrageTestHash
+	s.mvTitle = "MV 标题"
+	s.toggleBarragePanel(barrageModeMV)
+	tt := ui.NewTester(ShellView(s), 900, 700)
+	tt.Frame()
+	if !s.barragePanel || s.barragePanelMode != barrageModeMV {
+		t.Fatalf("MV 面板未打开：%v/%d", s.barragePanel, s.barragePanelMode)
+	}
+}

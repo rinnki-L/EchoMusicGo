@@ -42,7 +42,8 @@ const (
 
 	// L1-P1：保留的端点（operation 值对齐上游 lib.rs Request 枚举）。
 	// 概念卡片 3 + ai_recommend_song、评论读 6、弹幕 2 已随死代码清理删除，
-	// 见 03-api-catalog.md。歌曲长尾 5（album_dycover / images_audio /
+	// 见 03-api-catalog.md（W5 已按需重新接入歌曲/MV 弹幕四个 operation，
+	// 见文件末尾的弹幕常量）。歌曲长尾 5（album_dycover / images_audio /
 	// privilege_lite / song_climax / song_ranking_filter）已按需重新移植。
 	OpTopSong                Operation = "top_song"
 	OpTopAlbum               Operation = "top_album"
@@ -187,7 +188,7 @@ const (
 	OpKtvBgVideo   Operation = "ktv_bg_video"
 
 	// MV / 视频（2026-12-27 重新接入）：详情 / 取址 / 权限 / 音频对应 MV /
-	// 收藏增删查。弹幕（video_barrage*）与 ktv_bg_video 仍不接，见报告。
+	// 收藏增删查。MV 弹幕（video_barrage*）已在 W5 接入，见下方弹幕常量。
 	OpVideoDetail      Operation = "video_detail"
 	OpVideoURL         Operation = "video_url"
 	OpVideoPrivilege   Operation = "video_privilege"
@@ -232,6 +233,14 @@ const (
 	// 听歌识曲（P3）：原始 8kHz 单声道 PCM 指纹上传，网关 octet-stream 传输。
 	// 上游 module/audio_match.rs；逐字对齐其输入校验与结果打分。
 	OpAudioMatch Operation = "audio_match"
+
+	// 弹幕（W5）：歌曲弹幕读/发 + MV 弹幕读/发。读取用歌曲或视频 hash 解析
+	// 各自弹幕池；发送成功只代表已受理。对齐上游 module/{song_barrage,
+	// song_barrage_send,video_barrage,video_barrage_send}.rs。
+	OpSongBarrage      Operation = "song_barrage"
+	OpSongBarrageSend  Operation = "song_barrage_send"
+	OpVideoBarrage     Operation = "video_barrage"
+	OpVideoBarrageSend Operation = "video_barrage_send"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。
