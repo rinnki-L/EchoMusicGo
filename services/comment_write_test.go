@@ -10,11 +10,13 @@ import (
 
 type fakeCommentClient struct {
 	endpointRaw []byte
+	endpointEp  apiutil.Endpoint
 	commentRaw  []byte
 	commentEp   apiutil.Endpoint
 }
 
-func (f *fakeCommentClient) RequestEndpoint(context.Context, apiutil.Identity, apiutil.Endpoint) ([]byte, error) {
+func (f *fakeCommentClient) RequestEndpoint(_ context.Context, _ apiutil.Identity, ep apiutil.Endpoint) ([]byte, error) {
+	f.endpointEp = ep
 	return f.endpointRaw, nil
 }
 
@@ -48,6 +50,24 @@ func TestCommentsMapsMine(t *testing.T) {
 	}
 	if !entries[0].Mine || entries[1].Mine {
 		t.Fatalf("Mine 判定错误: %+v", entries)
+	}
+	// 歌曲评论 All 默认走上游 comment_music_main 主路径（GET）。
+	if c.endpointEp.Method != "GET" || c.endpointEp.Path != "/commentmain/v1/cmtlist" {
+		t.Fatalf("music 评论路径=%+v，期望 GET /commentmain/v1/cmtlist", c.endpointEp)
+	}
+}
+
+// TestCommentsAlbumKeepsLegacyPath 断言专辑/歌单评论仍走 legacy POST
+// /m.comment.service/v1/cmtlist（上游 comment_album/playlist 的列表协议）。
+func TestCommentsAlbumKeepsLegacyPath(t *testing.T) {
+	list := []byte(`{"status":1,"err_code":0,"childrenid":"1","count":0,"list":[]}`)
+	c := &fakeCommentClient{endpointRaw: list}
+	s := NewCommentWrite(loggedInStore(t), c)
+	if _, _, _, err := s.Comments(context.Background(), comment.ResourceAlbum, "1", 1, 20); err != nil {
+		t.Fatal(err)
+	}
+	if c.endpointEp.Method != "POST" || c.endpointEp.Path != "/m.comment.service/v1/cmtlist" {
+		t.Fatalf("album 评论路径=%+v，期望 POST /m.comment.service/v1/cmtlist", c.endpointEp)
 	}
 }
 
