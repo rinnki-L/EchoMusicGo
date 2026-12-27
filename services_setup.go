@@ -184,6 +184,9 @@ func newAppServices() (*appServices, func()) {
 	s.taskCenter = services.NewTaskService(s.playlistWrite)
 	s.favorite = services.NewFavoriteService(s.library, s.playlistWrite)
 	s.loginMethods = services.NewLoginMethods(st, client)
+	if err := s.loginMethods.SetAccounts(lib); err != nil {
+		log.Printf("登录方式多账号表初始化失败，退回单账号: %v", err)
+	}
 	s.commentWrite = services.NewCommentWrite(st, client)
 	s.cloud = services.NewCloud(st, client)
 	// 无入口端点接线的服务层：账号资料 / 云端历史 / 歌手分类 / 歌曲资料。

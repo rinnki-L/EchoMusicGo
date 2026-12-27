@@ -13,6 +13,10 @@ import (
 	"probe/apiutil"
 
 	// 空导入触发各端点的 init() 注册。
+	_ "probe/api/captcha_sent"
+	_ "probe/api/get_verify_info"
+	_ "probe/api/login"
+	_ "probe/api/login_cellphone"
 	_ "probe/api/login_qr_check"
 	_ "probe/api/login_qr_key"
 	_ "probe/api/login_token"
@@ -242,6 +246,7 @@ func TestLookupKnownOperations(t *testing.T) {
 	for _, op := range []api.Operation{
 		api.OpSearch, api.OpSongUrlAuthMerge,
 		api.OpLoginQrKey, api.OpLoginQrCheck, api.OpLoginToken,
+		api.OpLogin, api.OpLoginCellphone, api.OpCaptchaSent, api.OpGetVerifyInfo,
 		api.OpUserDetail, api.OpUserInfo, api.OpUserVipDetail, api.OpLyric,
 		api.OpUserPlaylist, api.OpPlaylistDetail, api.OpPlaylistTrackAllNew,
 		api.OpPlaylistTrackAll,

@@ -19,7 +19,7 @@ func TestLoginOverlayShowsMethodSwitch(t *testing.T) {
 	s.loginStatus = "等待扫码…"
 	tt := ui.NewTester(ShellView(s), 960, 640)
 	tt.Frame()
-	for _, label := range []string{"酷狗二维码", "QQ", "微信"} {
+	for _, label := range []string{"扫码", "QQ", "微信", "密码", "验证"} {
 		if !tt.HasText(label) {
 			t.Fatalf("登录遮罩应显示方式切换项 %q", label)
 		}

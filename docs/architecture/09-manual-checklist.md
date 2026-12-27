@@ -482,3 +482,27 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.23.3 | 头像上传 / 更新头像（API/service） | `user_avatar_upload` 走 imgphp multipart 返回 file_name；`user_update_avatar` 走 update_userinfo，34236 显示待审核；**设置页头像入口按用户要求未暴露** | 待真网（无界面入口，需接口手验） |
 
 - 自动化已覆盖（非真机）：`apiutil/bssupload_test.go`（BSS 头/空 POST Content-Length/Content-Type/错误不泄凭证）、`apiutil/avatarupload_test.go`（固定 imgphp 地址与 multipart）、`api/user_cloud_upload`（五阶段装配/签名/错误/秒传字段）、`services/cloud_upload_test.go`（整文件 MD5/1 MiB 分片/五阶段顺序/秒传/取消前错误）、`api/comment_image_upload`（auth+upload 两步/签名/bucket 校验/错误文案/尺寸）、`services/comment_image_test.go`、`ui/cloud_upload_test.go`、`ui/comments_test.go`（发图）。以上只证明协议装配与状态机，不等于真网 BSS 回包、真机文件选择与上传成功。
+
+### 10.24 W5 密码 / 手机验证码登录（fix/w5-login）
+
+`api/login`（`/v9/login_by_pwd`）、`api/login_cellphone`（`/v7/login_by_verifycode`）、
+`api/captcha_sent`（`/v7/send_mobile_code`）、`api/get_verify_info`
+（`/verifyservice/v3/get_verify_info`）已移植；服务层 `LoginMethodsService.PasswordLogin` /
+`SendSMSCode` / `SMSLogin` / `VerificationInfo`；登录浮层新增「密码」「验证码」两种方式。
+
+| # | 操作 | 期望 | 状态 |
+| --- | --- | --- | --- |
+| 10.24.1 | 登录遮罩 → 密码：输入正确用户名/密码 → 立即登录 | 显示「登录中…」后成功，昵称/头像出现；`credentials.json` 0600 写入，账号表新增并设为当前；重启仍登录 | 待真网（需用户真实账号/密码；请求装配与落盘单测覆盖） |
+| 10.24.2 | 密码登录输入错误密码 | 显示服务端业务文案（≤1024 字节），不写凭证；密码不出现在日志/错误里 | 待真网（错误文案提取单测覆盖） |
+| 10.24.3 | 密码登录触发 SSA 安全验证（若服务端返回） | 当前界面只显示错误/提示，不会伪造验证成功；完整挑战 UI 未接（`get_verify_info` 仅服务入口） | 待真网；未接全已知 |
+| 10.24.4 | 登录遮罩 → 验证码：输入合法手机号 → 获取验证码 | 发送成功，按钮变 60s 倒计时并禁用；非法手机号立即提示 | 待真网（发码请求路径/DFID=- 与倒计时状态单测覆盖） |
+| 10.24.5 | 输入短信验证码 → 立即登录 | 成功显示昵称/头像并保存账号；错误验证码显示错误态，不写凭证 | 待真网（需真实手机验证码） |
+| 10.24.6 | 同一手机号命中多账号（error_code=34175） | 显示「选择账号」候选列表（昵称/用户名），点选后带 user_id 提交并登录；「返回」可重填 | 待真网（需多账号真实回包；候选解析与选择流程单测覆盖） |
+| 10.24.7 | 密码/验证码登录后重启、账号菜单切换 | 多账号表含新账号且为当前；切换后账号资料刷新 | 待真机/真网（账号表保存单测覆盖） |
+
+- 自动化已覆盖（非真机）：`api/login`（请求装配/固定 proof/业务文案/解密）、
+  `api/login_cellphone`（Origin=LoginRetry/专用 header/多账号候选）、
+  `api/captcha_sent`（MID-only）、`api/get_verify_info`（provider/vendor 映射）、
+  `services/login_forms_test.go`（保存凭证+账号表/发码/多账号/验证配置）、
+  `ui/login_forms_test.go`（五方式渲染、密码/验证码表单、倒计时、候选选择）。
+  以上只证明请求装配、状态机与渲染，**真网登录（需用户手机号/密码/短信验证码）未验，不冒充通过**。
