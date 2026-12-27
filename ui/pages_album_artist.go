@@ -709,6 +709,7 @@ func (s *Shell) loadMoreArtistAlbums() {
 
 func (s *Shell) artistPage(c *ui.Context) {
 	t := c.Theme()
+	s.ensureArtistExtra()
 	name := s.artistName
 	if s.artistInfo != nil && s.artistInfo.Name != "" {
 		name = s.artistInfo.Name
@@ -749,6 +750,7 @@ func (s *Shell) artistPage(c *ui.Context) {
 			}
 		})
 		ui.Divider(c)
+		s.artistExtraSections(c, t)
 		if cloudySegmentedNamed(c, "歌手内容", &s.artistTab, "热门歌曲", "专辑") {
 			// 切换页签时清空多选：歌曲下标不能带到专辑列表上。
 			s.sel = shellSelection{}

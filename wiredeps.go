@@ -661,6 +661,70 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return view, nil
 		},
+		// item4：歌手资料增强（artist_info + artist_author + artist_memory + artist_song_hotword）。
+		ArtistProfileExtra: func(ctx context.Context, artistID uint64) (*appui.ArtistProfileExtra, error) {
+			out := &appui.ArtistProfileExtra{}
+			if info, err := s.artist.Info(ctx, artistID); err != nil {
+				out.Failures = append(out.Failures, "资料")
+			} else if info != nil {
+				for _, sec := range info.Sections {
+					out.Sections = append(out.Sections, appui.ArtistProfileSection{Title: sec.Title, Content: sec.Content})
+				}
+				for _, l := range info.Listeners {
+					out.Listeners = append(out.Listeners, appui.ArtistListenerRow{Label: rawText(l.Label), Count: l.Count})
+				}
+				out.Songs, out.Albums, out.Videos = info.Songs, info.Albums, info.Videos
+			}
+			if prof, err := s.artist.Author(ctx, artistID); err != nil {
+				out.Failures = append(out.Failures, "合作歌手")
+			} else if prof != nil {
+				for _, p := range prof.Profiles {
+					for _, c := range p.Collaborators {
+						out.Collaborators = append(out.Collaborators, appui.ArtistCollaboratorRow{
+							Name: rawText(c.Name), Avatar: c.Avatar, Role: rawText(c.Roles), Songs: c.Songs,
+						})
+					}
+				}
+			}
+			if mem, err := s.artist.Memory(ctx, artistID); err != nil {
+				out.Failures = append(out.Failures, "听歌足迹")
+			} else if mem != nil {
+				out.Memory = &appui.ArtistMemoryView{
+					Plays: mem.Stats.Plays, Duration: mem.Stats.Duration, FollowDays: mem.Stats.FollowDays,
+					FirstListen: rawText(mem.Stats.FirstListen), Fans: mem.Stats.Fans, Total: mem.Stats.Total,
+				}
+			}
+			if hw, err := s.artist.Hotwords(ctx, artistID); err != nil {
+				out.Failures = append(out.Failures, "热词")
+			} else if hw != nil {
+				for _, w := range hw.Words {
+					out.Hotwords = append(out.Hotwords, appui.ArtistHotwordRow{Word: rawText(w.Word), Frequency: w.Frequency})
+				}
+			}
+			if len(out.Sections) == 0 && len(out.Listeners) == 0 && len(out.Collaborators) == 0 &&
+				out.Memory == nil && len(out.Hotwords) == 0 && out.Songs == nil {
+				return nil, nil
+			}
+			return out, nil
+		},
+		ArtistHotwordSongs: func(ctx context.Context, artistID uint64, word string) ([]domain.SearchSong, error) {
+			res, err := s.artist.HotwordSongs(ctx, artistID, word, 1, 50)
+			if err != nil || res == nil {
+				return nil, err
+			}
+			out := make([]domain.SearchSong, 0, len(res.Items))
+			for _, it := range res.Items {
+				arts := make([]domain.ArtistRef, 0, len(it.Artists))
+				for _, a := range it.Artists {
+					arts = append(arts, domain.ArtistRef{ID: a.ID, Name: rawText(a.Name)})
+				}
+				out = append(out, domain.SearchSong{SongSummary: domain.SongSummary{
+					ID: it.ID, Title: rawText(it.Title), Hash: rawText(it.Hash),
+					AlbumID: it.AlbumID, DurationMS: it.DurationMS, Artists: arts,
+				}})
+			}
+			return out, nil
+		},
 		// ---- B4：评论读一页 + 发 / 回复 / 删除 ----
 		Comments: func(ctx context.Context, resource, id string, page, pageSize uint32) ([]appui.CommentRow, string, uint64, error) {
 			entries, resID, total, err := commentWrite.Comments(ctx, commentResource(resource), id, page, pageSize)
