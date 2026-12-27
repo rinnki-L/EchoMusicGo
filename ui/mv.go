@@ -113,6 +113,9 @@ func (s *Shell) showMV(m domain.MvSummary, idStr string) {
 	s.commentInput = ""
 	s.commentReplyActive = false
 	s.commentDeleteID = ""
+	s.commentTotal = 0
+	s.commentHasMore = false
+	s.commentLoadingMore = false
 	s.page = pageMV
 	s.notice = ""
 	switch {

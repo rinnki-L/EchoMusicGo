@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"probe/domain"
 )
@@ -67,5 +69,67 @@ func TestOpenShareFromClipboardNavigatesAlbum(t *testing.T) {
 	}
 	if s.albumID != 88 {
 		t.Fatalf("albumID = %d", s.albumID)
+	}
+}
+
+func TestShareCurrentHelpers(t *testing.T) {
+	var got ShareTarget
+	s := newTestShell(ShellDeps{ShareCopy: func(target ShareTarget, title string) error {
+		got = target
+		return nil
+	}})
+	s.albumID = 12
+	s.albumTitle = "专辑X"
+	s.shareAlbumCurrent()
+	if got.Kind != "album" || got.ID != "12" {
+		t.Fatalf("专辑分享目标=%+v", got)
+	}
+	s.artistID = 34
+	s.artistName = "歌手Y"
+	s.shareArtistCurrent()
+	if got.Kind != "artist" || got.ID != "34" {
+		t.Fatalf("歌手分享目标=%+v", got)
+	}
+	s.detailRow = PlaylistRow{GlobalID: "collection_3_1_2_0", Title: "歌单Z"}
+	s.sharePlaylistCurrent()
+	if got.Kind != "playlist" || got.ID != "collection_3_1_2_0" {
+		t.Fatalf("歌单分享目标=%+v", got)
+	}
+	// 无公开标识的歌单如实提示。
+	s.detailRow = PlaylistRow{Title: "无标识"}
+	s.notice = ""
+	s.sharePlaylistCurrent()
+	if !strings.Contains(s.notice, "没有可分享的公开标识") {
+		t.Fatalf("无标识歌单提示=%q", s.notice)
+	}
+}
+
+func TestAddSongToPlaylistMenuNoPlaylists(t *testing.T) {
+	s := newTestShell(ShellDeps{
+		AddPlaylistTracks: func(_ context.Context, _ uint64, _ []domain.SearchSong) error { return nil },
+	})
+	s.libraryState = stateLoaded
+	s.openAddSongToPlaylistMenu(10, 10, domain.SearchSong{})
+	if s.notice == "" {
+		t.Fatal("没有自建歌单时应给提示")
+	}
+}
+
+func TestAddSongToPlaylistNotice(t *testing.T) {
+	var gotID uint64
+	s := newTestShell(ShellDeps{
+		AddPlaylistTracks: func(_ context.Context, id uint64, _ []domain.SearchSong) error {
+			gotID = id
+			return nil
+		},
+	})
+	s.addSongToPlaylist(99, "目标", domain.SearchSong{})
+	deadline := time.Now().Add(2 * time.Second)
+	for gotID == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	s.updateGate.frame()()
+	if gotID != 99 || !strings.Contains(s.notice, "已加入") {
+		t.Fatalf("加歌失败 id=%d notice=%q", gotID, s.notice)
 	}
 }
