@@ -11,6 +11,7 @@ package cast
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 )
@@ -32,6 +33,7 @@ type Session struct {
 
 	mu         sync.Mutex
 	uri        string
+	token      string
 	release    func()
 	volume     int // -1 unknown
 	status     Status
@@ -159,6 +161,7 @@ func (s *Session) Load(ctx context.Context, m Media, src Source) error {
 
 	s.mu.Lock()
 	s.uri = mediaURL
+	s.token = lastPathSegment(mediaURL)
 	s.release = release
 	s.status = Status{Loaded: true, Duration: m.Duration, Volume: s.status.Volume}
 	s.endedFired = false
@@ -209,6 +212,7 @@ func (s *Session) Stop(ctx context.Context) error {
 	release := s.release
 	s.release = nil
 	s.uri = ""
+	s.token = ""
 	s.status.Loaded = false
 	s.status.Playing = false
 	s.status.Position = 0
@@ -278,6 +282,7 @@ func (s *Session) Close() {
 	release := s.release
 	s.release = nil
 	s.uri = ""
+	s.token = ""
 	s.mu.Unlock()
 
 	if release != nil {
@@ -322,6 +327,7 @@ func (s *Session) pollLoop(stop, done chan struct{}) {
 func (s *Session) pollOnce() {
 	s.mu.Lock()
 	uri := s.uri
+	token := s.token
 	loaded := s.status.Loaded
 	closed := s.closed
 	s.mu.Unlock()
@@ -340,12 +346,14 @@ func (s *Session) pollOnce() {
 	playing := terr == nil && state == "PLAYING"
 
 	trackURI := pos["TrackURI"]
-	if trackURI != "" && trackURI != uri {
-		// Another controller took over the renderer.
+	if trackURI != "" && token != "" && !strings.Contains(trackURI, token) {
+		// Another controller took over the renderer (compare by our unique relay
+		// token, so devices that re-encode the URL are not misread as a takeover).
 		s.mu.Lock()
 		s.status.Playing = false
 		s.status.Loaded = false
 		s.uri = ""
+		s.token = ""
 		s.mu.Unlock()
 		s.emit()
 		return
@@ -423,4 +431,12 @@ func itoa(n int) string {
 		n /= 10
 	}
 	return string(buf[i:])
+}
+
+// lastPathSegment returns the token tail of a relay URL ("…/<token>").
+func lastPathSegment(s string) string {
+	if i := strings.LastIndexByte(s, '/'); i >= 0 {
+		return s[i+1:]
+	}
+	return s
 }

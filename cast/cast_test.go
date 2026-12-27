@@ -551,3 +551,39 @@ func TestBuildDIDLDefaultMime(t *testing.T) {
 		t.Errorf("default mime not applied: %s", xml)
 	}
 }
+
+func TestSessionTakeoverDetection(t *testing.T) {
+	renderer := &fakeRenderer{duration: 100 * time.Second}
+	srv := httptest.NewServer(renderer)
+	defer srv.Close()
+	dev := newTestDevice(t, srv.URL)
+	sess, err := NewSession(dev, NewRelay())
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	ctx := context.Background()
+	if err := sess.Load(ctx, Media{Title: "S", Duration: 100 * time.Second}, Source{URL: "http://cdn/a.mp3"}); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if err := sess.Play(ctx); err != nil {
+		t.Fatalf("Play: %v", err)
+	}
+	// A device that re-encodes our URI must NOT be read as an external takeover.
+	renderer.mu.Lock()
+	renderer.uri += "?reencoded=1"
+	renderer.playing = true
+	renderer.mu.Unlock()
+	sess.pollOnce()
+	if !sess.Status().Loaded {
+		t.Fatal("re-encoded URI wrongly treated as takeover")
+	}
+	// A genuinely different URI (no relay token) is an external takeover.
+	renderer.mu.Lock()
+	renderer.uri = "http://other-host/other.mp3"
+	renderer.mu.Unlock()
+	sess.pollOnce()
+	if sess.Status().Loaded {
+		t.Fatal("external takeover not detected")
+	}
+	sess.Close()
+}
