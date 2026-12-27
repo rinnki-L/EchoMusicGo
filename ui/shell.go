@@ -651,6 +651,13 @@ type ShellDeps struct {
 	// SetPlaybackFade 把淡入淡出开关应用到播放内核；nil 时不生效。
 	SetPlaybackFade func(bool)
 
+	// 淡变细节：LoadCrossfade / SaveCrossfade 读写时长（毫秒）与曲线
+	// （"equalPower"/"linear"）；SetCrossfade 把开关+时长+曲线一起应用到内核。
+	// 任一为 nil 时对应能力降级（不持久化 / 不实时生效），设置页照常显示。
+	LoadCrossfade func() (durationMS int, curve string, err error)
+	SaveCrossfade func(durationMS int, curve string) error
+	SetCrossfade  func(enabled bool, durationMS int, curve string)
+
 	// 均衡器：LoadEQ / SaveEQ 读写偏好，ApplyEQ 把设置实时应用到播放内核。
 	// 任一为 nil 时对应能力降级（不持久化 / 不实时生效），设置页照常显示。
 	LoadEQ  func() (EQState, error)
@@ -1135,13 +1142,25 @@ func NewShell(deps ShellDeps) *Shell {
 		}
 	}
 	s.playbackResume = true
+	s.fadeDurMS = 2000
+	s.fadeCurveIdx = 0
 	if deps.LoadPlaybackBehavior != nil {
 		if resume, fade, err := deps.LoadPlaybackBehavior(); err == nil {
 			s.playbackResume = resume
 			s.playbackFade = fade
 		}
 	}
-	if deps.SetPlaybackFade != nil {
+	if deps.LoadCrossfade != nil {
+		if ms, curve, err := deps.LoadCrossfade(); err == nil {
+			if ms >= 0 {
+				s.fadeDurMS = ms
+			}
+			s.fadeCurveIdx = fadeCurveIndex(curve)
+		}
+	}
+	if deps.SetCrossfade != nil {
+		deps.SetCrossfade(s.playbackFade, s.fadeDurMS, fadeCurveName(s.fadeCurveIdx))
+	} else if deps.SetPlaybackFade != nil {
 		deps.SetPlaybackFade(s.playbackFade)
 	}
 	s.eq = defaultEQState()

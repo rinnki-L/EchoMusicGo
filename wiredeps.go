@@ -2073,6 +2073,33 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				p.SetFade(on)
 			}
 		},
+		LoadCrossfade: func() (int, string, error) {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				return 2000, "equalPower", err
+			}
+			ms := prefs.PlaybackFadeDurationMS
+			if ms <= 0 {
+				ms = 2000
+			}
+			curve := prefs.PlaybackFadeCurve
+			if curve == "" {
+				curve = "equalPower"
+			}
+			return ms, curve, nil
+		},
+		SaveCrossfade: func(durationMS int, curve string) error {
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.PlaybackFadeDurationMS = durationMS
+				prefs.PlaybackFadeCurve = curve
+				return nil
+			})
+		},
+		SetCrossfade: func(enabled bool, durationMS int, curve string) {
+			if p != nil {
+				p.SetCrossfade(crossfadeSettings(enabled, durationMS, curve))
+			}
+		},
 		// 均衡器：偏好读写 + 实时应用到播放内核（player.SetEQ）。
 		LoadEQ: func() (appui.EQState, error) {
 			prefs, err := store.LoadPreferences(st)
@@ -2300,6 +2327,20 @@ func eqSettings(eq appui.EQState) player.EQSettings {
 		s.Gains[i] = eq.Gains[i]
 	}
 	return s
+}
+
+// crossfadeSettings 把界面的淡变参数（开关 / 毫秒 / 曲线名）映射成
+// player.CrossfadeSettings。曲线名 "linear" 为线性，其余按等功率。
+func crossfadeSettings(enabled bool, durationMS int, curve string) player.CrossfadeSettings {
+	c := player.FadeEqualPower
+	if curve == "linear" {
+		c = player.FadeLinear
+	}
+	return player.CrossfadeSettings{
+		Enabled:  enabled,
+		Duration: time.Duration(durationMS) * time.Millisecond,
+		Curve:    c,
+	}
 }
 
 // mapStatWindow 把 store 的统计窗口映射成界面 view model。

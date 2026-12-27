@@ -110,6 +110,10 @@ type Preferences struct {
 	// 播放行为：启动恢复上次播放（默认开）、切歌淡入淡出（默认关）。
 	PlaybackResume bool `json:"playback_resume"`
 	PlaybackFade   bool `json:"playback_fade,omitempty"`
+	// 淡变时长（毫秒）与曲线（"equalPower" 等功率 / "linear" 线性）。
+	// 缺键时按默认 2000ms、等功率处理（见 ui/shell.go 的初始化）。
+	PlaybackFadeDurationMS int    `json:"playback_fade_duration_ms,omitempty"`
+	PlaybackFadeCurve      string `json:"playback_fade_curve,omitempty"`
 	// 均衡器（EQ）：开关、临时旁路、前级 dB、10 段增益 dB 与当前预设名。
 	// EQGains 为空表示尚未设置过（UI 按平直处理）；老偏好文件缺键即走默认。
 	EQEnabled bool      `json:"eq_enabled,omitempty"`

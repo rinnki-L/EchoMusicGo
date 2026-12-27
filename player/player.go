@@ -121,14 +121,19 @@ type Player struct {
 	// 测试替换为 no-op 以避开声卡。
 	startPlayback func()
 
-	// fade 为切歌淡入淡出开关；fadeGen 让在途的音量渐变失效（改音量/再次切歌）。
-	fade    bool
-	fadeGen uint64
+	// fade 为切歌淡入淡出开关（等价 xfade.Enabled）；fadeGen 让在途的音量渐变
+	// 失效（改音量/再次切歌）。fadeDur/fadeCurve 是淡变时长与曲线（见
+	// transition.go）；xfade 保存完整设置以便切歌重应用。
+	fade      bool
+	fadeGen   uint64
+	fadeDur   time.Duration
+	fadeCurve FadeCurve
+	xfade     CrossfadeSettings
 }
 
 // New 返回一个未打开音源的 Player。
 func New() *Player {
-	p := &Player{volume: 1, speed: 1}
+	p := &Player{volume: 1, speed: 1, fadeDur: defaultFadeDuration, fadeCurve: FadeEqualPower}
 	p.startPlayback = p.Play
 	return p
 }
@@ -659,12 +664,14 @@ func (p *Player) Play() {
 	p.fadeGen++
 	gen := p.fadeGen
 	target := p.volume
+	dur := p.fadeDur
+	curve := p.fadeCurve
 	gd := p.gaind
 	p.mu.Unlock()
 	setEffectiveVolume(inner, gd, 0)
 	inner.Play()
 	p.setAwake(true)
-	go p.rampVolume(inner, gen, 0, target, 20, 15*time.Millisecond)
+	go p.rampFade(inner, gen, target, dur, curve, true)
 }
 
 func (p *Player) Pause() {
@@ -682,12 +689,17 @@ func (p *Player) Pause() {
 	}
 	p.fadeGen++
 	gen := p.fadeGen
-	from := p.volume
+	target := p.volume
+	dur := p.fadeDur
+	if dur > pauseFadeCap {
+		dur = pauseFadeCap
+	}
+	curve := p.fadeCurve
 	p.mu.Unlock()
 	// 用户已请求暂停：立刻释放防休眠（不必等淡出结束）。
 	p.setAwake(false)
 	go func() {
-		p.rampVolume(inner, gen, from, 0, 10, 12*time.Millisecond)
+		p.rampFade(inner, gen, target, dur, curve, false)
 		p.mu.Lock()
 		still := p.fadeGen == gen && p.inner == inner
 		p.mu.Unlock()
@@ -697,12 +709,31 @@ func (p *Player) Pause() {
 	}()
 }
 
-// rampVolume 把 inner 的音量从 from 渐变到 to；被 SetVolume/切歌/再次开关
-// 打断（fadeGen 变了）就停下。渐变也按原生/软件增益拆分施加，使 >100% 的
-// 淡入淡出在跨过 100% 时仍连续。
-func (p *Player) rampVolume(inner *mygoaudio.Player, gen uint64, from, to float64, steps int, step time.Duration) {
-	if steps <= 0 {
+// gainOf 读取当前音源的软件增益解码器（调用方需自行持锁或接受 nil）。
+// 这里独立成函数只是为了让 Play 在解锁前少写一行。
+func (p *Player) gainOf() *gainDecoder {
+	p.mu.Lock()
+	gd := p.gaind
+	p.mu.Unlock()
+	return gd
+}
+
+// rampFade 用给定曲线把 inner 的有效音量从 0 抬到 target（fadeIn）或从
+// target 压到 0（fadeOut），跨 dur。被 SetVolume/SetCrossfade/切歌/再次
+// 开关打断（fadeGen 变了）就停下。注意：读 gd 时持锁，sleep 不持锁。
+func (p *Player) rampFade(inner *mygoaudio.Player, gen uint64, target float64, dur time.Duration, curve FadeCurve, fadeIn bool) {
+	if dur <= 0 {
+		// 无时长：直接落到端点（fadeIn 到 target，fadeOut 到 0）。
+		if fadeIn {
+			setEffectiveVolume(inner, p.gainOf(), target)
+		} else {
+			setEffectiveVolume(inner, p.gainOf(), 0)
+		}
 		return
+	}
+	steps := int(dur / fadeTick)
+	if steps < 1 {
+		steps = 1
 	}
 	for i := 1; i <= steps; i++ {
 		p.mu.Lock()
@@ -712,8 +743,15 @@ func (p *Player) rampVolume(inner *mygoaudio.Player, gen uint64, from, to float6
 		if !ok {
 			return
 		}
-		setEffectiveVolume(inner, gd, from+(to-from)*float64(i)/float64(steps))
-		time.Sleep(step)
+		t := float64(i) / float64(steps)
+		var g float64
+		if fadeIn {
+			g = fadeGain(curve, t)
+		} else {
+			g = fadeOutGain(curve, t)
+		}
+		setEffectiveVolume(inner, gd, target*g)
+		time.Sleep(fadeTick)
 	}
 }
 
@@ -727,10 +765,12 @@ func setEffectiveVolume(inner *mygoaudio.Player, gd *gainDecoder, v float64) {
 	}
 }
 
-// SetFade 开关切歌淡入淡出；关闭时把音量恢复为当前设定值。
+// SetFade 开关切歌淡入淡出；关闭时把音量恢复为当前设定值。开关只影响
+// Enabled，保留已设置的时长/曲线。
 func (p *Player) SetFade(on bool) {
 	p.mu.Lock()
 	p.fade = on
+	p.xfade.Enabled = on
 	p.fadeGen++
 	inner := p.inner
 	vol := p.volume
@@ -739,6 +779,32 @@ func (p *Player) SetFade(on bool) {
 	if inner != nil {
 		setEffectiveVolume(inner, gd, vol)
 	}
+}
+
+// SetCrossfade 设置完整淡变参数（开关 / 时长 / 曲线）。设置记忆在 Player 上，
+// 下次 Play 起作用的淡入与 Pause 的淡出都采用它；关闭时把音量恢复为当前值。
+func (p *Player) SetCrossfade(s CrossfadeSettings) {
+	s = s.normalized()
+	p.mu.Lock()
+	p.xfade = s
+	p.fade = s.Enabled
+	p.fadeDur = s.Duration
+	p.fadeCurve = s.Curve
+	p.fadeGen++
+	inner := p.inner
+	vol := p.volume
+	gd := p.gaind
+	p.mu.Unlock()
+	if inner != nil {
+		setEffectiveVolume(inner, gd, vol)
+	}
+}
+
+// Crossfade 返回当前淡变设置。
+func (p *Player) Crossfade() CrossfadeSettings {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.xfade
 }
 
 func (p *Player) Stop() {
