@@ -113,6 +113,7 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			k.group(c, "关于", func() { s.aboutSection(c, k) })
 			// t6b：听歌偏好与数据备份追加在最后，避免推动既有区块改变点击坐标。
 			s.preferenceSection(c, k)
+			s.backupSection(c, k)
 		})
 	})
 }

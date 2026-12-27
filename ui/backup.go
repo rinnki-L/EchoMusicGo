@@ -1,0 +1,130 @@
+package ui
+
+// 设置与数据备份恢复 UI（t6b item5）。设置页「数据备份」分组。
+//
+// 导出/导入走系统文件对话框（goroutine 里阻塞，结果经 s.update 回主线程），
+// 默认不含账号凭证；可选口令加密。版本校验与失败回滚由服务层负责，这里只
+// 把失败原因（apierr 不含 URL/token）显示出来。
+
+import (
+	"os"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+func (s *Shell) backupSection(c *ui.Context, k *settingsKit) {
+	if s.deps.ExportBackup == nil && s.deps.ImportBackup == nil {
+		return
+	}
+	k.group(c, "数据备份", func() {
+		k.row(c, "备份口令", "留空=不加密；导入加密备份需输入相同口令", func() {
+			ui.TextInput(c, &s.backupPass).Label("备份口令").Placeholder("可选").Width(180)
+		})
+		if s.deps.ExportBackup != nil {
+			k.row(c, "导出备份", "偏好 + 搜索历史 + 播放现场（不含账号凭证）", func() {
+				if s.backupBusy {
+					ui.Text(c, "处理中…").TextColor(k.t.TextMuted).FontSize(13)
+					return
+				}
+				if pillButton(c, nil, "导出", k.t.SurfaceHover, k.t.Text).Clicked() {
+					s.exportBackup()
+				}
+			})
+		}
+		if s.deps.ImportBackup != nil {
+			k.row(c, "导入备份", "校验版本，写入失败自动回滚到导入前", func() {
+				if s.backupBusy {
+					ui.Text(c, "处理中…").TextColor(k.t.TextMuted).FontSize(13)
+					return
+				}
+				if dangerButton(c, "导入").Clicked() {
+					s.importBackup()
+				}
+			})
+		}
+	})
+}
+
+func (s *Shell) exportBackup() {
+	if s.backupBusy || s.deps.ExportBackup == nil {
+		return
+	}
+	s.backupBusy = true
+	s.notice = ""
+	pass := s.backupPass
+	export := s.deps.ExportBackup
+	go func() {
+		data, err := export(pass)
+		path := ""
+		if err == nil {
+			path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{
+				Title:       "导出备份",
+				DefaultPath: "echo-music-go-backup.json",
+				ButtonLabel: "导出",
+			})
+			if err == nil && path != "" {
+				if werr := os.WriteFile(path, data, 0o600); werr != nil {
+					err = werr
+				}
+			}
+		}
+		s.update(func() {
+			s.backupBusy = false
+			switch {
+			case err != nil:
+				s.notice = "导出备份失败：" + briefReason(err)
+			case path == "":
+				s.notice = "已取消导出备份"
+			default:
+				s.notice = "备份已导出：" + path
+			}
+			s.refresh()
+		})
+	}()
+}
+
+func (s *Shell) importBackup() {
+	if s.backupBusy || s.deps.ImportBackup == nil {
+		return
+	}
+	s.backupBusy = true
+	s.notice = ""
+	pass := s.backupPass
+	imp := s.deps.ImportBackup
+	go func() {
+		path, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Title:       "导入备份",
+			ButtonLabel: "导入",
+			Filters: []mygo.FileFilter{{
+				Name:       "备份文件",
+				Extensions: []string{"json"},
+				MIMETypes:  []string{"application/json"},
+			}},
+		})
+		cancelled := false
+		if err != nil {
+			// 打开对话框失败
+		} else if len(path) == 0 {
+			cancelled = true
+		} else {
+			var data []byte
+			data, err = os.ReadFile(path[0])
+			if err == nil {
+				err = imp(data, pass)
+			}
+		}
+		s.update(func() {
+			s.backupBusy = false
+			switch {
+			case cancelled:
+				s.notice = "已取消导入备份"
+			case err != nil:
+				s.notice = "导入备份失败：" + briefReason(err) + "（未改动现有数据）"
+			default:
+				s.notice = "备份已导入；偏好等设置下次启动完整生效"
+			}
+			s.refresh()
+		})
+	}()
+}
