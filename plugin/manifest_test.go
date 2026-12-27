@@ -216,6 +216,7 @@ func TestReadManifestRejectsUnknownFields(t *testing.T) {
 	dir := t.TempDir()
 	cases := []string{
 		`{"schema":1,"id":"com.example.hello","name":"x","version":"1.0.0","render":{"type":"qml"}}`,
+		`{"schema":1,"id":"com.example.hello","name":"x","version":"1.0.0","windows":[]}`,
 		`{"schema":1,"id":"com.example.hello","name":"x","version":"1.0.0"} {}`,
 	}
 	for i, body := range cases {
