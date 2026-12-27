@@ -87,6 +87,9 @@ func buildEndpoint(identity apiutil.Identity, q SearchQuery) (apiutil.Endpoint, 
 		params["privilegefilter"] = "0"
 		params["area_code"] = "1"
 		params["dopicfull"] = "1"
+		// search.rs:718：歌曲搜索带 tag=em，服务端才会在命中词上打 <em>…</em>
+		// 标记；缺此参数真实响应不带标记，search_text.go 的清洗/高亮区间不触发。
+		params["tag"] = "em"
 		path = "/v2/search/song"
 	case KindAlbum, KindAudiobook:
 		params["clientver"] = "201"

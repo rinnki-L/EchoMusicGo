@@ -59,6 +59,7 @@ func TestExecuteSongAssembly(t *testing.T) {
 		"privilegefilter": "0",
 		"area_code":       "1",
 		"dopicfull":       "1",
+		"tag":             "em", // search.rs:718：歌曲搜索带 tag=em 才会返回 <em> 命中标记
 	}
 	if len(ep.Params) != len(want) {
 		t.Fatalf("参数集合=%v", ep.Params)
@@ -81,7 +82,7 @@ func TestExecuteAllKindsAssembly(t *testing.T) {
 		extraKeys  map[string]string
 		absentKeys []string
 	}{
-		{KindSong, "/v2/search/song", map[string]string{"userid": "7", "dopicfull": "1"}, nil},
+		{KindSong, "/v2/search/song", map[string]string{"userid": "7", "dopicfull": "1", "tag": "em"}, nil},
 		{KindAlbum, "/v1/search/album", map[string]string{"category": "1", "sorttype": "0", "searchsong": "0"}, []string{"userid", "dopicfull"}},
 		{KindAuthor, "/v1/search/author", map[string]string{"albumhide": "0", "nocollect": "0"}, []string{"userid", "category"}},
 		{KindSpecial, "/v1/search/special", map[string]string{"albumhide": "0", "nocollect": "0"}, []string{"userid", "category"}},
