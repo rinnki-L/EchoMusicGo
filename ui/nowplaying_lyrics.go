@@ -45,9 +45,7 @@ func (s *Shell) npLyricsPane(c *ui.Context, pos time.Duration, accent ui.Color, 
 					s.openNpComments()
 				}
 				if iconButtonColor(c, iconMore, "更多", "更多", white.Alpha(0.7)).Clicked() {
-					bd := ui.Rect{}
 					s.openSongInfo(song)
-					_ = bd
 				}
 			})
 			if !s.npCalm {

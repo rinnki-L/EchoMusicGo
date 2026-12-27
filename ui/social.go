@@ -597,7 +597,7 @@ func (s *Shell) socialBlacklistList(c *ui.Context, t *ui.Theme) {
 			if strings.TrimSpace(name) == "" {
 				name = item.Key
 			}
-			row := ui.Row(c).FillWidth().Height(44).Padding(4, 10).Gap(12).AlignItems(ui.Center)
+			ui.Row(c).FillWidth().Height(44).Padding(4, 10).Gap(12).AlignItems(ui.Center)
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 				ui.Text(c, name).FontSize(13.5).SingleLine().MinWidth(0)
 				if item.CreatedAt != "" {
@@ -607,7 +607,6 @@ func (s *Shell) socialBlacklistList(c *ui.Context, t *ui.Theme) {
 			if pillButton(c, nil, "移出", t.SurfaceHover, t.Text).Clicked() {
 				s.removeBlacklistItem(item)
 			}
-			_ = row
 		}
 	})
 }
