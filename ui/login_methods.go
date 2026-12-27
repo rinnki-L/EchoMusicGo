@@ -64,11 +64,23 @@ type LoginMethodDeps struct {
 	SMSLogin      func(ctx context.Context, mobile, code string, userID *uint64) (*LoginSMSResult, error)
 }
 
+// LoginVerificationDeps 是 SSA 安全验证浮层的适配面。Info 拉验证配置；
+// Submit 提交短信/图形验证回执；Browser 启动本机回环验证页并等待结果
+// （open 负责用系统浏览器打开 URL）；OpenBrowser 是系统打开器。
+// 全部为 nil 时登录遇挑战只显示错误，不伪造验证成功。
+type LoginVerificationDeps struct {
+	Info        func(ctx context.Context, eventID string) (*domain.VerificationConfiguration, error)
+	Submit      func(ctx context.Context, eventID string, verifyType uint32, proof string) error
+	Browser     func(ctx context.Context, eventID, appID string, open func(string) error) error
+	OpenBrowser func(url string) error
+}
+
 // switchLoginMethod 切换登录方式并重新申请该方式的二维码。
 func (s *Shell) switchLoginMethod(m int) {
 	if m < methodKugou || m > methodSMS {
 		return
 	}
+	s.closeVerification()
 	s.stopLoginPoll()
 	s.stopSMSCountdown()
 	s.loginGen++ // 作废旧方式的在途结果

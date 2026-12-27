@@ -141,6 +141,10 @@ func (s *Shell) View(c *ui.Context) {
 	if s.loginOpen {
 		s.loginOverlay(c)
 	}
+	// SSA 安全验证浮层压在登录遮罩之上；验证期间吞掉登录页点击。
+	if s.verifyOpen {
+		s.loginVerifyOverlay(c)
+	}
 	// 歌单模态对话框（新建/重命名/删除/导入/排序）：无激活时为空操作。
 	s.playlistDialogs(c)
 	// 多选批量动作的二次确认/歌单选择弹窗。
