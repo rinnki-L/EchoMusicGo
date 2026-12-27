@@ -216,6 +216,14 @@ func newAppServices() (*appServices, func()) {
 	s.accountSecurity = services.NewAccountSecurity(st, client)
 	// t7-social：社交关系（关注/粉丝/好友/访客/黑名单/私信）。
 	s.social = services.NewSocial(st, client)
+	// 分享：生成深链/落地页/文案并复制到剪贴板；昵称取当前账号快照。
+	s.share = services.NewShare(shareClipboard{}, func() string {
+		creds, found, err := s.auth.Credentials()
+		if err != nil || !found {
+			return ""
+		}
+		return creds.Nickname
+	})
 	s.queue = s.playback.Queue()
 
 	// 听歌时长上报：逐秒采样播放位置，累计满 60 秒时按上游 ListeningReporter

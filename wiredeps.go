@@ -94,6 +94,8 @@ type appServices struct {
 	accountSecurity *services.AccountSecurityService
 	// t7-social：社交关系（关注/粉丝/好友/访客/黑名单/私信）
 	social *services.SocialService
+	// 分享编排（生成 app 深链 / web 落地页 / 分享文案并复制剪贴板；解析分享目标）。
+	share *services.ShareService
 	// t6a 资料与推荐
 	songFootprint    *services.SongFootprintService
 	freeListen       *services.FreeListenService
@@ -218,6 +220,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	audioMatch := s.audioMatch
 	auth, loginMethods, accountSecurity := s.auth, s.loginMethods, s.accountSecurity
 	social := s.social
+	shareSvc := s.share
 	toggleMini, toggleDesktopLyrics := h.toggleMini, h.toggleDesktopLyrics
 	showMain, quit := h.showMain, h.quit
 	sleepTimer := s.sleepTimer
@@ -1503,6 +1506,37 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		CopyText: func(text string) error {
 			return mygo.Clipboard.Write(transfer.TextData(text))
 		},
+		// 分享：生成文案并复制到剪贴板；解析剪贴板/文本里的分享目标。
+		ShareCopy: func(target appui.ShareTarget, title string) error {
+			if shareSvc == nil {
+				return nil
+			}
+			_, err := shareSvc.Copy(services.ShareTarget{
+				Type:  services.ShareResource(target.Kind),
+				ID:    target.ID,
+				Query: target.Query,
+			}, title)
+			return err
+		},
+		ParseShareTarget: func(text string) (appui.ShareTarget, bool) {
+			target, ok := services.ParseShareTarget(text)
+			if !ok || target == nil {
+				return appui.ShareTarget{}, false
+			}
+			return appui.ShareTarget{Kind: string(target.Type), ID: target.ID, Query: target.Query}, true
+		},
+		ReadClipboard: func() (string, error) {
+			data, err := mygo.Clipboard.Read(transfer.Text)
+			if err != nil {
+				return "", err
+			}
+			for _, item := range data.Items() {
+				if b, rerr := item.Read(transfer.Text); rerr == nil {
+					return string(b), nil
+				}
+			}
+			return "", nil
+		},
 		// 云盘读侧：列表（分页 + 配额）+ 云盘自己的取址播放 + 可选删除。
 		// 云盘取址走 user_cloud_url 的普通签名 GET，不经过 playback 三段链。
 		CloudList: func(ctx context.Context, page, pageSize uint32) (*appui.CloudPage, error) {
@@ -2291,4 +2325,11 @@ func boolDeref(v *bool) bool {
 		return false
 	}
 	return *v
+}
+
+// shareClipboard 把 services.ShareCopier 接口适配到 mygo 剪贴板（写文本）。
+type shareClipboard struct{}
+
+func (shareClipboard) WriteText(text string) error {
+	return mygo.Clipboard.Write(transfer.TextData(text))
 }

@@ -129,6 +129,14 @@ func (s *Shell) songInfoPage(c *ui.Context) {
 					s.loadComments(s.songInfoSongID)
 				}
 			}
+			if s.deps.ShareCopy != nil {
+				row := SearchRow{Song: s.nowPlaying}
+				if _, ok := songShareTarget(row); ok {
+					if iconButton(c, iconShare, "分享", "分享当前歌曲").Clicked() {
+						s.shareSongRow(row)
+					}
+				}
+			}
 		})
 
 		if s.songInfoState == stateLoading {

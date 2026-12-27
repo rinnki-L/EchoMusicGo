@@ -233,6 +233,11 @@ func (s *Shell) playlistDetailHeader(c *ui.Context, t *ui.Theme, row PlaylistRow
 			!s.selectionActiveFor(selectionScopePlaylist) {
 			s.playlistSortButton(c, t)
 		}
+		if s.deps.ShareCopy != nil && s.detailState == stateLoaded {
+			if pillButton(c, iconShare, "分享", t.SurfaceHover, t.Text).Clicked() {
+				s.sharePlaylistCurrent()
+			}
+		}
 		if s.canManagePlaylist() && !s.detailBusy {
 			if s.deps.UploadPlaylistCover != nil && s.deps.PickImageFile != nil {
 				if pillButton(c, nil, "更换封面", t.SurfaceHover, t.Text).Clicked() {

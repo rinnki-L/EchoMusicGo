@@ -53,6 +53,15 @@ type LoginDeps struct {
 	CurrentUser func() (nickname string, loggedIn bool)
 }
 
+// ShareTarget 是界面侧的一个分享目标（类型 + ID + 额外元数据）。真正的 app/web
+// 链接与分享文案由 services 分享服务生成（ui 不 import services），这里只承接。
+// Kind 取 song/album/artist/playlist/listen-together，与 services 分享类型同名。
+type ShareTarget struct {
+	Kind  string
+	ID    string
+	Query map[string]string
+}
+
 // PlaylistRow 是「我的歌单」的界面 view model，避免把 api DTO 泄漏进界面。
 // 调用方从 services.LibraryService.Playlists 的 UserPlaylist 映射。
 type PlaylistRow struct {
@@ -362,6 +371,13 @@ type ShellDeps struct {
 	ClearLyricChoice func(songID string) error
 	// CopyText 把文本写入系统剪贴板（接线层用 mygo.Clipboard）。nil 时复制提示失败。
 	CopyText func(text string) error
+	// ShareCopy 生成分享文案并复制到剪贴板（services 分享服务适配）。nil 时分享提示未接入。
+	ShareCopy func(target ShareTarget, title string) error
+	// ParseShareTarget 从文本/剪贴板内容解析分享目标（services 分享服务适配）。
+	// Role nil 时「打开分享」入口不可用。
+	ParseShareTarget func(text string) (ShareTarget, bool)
+	// ReadClipboard 读取系统剪贴板文本（接线层用 mygo.Clipboard）。nil 时无法从剪贴板打开分享。
+	ReadClipboard func() (string, error)
 	// LoadLyricSnap / SaveLyricSnap 读写「进度条歌词吸附」开关（默认开）。
 	LoadLyricSnap func() (bool, error)
 	SaveLyricSnap func(bool) error

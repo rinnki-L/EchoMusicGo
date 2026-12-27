@@ -34,6 +34,7 @@ func (s *Shell) commands() []commandItem {
 		{label: "我的歌单", hint: "自建与收藏", icon: iconLibrary, run: func() { s.navigate(pageLibrary) }},
 		{label: "歌单分类", hint: "按标签浏览", icon: iconTag, run: func() { s.navigate(pagePlaylistTags) }},
 		{label: "导入歌单", hint: "从分享链接导入", icon: iconImport, run: func() { s.navigate(pageImportPlaylist) }},
+		{label: "打开剪贴板分享", hint: "从剪贴板里的分享链接打开专辑/歌手", icon: iconShare, run: s.openShareFromClipboard},
 		{label: "最近播放", hint: "本机与云端历史", icon: iconRecent, run: func() { s.navigate(pageRecent) }},
 		{label: "云盘", hint: "音乐云盘", icon: iconCloud, run: func() { s.navigate(pageCloud) }},
 		{label: "任务中心", hint: "后台任务进度、重试与取消", icon: iconTasks, run: func() { s.navigate(pageTasks) }},
