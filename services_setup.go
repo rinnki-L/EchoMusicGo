@@ -93,6 +93,11 @@ func newAppServices() (*appServices, func()) {
 	s.cloudHistory = services.NewCloudHistory(st, client)
 	s.artistDirectory = services.NewArtistDirectory(st, client)
 	s.songInfo = services.NewSongInfo(st, client)
+	// t6a 资料与推荐：歌曲足迹 / 概念场景 / 收藏智能分类 / 有声书。
+	s.songFootprint = services.NewSongFootprint(st, client)
+	s.freeListen = services.NewFreeListen(st, client)
+	s.favoriteClassify = services.NewFavoriteClassify(st, client)
+	s.audiobook = services.NewAudiobook(st, client)
 	// 方向 B：账号安全与资料管理（设备列表/踢线/资料编辑/头像）。
 	s.accountSecurity = services.NewAccountSecurity(st, client)
 	s.queue = s.playback.Queue()

@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -60,6 +62,11 @@ type appServices struct {
 	auth            *services.AuthService
 	loginMethods    *services.LoginMethodsService
 	accountSecurity *services.AccountSecurityService
+	// t6a 资料与推荐
+	songFootprint    *services.SongFootprintService
+	freeListen       *services.FreeListenService
+	favoriteClassify *services.FavoriteClassifyService
+	audiobook        *services.AudiobookService
 }
 
 // shellHandlers 是 ShellDeps 里跨窗口/进程的回调，由 main() 的窗口装配提供。
@@ -629,6 +636,31 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return out, nil
 		},
+		// item5：音乐指数 + 趋势（song_exponent + song_exponent_trend，近 90 天）。
+		SongExponent: func(ctx context.Context, mixSongID uint64) (*appui.SongExponentView, error) {
+			exp, err := s.songFootprint.Exponent(ctx, mixSongID)
+			if err != nil {
+				return nil, err
+			}
+			view := &appui.SongExponentView{Days: 90}
+			if exp != nil {
+				view.ID = exp.ID
+				view.IndexText = rawText(exp.Index)
+				view.IndexChange = exp.IndexChange
+				view.Rank = exp.Rank
+				view.RankChange = rawText(exp.RankChange)
+				view.Listeners = exp.Listeners
+			}
+			if trend, terr := s.songFootprint.ExponentTrend(ctx, mixSongID, 90); terr == nil && trend != nil {
+				for _, p := range trend.Points {
+					view.Points = append(view.Points, appui.SongExponentPoint{
+						Label: time.Unix(p.Timestamp, 0).Format("01-02"),
+						Value: p.Index,
+					})
+				}
+			}
+			return view, nil
+		},
 		// ---- B4：评论读一页 + 发 / 回复 / 删除 ----
 		Comments: func(ctx context.Context, resource, id string, page, pageSize uint32) ([]appui.CommentRow, string, uint64, error) {
 			entries, resID, total, err := commentWrite.Comments(ctx, commentResource(resource), id, page, pageSize)
@@ -1132,4 +1164,16 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		},
 		Update: updater,
 	}
+}
+
+// rawText 把 JSON 原始值转成展示文本：字符串去引号，数字/布尔原样，缺失给空串。
+func rawText(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	s := strings.TrimSpace(string(raw))
+	if s == "null" {
+		return ""
+	}
+	return strings.Trim(s, `"`)
 }

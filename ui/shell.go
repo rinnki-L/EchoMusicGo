@@ -446,6 +446,17 @@ type ShellDeps struct {
 	// FetchCover 可选：测试注入假下载器；nil 用 HTTP 下载并缩放到 256px。
 	FetchCover func(ctx context.Context, url string) ([]byte, error)
 
+	// --- t6a 资料与推荐 UI（歌曲听歌足迹 / 歌手资料增强 / 评论排行 / 概念场景 /
+	// 收藏智能分类 / 有声书）。全部 nil 时对应区块显示「未接入」。---
+	SongExponent         func(ctx context.Context, mixSongID uint64) (*SongExponentView, error)
+	ArtistProfileExtra   func(ctx context.Context, artistID uint64) (*ArtistProfileExtra, error)
+	ArtistHotwordSongs   func(ctx context.Context, artistID uint64, word string) ([]domain.SearchSong, error)
+	CommentsRank         func(ctx context.Context, id, hash string, page, pageSize uint32, newest bool) ([]CommentRow, uint64, error)
+	FreeListenScenes     func(ctx context.Context) ([]FreeListenScene, error)
+	FreeListenSceneSongs func(ctx context.Context, tagID int64) ([]domain.SearchSong, error)
+	FavoriteClassify     func(ctx context.Context) (*FavoriteClassifyView, error)
+	AlbumAudios          func(ctx context.Context, albumID uint64) (*AlbumExtraView, error)
+
 	// Update 把状态变更送回 UI 线程（真实窗口传 win.Update）。
 	// nil 时直接执行，供无窗口 Tester 使用。
 	Update func(func())
@@ -569,6 +580,9 @@ type Shell struct {
 	shellPlayerBar
 
 	shellLogin
+
+	// t6a：资料与推荐线的 UI 状态（定义见 extra_state.go）。
+	shellExtra
 }
 
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。
