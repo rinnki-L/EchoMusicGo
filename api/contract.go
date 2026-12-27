@@ -212,6 +212,10 @@ const (
 	OpListenTogetherRoom  Operation = "listen_together_room"
 	OpListenTogetherMusic Operation = "listen_together_music"
 	OpListenTogetherChat  Operation = "listen_together_chat"
+
+	// 听歌识曲（P3）：原始 8kHz 单声道 PCM 指纹上传，网关 octet-stream 传输。
+	// 上游 module/audio_match.rs；逐字对齐其输入校验与结果打分。
+	OpAudioMatch Operation = "audio_match"
 )
 
 // Client 是端点 Execute 依赖的最小传输接口。

@@ -182,6 +182,8 @@ func newAppServices() (*appServices, func()) {
 	// 扩展 P3：一起听（房间/队列同步/聊天/断线重连）。
 	s.listenTogether = services.NewListenTogether(st, client)
 	s.ltPoller = newListenTogetherPoller(s.listenTogether)
+	// t7 听歌识曲（audio_match + 系统音频采集 / 音频文件识别）。
+	s.audioMatch = services.NewAudioMatch(st, client)
 	// 方向 B：账号安全与资料管理（设备列表/踢线/资料编辑/头像）。
 	s.accountSecurity = services.NewAccountSecurity(st, client)
 	// t7-social：社交关系（关注/粉丝/好友/访客/黑名单/私信）。

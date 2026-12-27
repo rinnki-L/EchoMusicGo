@@ -32,6 +32,7 @@ var cloudySmokePages = []struct {
 	{"songinfo", pageSongInfo},
 	{"playlist-tags", pagePlaylistTags},
 	{"import", pageImportPlaylist},
+	{"audio-match", pageAudioMatch},
 	{"home", pageHome},
 	{"daily", pageDaily},
 	{"charts", pageCharts},

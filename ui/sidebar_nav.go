@@ -32,6 +32,7 @@ func (s *Shell) sidebarTopItems(c *ui.Context, t *ui.Theme) {
 		{pageListenRank, "听歌排行"},
 		{pagePlugins, "插件"},
 		{pageListenTogether, "一起听"},
+		{pageAudioMatch, "听歌识曲"},
 	}
 	for _, item := range items {
 		entry := item

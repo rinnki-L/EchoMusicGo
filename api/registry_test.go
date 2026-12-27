@@ -173,6 +173,9 @@ import (
 	_ "probe/api/listen_together_chat"
 	_ "probe/api/listen_together_music"
 	_ "probe/api/listen_together_room"
+
+	// t7 听歌识曲：原始 PCM 指纹上传
+	_ "probe/api/audio_match"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -268,6 +271,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpUserFollowAdd, api.OpUserFollowDel, api.OpUserFollowMessage,
 		api.OpUserFollowChat, api.OpUserFans, api.OpUserFriends,
 		api.OpUserVisitors, api.OpBlacklist, api.OpBlacklistList,
+		api.OpAudioMatch,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)
