@@ -61,6 +61,7 @@ import (
 	_ "probe/api/user_cloud"
 	_ "probe/api/user_cloud_del"
 	_ "probe/api/user_cloud_url"
+	_ "probe/api/user_cloud_upload"
 
 	// 方向 B（账号安全与资料管理）
 	_ "probe/api/login_device"
@@ -209,7 +210,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpPlaylistTracksAdd, api.OpPlaylistTracksDel, api.OpPlaylistTracksSort,
 		api.OpUserHistory,
 		api.OpUserPreference, api.OpUserPreferenceUpdate,
-		api.OpUserCloud, api.OpUserCloudURL, api.OpUserCloudDel,
+		api.OpUserCloud, api.OpUserCloudURL, api.OpUserCloudDel, api.OpUserCloudUpload,
 		api.OpLoginDevice, api.OpLoginDeviceKick, api.OpUserUpdate,
 		api.OpUserAvatarUpload, api.OpUserUpdateAvatar,
 		api.OpUserBatchUnionVipinfo, api.OpUserPurchasedSongs, api.OpUserPurchasedAlbums,

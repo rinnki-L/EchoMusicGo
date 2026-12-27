@@ -118,6 +118,8 @@ const (
 	OpUserCloud    Operation = "user_cloud"
 	OpUserCloudURL Operation = "user_cloud_url"
 	OpUserCloudDel Operation = "user_cloud_del"
+	// 云盘上传（t6b）：五阶段协议；BSS 直传不可用时校验后返回 unsupported。
+	OpUserCloudUpload Operation = "user_cloud_upload"
 
 	// 方向 B（账号安全与资料管理）：登录设备列表/踢线 + 资料编辑/头像上传与更新。
 	OpLoginDevice      Operation = "login_device"
