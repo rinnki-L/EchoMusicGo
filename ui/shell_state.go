@@ -302,6 +302,8 @@ type shellStats struct {
 	statsGen   uint64
 	// statsTab 是窗口页签：0 = 本周，1 = 全部。
 	statsTab int
+	// statsBusy 表示正在生成/保存分享图片，避免重复点导出。
+	statsBusy bool
 }
 
 // shellFavorites 收纳 Shell 中「我喜爱的音乐」领域的字段（匿名嵌入，s.field 访问不变）。
@@ -570,6 +572,16 @@ type shellSettings struct {
 	accentOpen  bool
 	accentDraft ui.Color
 	accentDirty bool
+	// 主题中心：自定义背景路径与解码后的位图；加载失败只影响背景本身。
+	themeBgPath       string
+	themeBg           *ui.Bitmap
+	themeBgLoadedPath string
+	themeBgLoading    bool
+	themeBgErr        string
+	themeBgGen        uint64
+	// 界面语言 zh/en（空串按 zh）；languagePick 是设置页分段下标。
+	language     string
+	languagePick int
 	// glassOff 关闭液态玻璃（Cloudy 的 settings.opaque），面板改用实色。
 	glassOff bool
 	// glassOpacity 是液态玻璃透明度 0..100（0=实色，越大越透）。

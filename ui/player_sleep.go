@@ -27,7 +27,7 @@ func (s *Shell) sleepTimerState() (remaining time.Duration, active, pending bool
 
 // playerMoreSleep 画「定时关闭」区块。
 func (s *Shell) playerMoreSleep(c *ui.Context, ink paneInk) {
-	menuSectionTitle(c, "定时关闭", ink)
+	menuSectionTitle(c, s.tr("定时关闭"), ink)
 	if s.deps.SleepTimerStart == nil || s.deps.SleepTimerState == nil {
 		ui.Text(c, "未接入睡眠定时服务").FontSize(12).TextColor(ink.muted)
 		return

@@ -305,7 +305,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 				// Cloudy 的全局搜索在侧栏顶部；提交后切到搜索页，沿用原来的
 				// 搜索/历史/联想逻辑。提交后侧栏会出现动态「搜索结果」项。
 				field := ui.SearchField(c.Key("sidebarSearch"), &s.query).
-					Label("全局搜索").Placeholder("搜索歌曲").Grow(1)
+					Label(s.tr("全局搜索")).Placeholder(s.tr("搜索歌曲")).Grow(1)
 				if s.focusSidebarSearch {
 					field = field.AutoFocus()
 					s.focusSidebarSearch = false

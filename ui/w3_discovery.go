@@ -123,7 +123,7 @@ func (s *Shell) freeListenPage(c *ui.Context) {
 		})
 		if s.freeListenState == stateLoaded && len(s.freeListenRows) > 0 {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-				if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
+				if pillButton(c, iconPlay, s.tr("播放全部"), t.Accent, t.AccentText).Clicked() {
 					s.playRows(s.freeListenRows, 0)
 				}
 				if pillButton(c, iconModeShuffle, "随机播放", t.SurfaceHover, t.Text).Clicked() {

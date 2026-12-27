@@ -123,7 +123,7 @@ func (s *Shell) dailyPage(c *ui.Context) {
 					ui.Text(c, fmt.Sprintf("%d 首 · 根据你的音乐口味生成，每天更新", len(s.daily))).
 						FontSize(13).TextColor(t.TextMuted)
 					ui.Row(c).Gap(10).Margin(8, 0, 0, 0).Children(func() {
-						if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
+						if pillButton(c, iconPlay, s.tr("播放全部"), t.Accent, t.AccentText).Clicked() {
 							s.playRows(s.daily, 0)
 						}
 						if pillButton(c, iconModeShuffle, "随机播放", t.SurfaceHover, t.Text).Clicked() {

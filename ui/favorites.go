@@ -223,7 +223,7 @@ func (s *Shell) favoritesPage(c *ui.Context) {
 			if s.favTab == 0 {
 				loaded := s.favState == stateLoaded && len(s.favTracks) > 0
 				if loaded {
-					if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
+					if pillButton(c, iconPlay, s.tr("播放全部"), t.Accent, t.AccentText).Clicked() {
 						s.playRows(s.favTracks, 0)
 					}
 					if !s.selectionActiveFor(selectionScopeFavorites) {

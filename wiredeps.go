@@ -1737,6 +1737,11 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		CopyText: func(text string) error {
 			return mygo.Clipboard.Write(transfer.TextData(text))
 		},
+		CopyImage: func(png []byte) error {
+			return mygo.Clipboard.Write(transfer.New(transfer.NewItem(
+				transfer.Bytes(transfer.PNG, png),
+			)))
+		},
 		// 分享：生成文案并复制到剪贴板；解析剪贴板/文本里的分享目标。
 		ShareCopy: func(target appui.ShareTarget, title string) error {
 			if shareSvc == nil {
@@ -1991,6 +1996,26 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		SaveAppearance: func(theme, accent string) error {
 			return st.UpdatePreferences(func(prefs *store.Preferences) error {
 				prefs.Theme, prefs.ThemeAccent = theme, accent
+				return nil
+			})
+		},
+		LoadThemeBackground: func() (string, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.ThemeBackground, err
+		},
+		SaveThemeBackground: func(path string) error {
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.ThemeBackground = path
+				return nil
+			})
+		},
+		LoadLanguage: func() (string, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.Language, err
+		},
+		SaveLanguage: func(lang string) error {
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.Language = lang
 				return nil
 			})
 		},

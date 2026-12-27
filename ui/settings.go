@@ -83,7 +83,7 @@ func (s *Shell) chooseQuality(q string) {
 
 func (s *Shell) settingsPage(c *ui.Context) {
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		cloudyHeadingActions(c, "设置", "音质、音量、歌词与外观")
+		cloudyHeadingActions(c, s.tr("设置"), s.tr("音质、音量、歌词与外观"))
 		pageScroll(c, 4, func() {
 			k := s.settingsKit(c)
 			// 外观 → 播放 → 歌词 → 窗口 → 关于，按 Cloudy 设置分类排列。

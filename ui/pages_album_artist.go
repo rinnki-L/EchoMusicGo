@@ -402,7 +402,7 @@ func (s *Shell) albumPage(c *ui.Context) {
 				})
 			}
 			if s.albumSongs.state == stateLoaded {
-				if pillButton(c, iconPlay, "播放全部", t.Accent, t.AccentText).Clicked() {
+				if pillButton(c, iconPlay, s.tr("播放全部"), t.Accent, t.AccentText).Clicked() {
 					s.playRows(s.albumSongs.rows, 0)
 				}
 			}

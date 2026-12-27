@@ -432,6 +432,9 @@ type ShellDeps struct {
 	ClearLyricChoice func(songID string) error
 	// CopyText 把文本写入系统剪贴板（接线层用 mygo.Clipboard）。nil 时复制提示失败。
 	CopyText func(text string) error
+	// CopyImage 把 PNG 图片写入系统剪贴板（接线层用 mygo.Clipboard）。
+	// nil 时「复制图片」提示未接入，但不影响保存 PNG / 复制文本。
+	CopyImage func(png []byte) error
 	// ShareCopy 生成分享文案并复制到剪贴板（services 分享服务适配）。nil 时分享提示未接入。
 	ShareCopy func(target ShareTarget, title string) error
 	// ParseShareTarget 从文本/剪贴板内容解析分享目标（services 分享服务适配）。
@@ -574,6 +577,16 @@ type ShellDeps struct {
 	// #rrggbb。nil 时外观选择只在本次运行生效。
 	LoadAppearance func() (theme, accent string, err error)
 	SaveAppearance func(theme, accent string) error
+
+	// LoadThemeBackground / SaveThemeBackground 读写主题中心的自定义背景
+	// 图片路径（绝对路径；空串=无背景）。nil 时背景只在本次运行生效。
+	LoadThemeBackground func() (string, error)
+	SaveThemeBackground func(path string) error
+
+	// LoadLanguage / SaveLanguage 读写界面语言（zh/en）。nil 时只影响
+	// 本次运行，未覆盖文案回退中文。
+	LoadLanguage func() (string, error)
+	SaveLanguage func(lang string) error
 
 	// LoadNpScene / SaveNpScene 读写 Now Playing 背景场景下标（含律动风格/火花）；
 	// nil 时不持久化。
@@ -1073,6 +1086,22 @@ func NewShell(deps ShellDeps) *Shell {
 		}
 	}
 	s.themePick = s.themeMode
+	s.language = normalizeLanguage("")
+	if deps.LoadLanguage != nil {
+		if lang, err := deps.LoadLanguage(); err == nil {
+			s.language = normalizeLanguage(lang)
+		} else {
+			log.Printf("ui: 读取语言偏好失败: %v", err)
+		}
+	}
+	s.languagePick = languageIndex(s.language)
+	if deps.LoadThemeBackground != nil {
+		if path, err := deps.LoadThemeBackground(); err == nil {
+			s.themeBgPath = strings.TrimSpace(path)
+		} else {
+			log.Printf("ui: 读取自定义背景偏好失败: %v", err)
+		}
+	}
 	if deps.LoadSidebarWidth != nil {
 		if w, err := deps.LoadSidebarWidth(); err == nil {
 			s.sidebarWidth = clampSidebarWidth(float32(w))

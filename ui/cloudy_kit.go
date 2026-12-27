@@ -238,11 +238,18 @@ func playPause(c *ui.Context, b ui.Element, playing bool, size float32) {
 }
 
 // accentPlayButton is a round accent play/pause button, as the player bar's.
-func accentPlayButton(c *ui.Context, playing bool, buttonSize float32) ui.Element {
+func accentPlayButton(c *ui.Context, playing bool, buttonSize float32, lang string) ui.Element {
 	t := c.Theme()
 	label := "播放"
 	if playing {
 		label = "暂停"
+	}
+	if normalizeLanguage(lang) == langEnglish {
+		if playing {
+			label = "Pause"
+		} else {
+			label = "Play"
+		}
 	}
 	b := ui.ButtonBase(c).Width(buttonSize).Height(buttonSize).Center().Radius(999).
 		Padding(0).Background(t.Accent).Label(label)
