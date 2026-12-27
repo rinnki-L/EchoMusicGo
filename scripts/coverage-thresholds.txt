@@ -6,6 +6,11 @@ probe/api 74.0
 probe/api/ai_free_scene 71.4
 probe/api/ai_free_scene_recommend 80.0
 probe/api/aifree 73.3
+probe/api/detail 85.7
+probe/api/play_page_related 81.8
+probe/api/song_exponent 42.1
+probe/api/song_exponent_rank 74.1
+probe/api/song_exponent_trend 78.4
 probe/api/ai_recommend_song 69.3
 probe/api/album_audios 81.7
 probe/api/album_detail 71.3

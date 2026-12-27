@@ -99,12 +99,16 @@ import (
 	_ "probe/api/everyday_style_recommend"
 	_ "probe/api/favorite_count"
 	_ "probe/api/longaudio_album_detail"
+	_ "probe/api/play_page_related"
 	_ "probe/api/rank_list"
 	_ "probe/api/rank_top"
 	_ "probe/api/search_default"
 	_ "probe/api/search_hot"
 	_ "probe/api/search_lyric"
 	_ "probe/api/search_suggest"
+	_ "probe/api/song_exponent"
+	_ "probe/api/song_exponent_rank"
+	_ "probe/api/song_exponent_trend"
 	_ "probe/api/song_ranking"
 	_ "probe/api/top_ip"
 	_ "probe/api/top_playlist"
@@ -167,6 +171,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpSearchDefault, api.OpAlbumDetail, api.OpArtistDetail,
 		api.OpAlbumAudios, api.OpLongaudioAlbumDetail,
 		api.OpAIFreeScene, api.OpAIFreeSceneRecommend,
+		api.OpSongExponent, api.OpSongExponentRank, api.OpSongExponentTrend, api.OpPlayPageRelated,
 		api.OpRankTop, api.OpRankList, api.OpTopIp, api.OpTopPlaylist,
 		api.OpEverydayRecommend, api.OpEverydayStyleRecommend,
 		api.OpEverydayHistory, api.OpEverydayMore,

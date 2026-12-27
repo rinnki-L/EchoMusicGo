@@ -81,6 +81,11 @@ const (
 	OpSearchLyric          Operation = "search_lyric"
 	OpKrmAudio             Operation = "krm_audio"
 	OpSongRanking          Operation = "song_ranking"
+	// 听歌足迹（歌曲资料页）：音乐指数、上榜记录、指数趋势、播放页「与我有关」。
+	OpSongExponent      Operation = "song_exponent"
+	OpSongExponentRank  Operation = "song_exponent_rank"
+	OpSongExponentTrend Operation = "song_exponent_trend"
+	OpPlayPageRelated   Operation = "play_page_related"
 
 	// S0 先行：设备注册（原 P2，但他是所有真机请求的前置，提到 L0 之后）。
 	OpRegisterDev Operation = "register_dev"
