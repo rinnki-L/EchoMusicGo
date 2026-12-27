@@ -116,6 +116,17 @@ func compareSemVersion(a, b semVersion) int {
 	return 0
 }
 
+// CompareVersions 比较两个插件版本号（只看数字核心，忽略 -beta/+build）。
+// ok=false 表示任一侧无法解析。
+func CompareVersions(a, b string) (cmp int, ok bool) {
+	va, oka := parseVersionParts(a)
+	vb, okb := parseVersionParts(b)
+	if !oka || !okb {
+		return 0, false
+	}
+	return compareSemVersion(va, vb), true
+}
+
 // String 返回规范化后的约束文本。
 func (r VersionRange) String() string { return r.raw }
 

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -390,6 +391,104 @@ func (m *Manager) InstallDir(srcDir string) (Entry, error) {
 		return Entry{}, err
 	}
 	return cloneEntry(e), nil
+}
+
+// UpdateDir 从本地目录更新已安装插件：与 InstallDir 相同的清单校验、依赖
+// 预检、暂存副本校验，成功后原子替换插件目录，保留启停/授权/设置状态。
+// 版本不强制递增（市场层负责判断是否有更新，本地导入允许手动升降级）。
+func (m *Manager) UpdateDir(srcDir string) (Entry, error) {
+	srcDir = filepath.Clean(srcDir)
+	info, err := os.Stat(srcDir)
+	if err != nil {
+		return Entry{}, fmt.Errorf("plugin: 无法访问安装目录: %w", err)
+	}
+	if !info.IsDir() {
+		return Entry{}, errors.New("plugin: 安装源不是目录")
+	}
+	manifest, err := readManifest(srcDir)
+	if err != nil {
+		return Entry{}, err
+	}
+	if !manifest.SupportsCurrentPlatform() {
+		return Entry{}, fmt.Errorf("plugin: 插件 %s 仅支持 %s，当前平台为 %s",
+			manifest.ID, manifest.PlatformLabel(), CurrentPlatform())
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	existing, ok := m.entries[manifest.ID]
+	if !ok {
+		return Entry{}, ErrNotFound
+	}
+	if err := m.checkInstallDependenciesLocked(manifest); err != nil {
+		return Entry{}, err
+	}
+	dest := filepath.Join(m.root, manifest.ID)
+	if !isSubdir(m.root, dest) {
+		return Entry{}, errors.New("plugin: 更新目标目录越界")
+	}
+	staging, err := os.MkdirTemp(m.root, stagingPrefix+manifest.ID+"-")
+	if err != nil {
+		return Entry{}, fmt.Errorf("plugin: 创建更新暂存目录失败: %w", err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = os.RemoveAll(staging)
+		}
+	}()
+	sourceDigest, err := hashPluginTree(srcDir)
+	if err != nil {
+		return Entry{}, fmt.Errorf("plugin: 校验更新源失败: %w", err)
+	}
+	if err := copyPluginTree(srcDir, staging); err != nil {
+		return Entry{}, err
+	}
+	if _, err := verifyStagedPluginTree(staging, sourceDigest, manifest); err != nil {
+		return Entry{}, err
+	}
+	backup := filepath.Join(m.root, ".update-"+manifest.ID+"-"+strconv.FormatInt(time.Now().UnixNano(), 36))
+	if err := os.Rename(dest, backup); err != nil {
+		return Entry{}, fmt.Errorf("plugin: 备份旧插件目录失败: %w", err)
+	}
+	if err := os.Rename(staging, dest); err != nil {
+		_ = os.Rename(backup, dest)
+		return Entry{}, fmt.Errorf("plugin: 发布更新目录失败: %w", err)
+	}
+	// 保留状态；只保留新清单仍声明的授权/设置。
+	declaredPerms := map[string]bool{}
+	for _, p := range manifest.Permissions {
+		declaredPerms[p] = true
+	}
+	for p := range existing.Granted {
+		if !declaredPerms[p] {
+			delete(existing.Granted, p)
+		}
+	}
+	declaredSettings := map[string]bool{}
+	for _, s := range manifest.Settings {
+		declaredSettings[s.ID] = true
+	}
+	for id := range existing.Settings {
+		if !declaredSettings[id] {
+			delete(existing.Settings, id)
+		}
+	}
+	existing.Manifest = manifest
+	existing.Dir = dest
+	if !manifest.SupportsCurrentPlatform() || (existing.Enabled && len(existing.MissingPermissions()) > 0) {
+		existing.Enabled = false
+	}
+	m.normalizeEnabledLocked()
+	if err := m.persistLocked(); err != nil {
+		// 状态写失败：回滚目录（旧目录仍在 backup），内存状态回到旧清单。
+		_ = os.RemoveAll(dest)
+		_ = os.Rename(backup, dest)
+		return Entry{}, err
+	}
+	committed = true
+	_ = os.RemoveAll(backup)
+	return cloneEntry(existing), nil
 }
 
 // Uninstall 卸载插件：删除其目录、清理插件私有数据并清除状态。若仍有已启用

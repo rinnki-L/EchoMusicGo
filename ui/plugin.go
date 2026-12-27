@@ -25,6 +25,29 @@ type PluginDeps struct {
 	SettingsSections func() []PluginSettingsSection
 	PlaybarWidgets   func() []PluginPlaybarWidget
 	DevDir           func() string
+	// MarketList 拉取官方插件市场（EchoMusicNextPlugins 索引 + 热度统计）。
+	// MarketInstall 下载并安装/更新一个市场插件；两者为 nil 时「市场」页签
+	// 显示未接入。
+	MarketList    func(ctx context.Context) ([]PluginMarketRow, error)
+	MarketInstall func(ctx context.Context, id string) error
+}
+
+// PluginMarketRow 是插件市场的一条界面视图。Installable=false 时 Reason
+// 说明为何不能在本应用安装（例如 EchoMusicNext QML 插件格式不兼容）。
+type PluginMarketRow struct {
+	ID               string
+	Name             string
+	Version          string
+	Author           string
+	Description      string
+	Homepage         string
+	Tags             []string
+	Score            int64
+	Installed        bool
+	InstalledVersion string
+	UpdateAvailable  bool
+	Installable      bool
+	Reason           string
 }
 
 // PluginPermission 是权限的界面副本。
@@ -126,6 +149,14 @@ type shellPlugins struct {
 	pluginWidgets   []PluginPlaybarWidget
 	pluginPageView  *PluginPage
 	pluginPageName  string
+
+	// 插件市场页签：0=已安装 1=市场。网络拉取异步，状态与已安装列表分离。
+	pluginTab          int
+	pluginMarketState  searchState
+	pluginMarketErr    string
+	pluginMarketRows   []PluginMarketRow
+	pluginMarketBusyID string
+	pluginMarketLoaded bool
 }
 
 // ensurePluginContribs 只在首帧加载一次扩展点（本地内存读，快）。
@@ -183,6 +214,75 @@ func (s *Shell) reloadPlugins() {
 		s.pluginState = stateLoaded
 	}
 	s.refreshPluginContribs()
+}
+
+// ---------------- 市场 ----------------
+
+// ensurePluginMarket 首次切到市场页签时异步拉取官方索引与热度。
+func (s *Shell) ensurePluginMarket() {
+	if s.pluginMarketLoaded || s.pluginMarketState == stateLoading {
+		return
+	}
+	if s.deps.Plugin.MarketList == nil {
+		s.pluginMarketState = stateUnavailable
+		s.pluginMarketErr = "未接入插件市场"
+		return
+	}
+	s.pluginMarketState = stateLoading
+	s.pluginMarketErr = ""
+	s.refresh()
+	load := s.deps.Plugin.MarketList
+	go func() {
+		rows, err := load(context.Background())
+		s.update(func() {
+			s.pluginMarketLoaded = true
+			if err != nil {
+				s.pluginMarketState = stateError
+				s.pluginMarketErr = s.briefReason(err)
+				s.refresh()
+				return
+			}
+			s.pluginMarketRows = rows
+			if len(rows) == 0 {
+				s.pluginMarketState = stateEmpty
+			} else {
+				s.pluginMarketState = stateLoaded
+			}
+			s.refresh()
+		})
+	}()
+}
+
+// reloadPluginMarket 强制重新拉取（安装/更新后刷新已安装标记与版本）。
+func (s *Shell) reloadPluginMarket() {
+	s.pluginMarketLoaded = false
+	s.pluginMarketState = stateIdle
+	s.ensurePluginMarket()
+}
+
+// installPluginMarket 安装/更新市场插件；成功后刷新本地列表与市场状态。
+func (s *Shell) installPluginMarket(row PluginMarketRow) {
+	if s.pluginMarketBusyID != "" || !row.Installable || s.deps.Plugin.MarketInstall == nil {
+		return
+	}
+	s.pluginMarketBusyID = row.ID
+	install := s.deps.Plugin.MarketInstall
+	go func() {
+		err := install(context.Background(), row.ID)
+		s.update(func() {
+			s.pluginMarketBusyID = ""
+			if err != nil {
+				s.notice = "安装失败：" + pluginReason(err)
+			} else if row.Installed {
+				s.notice = "已更新插件 " + row.Name
+			} else {
+				s.notice = "已安装插件 " + row.Name + "，请授权后启用"
+			}
+			s.reloadPlugins()
+			s.reloadPluginMarket()
+			s.refresh()
+		})
+	}()
 }
 
 // ---------------- 生命周期动作 ----------------
@@ -362,11 +462,44 @@ func (s *Shell) pluginsPage(c *ui.Context) {
 		pageHeader(c, "插件", "声明式扩展：页面、设置与播放栏", func() {
 			if s.deps.Plugin.List != nil {
 				if iconButton(c, iconRefresh, "刷新", "刷新插件列表").Clicked() {
-					s.reloadPlugins()
+					if s.pluginTab == 1 {
+						s.reloadPluginMarket()
+					} else {
+						s.reloadPlugins()
+					}
+				}
+			}
+		})
+		ui.Row(c).Gap(8).Children(func() {
+			for i, label := range []string{"已安装", "市场"} {
+				i, label := i, label
+				b := ui.ButtonBase(c).Height(32).PaddingX(14).Radius(16).Label(label)
+				if i == s.pluginTab {
+					b = b.Background(t.Accent)
+				} else if b.Hovered() {
+					b = b.Background(t.SurfaceHover)
+				}
+				b.Children(func() {
+					col := t.TextMuted
+					if i == s.pluginTab {
+						col = ui.Hex("#ffffff")
+					}
+					ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(col)
+				})
+				if b.Clicked() {
+					s.pluginTab = i
+					if i == 1 {
+						s.ensurePluginMarket()
+					}
+					s.refresh()
 				}
 			}
 		})
 		pageScroll(c, 12, func() {
+			if s.pluginTab == 1 {
+				s.pluginMarketBody(c, t)
+				return
+			}
 			s.pluginInstallRow(c, t)
 			s.pluginBody(c, t)
 		})
@@ -390,6 +523,88 @@ func (s *Shell) pluginBody(c *ui.Context, t *ui.Theme) {
 	for i := range s.pluginRows {
 		s.pluginCard(c, t, &s.pluginRows[i])
 	}
+}
+
+// pluginMarketBody 渲染市场页签：加载/错误/空态与插件卡片。
+func (s *Shell) pluginMarketBody(c *ui.Context, t *ui.Theme) {
+	if s.pluginMarketState == stateLoading {
+		cloudySkeletonRowsLabeled(c, pageShimmer(c), 4, "正在读取插件市场…")
+		return
+	}
+	if stateView(c, s.pluginMarketState, s.pluginMarketErr, "市场暂无插件", stateViewText{
+		loading:     "正在读取插件市场…",
+		errorMsg:    "插件市场加载失败：" + s.pluginMarketErr + "。请检查网络后点右上角刷新",
+		unavailable: s.pluginMarketErr,
+		idle:        "尚未加载：点右上角刷新",
+	}) {
+		return
+	}
+	ui.Text(c, "数据来自 EchoMusicNext 官方插件索引与公开热度统计；仅「声明式 plugin.json」插件可在本应用安装。").
+		FontSize(CaptionSize).TextColor(t.TextMuted).Wrap()
+	for i := range s.pluginMarketRows {
+		s.pluginMarketCard(c, t, &s.pluginMarketRows[i])
+	}
+}
+
+// pluginMarketCard 画市场插件卡片：名称/版本/作者/热度 + 安装或更新按钮。
+func (s *Shell) pluginMarketCard(c *ui.Context, t *ui.Theme, row *PluginMarketRow) {
+	card := ui.Column(c).FillWidth().Background(t.Surface).Radius(PaneRadius).
+		Border(0.5, t.Border).Padding(14, 16).Gap(8)
+	card.Children(func() {
+		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
+				ui.Text(c, row.Name).FontSize(15).FontWeight(600).SingleLine()
+				meta := ""
+				if row.Version != "" {
+					meta = "v" + row.Version + " · "
+				}
+				if row.Author != "" {
+					meta += row.Author
+				}
+				if row.Score > 0 {
+					if meta != "" {
+						meta += " · "
+					}
+					meta += "热度 " + fmt.Sprintf("%d", row.Score)
+				}
+				if meta != "" {
+					ui.Text(c, meta).FontSize(CaptionSize).TextColor(t.TextMuted).SingleLine()
+				}
+			})
+			if !row.Installable {
+				ui.Text(c, "不兼容").FontSize(CaptionSize).TextColor(t.Danger)
+				return
+			}
+			label := "安装"
+			if row.Installed && row.UpdateAvailable {
+				label = "更新"
+			} else if row.Installed {
+				label = "已安装"
+			}
+			if s.pluginMarketBusyID == row.ID {
+				label = "处理中…"
+			}
+			if label == "已安装" {
+				ui.Text(c, "已安装 v"+row.InstalledVersion).FontSize(CaptionSize).TextColor(t.TextMuted)
+				return
+			}
+			if s.pluginMarketBusyID == "" && primaryButton(c, label).Clicked() {
+				s.installPluginMarket(*row)
+			}
+		})
+		if row.Description != "" {
+			ui.Text(c, row.Description).FontSize(BodySize).TextColor(t.TextMuted).Wrap()
+		}
+		if len(row.Tags) > 0 {
+			ui.Text(c, "标签："+strings.Join(row.Tags, " · ")).FontSize(CaptionSize).TextColor(t.TextMuted).SingleLine()
+		}
+		if row.Homepage != "" {
+			ui.Text(c, row.Homepage).FontSize(CaptionSize).TextColor(t.Accent).SingleLine()
+		}
+		if !row.Installable && row.Reason != "" {
+			ui.Text(c, row.Reason).FontSize(CaptionSize).TextColor(t.TextMuted).Wrap()
+		}
+	})
 }
 
 // pluginInstallRow 是“从目录安装 + 开发目录”提示行。
