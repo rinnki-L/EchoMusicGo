@@ -188,9 +188,10 @@
 - 自动化已覆盖（非真机）：`player/speed_test.go`、`player/loop_test.go`、`player/awake_test.go`、`player/features_reopen_test.go`、`services/sleeptimer_test.go`、`ui/player_menu_test.go`、`ui/player_sleep_test.go`、`ui/player_speed_test.go`、`ui/player_menu_toggle_test.go`。
 - 构建完整性已验：`go tool mygo build -platform linux/amd64` 产出 25MB 可执行 + deb/rpm/tar.gz；`go tool mygo vet .` 通过。
 
-## 10. 本轮新增功能真机待验（t5 EQ / t6b 传输多账号 / t7 十二项）
+## 10. 本轮新增功能真机待验（t5/t6/t7 + W1–W4 修复）
 
-> 2026-12-27 汇总。代码与自动化测试已就绪；下列**听感 / 交互 / 系统依赖 / 真网**项尚未真机手验。统一命令 `go tool mygo dev`（真窗口）；涉及会改账号数据的写操作必须用户在场真网手验，结果只写「已受理」，不推断审核通过。平台默认 Linux KDE Wayland；Windows/macOS/X11 不主动验证，按 issue 修。
+> 2026-12-27 汇总（W4 收尾补 10.19–10.21）。代码与自动化测试已就绪；下列**听感 / 交互 / 系统依赖 / 真网**项尚未真机手验。统一命令 `go tool mygo dev`（真窗口）；涉及会改账号数据的写操作必须用户在场真网手验，结果只写「已受理」，不推断审核通过。平台默认 Linux KDE Wayland；Windows/macOS/X11 不主动验证，按 issue 修。
+> 编号核对：10.13–10.18 对应 W1–W3，连续且无重复；W4 从 10.19 起。
 
 ### 10.1 EQ 均衡器（t5）
 
@@ -414,3 +415,44 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.18.7 | 设置→音频输出 | 只读显示「跟随系统默认」+ 指引；**MyGo 后端不暴露设备枚举/切换**，应用内无法选具体设备 | 已知能力缺失（非缺陷、非待验） |
 
 - 自动化已覆盖（非真机）：`player/transition_test.go`（等功率/线性曲线、淡入淡出镜像、等功率能量恒定、设置归一化）、`player/normalize_test.go`（增益计算、归一化层直通/收敛衰减）、`player/impulse_test.go`（分块频域卷积 vs 朴素时域卷积逐样本一致、单位脉冲复现、干湿比、WAV 解析/下混）、`cast/cast_edges_test.go`（回卷检测、relay 401 触发回调、GetProtocolInfo）、`services/cast_edges_test.go`（音量去抖合并、doReload 无会话安全）。以上只证明数值/状态机，不等于真机音色、真网渲染器行为与听感。
+
+### 10.19 W4 插件生态（fix/w4-plugin）
+
+插件清单依赖/版本/平台/能力、依赖图与启用拓扑、安装事务、插件私有数据。插件仍是**声明式扩展**（设置项 / 播放栏按钮 / 帮助页 / 受控子进程），**不提供 QML 级自绘 SDK**；插件市场不做（无服务端）。契约见 `15-plugins.md`。
+
+| # | 操作 | 期望 | 状态 |
+| --- | --- | --- | --- |
+| 10.19.1 | 安装/启用缺依赖或版本不符的插件 | 明确拒绝并指出缺哪个插件/要求什么版本；不启用、不留半装目录 | 待真机（依赖图/版本约束单测覆盖；真机 UI 提示待验） |
+| 10.19.2 | 安装冲突或循环依赖的插件 | 冲突双方报错；必需依赖环拒绝；可选依赖缺失放行 | 待真机（单测覆盖） |
+| 10.19.3 | 启用有 `loadAfter`/`loadBefore` 的依赖链 | 设置分组/播放栏/帮助页按拓扑顺序聚合；停用被其他插件依赖的插件被拒绝 | 待真机（多插件） |
+| 10.19.4 | 安装中断（杀进程 / 磁盘满 / 源文件变化） | 重启后清理 `.install-*` 暂存，目标目录无半成品，已装插件仍可用 | 待真机（安装事务失败回滚与启动清理单测覆盖） |
+| 10.19.5 | 插件私有数据 `.data/<id>/values.json` | 仅启用且授权 `storage` 时可读写；单值/总量上限生效；卸载清理；损坏报错不清空 | 待真机（权限/上限/原子写单测覆盖） |
+| 10.19.6 | 清单未知渲染字段 / 插件市场入口 | `render`/`windows`/`qml` 等未知字段直接拒绝；界面无「插件市场」，不伪造在线安装 | 待真机（清单解析单测；入口可离线核对） |
+
+- 自动化已覆盖（非真机）：`plugin/manifest_test.go`、`plugin/version_test.go`（依赖字段/版本约束/平台/未知字段）、`plugin/dependency_test.go`（依赖图/冲突/环/拓扑/停用保护）、`plugin/install_test.go`（暂存→校验→原子发布/失败回滚/启动清理）、`plugin/manager_test.go`、`plugin/runtime_test.go`、`plugin/storage_test.go`（KV 权限/上限/原子写）。以上只证明状态机与文件操作，不等于真机多插件装/卸/崩溃恢复。
+
+### 10.20 W4 主题与杂项（fix/w4-theme）
+
+主题中心（内置亮暗 + 强调色预设、自定义背景）、歌手页热词词云、听歌统计截图分享、轻量中英 i18n。
+
+| # | 操作 | 期望 | 状态 |
+| --- | --- | --- | --- |
+| 10.20.1 | 设置→主题中心切换预设 | 亮暗与强调色即时变化并持久化；重启保持 | 待真机（单测覆盖持久化/渲染断言） |
+| 10.20.2 | 选择/清除自定义背景图片 | 图片 cover 铺满并加明暗遮罩保证文字可读；无裁剪编辑器；坏图给可读错误；重启保持 | 待真机（需真实图片与窗口尺寸） |
+| 10.20.3 | 歌手页热词词云 | 词按权重分级字号、确定性摆放不重叠；点击词可搜索/进歌单；空态可读 | 待真机（布局单测覆盖；真机点击待验） |
+| 10.20.4 | 听歌统计页「分享统计」 | 菜单含保存图片 / 复制图片 / 复制文本；内容与当前统计一致，失败可读 | 待真机（图片生成与文本规则单测；真机剪贴板/保存对话框待验） |
+| 10.20.5 | 设置→语言切换中文/English | 主要界面文案切换；未翻译项回退中文不空白；重启保持 | 待真机（翻译表与切换单测；全界面覆盖不做 100%） |
+
+- 自动化已覆盖（非真机）：`ui/w4_theme_test.go`（预设/自定义背景持久化与渲染）、`ui/w4_wordcloud_test.go`（权重字号/不重叠/边界）、`ui/w4_stats_share_test.go`（图片/文本生成与菜单）、`ui/w4_i18n_test.go`（翻译表/回退/持久化）。以上只证明状态机与布局，不等于真机视觉/剪贴板/保存对话框。
+
+### 10.21 W4 小协议：歌曲评论主路径（comment_music_main）
+
+`api/comment.Fetch` 新增 `ModeAll`：歌曲评论 All 走 `comment_music_main.rs:22-96` 的 `GET /commentmain/v1/cmtlist`（hash→extdata，`ver=10/reply_version=3`，首页 `show_classify/is_show_hot_word=1`、续页 0）；legacy `POST /mcomment/v1/cmtlist` 保留给资料页分类/热词与评论写解析。
+
+| # | 操作 | 期望 | 状态 |
+| --- | --- | --- | --- |
+| 10.21.1 | 歌曲资料页 / Now Playing 评论区加载第一页 | 走 GET 主路径；评论、总数、图片正常；首页分类/热词开关为 1 | 待真网（固定向量单测覆盖路径/参数；真网回包待验） |
+| 10.21.2 | 评论区翻页 | `p` 递增、`show_classify`/`is_show_hot_word` 为 0；追加不重复不丢 | 待真网 |
+| 10.21.3 | 专辑/歌单评论与评论写解析 | 仍走 legacy `/m.comment.service/v1/cmtlist` 或 `/mcomment` 分类/热词路径，不受主路径影响 | 待真机（单测覆盖；需真网确认） |
+
+- 自动化已覆盖（非真机）：`api/comment/music_main_test.go`（主路径 GET/参数逐项/首页与续页/身份参数/非 Music 拒绝）、`api/comment/comment_test.go`（legacy 路径不变）、`services/comment_write_test.go`（music 走主路径、album 走 legacy）。以上只证明请求装配与错误分支，不等于真网评论协议回包。
