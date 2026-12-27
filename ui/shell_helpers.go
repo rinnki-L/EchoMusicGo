@@ -11,15 +11,19 @@ import (
 func clampUnit(v float64) float64 {
 	switch {
 	case v != v: // NaN
-		return 1
+		return volumeMax
 	case v < 0:
 		return 0
-	case v > 1:
-		return 1
+	case v > volumeMax:
+		return volumeMax
 	default:
 		return v
 	}
 }
+
+// volumeMax 是音量滑杆/音量的上限（150%）；与 player.maxVolumeBoost、
+// store.maxVolume 一致。超过 100% 的部分由播放器软件增益+软限幅实现。
+const volumeMax = 1.5
 
 func artistsOf(s domain.SearchSong) string {
 	names := make([]string, 0, len(s.Artists))

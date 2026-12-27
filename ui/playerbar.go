@@ -146,8 +146,12 @@ func (s *Shell) playerBar(c *ui.Context) {
 			})
 
 			ui.Row(c).FillWidth().Gap(6).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconVolume).Size(14, 14).TextColor(t.TextMuted)
-				vol := ui.Slider(c, &s.volume, 0, 1).Grow(1).MaxWidth(120)
+				volColor := t.TextMuted
+				if s.volume > 1 {
+					volColor = t.Warning // >100% 是软件增益，给一个安静的警示色（对齐上游 boost mark）
+				}
+				ui.Icon(c, iconVolume).Size(14, 14).TextColor(volColor)
+				vol := ui.Slider(c, &s.volume, 0, volumeMax).Grow(1).MaxWidth(120)
 				if vol.Changed() {
 					s.volume = clampUnit(s.volume)
 					if s.player != nil {

@@ -73,8 +73,20 @@ func TestSavePreferencesClampsVolume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Volume != 1 {
-		t.Fatalf("越界音量应收敛到 1，实际 %v", got.Volume)
+	if got.Volume != maxVolume {
+		t.Fatalf("越界音量应收敛到 %v（150%% 上限），实际 %v", maxVolume, got.Volume)
+	}
+
+	// 增强区间（100%～150%）内的音量应原样保留，不被压回 1。
+	if err := SavePreferences(st, Preferences{Volume: 1.25, Quality: "standard"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Volume != 1.25 {
+		t.Fatalf("增强音量 1.25 应保留，实际 %v", got.Volume)
 	}
 }
 

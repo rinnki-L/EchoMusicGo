@@ -128,7 +128,7 @@ func (s *Shell) npTransport(c *ui.Context, white ui.Color) {
 func (s *Shell) npVolume(c *ui.Context, white ui.Color) {
 	ui.Row(c).FillWidth().Justify(ui.Center).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, iconVolume).Size(14, 14).TextColor(white.Alpha(0.7))
-		vol := ui.Slider(c, &s.volume, 0, 1).MaxWidth(140)
+		vol := ui.Slider(c, &s.volume, 0, volumeMax).MaxWidth(140)
 		if vol.Changed() {
 			s.volume = clampUnit(s.volume)
 			if s.player != nil {

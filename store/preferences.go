@@ -23,6 +23,10 @@ const (
 	defaultQuality     = "standard"
 	defaultPlayMode    = "sequence"
 	defaultCloseToTray = false
+
+	// maxVolume 是音量上限（150%）：超过 100% 的部分由 player 用软件增益+软
+	// 限幅实现（对齐上游 PlaybackVolumePanel.qml maximumVolume=150）。
+	maxVolume = 1.5
 )
 
 // 播放模式取值，与 services.PlayMode* / ui.PlayMode* 逐字一致。
@@ -447,13 +451,14 @@ func clampEQDB(v, lo, hi float64) float64 {
 	}
 }
 
-// clampVolume 把音量收敛到 [0,1]；越界值不报错，避免坏配置让播放不可用。
+// clampVolume 把音量收敛到 [0,1.5]（150% 软件增益上限）；越界值不报错，
+// 避免坏配置让播放不可用。上限与 player.maxVolumeBoost / UI 滑杆一致。
 func clampVolume(v float64) float64 {
 	switch {
 	case v < 0:
 		return 0
-	case v > 1:
-		return 1
+	case v > maxVolume:
+		return maxVolume
 	case v != v: // NaN
 		return defaultVolume
 	default:

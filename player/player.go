@@ -107,6 +107,10 @@ type Player struct {
 	eq  EQSettings
 	eqd *eqDecoder
 
+	// gaind 是当前音源的软件增益解码器（见 gain.go）；音量 >100% 时把超出
+	// 部分交给它并软限幅。未打开音源时为 nil。
+	gaind *gainDecoder
+
 	// preload 是最近一次 Preload 的探测结果，Open 命中同 source 时消费掉。
 	preload *preload
 
@@ -150,9 +154,9 @@ func (p *Player) Open(ctx context.Context, src Source) error {
 	var lastErr error
 	eq := p.EQ()
 	if pl := p.takePreload(src); pl != nil {
-		inner, tap, eqd, err := openSourceStream(pl.open(ctx, src.Headers, p.diskCache), eq)
+		inner, tap, eqd, gd, err := openSourceStream(pl.open(ctx, src.Headers, p.diskCache), eq)
 		if err == nil {
-			p.adoptInner(inner, tap, eqd, src)
+			p.adoptInner(inner, tap, eqd, gd, src)
 			return nil
 		}
 		lastErr = err
@@ -170,12 +174,12 @@ func (p *Player) Open(ctx context.Context, src Source) error {
 			}
 			continue
 		}
-		inner, tap, eqd, err := openSourceStream(st, eq)
+		inner, tap, eqd, gd, err := openSourceStream(st, eq)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		p.adoptInner(inner, tap, eqd, src)
+		p.adoptInner(inner, tap, eqd, gd, src)
 		return nil
 	}
 	if lastErr == nil {
@@ -203,17 +207,20 @@ func openURLWithCache(ctx context.Context, rawURL string, headers map[string]str
 //
 // 这里是「解码器出口」的接线点：用 NewDecoder 拿真实解码器，套一层
 // eqDecoder（PCM 均衡），再套一层 tapDecoder（每次 Read 出去的数据同步喂
-// 分析器），最后交给 NewPlayer。播放路径仍是 MyGo 原生，不改 MyGo、不加 cgo、
-// 不重复请求网络。
-func openSourceStream(st *stream, eq EQSettings) (*mygoaudio.Player, *tapDecoder, *eqDecoder, error) {
+// 分析器），最后套一层 gainDecoder（音量 >100% 软件增益+软限幅），交给
+// NewPlayer。播放路径仍是 MyGo 原生，不改 MyGo、不加 cgo、不重复请求网络。
+func openSourceStream(st *stream, eq EQSettings) (*mygoaudio.Player, *tapDecoder, *eqDecoder, *gainDecoder, error) {
 	d, _, err := mygoaudio.NewDecoder(st)
 	if err != nil {
 		st.Close()
-		return nil, nil, nil, fmt.Errorf("player: 解码音源失败: %w", err)
+		return nil, nil, nil, nil, fmt.Errorf("player: 解码音源失败: %w", err)
 	}
 	eqd := newEQDecoder(d, eq)
 	tap := newTapDecoder(eqd, st)
-	return mygoaudio.NewPlayer(tap), tap, eqd, nil
+	// 软件增益层放在分析旁路之后、交给 MyGo 之前：音量 >100% 的放大不影响
+	// 频谱/响度等分析读数，也不改 MyGo 原生播放路径。
+	gd := newGainDecoder(tap, tap.Close)
+	return mygoaudio.NewPlayer(gd), tap, eqd, gd, nil
 }
 
 // tapDecoder 在解码器出口旁路 PCM：Read 返回的帧照常交给 MyGo 播放，同时
@@ -336,7 +343,7 @@ func (t *tapDecoder) feed(stereo []float32) {
 
 // adoptInner 换上新播放器：先换指针再关旧的（避免持锁做重活），
 // 并视 next 是否已注入决定挂不挂内部 OnEnd。
-func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDecoder, src Source) {
+func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDecoder, gd *gainDecoder, src Source) {
 	p.mu.Lock()
 	old := p.inner
 	p.gen++
@@ -346,6 +353,7 @@ func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDec
 	p.source = src
 	p.tap = tap
 	p.eqd = eqd
+	p.gaind = gd
 	p.endInner = nil
 	// 切歌自动重置 A-B 循环：新音源默认不循环，且不跨曲保留 A/B 点。
 	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
@@ -363,7 +371,12 @@ func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDec
 	if eqd != nil {
 		eqd.setSettings(eq)
 	}
-	inner.SetVolume(v)
+	// 音量 >100% 的部分交给软件增益层并软限幅；原生音量封顶 1。
+	native, boost := splitVolume(v)
+	inner.SetVolume(native)
+	if gd != nil {
+		gd.setGain(boost)
+	}
 	// 倍速/保调与音量一样随切歌重应用：新音源默认 1x/不保调，不重设会丢。
 	// speed<=0 只可能出现在零值构造（正常经 New 为 1），此时交给 MyGo 忽略。
 	if speed > 0 {
@@ -646,8 +659,9 @@ func (p *Player) Play() {
 	p.fadeGen++
 	gen := p.fadeGen
 	target := p.volume
+	gd := p.gaind
 	p.mu.Unlock()
-	inner.SetVolume(0)
+	setEffectiveVolume(inner, gd, 0)
 	inner.Play()
 	p.setAwake(true)
 	go p.rampVolume(inner, gen, 0, target, 20, 15*time.Millisecond)
@@ -684,7 +698,8 @@ func (p *Player) Pause() {
 }
 
 // rampVolume 把 inner 的音量从 from 渐变到 to；被 SetVolume/切歌/再次开关
-// 打断（fadeGen 变了）就停下。
+// 打断（fadeGen 变了）就停下。渐变也按原生/软件增益拆分施加，使 >100% 的
+// 淡入淡出在跨过 100% 时仍连续。
 func (p *Player) rampVolume(inner *mygoaudio.Player, gen uint64, from, to float64, steps int, step time.Duration) {
 	if steps <= 0 {
 		return
@@ -692,12 +707,23 @@ func (p *Player) rampVolume(inner *mygoaudio.Player, gen uint64, from, to float6
 	for i := 1; i <= steps; i++ {
 		p.mu.Lock()
 		ok := p.fadeGen == gen && p.inner == inner
+		gd := p.gaind
 		p.mu.Unlock()
 		if !ok {
 			return
 		}
-		inner.SetVolume(from + (to-from)*float64(i)/float64(steps))
+		setEffectiveVolume(inner, gd, from+(to-from)*float64(i)/float64(steps))
 		time.Sleep(step)
+	}
+}
+
+// setEffectiveVolume 施加有效音量 v：原生音量封顶 1，超出部分交给软件增益层
+// （见 gain.go 的 splitVolume）。gd 为当前音源的增益解码器，可为 nil。
+func setEffectiveVolume(inner *mygoaudio.Player, gd *gainDecoder, v float64) {
+	native, boost := splitVolume(v)
+	inner.SetVolume(native)
+	if gd != nil {
+		gd.setGain(boost)
 	}
 }
 
@@ -708,9 +734,10 @@ func (p *Player) SetFade(on bool) {
 	p.fadeGen++
 	inner := p.inner
 	vol := p.volume
+	gd := p.gaind
 	p.mu.Unlock()
 	if inner != nil {
-		inner.SetVolume(vol)
+		setEffectiveVolume(inner, gd, vol)
 	}
 }
 
@@ -731,13 +758,23 @@ func (p *Player) Playing() bool {
 }
 
 func (p *Player) SetVolume(v float64) {
+	if math.IsNaN(v) {
+		return
+	}
+	if v < 0 {
+		v = 0
+	}
+	if v > maxVolumeBoost {
+		v = maxVolumeBoost
+	}
 	p.mu.Lock()
 	p.volume = v
 	p.fadeGen++ // 用户改音量时取消在途淡入淡出，避免被渐变覆盖
 	inner := p.inner
+	gd := p.gaind
 	p.mu.Unlock()
 	if inner != nil {
-		inner.SetVolume(v)
+		setEffectiveVolume(inner, gd, v)
 	}
 }
 

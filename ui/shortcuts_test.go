@@ -179,10 +179,11 @@ func TestMiniVolumeAndProgressRender(t *testing.T) {
 func TestStepVolumeClampsAndSaves(t *testing.T) {
 	saved := make(chan float64, 2)
 	s := newTestShell(ShellDeps{SaveVolume: func(v float64) error { saved <- v; return nil }})
-	s.volume = 0.98
+	// 音量上限已提到 150%：1.48 + 0.05 应收敛到 1.5，而不是压回 1。
+	s.volume = 1.48
 	s.stepVolume(0.05)
-	if s.volume != 1 {
-		t.Fatalf("上越界应到 1，实际 %v", s.volume)
+	if s.volume != volumeMax {
+		t.Fatalf("上越界应收敛到 %v，实际 %v", volumeMax, s.volume)
 	}
 	s.stepVolume(-5)
 	if s.volume != 0 {

@@ -529,7 +529,7 @@ func (s *Shell) savePlaybackBehavior() {
 
 func (s *Shell) volumeSection(c *ui.Context, k *settingsKit) {
 	k.row(c, "音量", "", func() {
-		vol := ui.Slider(c, &s.volume, 0, 1).Width(180).Label("音量")
+		vol := ui.Slider(c, &s.volume, 0, volumeMax).Width(180).Label("音量")
 		if vol.Changed() {
 			s.volume = clampUnit(s.volume)
 			if s.player != nil {
@@ -540,7 +540,11 @@ func (s *Shell) volumeSection(c *ui.Context, k *settingsKit) {
 		if s.volumeDirty && !vol.Dragging() {
 			s.saveVolume()
 		}
-		ui.Text(c, percentText(s.volume)).TextColor(c.Theme().TextMuted).FontSize(CaptionSize)
+		pct := percentText(s.volume)
+		if s.volume > 1 {
+			pct += " · 软件增益"
+		}
+		ui.Text(c, pct).TextColor(c.Theme().TextMuted).FontSize(CaptionSize)
 	})
 }
 

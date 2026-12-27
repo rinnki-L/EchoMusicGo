@@ -66,7 +66,16 @@ func (r *castRouter) Seek(t time.Duration) {
 
 func (r *castRouter) SetVolume(v float64) {
 	if r.active() {
-		r.cast.SetVolume(v)
+		// 投屏设备音量上限 100%（对齐上游 PlaybackVolumePanel：投屏时 maximumVolume=100），
+		// 本机 >100% 的软件增益不适用于远端设备。
+		remote := v
+		if remote > 1 {
+			remote = 1
+		}
+		if remote < 0 {
+			remote = 0
+		}
+		r.cast.SetVolume(remote)
 	}
 	// 始终同步本机音量：断开投屏后本机接着用时音量一致。
 	r.Player.SetVolume(v)
