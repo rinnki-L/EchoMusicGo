@@ -13,8 +13,8 @@ import (
 // wireEnvelope 对齐 module/login.rs:18-31 的 Wire：status/error_code 走 scalar，
 // data/error/message/msg 原样保留（业务失败文案可能藏在任一字段）。
 type wireEnvelope struct {
-	Status    uint32          `json:"status"`
-	ErrorCode int64           `json:"error_code"`
+	Status    *uint32         `json:"status"`
+	ErrorCode *int64          `json:"error_code"`
 	Data      json.RawMessage `json:"data"`
 	Error     json.RawMessage `json:"error"`
 	Message   json.RawMessage `json:"message"`
@@ -28,10 +28,10 @@ type wireEnvelope struct {
 //   - 成功时复用 loginkit 的 WireAccount → DecodeSecret → AssembleAuthorization。
 func Convert(raw []byte, seed string) (*domain.LoginAuthorization, error) {
 	var wire wireEnvelope
-	if err := jsonutil.Decode(raw, &wire); err != nil {
+	if err := jsonutil.Decode(raw, &wire); err != nil || wire.Status == nil || wire.ErrorCode == nil {
 		return nil, apierr.Decode()
 	}
-	if failure := apierr.Success(wire.Status, wire.ErrorCode); failure != nil {
+	if failure := apierr.Success(*wire.Status, *wire.ErrorCode); failure != nil {
 		if failure.Kind == apierr.KindBusiness {
 			if message := firstBoundedText(wire.Data, wire.Error, wire.Message, wire.Msg); message != "" {
 				failure.Message = message

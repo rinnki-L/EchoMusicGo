@@ -63,6 +63,7 @@ func TestConvertErrors(t *testing.T) {
 		kind string
 	}{
 		{"malformed", `{`, apierr.KindDecode},
+		{"missing status", `{"error_code":0}`, apierr.KindDecode},
 		{"bad status", `{"status":"x","error_code":0}`, apierr.KindDecode},
 		{"null data", `{"status":1,"error_code":0,"data":null}`, apierr.KindDecode},
 		{"zero user", `{"status":1,"error_code":0,"data":{"userid":0,"token":"t"}}`, apierr.KindAuthentication},

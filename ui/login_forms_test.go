@@ -17,9 +17,17 @@ func TestLoginOverlayShowsFiveMethods(t *testing.T) {
 	s.loginStatus = "等待扫码…"
 	tt := ui.NewTester(ShellView(s), 960, 640)
 	tt.Frame()
-	for _, label := range []string{"扫码", "QQ", "微信", "密码", "验证码"} {
+	for _, label := range []string{"扫码", "QQ", "微信", "密码", "验证"} {
 		if !tt.HasText(label) {
 			t.Fatalf("登录遮罩应显示方式切换项 %q", label)
+		}
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("找不到方式切换项 %q", label)
+		}
+		// 卡片 360 宽居中于 960：内容区 x∈[320,640]；五段不能横向溢出。
+		if r.X < 319 || r.X+r.W > 641 {
+			t.Fatalf("方式切换项 %q 超出卡片内容区: x=%.1f w=%.1f", label, r.X, r.W)
 		}
 	}
 }
@@ -52,12 +60,11 @@ func TestSMSLoginFormRender(t *testing.T) {
 
 func TestPasswordLoginFlow(t *testing.T) {
 	updates := make(chan func(), 16)
+	var gotUser, gotPass string
 	s := newTestShell(ShellDeps{
 		LoginMethods: LoginMethodDeps{
 			PasswordLogin: func(_ context.Context, username, password string) (*domain.LoginAuthorization, error) {
-				if username != "user" || password != "pw" {
-					t.Fatalf("登录参数不符: %q %q", username, password)
-				}
+				gotUser, gotPass = username, password
 				return &domain.LoginAuthorization{UserID: 7, Token: "tok", Nickname: "小明", AvatarURL: "http://a"}, nil
 			},
 		},
@@ -70,6 +77,9 @@ func TestPasswordLoginFlow(t *testing.T) {
 	s.loginPassword = "pw"
 	s.submitPasswordLogin()
 	pumpUpdates(t, updates, func() bool { return s.loggedIn })
+	if gotUser != "user" || gotPass != "pw" {
+		t.Fatalf("登录参数不符: %q %q", gotUser, gotPass)
+	}
 	if s.nickname != "小明" || s.login != loginAuthorized || s.loginBusy || s.loginPassword != "" {
 		t.Fatalf("登录成功后状态不符: %+v", s.login)
 	}
@@ -127,24 +137,20 @@ func TestSendSMSCodeCountdown(t *testing.T) {
 func TestSMSLoginCandidatesThenSelect(t *testing.T) {
 	updates := make(chan func(), 16)
 	calls := 0
+	var gotUserID *uint64
 	s := newTestShell(ShellDeps{
 		LoginMethods: LoginMethodDeps{
 			SMSLogin: func(_ context.Context, mobile, code string, userID *uint64) (*LoginSMSResult, error) {
 				calls++
 				if mobile != "13800138000" || code != "123456" {
-					t.Fatalf("参数不符: %q %q", mobile, code)
+					t.Errorf("参数不符: %q %q", mobile, code)
 				}
+				gotUserID = userID
 				if calls == 1 {
-					if userID != nil {
-						t.Fatal("首轮不应带 userID")
-					}
 					return &LoginSMSResult{Candidates: []LoginSMSCandidate{
 						{UserID: 11, Nickname: "小明", Username: "ming"},
 						{UserID: 12, Nickname: "小红"},
 					}}, nil
-				}
-				if userID == nil || *userID != 11 {
-					t.Fatalf("第二轮应带选定 userID=11: %v", userID)
 				}
 				return &LoginSMSResult{UserID: 11, Token: "tok", Nickname: "小明"}, nil
 			},
@@ -161,10 +167,16 @@ func TestSMSLoginCandidatesThenSelect(t *testing.T) {
 	if s.smsError != "" || s.smsBusy {
 		t.Fatalf("候选态不符: err=%q busy=%v", s.smsError, s.smsBusy)
 	}
+	if gotUserID != nil {
+		t.Fatal("首轮不应带 userID")
+	}
 	s.selectSMSAccount(0)
 	pumpUpdates(t, updates, func() bool { return s.loggedIn })
-	if calls != 2 || s.nickname != "小明" || s.login != loginAuthorized {
-		t.Fatalf("选定账号登录失败: calls=%d nick=%q state=%v", calls, s.nickname, s.login)
+	if calls != 2 || gotUserID == nil || *gotUserID != 11 {
+		t.Fatalf("第二轮应带选定 userID=11: calls=%d userID=%v", calls, gotUserID)
+	}
+	if s.nickname != "小明" || s.login != loginAuthorized {
+		t.Fatalf("选定账号登录失败: nick=%q state=%v", s.nickname, s.login)
 	}
 }
 

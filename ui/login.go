@@ -1,6 +1,7 @@
 package ui
 
-// 登录遮罩：二维码登录状态机 + 居中卡片。
+// 登录遮罩：二维码登录状态机 + 居中卡片；W5 起同一卡片也承载密码与
+// 手机验证码表单（见 login_forms.go）。
 //
 // 状态机 waiting → scanned → authorized / expired。所有网络请求在后台
 // goroutine 里跑，结果经 update 回主线程；轮询 goroutine 由 stop channel
@@ -297,7 +298,7 @@ func (s *Shell) loginOverlay(c *ui.Context) {
 			Padding(20).Gap(12)
 		s.dialogPane(dialog, DialogRadius, false).Children(func() {
 			ui.Text(c, "登录").FontSize(cloudySectionLargeSize).FontWeight(700).LetterSpacing(-0.4)
-			if cloudySegmented(c, &s.loginMethodIndex, "扫码", "QQ", "微信", "密码", "验证码") {
+			if cloudySegmented(c, &s.loginMethodIndex, "扫码", "QQ", "微信", "密码", "验证") {
 				s.switchLoginMethod(s.loginMethodIndex)
 			}
 			ui.Text(c, loginMethodHint(s.loginMethod)).
