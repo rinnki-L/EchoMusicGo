@@ -200,6 +200,10 @@ func (m *Manager) reload() error {
 				delete(e.Granted, p)
 			}
 		}
+		// 平台不兼容（例如配置目录从别的系统拷来）时禁止启用。
+		if !manifest.SupportsCurrentPlatform() {
+			e.Enabled = false
+		}
 		// 若启用但权限被撤/丢失，自动降级为停用，避免半授权运行。
 		if e.Enabled && len(e.MissingPermissions()) > 0 {
 			e.Enabled = false

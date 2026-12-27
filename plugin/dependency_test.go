@@ -364,3 +364,29 @@ func TestManagerInstallRejectsPlatformMismatch(t *testing.T) {
 		t.Fatalf("平台不兼容应拒绝安装: %v", err)
 	}
 }
+
+func TestManagerReloadDisablesPlatformIncompatible(t *testing.T) {
+	root := t.TempDir()
+	m := validManifest()
+	other := "windows"
+	if CurrentPlatform() == "windows" {
+		other = "linux"
+	}
+	m.Platforms = []string{other}
+	writePluginAt(t, root, m)
+	state := `{"schema":1,"plugins":[{"id":"` + m.ID + `","enabled":true}]}`
+	if err := os.WriteFile(filepath.Join(root, stateFileName), []byte(state), 0o600); err != nil {
+		t.Fatalf("写 state: %v", err)
+	}
+	mgr, err := OpenManager(root)
+	if err != nil {
+		t.Fatalf("OpenManager: %v", err)
+	}
+	entry, ok := mgr.Get(m.ID)
+	if !ok {
+		t.Fatal("插件应仍在列表")
+	}
+	if entry.Enabled {
+		t.Fatal("平台不兼容的已装插件启动时应自动停用")
+	}
+}
