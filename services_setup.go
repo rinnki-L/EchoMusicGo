@@ -90,6 +90,10 @@ func newAppServices() (*appServices, func()) {
 	cancelRegister()
 
 	s.auth = services.NewAuth(st, client)
+	// 登录自动续期：墙钟调度，到期前续、失败退避、重启按 SavedAtUnix 恢复。
+	// 令牌只在 store 的 0600 文件里流转，日志不打印凭证。
+	renewal := services.NewRenewal(s.auth, st)
+	stopRenewal := renewal.Start(context.Background())
 	s.library = services.NewLibrary(st, lib, client)
 	s.discovery = services.NewDiscovery(st, client, nil)
 	s.playback = services.NewPlayback(st, lib, client, p)
@@ -239,6 +243,7 @@ func newAppServices() (*appServices, func()) {
 
 	return s, func() {
 		// 退出前结算当前曲的听歌时长，再关库（关库后写入会失败）。
+		stopRenewal()
 		s.playback.FlushListenedDuration()
 		lib.Close()
 	}
