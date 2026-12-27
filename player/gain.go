@@ -46,6 +46,7 @@ type gainDecoder struct {
 
 	mu   sync.Mutex
 	gain float64
+	mute bool
 }
 
 // newGainDecoder 包装一个解码器；初始增益 1（直通）。
@@ -57,9 +58,13 @@ func (g *gainDecoder) Read(buf []float32) (int, error) {
 	n, err := g.Decoder.Read(buf)
 	if n > 0 {
 		g.mu.Lock()
-		gain := g.gain
+		gain, mute := g.gain, g.mute
 		g.mu.Unlock()
-		if gain > 1 {
+		if mute {
+			for i := 0; i < n; i++ {
+				buf[i] = 0
+			}
+		} else if gain > 1 {
 			for i := 0; i < n; i++ {
 				buf[i] = softLimit(float32(float64(buf[i]) * gain))
 			}
@@ -75,6 +80,17 @@ func (g *gainDecoder) setGain(gain float64) {
 	}
 	g.mu.Lock()
 	g.gain = gain
+	g.mu.Unlock()
+}
+
+// setMute 让本解码层输出静音，但不影响上游 tap（AirPlay 投放时本机扬声器
+// 静音，PCM 仍送给接收器）。
+func (g *gainDecoder) setMute(mute bool) {
+	if g == nil {
+		return
+	}
+	g.mu.Lock()
+	g.mute = mute
 	g.mu.Unlock()
 }
 
