@@ -8,9 +8,12 @@ package main
 
 import (
 	"context"
+	"io"
 	"log"
+	"net/http"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -86,6 +89,9 @@ func newAppServices() (*appServices, func()) {
 		}
 	})
 	p.SetTrackEndHook(func() { s.sleepTimer.OnTrackEnded() })
+	// mediaArtGen 递增标记「最近一次请求封面的曲目」；异步下载回来只在仍是
+	// 当前曲目时才贴到媒体面板，避免切歌后旧封面晚到覆盖新曲。
+	var mediaArtGen atomic.Uint64
 	s.updateNowPlaying = func(song domain.SearchSong) {
 		if mediaCtl == nil {
 			return
@@ -104,7 +110,20 @@ func newAppServices() (*appServices, func()) {
 		if song.DurationMS != nil {
 			dur = time.Duration(*song.DurationMS) * time.Millisecond
 		}
-		mediaCtl.SetTrack(song.Title, strings.Join(names, "、"), album, dur)
+		mediaCtl.SetTrack(song.Title, strings.Join(names, "、"), album, dur, nil)
+		// 封面位图异步补上：先在面板显示元数据，封面下载完再贴，不阻塞切歌。
+		coverURL := song.CoverURL
+		if coverURL == "" {
+			return
+		}
+		gen := mediaArtGen.Add(1)
+		go func() {
+			data, ok := fetchArtworkBytes(coverURL)
+			if !ok || mediaArtGen.Load() != gen {
+				return
+			}
+			mediaCtl.SetArtwork(data)
+		}()
 	}
 
 	// 设备身份：首次运行换取 DFID。服务端风控可能只确认不分配（上游
@@ -214,6 +233,9 @@ func newAppServices() (*appServices, func()) {
 			} else {
 				s.reporter.Tick(false, false, 0, 1)
 			}
+			// 系统媒体面板状态/进度同步：让 MPRIS 的播放/暂停切换始终基于真实
+			// 状态（UI 按钮改状态后 1 秒内也会反映到面板，媒体键随即能恢复）。
+			s.syncMediaPlayback()
 		}
 	}()
 
@@ -333,4 +355,39 @@ func newAppServices() (*appServices, func()) {
 		s.playback.FlushListenedDuration()
 		lib.Close()
 	}
+}
+
+// syncMediaPlayback 把播放器当前的播放/暂停与进度同步到系统媒体面板。
+// 供每秒定时器与媒体命令处理后调用；mediaCtl/player 缺失时静默。
+func (s *appServices) syncMediaPlayback() {
+	if s == nil || s.mediaCtl == nil || s.p == nil {
+		return
+	}
+	s.mediaCtl.SetPlaying(s.p.Playing(), s.p.Position())
+}
+
+// artworkHTTPClient 限制单次封面下载时长，避免后台 goroutine 永久挂住。
+var artworkHTTPClient = &http.Client{Timeout: 15 * time.Second}
+
+// fetchArtworkBytes 下载封面位图供系统媒体面板显示（MPRIS/SMTC）。只做无凭证
+// 依赖的 GET，8 MiB 上限；日志纪律：绝不打印含签名参数的 URL。
+func fetchArtworkBytes(url string) ([]byte, bool) {
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, false
+	}
+	resp, err := artworkHTTPClient.Do(req)
+	if err != nil {
+		return nil, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, false
+	}
+	const maxArtworkBytes = 8 << 20
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxArtworkBytes+1))
+	if err != nil || len(data) > maxArtworkBytes {
+		return nil, false
+	}
+	return data, true
 }
