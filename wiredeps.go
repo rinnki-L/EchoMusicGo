@@ -130,6 +130,9 @@ type appServices struct {
 	// t7 听歌识曲
 	audioMatch *services.AudioMatchService
 
+	// W5 弹幕
+	barrage *services.BarrageService
+
 	// 听歌时长归属：listenedSongID 是本曲数据库 song_id 的当前归属。切歌时
 	// （手动 Play 或自动续播 SetNext）都用它把「上一曲」的媒体播放位置结算进
 	// 其最近一条播放历史，再把归属切到新曲。两条切曲路径共用 switchListenedSong，

@@ -216,6 +216,8 @@ func newAppServices() (*appServices, func()) {
 	s.ltPoller = newListenTogetherPoller(s.listenTogether)
 	// t7 听歌识曲（audio_match + 系统音频采集 / 音频文件识别）。
 	s.audioMatch = services.NewAudioMatch(st, client)
+	// W5 弹幕：歌曲/MV 弹幕读取与发送（默认关闭，见 UI 偏好）。
+	s.barrage = services.NewBarrage(st, client)
 	// 方向 B：账号安全与资料管理（设备列表/踢线/资料编辑/头像）。
 	s.accountSecurity = services.NewAccountSecurity(st, client)
 	// t7-social：社交关系（关注/粉丝/好友/访客/黑名单/私信）。
