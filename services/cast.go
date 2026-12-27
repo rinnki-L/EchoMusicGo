@@ -715,10 +715,13 @@ func (c *CastService) doConnectAirPlay(k *knownDevice, cmd castCmd) (err error) 
 		c.connecting = false
 		c.mu.Unlock()
 	}()
-	if k.airplay == nil {
+	c.mu.Lock()
+	ap := k.airplay
+	c.mu.Unlock()
+	if ap == nil {
 		return errors.New("设备已不可用")
 	}
-	dev := *k.airplay
+	dev := *ap
 	if ok, reason := dev.SupportsPhase1(); !ok {
 		return errors.New(reason)
 	}
@@ -785,7 +788,7 @@ func (c *CastService) doConnectAirPlay(k *knownDevice, cmd castCmd) (err error) 
 	c.pcmStop = stopTap
 	c.active = true
 	c.protocol = "AirPlay"
-	c.deviceName = k.displayName()
+	c.deviceName = dev.Name
 	c.volume = 1
 	c.playing = playing
 	c.position = position
