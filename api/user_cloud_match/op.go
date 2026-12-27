@@ -41,7 +41,7 @@ func init() {
 	})
 }
 
-// Query 对齐 user_cloud_match.rs:10-12：只接受 hash。
+// Query 对齐 user_cloud_match.rs:13-17：只接受 hash。
 type Query struct {
 	Hash string
 }
@@ -58,7 +58,7 @@ var requestMode = apiutil.RequestMode{Cloud: true, ClearDefaults: true}
 // 测试缝：秒级时钟。
 var nowSeconds = cloudlist.NowSeconds
 
-// Execute 对齐 user_cloud_match.rs:70-111：账号/指纹校验 → 固定 body POST → Convert。
+// Execute 对齐 user_cloud_match.rs:73-111：账号/指纹校验 → 固定 body POST → Convert。
 func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (*Matches, error) {
 	if apiErr := cloudlist.Account(id); apiErr != nil {
 		return nil, apiErr

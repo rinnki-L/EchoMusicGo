@@ -328,7 +328,7 @@ func ExecuteAdd(ctx context.Context, client ModeClient, id apiutil.Identity, fil
 	return ConvertAdd(decrypted)
 }
 
-// ValidateHash 对齐 user_cloud_upload.rs:307-315：云盘音频指纹必须是
+// ValidateHash 对齐 user_cloud_upload.rs:126-131：云盘音频指纹必须是
 // 32 位十六进制（大小写均可）。user_cloud_match 复用同一校验。
 func ValidateHash(hash string) *apierr.ApiError {
 	if len(hash) != 32 {

@@ -32,7 +32,7 @@ const (
 	// cloudUploadMaxBytes 对齐 CloudUploadService.cpp:368：单文件 100 MB 上限。
 	cloudUploadMaxBytes = 100 * 1024 * 1024
 	// CloudUploadStageMatch 是上传前的指纹匹配阶段（不属于 user_cloud_upload
-	// 五阶段；对齐 CloudUploadService.cpp:676-681 的 Hash lookup）。
+	// 五阶段；对齐 CloudUploadService.cpp:672-681 的 Hash lookup）。
 	CloudUploadStageMatch = "match"
 )
 
@@ -211,7 +211,7 @@ type cloudUploadMetadata struct {
 	AlbumAudioID uint64
 }
 
-// mergeCloudUploadMatch 对齐 CloudUploadService.cpp:597-621 的 applyLookup(Hash)：
+// mergeCloudUploadMatch 对齐 CloudUploadService.cpp:589-608 的 applyLookup(Hash)：
 // 首条可用匹配（audio_info.hash、audio_id、album_audio_id 至少有一个）生效；
 // 已有值不覆盖；无匹配时 hash_std 回退到文件 MD5（C++ f.standardHash = f.hash）。
 func mergeCloudUploadMatch(req CloudUploadRequest, fileHash string, matches []user_cloud_match.Match) cloudUploadMetadata {

@@ -9,7 +9,7 @@ import (
 	"probe/domain/jsonutil"
 )
 
-// Match 对齐 user_cloud_match.rs:12-27：一条云盘已有歌曲匹配。
+// Match 对齐 user_cloud_match.rs:18-32：一条云盘已有歌曲匹配。
 type Match struct {
 	AlbumAudioID *uint64        `json:"album_audio_id"`
 	AudioID      *uint64        `json:"audio_id"`
@@ -19,13 +19,13 @@ type Match struct {
 	Extensions   map[string]any `json:"-"`
 }
 
-// Audio 对齐 user_cloud_match.rs:28-36：匹配文件的指纹信息。
+// Audio 对齐 user_cloud_match.rs:33-39：匹配文件的指纹信息。
 type Audio struct {
 	Hash       string         `json:"hash"`
 	Extensions map[string]any `json:"-"`
 }
 
-// Matches 对齐 user_cloud_match.rs:39-43：展开后的匹配列表与未映射组。
+// Matches 对齐 user_cloud_match.rs:41-45：展开后的匹配列表与未映射组。
 type Matches struct {
 	Matches    []Match `json:"matches"`
 	Extensions []any   `json:"extensions"`
@@ -70,7 +70,7 @@ type wireAudio struct {
 	Hash string `json:"hash"`
 }
 
-// Convert 对齐 user_cloud_match.rs:44-69：信封错误码 → 展开嵌套 groups。
+// Convert 对齐 user_cloud_match.rs:46-72：信封错误码 → 展开嵌套 groups。
 // data 为数组时逐组展开；每组为数组时逐行解码，其余（包括未知 hash 返回的
 // 单个空对象）原样保留在 extensions。行不是对象时整条解码失败（上游 from_value）。
 func Convert(raw []byte) (*Matches, *apierr.ApiError) {
