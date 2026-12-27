@@ -440,3 +440,34 @@ func TestPreferencesUserAgreementRoundTrip(t *testing.T) {
 		t.Fatal("默认应为未同意（false）")
 	}
 }
+
+// 布局自定义字段的持久化往返（播放栏顺序/隐藏、侧栏顺序/折叠）。
+func TestPreferencesLayoutRoundTrip(t *testing.T) {
+	st := openTemp(t)
+	src := Preferences{
+		Volume: 1, Quality: "standard",
+		PlayerBarOrder:      []string{"queue", "mode", "info"},
+		PlayerBarHidden:     []string{"info"},
+		SidebarGroupOrder:   []string{"saved", "nav", "mine"},
+		SidebarNavCollapsed: true,
+	}
+	if err := SavePreferences(st, src); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.PlayerBarOrder, src.PlayerBarOrder) {
+		t.Fatalf("PlayerBarOrder = %v，想要 %v", got.PlayerBarOrder, src.PlayerBarOrder)
+	}
+	if !reflect.DeepEqual(got.PlayerBarHidden, src.PlayerBarHidden) {
+		t.Fatalf("PlayerBarHidden = %v，想要 %v", got.PlayerBarHidden, src.PlayerBarHidden)
+	}
+	if !reflect.DeepEqual(got.SidebarGroupOrder, src.SidebarGroupOrder) {
+		t.Fatalf("SidebarGroupOrder = %v，想要 %v", got.SidebarGroupOrder, src.SidebarGroupOrder)
+	}
+	if !got.SidebarNavCollapsed {
+		t.Fatal("SidebarNavCollapsed 应为 true")
+	}
+}

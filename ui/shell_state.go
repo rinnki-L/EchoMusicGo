@@ -632,6 +632,13 @@ type shellSidebar struct {
 	// side_custom.go 的 mineCollapsed / savedCollapsed）。
 	mineCollapsed  bool
 	savedCollapsed bool
+
+	// 布局自定义（见 layout_prefs.go）：播放栏右侧控件顺序/隐藏、侧栏分组
+	// 顺序与主导航折叠。启动时由 LoadLayout 覆盖缺省。
+	playerBarOrder      []string
+	playerBarHidden     map[string]bool
+	sidebarGroupOrder   []string
+	sidebarNavCollapsed bool
 }
 
 // shellCommand 收纳 Shell 中「Ctrl+K 命令面板。」领域的字段（匿名嵌入，s.field 访问不变）。

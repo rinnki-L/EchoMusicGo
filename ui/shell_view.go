@@ -325,8 +325,7 @@ func (s *Shell) sidebar(c *ui.Context) {
 			ui.Scroll(c).Absolute().Left(0).Top(0).FillWidth().FillHeight().
 				TrackScroll(&s.navScroll).Children(func() {
 				ui.Column(c).FillWidth().Gap(4).Children(func() {
-					s.sidebarTopItems(c, t)
-					s.sidebarPlaylistGroups(c, t)
+					s.sidebarGroups(c, t)
 				})
 			})
 			// 有溢出时才出现上下边缘渐隐（Cloudy ui_main.go:518）。

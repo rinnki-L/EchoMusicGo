@@ -121,6 +121,9 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			s.backupSection(c, k)
 			// 插件设置与插件管理入口追加在最末，避免移动既有区块。
 			s.pluginSettingsSection(c, k)
+			// 布局自定义（播放栏顺序 / 侧栏分组）追加在最末，避免移动既有
+			// 区块改变测试点击坐标。
+			s.layoutSection(c, k)
 		})
 	})
 }
@@ -546,6 +549,66 @@ func (s *Shell) volumeSection(c *ui.Context, k *settingsKit) {
 		}
 		ui.Text(c, pct).TextColor(c.Theme().TextMuted).FontSize(CaptionSize)
 	})
+}
+
+// layoutSection 是「布局」设置：播放栏右侧控件顺序/显隐 + 侧栏分组顺序/折叠。
+// 基础可用版（上移/下移/隐藏），对齐上游 PlayerLayoutBoard 与 SidebarLayoutPopup
+// 的能力子集；不做拖拽与缩略图预览。
+func (s *Shell) layoutSection(c *ui.Context, k *settingsKit) {
+	k.group(c, "播放栏控件", func() {
+		for _, id := range s.playerBarOrderNow() {
+			id := id
+			if !s.playerBarActionAvailable(id) {
+				continue
+			}
+			label := playerBarActionLabels[id]
+			if label == "" {
+				continue
+			}
+			k.row(c, "播放栏 · "+label, "", func() {
+				s.layoutMoveButtons(c, k, func(delta int) { s.movePlayerBarAction(id, delta) })
+				hidden := s.playerBarHidden[id]
+				txt := "隐藏"
+				if hidden {
+					txt = "显示"
+				}
+				if pillButton(c, nil, txt, k.t.SurfaceHover, k.t.Text).Clicked() {
+					s.togglePlayerBarHidden(id)
+					s.refresh()
+				}
+			})
+		}
+	})
+	k.group(c, "侧栏分组", func() {
+		for _, id := range s.sidebarGroupOrderNow() {
+			id := id
+			label := sidebarGroupLabels[id]
+			if label == "" {
+				continue
+			}
+			k.row(c, label, "", func() {
+				s.layoutMoveButtons(c, k, func(delta int) { s.moveSidebarGroup(id, delta) })
+			})
+		}
+		k.row(c, "折叠主导航", "折叠后主导航从侧栏隐藏，可用 Ctrl+K 命令面板到达", func() {
+			if settingSwitch(c, &s.sidebarNavCollapsed).Changed() {
+				s.saveLayout()
+				s.refresh()
+			}
+		})
+	})
+}
+
+// layoutMoveButtons 画一对「上移 / 下移」小按钮。
+func (s *Shell) layoutMoveButtons(c *ui.Context, k *settingsKit, move func(delta int)) {
+	if pillButton(c, nil, "上移", k.t.SurfaceHover, k.t.Text).Clicked() {
+		move(-1)
+		s.refresh()
+	}
+	if pillButton(c, nil, "下移", k.t.SurfaceHover, k.t.Text).Clicked() {
+		move(1)
+		s.refresh()
+	}
 }
 
 // aboutSection 的版本号来自 internal/version（ci-version.py 同步 mygo.json

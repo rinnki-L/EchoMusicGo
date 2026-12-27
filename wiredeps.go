@@ -1680,6 +1680,24 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				return nil
 			})
 		},
+		LoadLayout: func() (appui.UILayoutPrefs, error) {
+			prefs, err := store.LoadPreferences(st)
+			return appui.UILayoutPrefs{
+				PlayerBarOrder:      prefs.PlayerBarOrder,
+				PlayerBarHidden:     prefs.PlayerBarHidden,
+				SidebarGroupOrder:   prefs.SidebarGroupOrder,
+				SidebarNavCollapsed: prefs.SidebarNavCollapsed,
+			}, err
+		},
+		SaveLayout: func(p appui.UILayoutPrefs) error {
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.PlayerBarOrder = p.PlayerBarOrder
+				prefs.PlayerBarHidden = p.PlayerBarHidden
+				prefs.SidebarGroupOrder = p.SidebarGroupOrder
+				prefs.SidebarNavCollapsed = p.SidebarNavCollapsed
+				return nil
+			})
+		},
 		LoadPlayMode: func() (string, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.PlayMode, err

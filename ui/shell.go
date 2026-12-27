@@ -467,6 +467,11 @@ type ShellDeps struct {
 	LoadUserAgreement func() (bool, error)
 	SaveUserAgreement func(bool) error
 
+	// LoadLayout / SaveLayout 读写播放栏/侧栏布局自定义（顺序、隐藏、折叠）。
+	// nil 时用缺省布局，改动只在本次运行生效。
+	LoadLayout func() (UILayoutPrefs, error)
+	SaveLayout func(UILayoutPrefs) error
+
 	// LoadPlayMode / SavePlayMode 读写播放模式偏好（sequence/loop/single/shuffle）。
 	// nil 时按顺序播放，切模式只在本次运行生效。
 	LoadPlayMode func() (string, error)
@@ -879,6 +884,15 @@ func NewShell(deps ShellDeps) *Shell {
 			}
 		} else {
 			log.Printf("ui: 读取用户协议标记失败: %v", err)
+		}
+	}
+	// 布局自定义：先落缺省，读到持久化再覆盖（缺省即旧界面）。
+	s.applyLayoutPrefs(UILayoutPrefs{})
+	if deps.LoadLayout != nil {
+		if lp, err := deps.LoadLayout(); err == nil {
+			s.applyLayoutPrefs(lp)
+		} else {
+			log.Printf("ui: 读取布局偏好失败: %v", err)
 		}
 	}
 	if deps.Queue != nil {
