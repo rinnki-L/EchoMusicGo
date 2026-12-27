@@ -64,6 +64,7 @@ type Query struct {
 	AlbumID       uint64
 	SongID        uint64
 	Quality       Quality
+	OmitOgg       bool
 	Effect        SoundEffect
 	Authorization *string
 }
