@@ -129,6 +129,7 @@ func (s *Shell) playerBar(c *ui.Context) {
 					}
 				}
 				s.sleepTimerBarIndicator(c)
+				s.speedBarIndicator(c)
 				if playerIconButton(c, iconMore, "更多", "倍速 / A-B 循环 / 定时关闭").Clicked() {
 					s.togglePlayerMenu()
 				}

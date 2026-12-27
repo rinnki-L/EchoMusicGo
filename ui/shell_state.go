@@ -606,6 +606,10 @@ type shellPlayerBar struct {
 	sleepAction    int
 	sleepFinish    bool
 	sleepCustomMin float64
+	// 倍速 UI：speedUI 绑定滑杆（0.1–5），speedPreserves 是保调开关。
+	// 真值在 player；这里只做界面副本（不持久化，重启回 1x）。
+	speedUI        float64
+	speedPreserves bool
 }
 
 // shellLogin 收纳 Shell 中「账号 / 登录」领域的字段（匿名嵌入，s.field 访问不变）。

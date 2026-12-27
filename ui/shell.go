@@ -590,6 +590,16 @@ func NewShell(deps ShellDeps) *Shell {
 	s.player = deps.Player
 	s.volume = 1
 	s.sleepCustomMin = 30
+	// 倍速 UI 初值从播放器读（默认 1x、不保调）；决定不持久化，重启回 1x。
+	s.speedUI = 1
+	if sp, ok := deps.Player.(interface{ Speed() float64 }); ok {
+		if v := sp.Speed(); v > 0 {
+			s.speedUI = v
+		}
+	}
+	if sp, ok := deps.Player.(interface{ PreservesPitch() bool }); ok {
+		s.speedPreserves = sp.PreservesPitch()
+	}
 	s.login = loginClosed
 	s.topPick = -1
 	s.artistDirSex = -1

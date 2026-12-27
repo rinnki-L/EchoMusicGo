@@ -38,6 +38,7 @@ func (s *Shell) playerMoreMenu(c *ui.Context) {
 			Padding(14).Gap(10)
 		s.pane(panel, CardRadius, false).Children(func() {
 			ui.Text(c, "播放设置").FontSize(13).FontWeight(700).TextColor(ink.text)
+			s.playerMoreSpeed(c, ink) // 播放速度（Task 6）
 			s.playerMoreLoop(c, ink)  // A-B 循环（Task 2）
 			s.playerMoreSleep(c, ink) // 定时关闭（Task 5）
 		})
