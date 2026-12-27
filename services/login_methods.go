@@ -32,16 +32,27 @@ type LoginMethodsClient interface {
 	ProviderRequest(ctx context.Context, method, rawURL string, headers map[string]string) (*apiutil.ProviderResponse, error)
 }
 
-// LoginMethodsService 是额外登录方式（QQ / 微信）的编排入口。
+// LoginMethodsService 是额外登录方式（密码 / 验证码 / QQ / 微信）的编排入口。
 type LoginMethodsService struct {
 	st     *store.Store
 	client LoginMethodsClient
 	now    func() time.Time
+	// accounts 是多账号凭证表（store.Schema v4）；为 nil 时退化为单账号。
+	accounts *store.Library
 }
 
 // NewLoginMethods 构造登录方式服务；st 与 client 均不可为 nil。
 func NewLoginMethods(st *store.Store, client LoginMethodsClient) *LoginMethodsService {
 	return &LoginMethodsService{st: st, client: client, now: time.Now}
+}
+
+// SetAccounts 注入多账号表；保存凭证时同步登记账号并设为当前账号。
+func (s *LoginMethodsService) SetAccounts(accounts *store.Library) error {
+	if accounts == nil {
+		return fmt.Errorf("services: 缺少账号表")
+	}
+	s.accounts = accounts
+	return nil
 }
 
 func (s *LoginMethodsService) ready() error {
@@ -160,7 +171,26 @@ func (s *LoginMethodsService) saveAuthorization(auth *domain.LoginAuthorization)
 		creds.RefreshCredential = *auth.RefreshCredential
 	}
 	creds.SavedAtUnix = uint64(s.now().Unix())
-	return s.st.Write(store.CredentialsFile, creds, true)
+	if err := s.st.Write(store.CredentialsFile, creds, true); err != nil {
+		return err
+	}
+	if s.accounts != nil && creds.UserID != 0 {
+		if err := s.accounts.SaveAccount(store.Account{
+			UserID:            creds.UserID,
+			Token:             creds.Token,
+			RefreshCredential: creds.RefreshCredential,
+			Nickname:          creds.Nickname,
+			AvatarURL:         creds.AvatarURL,
+			SavedAtUnix:       creds.SavedAtUnix,
+			Active:            true,
+		}); err != nil {
+			return err
+		}
+		if err := s.accounts.SetActiveAccount(creds.UserID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func qrAuthorization(auth *domain.LoginAuthorization) *domain.QrAuthorization {
