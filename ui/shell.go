@@ -500,6 +500,11 @@ type ShellDeps struct {
 	EffectsDownload   func(ctx context.Context, req EffectDownloadRow) (EffectFileRow, error)
 	EffectsDownloaded func() ([]EffectFileRow, error)
 	EffectsDelete     func(id uint64) error
+	// 音效卷积试听/应用：EffectsApplyImpulse 加载本地 .irs/.wav 脉冲响应并
+	// 启用卷积（mix 为干湿比 0..1）；EffectsClearImpulse 关闭。nil 时「应用」
+	// 按钮给诚实提示，不假装生效。
+	EffectsApplyImpulse func(soundPath string, mix float64) error
+	EffectsClearImpulse func()
 
 	// Login 登录编排。
 	Login LoginDeps
@@ -958,6 +963,7 @@ func NewShell(deps ShellDeps) *Shell {
 	s.player = deps.Player
 	s.volume = 1
 	s.sleepCustomMin = 30
+	s.effImpulseMix = 1 // 音效卷积默认全湿（100%）
 	// 倍速 UI 初值从播放器读（默认 1x、不保调）；决定不持久化，重启回 1x。
 	s.speedUI = 1
 	if sp, ok := deps.Player.(interface{ Speed() float64 }); ok {

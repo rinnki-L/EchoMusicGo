@@ -116,6 +116,13 @@ type Player struct {
 	norm  NormalizationSettings
 	normd *normDecoder
 
+	// 脉冲响应卷积（见 impulse.go）：跨曲记忆的 IR/干湿比/开关，impd 是当前
+	// 音源的卷积解码器。未打开音源时 impd 为 nil。
+	impulse    *ImpulseResponse
+	impulseMix float64
+	impulseOn  bool
+	impd       *impulseDecoder
+
 	// preload 是最近一次 Preload 的探测结果，Open 命中同 source 时消费掉。
 	preload *preload
 
@@ -164,10 +171,15 @@ func (p *Player) Open(ctx context.Context, src Source) error {
 	var lastErr error
 	eq := p.EQ()
 	norm := p.Normalization()
+	p.mu.Lock()
+	ir := p.impulse
+	impOn := p.impulseOn
+	impMix := p.impulseMix
+	p.mu.Unlock()
 	if pl := p.takePreload(src); pl != nil {
-		inner, tap, eqd, gd, nd, err := openSourceStream(pl.open(ctx, src.Headers, p.diskCache), eq, norm)
+		inner, tap, eqd, gd, nd, impd, err := openSourceStream(pl.open(ctx, src.Headers, p.diskCache), eq, norm, ir, impOn, impMix)
 		if err == nil {
-			p.adoptInner(inner, tap, eqd, gd, nd, src)
+			p.adoptInner(inner, tap, eqd, gd, nd, impd, src)
 			return nil
 		}
 		lastErr = err
@@ -185,12 +197,12 @@ func (p *Player) Open(ctx context.Context, src Source) error {
 			}
 			continue
 		}
-		inner, tap, eqd, gd, nd, err := openSourceStream(st, eq, norm)
+		inner, tap, eqd, gd, nd, impd, err := openSourceStream(st, eq, norm, ir, impOn, impMix)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		p.adoptInner(inner, tap, eqd, gd, nd, src)
+		p.adoptInner(inner, tap, eqd, gd, nd, impd, src)
 		return nil
 	}
 	if lastErr == nil {
@@ -220,20 +232,22 @@ func openURLWithCache(ctx context.Context, rawURL string, headers map[string]str
 // eqDecoder（PCM 均衡），再套一层 tapDecoder（每次 Read 出去的数据同步喂
 // 分析器），最后套一层 gainDecoder（音量 >100% 软件增益+软限幅），交给
 // NewPlayer。播放路径仍是 MyGo 原生，不改 MyGo、不加 cgo、不重复请求网络。
-func openSourceStream(st *stream, eq EQSettings, norm NormalizationSettings) (*mygoaudio.Player, *tapDecoder, *eqDecoder, *gainDecoder, *normDecoder, error) {
+func openSourceStream(st *stream, eq EQSettings, norm NormalizationSettings, ir *ImpulseResponse, impulseOn bool, impulseMix float64) (*mygoaudio.Player, *tapDecoder, *eqDecoder, *gainDecoder, *normDecoder, *impulseDecoder, error) {
 	d, _, err := mygoaudio.NewDecoder(st)
 	if err != nil {
 		st.Close()
-		return nil, nil, nil, nil, nil, fmt.Errorf("player: 解码音源失败: %w", err)
+		return nil, nil, nil, nil, nil, nil, fmt.Errorf("player: 解码音源失败: %w", err)
 	}
 	eqd := newEQDecoder(d, eq)
 	tap := newTapDecoder(eqd, st)
 	// 归一化层放在分析旁路之后、用户音量增益之前：只对齐曲目自身响度。
 	nd := newNormDecoder(tap, norm)
+	// 脉冲响应卷积层：音效试听/应用，未启用时直通。
+	impd := newImpulseDecoder(nd, ir, impulseOn, impulseMix)
 	// 软件增益层放在最后、交给 MyGo 之前：音量 >100% 的放大不影响频谱/响度
 	// 等分析读数，也不改 MyGo 原生播放路径。
-	gd := newGainDecoder(nd, tap.Close)
-	return mygoaudio.NewPlayer(gd), tap, eqd, gd, nd, nil
+	gd := newGainDecoder(impd, tap.Close)
+	return mygoaudio.NewPlayer(gd), tap, eqd, gd, nd, impd, nil
 }
 
 // tapDecoder 在解码器出口旁路 PCM：Read 返回的帧照常交给 MyGo 播放，同时
@@ -356,7 +370,7 @@ func (t *tapDecoder) feed(stereo []float32) {
 
 // adoptInner 换上新播放器：先换指针再关旧的（避免持锁做重活），
 // 并视 next 是否已注入决定挂不挂内部 OnEnd。
-func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDecoder, gd *gainDecoder, nd *normDecoder, src Source) {
+func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDecoder, gd *gainDecoder, nd *normDecoder, impd *impulseDecoder, src Source) {
 	p.mu.Lock()
 	old := p.inner
 	p.gen++
@@ -368,6 +382,7 @@ func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDec
 	p.eqd = eqd
 	p.gaind = gd
 	p.normd = nd
+	p.impd = impd
 	p.endInner = nil
 	// 切歌自动重置 A-B 循环：新音源默认不循环，且不跨曲保留 A/B 点。
 	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
@@ -380,6 +395,9 @@ func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDec
 	pitch := p.preservesPitch
 	eq := p.eq
 	norm := p.norm
+	ir := p.impulse
+	impOn := p.impulseOn
+	impMix := p.impulseMix
 	p.mu.Unlock()
 
 	// 把最新 EQ 设置热更新到新音源的解码器（open 期间设置可能已变）。
@@ -388,6 +406,9 @@ func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDec
 	}
 	if nd != nil {
 		nd.setSettings(norm)
+	}
+	if impd != nil {
+		impd.setImpulse(ir, impOn, impMix)
 	}
 	// 音量 >100% 的部分交给软件增益层并软限幅；原生音量封顶 1。
 	native, boost := splitVolume(v)
@@ -1019,6 +1040,7 @@ func (p *Player) Close() {
 	p.eqd = nil
 	p.gaind = nil
 	p.normd = nil
+	p.impd = nil
 	p.gen++ // 让在途/过期的续播判定失效
 	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
 	if p.advanceCancel != nil {

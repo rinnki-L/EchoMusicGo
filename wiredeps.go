@@ -1843,6 +1843,17 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		EffectsDelete: func(id uint64) error {
 			return effects.Delete(id)
 		},
+		EffectsApplyImpulse: func(soundPath string, mix float64) error {
+			if p == nil {
+				return errors.New("播放器未就绪")
+			}
+			return p.LoadImpulse(soundPath, mix)
+		},
+		EffectsClearImpulse: func() {
+			if p != nil {
+				p.SetImpulseEnabled(false)
+			}
+		},
 		Login: appui.LoginDeps{
 			Start: func(ctx context.Context) (string, string, error) {
 				session, err := auth.Start(ctx)

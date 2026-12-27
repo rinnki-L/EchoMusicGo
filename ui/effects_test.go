@@ -4,8 +4,10 @@ package ui
 
 import (
 	"context"
+	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -128,7 +130,7 @@ func TestDownloadedEffectIDs(t *testing.T) {
 }
 
 func TestDownloadedEffectShowsApplyHonestPrompt(t *testing.T) {
-	s := newTestShell(ShellDeps{})
+	s := newTestShell(ShellDeps{EffectsApplyImpulse: func(string, float64) error { return nil }})
 	s.page = pageEffects
 	s.effCategory = 0
 	s.effArtist.reset(stateLoaded)
@@ -138,12 +140,39 @@ func TestDownloadedEffectShowsApplyHonestPrompt(t *testing.T) {
 	s.effFilesState = stateLoaded
 	tt := ui.NewTester(ShellView(s), 1000, 700)
 	tt.Frame()
-	if !tt.HasText("已下载") || !tt.HasText("应用") {
-		t.Fatalf("已下载卡应显示「已下载 / 应用」：%q", tt.Texts())
+	if !tt.HasText("已下载") || !tt.HasText("试听/应用") {
+		t.Fatalf("已下载卡应显示「已下载 / 试听/应用」：%q", tt.Texts())
 	}
-	// 「应用」是诚实提示，不发任何请求。
-	s.applyEffectUnsupported()
-	if !strings.Contains(s.notice, "暂不支持实时应用") {
-		t.Fatalf("应用提示不符：%q", s.notice)
+	// 只有本地文件记录、没有 .irs/.wav 路径（只有 VPF）：诚实提示不支持，不假装生效。
+	s.applyEffectImpulse(EffectRow{ID: 9, Name: "现场人声", Source: "artist"})
+	if !strings.Contains(s.notice, "VPF") {
+		t.Fatalf("VPF-only 应用提示不符：%q", s.notice)
+	}
+	if s.effAppliedID != 0 {
+		t.Fatalf("VPF-only 不应标记为已应用，实际 %d", s.effAppliedID)
+	}
+}
+
+// 有 .irs/.wav 路径时应用成功：调用 dep、标记已应用、给出提示。
+func TestApplyEffectImpulseSuccess(t *testing.T) {
+	var gotPath string
+	var gotMix float64
+	s := newTestShell(ShellDeps{EffectsApplyImpulse: func(p string, m float64) error {
+		gotPath, gotMix = p, m
+		return nil
+	}})
+	s.effImpulseMix = 0.6
+	s.effFiles = []EffectFileRow{{ID: 7, Name: "耳机", SoundPath: "/tmp/a.irs"}}
+	s.applyEffectImpulse(EffectRow{ID: 7, Name: "耳机"})
+	// applyEffectImpulse 在 goroutine 里调用 dep；等它跑完。
+	for i := 0; i < 100 && s.effAppliedID != 0 && gotPath == ""; i++ {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if gotPath != "/tmp/a.irs" || math.Abs(gotMix-0.6) > 1e-9 {
+		t.Fatalf("dep 收到 path=%q mix=%v", gotPath, gotMix)
+	}
+	s.clearEffectImpulse()
+	if s.effAppliedID != 0 {
+		t.Fatalf("关闭后应清零，实际 %d", s.effAppliedID)
 	}
 }
