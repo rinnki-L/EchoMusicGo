@@ -1,6 +1,7 @@
 package aifree
 
 import (
+	"encoding/json"
 	"testing"
 
 	"probe/apiutil"
@@ -24,6 +25,32 @@ func TestParamsSignsExactBody(t *testing.T) {
 	}
 	if got["signature"] == apiutil.SignatureAndroid(signed, nil) {
 		t.Fatal("signature should depend on body")
+	}
+}
+
+func TestBody(t *testing.T) {
+	id := apiutil.Identity{UserID: 42}
+	// source==2（默认）：带 userid 与 apiver=2，page/pagesize 至少为 1。
+	var b map[string]any
+	if err := json.Unmarshal(Body(id, 0, 0, 2), &b); err != nil {
+		t.Fatal(err)
+	}
+	if b["page"].(float64) != 1 || b["pagesize"].(float64) != 1 || b["source"].(float64) != 2 {
+		t.Fatalf("source2 body: %v", b)
+	}
+	if b["userid"].(float64) != 42 || b["apiver"].(float64) != 2 {
+		t.Fatalf("source2 identity: %v", b)
+	}
+	// source==1：匿名列表，无 userid/apiver。
+	var b1 map[string]any
+	if err := json.Unmarshal(Body(id, 2, 6, 1), &b1); err != nil {
+		t.Fatal(err)
+	}
+	if b1["page"].(float64) != 2 || b1["pagesize"].(float64) != 6 || b1["source"].(float64) != 1 {
+		t.Fatalf("source1 body: %v", b1)
+	}
+	if _, ok := b1["userid"]; ok {
+		t.Fatalf("source1 must not include userid: %v", b1)
 	}
 }
 

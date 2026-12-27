@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"probe/api"
 	"probe/apiutil"
 )
 
@@ -61,5 +62,22 @@ func TestExecute(t *testing.T) {
 	}
 	if _, err := Execute(context.Background(), c, apiutil.Identity{}, Query{TagID: 0}); err == nil {
 		t.Fatal("tagid=0 should fail")
+	}
+}
+
+func TestHandlerRegisters(t *testing.T) {
+	entry, ok := api.Lookup(api.OpAIFreeSceneRecommend)
+	if !ok {
+		t.Fatal("ai_free_scene_recommend 未注册")
+	}
+	q := entry.NewQuery().(*Query)
+	q.TagID = 12
+	c := &fakeClient{raw: []byte(`{"status":1,"errcode":0,"data":{"list":[{"mixsongid":"1","songname":"A"}]}}`)}
+	dto, err := entry.Handler(context.Background(), c, apiutil.Identity{}, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if songs, ok := dto.(*Songs); !ok || len(songs.Songs) != 1 {
+		t.Fatalf("dto: %+v", dto)
 	}
 }
