@@ -11,24 +11,52 @@ import (
 
 // Match 对齐 user_cloud_match.rs:12-27：一条云盘已有歌曲匹配。
 type Match struct {
-	AlbumAudioID *uint64
-	AudioID      *uint64
-	AuthorName   string
-	Songname     string
-	AudioInfo    *Audio
-	Extensions   map[string]any
+	AlbumAudioID *uint64        `json:"album_audio_id"`
+	AudioID      *uint64        `json:"audio_id"`
+	AuthorName   string         `json:"author_name"`
+	Songname     string         `json:"songname"`
+	AudioInfo    *Audio         `json:"audio_info"`
+	Extensions   map[string]any `json:"-"`
 }
 
 // Audio 对齐 user_cloud_match.rs:28-36：匹配文件的指纹信息。
 type Audio struct {
-	Hash       string
-	Extensions map[string]any
+	Hash       string         `json:"hash"`
+	Extensions map[string]any `json:"-"`
 }
 
 // Matches 对齐 user_cloud_match.rs:39-43：展开后的匹配列表与未映射组。
 type Matches struct {
-	Matches    []Match
-	Extensions []any
+	Matches    []Match `json:"matches"`
+	Extensions []any   `json:"extensions"`
+}
+
+// MarshalJSON 对齐上游 #[serde(flatten)]：扩展键与已知字段同层输出。
+func (m Match) MarshalJSON() ([]byte, error) {
+	out := make(map[string]any, len(m.Extensions)+5)
+	out["album_audio_id"] = m.AlbumAudioID
+	out["audio_id"] = m.AudioID
+	out["author_name"] = m.AuthorName
+	out["songname"] = m.Songname
+	out["audio_info"] = m.AudioInfo
+	for key, value := range m.Extensions {
+		if _, exists := out[key]; !exists {
+			out[key] = value
+		}
+	}
+	return json.Marshal(out)
+}
+
+// MarshalJSON 对齐上游 #[serde(flatten)]：扩展键与 hash 同层输出。
+func (a Audio) MarshalJSON() ([]byte, error) {
+	out := make(map[string]any, len(a.Extensions)+1)
+	out["hash"] = a.Hash
+	for key, value := range a.Extensions {
+		if _, exists := out[key]; !exists {
+			out[key] = value
+		}
+	}
+	return json.Marshal(out)
 }
 
 type wireMatch struct {

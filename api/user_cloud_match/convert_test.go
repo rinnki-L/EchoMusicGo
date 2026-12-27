@@ -1,6 +1,7 @@
 package user_cloud_match
 
 import (
+	"encoding/json"
 	"testing"
 
 	"probe/apierr"
@@ -115,5 +116,37 @@ func TestConvertMissingDataKeepsOneExtension(t *testing.T) {
 	}
 	if len(got.Matches) != 0 || len(got.Extensions) != 1 || got.Extensions[0] != nil {
 		t.Fatalf("missing data: matches=%d extensions=%#v", len(got.Matches), got.Extensions)
+	}
+}
+
+func TestMarshalFlattensExtensions(t *testing.T) {
+	audioID := uint64(978806)
+	albumID := uint64(38232532)
+	raw := []byte(`{"status":1,"error_code":0,"data":[[{"audio_id":978806,"album_audio_id":38232532,"author_name":"Singer","songname":"Song","audio_info":{"hash":"abcdef0123456789abcdef0123456789","duration":1},"authors":[]}]]}`)
+	got, apiErr := Convert(raw)
+	if apiErr != nil {
+		t.Fatal(apiErr)
+	}
+	got.Matches[0].AudioID = &audioID
+	got.Matches[0].AlbumAudioID = &albumID
+	encoded, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var obj struct {
+		Matches []map[string]any `json:"matches"`
+	}
+	if err := json.Unmarshal(encoded, &obj); err != nil {
+		t.Fatal(err)
+	}
+	m := obj.Matches[0]
+	if m["audio_info"].(map[string]any)["duration"].(float64) != 1 {
+		t.Fatalf("audio extensions not flattened: %#v", m["audio_info"])
+	}
+	if _, ok := m["authors"]; !ok {
+		t.Fatalf("match extensions not flattened: %#v", m)
+	}
+	if _, ok := m["Extensions"]; ok {
+		t.Fatalf("extensions must not be nested: %#v", m)
 	}
 }
