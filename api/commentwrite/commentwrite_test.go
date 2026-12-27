@@ -181,3 +181,57 @@ func TestExecuteResolveMusicByName(t *testing.T) {
 		t.Fatalf("music send 应带 album_audio_id: %s", c.commentEp.Body)
 	}
 }
+
+func TestExecuteSendWithImages(t *testing.T) {
+	c := &fakeClient{commentRaw: okAck}
+	image := Attachment{
+		URL: "https://cmtimgbssdl.kugou.com/a.jpg", Width: 640, Height: 480, Mark: 1, Scalable: true,
+	}
+	ack, err := Execute(context.Background(), c, loggedIn(), Query{
+		Resource: comment.ResourceAlbum, ID: "123", Name: "专辑名", Images: []Attachment{image},
+	}, 0)
+	if err != nil || !ack.Accepted {
+		t.Fatalf("ack=%+v err=%v", ack, err)
+	}
+	var body struct {
+		Data struct {
+			Content string       `json:"content"`
+			Images  []Attachment `json:"images"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(c.commentEp.Body, &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Data.Content != "" || len(body.Data.Images) != 1 || body.Data.Images[0] != image {
+		t.Fatalf("body=%+v", body)
+	}
+}
+
+func TestExecuteRejectsInvalidImages(t *testing.T) {
+	valid := Attachment{
+		URL: "https://cmtimgbssdl.kugou.com/a.jpg", Width: 1, Height: 1, Mark: 1, Scalable: true,
+	}
+	cases := []Query{
+		{Resource: comment.ResourceAlbum, ID: "1", Name: "n", Content: "x", Images: make([]Attachment, 10)},
+		{Resource: comment.ResourceAlbum, ID: "1", Name: "n", Content: "x", Images: []Attachment{{URL: "https://evil.example/a.jpg", Width: 1, Height: 1, Mark: 1, Scalable: true}}},
+		{Resource: comment.ResourceAlbum, ID: "1", Name: "n", Content: "x", Images: []Attachment{{URL: valid.URL, Width: 0, Height: 1, Mark: 1, Scalable: true}}},
+		{Resource: comment.ResourceAlbum, ID: "1", Name: "n", Content: "x", Images: []Attachment{{URL: valid.URL, Width: 1, Height: 1, Mark: 2, Scalable: true}}},
+		{Resource: comment.ResourceAlbum, ID: "1", Name: "n", Content: "x", Images: []Attachment{{URL: valid.URL, Width: 1, Height: 1, Mark: 1, Scalable: false}}},
+	}
+	c := &fakeClient{}
+	for i, q := range cases {
+		if _, err := Execute(context.Background(), c, loggedIn(), q, 0); err == nil || err.(*apierr.ApiError).Kind != apierr.KindInput {
+			t.Fatalf("case %d should be input: %v", i, err)
+		}
+	}
+	// 回复不能带图。
+	if _, err := Execute(context.Background(), c, loggedIn(), Query{
+		Resource: comment.ResourceAlbum, ID: "1", Name: "n", ThreadID: "t", Content: "x",
+		Images: []Attachment{valid},
+	}, 1); err == nil || err.(*apierr.ApiError).Kind != apierr.KindInput {
+		t.Fatalf("reply with image should be input: %v", err)
+	}
+	if c.commentCalls != 0 {
+		t.Fatal("invalid images should not send")
+	}
+}

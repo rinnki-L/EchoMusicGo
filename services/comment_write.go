@@ -116,8 +116,8 @@ func (s *CommentWriteService) RankedComments(ctx context.Context, id, hash strin
 }
 
 // Send 发评论（mode=0）。music 传 mix 非 nil、id 可空（服务内解析 childrenid）；
-// album/playlist 传 id 且 mix 为 nil。
-func (s *CommentWriteService) Send(ctx context.Context, resource comment.Resource, id string, mix *uint64, name, content string) (*commentwrite.Acknowledgement, error) {
+// album/playlist 传 id 且 mix 为 nil。images 是已上传的评论配图（可空）。
+func (s *CommentWriteService) Send(ctx context.Context, resource comment.Resource, id string, mix *uint64, name, content string, images ...commentwrite.Attachment) (*commentwrite.Acknowledgement, error) {
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
@@ -126,7 +126,7 @@ func (s *CommentWriteService) Send(ctx context.Context, resource comment.Resourc
 		return nil, err
 	}
 	return commentwrite.Execute(ctx, s.client, identity, commentwrite.Query{
-		Resource: resource, ID: id, MixSongID: mix, Name: name, Content: content,
+		Resource: resource, ID: id, MixSongID: mix, Name: name, Content: content, Images: images,
 	}, 0)
 }
 

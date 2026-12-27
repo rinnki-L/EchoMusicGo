@@ -149,13 +149,14 @@ func (s *Shell) applyMoreComments(gen uint64, page uint32, rows []CommentRow, re
 	s.refresh()
 }
 
-// submitComment 发送一条当前曲目的评论。
+// submitComment 发送一条当前曲目的评论（可带已上传配图）。
 func (s *Shell) submitComment() {
 	if s.commentBusy {
 		return
 	}
 	content := strings.TrimSpace(s.commentInput)
-	if content == "" {
+	images := append([]CommentImage(nil), s.commentAttach...)
+	if content == "" && len(images) == 0 {
 		s.notice = "评论不能为空"
 		s.refresh()
 		return
@@ -177,7 +178,7 @@ func (s *Shell) submitComment() {
 	s.notice = ""
 	s.refresh()
 	go func() {
-		err := send(context.Background(), s.commentResourceOrDefault(), "", songID, name, content)
+		err := send(context.Background(), s.commentResourceOrDefault(), "", songID, name, content, images)
 		s.update(func() { s.applyCommentWrite("评论已提交，等待审核", err) })
 	}()
 }
@@ -290,6 +291,7 @@ func (s *Shell) applyCommentWrite(okMessage string, err error) {
 		return
 	}
 	s.commentInput = ""
+	s.commentAttach = nil
 	s.notice = okMessage
 	if s.commentTargetOrDefault() != 0 {
 		s.loadCommentPage()
@@ -451,6 +453,9 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 		if !s.loggedIn {
 			ui.Text(c, "登录后才能发表评论").TextColor(t.TextMuted).FontSize(CaptionSize)
 			return
+		}
+		if s.deps.UploadCommentImage != nil && s.deps.PickCommentImageFile != nil {
+			s.commentAttachRow(c, t)
 		}
 		ui.Row(c).Gap(8).Children(func() {
 			in := ui.TextInput(c, &s.commentInput).Placeholder("写评论…").Label("评论内容").Width(420)

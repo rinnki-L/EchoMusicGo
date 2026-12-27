@@ -464,7 +464,12 @@ type ShellDeps struct {
 	// Comments 读一页评论，返回评论行 + 资源 childrenid + 总数。nil 时评论区显示未接入。
 	Comments func(ctx context.Context, resource, id string, page, pageSize uint32) ([]CommentRow, string, uint64, error)
 	// SendComment 发评论。resource 取 "music"/"album"/"playlist"；music 用 mixSongID。
-	SendComment func(ctx context.Context, resource, id string, mixSongID uint64, name, content string) error
+	// images 是已上传的评论配图（可空）。
+	SendComment func(ctx context.Context, resource, id string, mixSongID uint64, name, content string, images []CommentImage) error
+	// UploadCommentImage 上传一张评论配图并返回 URL/尺寸；nil 时发图入口不出现。
+	UploadCommentImage func(ctx context.Context, path string) (*CommentImage, error)
+	// PickCommentImageFile 打开系统文件选择框挑一张评论图片（JPG/PNG/WebP，取消返回空串）。
+	PickCommentImageFile func() (string, error)
 	// ReplyComment 楼层回复。threadID 是楼层，parentID 是被回复评论（顶层空）。
 	ReplyComment func(ctx context.Context, resource, id, threadID, parentID, replyUserName, replyContent, name, content string) error
 	// DeleteComment 删除评论。

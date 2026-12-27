@@ -384,6 +384,8 @@ type shellSongInfo struct {
 	commentLoadingMore bool
 	commentInput       string
 	commentBusy        bool
+	commentAttach      []CommentImage
+	commentAttachBusy  bool
 	commentReplyActive bool
 	commentReplyTarget CommentRow
 	commentReplyInput  string

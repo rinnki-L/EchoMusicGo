@@ -20,6 +20,7 @@ import (
 
 	"probe/api/audioeffect"
 	"probe/api/comment"
+	"probe/api/commentwrite"
 	"probe/api/discoverycards"
 	"probe/api/images_audio"
 	"probe/api/playlist_sort"
@@ -1556,14 +1557,53 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return rows, total, nil
 		},
-		SendComment: func(ctx context.Context, resource, id string, mixSongID uint64, name, content string) error {
+		SendComment: func(ctx context.Context, resource, id string, mixSongID uint64, name, content string, images []appui.CommentImage) error {
 			var mix *uint64
 			if mixSongID != 0 {
 				m := mixSongID
 				mix = &m
 			}
-			_, err := commentWrite.Send(ctx, commentResource(resource), id, mix, name, content)
+			attachments := make([]commentwrite.Attachment, 0, len(images))
+			for _, image := range images {
+				width, height := uint32(0), uint32(0)
+				if image.Width != nil {
+					width = *image.Width
+				}
+				if image.Height != nil {
+					height = *image.Height
+				}
+				attachments = append(attachments, commentwrite.Attachment{
+					URL: image.URL, Width: width, Height: height, Mark: 1, Scalable: true,
+				})
+			}
+			_, err := commentWrite.Send(ctx, commentResource(resource), id, mix, name, content, attachments...)
 			return err
+		},
+		UploadCommentImage: func(ctx context.Context, path string) (*appui.CommentImage, error) {
+			up, err := commentWrite.UploadImage(ctx, path)
+			if err != nil {
+				return nil, err
+			}
+			width, height := up.Width, up.Height
+			return &appui.CommentImage{URL: up.URL, Width: &width, Height: &height}, nil
+		},
+		PickCommentImageFile: func() (string, error) {
+			// 原生文件选择框；只在后台 goroutine 调用（Dialog.Open 会 postMain）。
+			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+				Title: "选择评论图片",
+				Filters: []mygo.FileFilter{{
+					Name:       "图片",
+					Extensions: []string{"jpg", "jpeg", "png", "webp"},
+					MIMETypes:  []string{"image/jpeg", "image/png", "image/webp"},
+				}},
+			})
+			if err != nil {
+				return "", err
+			}
+			if len(paths) == 0 {
+				return "", nil
+			}
+			return paths[0], nil
 		},
 		ReplyComment: func(ctx context.Context, resource, id, threadID, parentID, replyUserName, replyContent, name, content string) error {
 			_, err := commentWrite.Reply(ctx, commentResource(resource), id, threadID, parentID, replyUserName, replyContent, name, content)
