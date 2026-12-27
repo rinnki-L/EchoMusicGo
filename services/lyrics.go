@@ -107,6 +107,28 @@ func (s *LyricsService) Fetch(ctx context.Context, song domain.SearchSong) (*Lyr
 	return DecodeLyrics(doc.Format, doc.Encoding, doc.Content)
 }
 
+// Candidates 返回曲目的全部歌词候选（search_lyric 的 man=yes 全候选模式），
+// 供「选择歌词」弹层展示与切换。每个候选含 SourceID/AccessKey、标题、歌手、
+// 昵称、时长、来源标签、语言与是否逐字（WordTimed）/可滚动（Scrollable），
+// 由 search_lyric.Convert 从端点响应映射而来。空候选返回空切片而非错误。
+func (s *LyricsService) Candidates(ctx context.Context, song domain.SearchSong) ([]search_lyric.Candidate, error) {
+	if s == nil || s.client == nil {
+		return nil, fmt.Errorf("services: 缺少传输客户端")
+	}
+	id, err := identityFromStore(s.st)
+	if err != nil {
+		return nil, err
+	}
+	songID, _ := parseID("歌曲", song.ID)
+	var duration uint64
+	if song.DurationMS != nil {
+		duration = *song.DurationMS
+	}
+	return search_lyric.Execute(ctx, s.client, id, search_lyric.Query{
+		Hash: song.Hash, SongID: songID, DurationMS: duration, AllCandidates: true,
+	})
+}
+
 // 解析资源上限，对齐 LyricParser.cpp:16-18 的预算（4 MiB / 20000 行 / 100000 词）。
 const (
 	maxLyricEncodedBytes = 4 << 20

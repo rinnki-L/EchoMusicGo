@@ -278,12 +278,79 @@ type fakeLyricClient struct {
 func (f fakeLyricClient) RequestEndpoint(_ context.Context, _ apiutil.Identity, ep apiutil.Endpoint) ([]byte, error) {
 	switch {
 	case strings.HasSuffix(ep.Path, "/v1/search"):
-		return []byte(`{"status":200,"candidates":[{"id":"137","accesskey":"ak","song":"歌","duration":100}]}`), nil
+		return []byte(`{"status":200,"candidates":[` +
+			`{"id":"137","accesskey":"ak","singer":"歌手甲","nickname":"昵称","song":"歌","duration":100,"product_from":"官方推荐歌词","language":"zh","krctype":1,"score":90,"contenttype":0},` +
+			`{"id":"138","accesskey":"ak2","singer":"歌手乙","song":"歌2","duration":101,"product_from":"ugc","language":"en","krctype":3,"contenttype":2}` +
+			`]}`), nil
 	case strings.HasSuffix(ep.Path, "/download"):
 		return []byte(`{"status":200,"error_code":0,"contenttype":0,"content":"` + f.krc + `"}`), nil
 	default:
 		return nil, errors.New("unexpected path")
 	}
+}
+
+// Candidates 暴露全部候选（man=yes），字段映射到端点 DTO：来源 ID/AccessKey、
+// 标题、歌手、时长、来源标签、语言与逐字标记。
+func TestLyricsServiceCandidates(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureDevice(st); err != nil {
+		t.Fatal(err)
+	}
+	krc := buildKRC(t, "[0,500]<0,100,0>hello")
+	svc := NewLyrics(st, fakeLyricClient{krc: krc})
+	cands, err := svc.Candidates(context.Background(), domainSong("1", "h", 200000))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cands) != 2 {
+		t.Fatalf("候选数=%d，期望 2：%+v", len(cands), cands)
+	}
+	c := cands[0]
+	if c.SourceID != "137" || c.AccessKey != "ak" || c.Title != "歌" ||
+		c.Artist != "歌手甲" || c.SourceLabel != "官方推荐歌词" || c.Language != "zh" {
+		t.Fatalf("候选字段映射不符：%+v", c)
+	}
+	if c.DurationMS == nil || *c.DurationMS != 100 {
+		t.Fatalf("候选时长不符：%+v", c.DurationMS)
+	}
+	if c.WordTimed == nil || !*c.WordTimed {
+		t.Fatalf("krctype=1 应标记逐字：%+v", c.WordTimed)
+	}
+	if cands[1].WordTimed != nil {
+		t.Fatalf("krctype=3 不应标记逐字：%+v", cands[1].WordTimed)
+	}
+}
+
+// 没有候选时 Candidates 返回空切片而非错误。
+func TestLyricsServiceCandidatesEmpty(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureDevice(st); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewLyrics(st, emptyLyricClient{})
+	cands, err := svc.Candidates(context.Background(), domainSong("1", "h", 1000))
+	if err != nil {
+		t.Fatalf("空候选不应报错：%v", err)
+	}
+	if len(cands) != 0 {
+		t.Fatalf("候选应为空：%+v", cands)
+	}
+}
+
+// emptyLyricClient 让 search 返回空候选。
+type emptyLyricClient struct{}
+
+func (emptyLyricClient) RequestEndpoint(_ context.Context, _ apiutil.Identity, ep apiutil.Endpoint) ([]byte, error) {
+	if strings.HasSuffix(ep.Path, "/v1/search") {
+		return []byte(`{"status":404,"candidates":[]}`), nil
+	}
+	return nil, errors.New("unexpected path")
 }
 
 func TestLyricsServiceFetch(t *testing.T) {
