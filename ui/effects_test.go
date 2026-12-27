@@ -153,23 +153,27 @@ func TestDownloadedEffectShowsApplyHonestPrompt(t *testing.T) {
 	}
 }
 
-// 有 .irs/.wav 路径时应用成功：调用 dep、标记已应用、给出提示。
+// 有 .irs/.wav 路径时应用成功：调用 dep 且参数正确；关闭后清零。
 func TestApplyEffectImpulseSuccess(t *testing.T) {
-	var gotPath string
-	var gotMix float64
+	type call struct {
+		path string
+		mix  float64
+	}
+	calls := make(chan call, 1)
 	s := newTestShell(ShellDeps{EffectsApplyImpulse: func(p string, m float64) error {
-		gotPath, gotMix = p, m
+		calls <- call{p, m}
 		return nil
 	}})
 	s.effImpulseMix = 0.6
 	s.effFiles = []EffectFileRow{{ID: 7, Name: "耳机", SoundPath: "/tmp/a.irs"}}
 	s.applyEffectImpulse(EffectRow{ID: 7, Name: "耳机"})
-	// applyEffectImpulse 在 goroutine 里调用 dep；等它跑完。
-	for i := 0; i < 100 && s.effAppliedID != 0 && gotPath == ""; i++ {
-		time.Sleep(5 * time.Millisecond)
-	}
-	if gotPath != "/tmp/a.irs" || math.Abs(gotMix-0.6) > 1e-9 {
-		t.Fatalf("dep 收到 path=%q mix=%v", gotPath, gotMix)
+	select {
+	case c := <-calls:
+		if c.path != "/tmp/a.irs" || math.Abs(c.mix-0.6) > 1e-9 {
+			t.Fatalf("dep 收到 path=%q mix=%v", c.path, c.mix)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("应用未调用 dep")
 	}
 	s.clearEffectImpulse()
 	if s.effAppliedID != 0 {
