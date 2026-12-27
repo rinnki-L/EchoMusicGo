@@ -46,6 +46,7 @@ func (s *Shell) nowPlayingView(c *ui.Context) {
 	if s.npClosing && !motionEnabled {
 		s.npOpen, s.npClosing = false, false
 		player.SetAnalyzing(false)
+		s.closeNpVideos()
 		return
 	}
 	open := s.npOpen && !s.npClosing
@@ -103,6 +104,7 @@ func (s *Shell) nowPlayingView(c *ui.Context) {
 		if s.npClosing && k <= 0.001 {
 			s.npOpen, s.npClosing = false, false
 			player.SetAnalyzing(false)
+			s.closeNpVideos()
 			return
 		}
 		hovering := root.Hovered()
