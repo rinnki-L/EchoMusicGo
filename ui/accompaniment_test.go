@@ -4,7 +4,6 @@ import (
 	"context"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -90,9 +89,9 @@ func TestToggleAccompanimentCallsPlayEffect(t *testing.T) {
 }
 
 func TestAccompanimentButtonRendersInPlayerBar(t *testing.T) {
-	done := make(chan struct{}, 8)
+	up := newUpdates()
 	s := newTestShell(ShellDeps{
-		Update: func(fn func()) { fn(); done <- struct{}{} },
+		Update: up.send,
 		PlayEffect: func(context.Context, domain.SearchSong, bool) error {
 			return nil
 		},
@@ -105,14 +104,7 @@ func TestAccompanimentButtonRendersInPlayerBar(t *testing.T) {
 	if err := tt.Click("原唱"); err != nil {
 		t.Fatalf("播放栏未渲染伴奏切换：%v", err)
 	}
-	deadline := time.After(2 * time.Second)
-	for i := 0; i < 3; i++ {
-		select {
-		case <-done:
-		case <-deadline:
-			t.Fatal("等待切换回调超时")
-		}
-	}
+	up.flush(t, 3)
 	if !s.accompaniment {
 		t.Fatal("点击播放栏切换后应进入伴奏态")
 	}
