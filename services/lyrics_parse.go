@@ -319,6 +319,110 @@ func stripEnhancedTags(text string) string {
 	return out.String()
 }
 
+// parseYRC 解析 YRC 逐字歌词：行头 [startMS,durMS]，行体用圆括号标签
+// (startMS,durMS,flag)词。逐条对齐 LyricParser.cpp:481-534 的 yrc()：
+//   - 行头与 KRC 相同（[start,dur]body），[offset:] 元数据单独生效；
+//   - 标签是圆括号 (start,dur,flag)（KRC 是尖括号 <off,dur,flag>），且首段
+//     start 是绝对时间（不叠加行头 start，这点与 KRC 不同）；
+//   - 第一个标签前若还有非空白文本，作为行首前导片段（起始=行头 start、时长 0）；
+//   - 每段文本取到下一个标签起点（或行尾），整行文本由片段原样拼接（不裁剪）。
+//
+// 与上游的差异：上游把 offset 单独输出 offset_ms、不并入行时间；本仓库
+// Lyrics 只有绝对时间轴（界面按 Line.At 定位），故把 offset 折进行/片段起始
+// 时间（与 parseKRC/parseLRC 一致）。
+func parseYRC(text string) (*Lyrics, error) {
+	lines := make([]LyricLine, 0, 64)
+	offset := time.Duration(0)
+	words := 0
+	for _, raw := range strings.Split(text, "\n") {
+		line := strings.TrimSpace(strings.TrimPrefix(raw, "\ufeff"))
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "[offset:") && strings.HasSuffix(line, "]") {
+			value := strings.TrimSpace(line[len("[offset:") : len(line)-1])
+			if ms, err := strconv.ParseInt(value, 10, 64); err == nil {
+				offset = time.Duration(ms) * time.Millisecond
+			}
+			continue
+		}
+		if !strings.HasPrefix(line, "[") {
+			continue
+		}
+		end := strings.Index(line, "]")
+		if end < 0 {
+			continue
+		}
+		startMS, _, ok := parseKRCHeader(line[1:end])
+		if !ok {
+			continue
+		}
+		at := time.Duration(startMS)*time.Millisecond + offset
+		content, lineWords := parseYRCWords(line[end+1:], at, offset)
+		words += len(lineWords)
+		if words > maxLyricWords {
+			return nil, resourceLimitLyrics()
+		}
+		lines = append(lines, LyricLine{At: at, Text: content, Words: lineWords})
+		if len(lines) > maxLyricLines {
+			return nil, resourceLimitLyrics()
+		}
+	}
+	sortLines(lines)
+	return &Lyrics{Lines: lines, Synced: true}, nil
+}
+
+// parseYRCWords 拆出行体里的 (start,dur,flag)词 片段，对齐 yrc() 的逐字逻辑。
+// 起始时间是绝对毫秒（直接取标签值，不叠加 lineAt），但会加上 [offset:]。
+func parseYRCWords(body string, lineAt, offset time.Duration) (string, []LyricWord) {
+	type yrcTag struct {
+		begin, end int
+		start, dur int64
+	}
+	var tags []yrcTag
+	for i := 0; i < len(body); {
+		open := strings.IndexByte(body[i:], '(')
+		if open < 0 {
+			break
+		}
+		open += i
+		close := strings.IndexByte(body[open:], ')')
+		if close < 0 {
+			break
+		}
+		close += open
+		if start, dur, ok := parseKRCWordTag(body[open+1 : close]); ok {
+			tags = append(tags, yrcTag{begin: open, end: close + 1, start: start, dur: dur})
+		}
+		i = close + 1
+	}
+	if len(tags) == 0 {
+		return body, nil
+	}
+	parsed := make([]LyricWord, 0, len(tags)+1)
+	if tags[0].begin > 0 {
+		if pre := body[:tags[0].begin]; strings.TrimSpace(pre) != "" {
+			parsed = append(parsed, LyricWord{At: lineAt, Duration: 0, Text: pre})
+		}
+	}
+	for idx, tag := range tags {
+		end := len(body)
+		if idx+1 < len(tags) {
+			end = tags[idx+1].begin
+		}
+		parsed = append(parsed, LyricWord{
+			At:       time.Duration(tag.start)*time.Millisecond + offset,
+			Duration: time.Duration(tag.dur) * time.Millisecond,
+			Text:     body[tag.end:end],
+		})
+	}
+	var out strings.Builder
+	for _, word := range parsed {
+		out.WriteString(word.Text)
+	}
+	return out.String(), parsed
+}
+
 // parsePlain 把纯文本文档合成一行，Synced=false（界面不装成有时间轴）。
 func parsePlain(text string) *Lyrics {
 	var lines []string

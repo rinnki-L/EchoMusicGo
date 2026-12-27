@@ -199,8 +199,8 @@ const (
 // krcKey 对齐 LyricParser.cpp:520-523 的 XOR key。
 var krcKey = [16]byte{0x40, 0x47, 0x61, 0x77, 0x5e, 0x32, 0x74, 0x47, 0x51, 0x36, 0x31, 0x2d, 0xce, 0xd2, 0x6e, 0x69}
 
-// DecodeLyrics 解码歌词文档。format: krc/lrc/text/yrc/ttml（后两者暂不支持）；
-// encoding: base64/text。
+// DecodeLyrics 解码歌词文档。format: krc/yrc/lrc/text/ttml；encoding: base64/text。
+// yrc 逐字歌词（括号标签）与内嵌来源（DecodeEmbeddedLyrics）见 lyrics_embedded.go。
 func DecodeLyrics(format, encoding, content string) (*Lyrics, error) {
 	format = strings.ToLower(strings.TrimSpace(format))
 	encoding = strings.ToLower(strings.TrimSpace(encoding))
@@ -235,6 +235,8 @@ func DecodeLyrics(format, encoding, content string) (*Lyrics, error) {
 	switch format {
 	case "krc":
 		return parseKRC(text)
+	case "yrc":
+		return parseYRC(text)
 	case "lrc":
 		return parseLRC(text)
 	case "ttml":
