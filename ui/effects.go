@@ -545,11 +545,21 @@ func (s *Shell) effectActionButton(c *ui.Context, t *ui.Theme, row EffectRow, do
 		ui.Text(c, "下载中…").FontSize(CaptionSize).TextColor(t.TextMuted).AlignSelf(ui.Center)
 	case downloaded:
 		ui.Text(c, "已下载").FontSize(CaptionSize).TextColor(t.Accent).AlignSelf(ui.Center)
+		if pillButton(c, nil, "应用", t.SurfaceHover, t.Text).Clicked() {
+			s.applyEffectUnsupported()
+		}
 	default:
 		if pillButton(c, nil, "下载", t.SurfaceHover, t.Text).Clicked() {
 			s.downloadEffect(row)
 		}
 	}
+}
+
+// applyEffectUnsupported 是「应用」按钮的诚实提示：实时应用需要播放器解码出口
+// 的卷积 DSP，而 VPF 参数包格式未知、实时卷积需真机听感验收，本版本不做。
+func (s *Shell) applyEffectUnsupported() {
+	s.notice = "暂不支持实时应用音效：需播放器卷积 DSP（VPF 格式未知、实时卷积需真机验收），当前仅支持下载与管理"
+	s.refresh()
 }
 
 // effectFilesSection 是「我的音效」文件管理：列出已下载文件并可删除。
@@ -589,7 +599,7 @@ func (s *Shell) effectFilesSection(c *ui.Context, t *ui.Theme) {
 			})
 		}
 	})
-	ui.Text(c, "试听与应用需播放器卷积 DSP（当前仅支持下载/管理；详见本 track 报告）").
+	ui.Text(c, "试听不可用：音效目录只提供卷积脉冲响应（IR）与 VPF 参数包，没有可听预览片段；实时应用亦需播放器卷积 DSP，本版本仅支持浏览 / 下载 / 文件管理。").
 		FontSize(CaptionSize).TextColor(t.TextMuted).Wrap()
 }
 

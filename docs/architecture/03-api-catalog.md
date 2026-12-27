@@ -153,7 +153,7 @@
 | --- | --- |
 | 登录方式 | `LoginQq`✅ `LoginQqQrCreate`✅ `LoginQqQrCheck`✅ `LoginWxCreate`✅ `LoginWxCheck`✅ `LoginOpenplat`✅ |
 | MV / 视频（已接 7） | `VideoDetail`✅ `VideoUrl`✅ `VideoPrivilege`✅ `KmrAudioMv`✅ `MvCollect`✅ `MvCollectDel`✅ `UserVideoCollect`✅（2026-12-27 重新接入）。弹幕 `VideoBarrage`/`VideoBarrageSend` 不搬：需长连接/轮询且无稳定离线契约，播放页先用静态弹幕占位或不做 |
-| 音效 / 耳机目录（已接 5，应用 DSP 待评估） | `EffectsArtist`✅ `EffectsBrand`✅ `EffectsBrandDetail`✅ `EffectsMatch`✅ `GetModel`✅（2026-12-27：协议+服务+音效广场页/下载/文件管理；卷积/VPF 应用需播放器解码出口的卷积 DSP，见 track 报告，暂只浏览/下载/管理） |
+| 音效 / 耳机目录（已接 5；试听/应用为已知限制） | `EffectsArtist`✅ `EffectsBrand`✅ `EffectsBrandDetail`✅ `EffectsMatch`✅ `GetModel`✅（2026-12-27：协议+服务+音效广场页/下载/文件管理；目录无预览片段，试听需实时卷积不可用；应用暂不支持实时应用） |
 | 听歌识曲（未做） | `AudioMatch` |
 | 一起听（未做） | `ListenTogetherRoom` `ListenTogetherMusic` `ListenTogetherChat` |
 | 其他 | `Capabilities`（本地能力查询，非网络端点） |
@@ -313,6 +313,6 @@
 
 - **已实现**：以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test` 或 `bash scripts/ci-stats.sh` 为准；本文 §2–§6 只保留上游映射与批次，不再维护逐端点状态表。
 - **明确不做**：社交关系 12、投屏、插件系统（本仓库不再排期）。
-- **暂缓 / 能力受阻**：一起听 3、听歌识曲 `audio_match`（需系统音频采集）。音效 / 耳机目录 5 端点（`effects_artist`/`effects_brand`/`effects_brand_detail`/`effects_match`/`get_model`）协议与服务已接（2026-12-27），音效广场页支持浏览/下载/文件管理；**应用音效**（卷积 IR / VPF）需在 `player` 解码出口叠加卷积 DSP（`eqDecoder`/`tapDecoder` 之间的缝，无需改 MyGo），IR 为 WAV 可卷积、VPF 格式未知，待独立播放器任务 + 真机验证。
+- **暂缓 / 能力受阻**：一起听 3、听歌识曲 `audio_match`（需系统音频采集）。音效 / 耳机目录 5 端点（`effects_artist`/`effects_brand`/`effects_brand_detail`/`effects_match`/`get_model`）协议与服务已接（2026-12-27），音效广场页支持浏览/下载/文件管理。**已知限制**：目录只提供卷积脉冲响应（IR，`sound` 下载为 `.irs`）与 VPF 参数包，**没有可听预览片段**，故「试听」本质需实时卷积、当前不可用；「应用」暂不支持实时应用（需在 `player` 解码出口叠加卷积 DSP，VPF 格式未知、实时卷积需真机听感验收），UI 用诚实提示，不伪造。
 - **传输未接入**：头像上传（imgphp multipart）对应 operation 返回 `KindUnsupported`，界面显示“暂不支持”，不伪装成功；云盘上传（BSS）的 `user_cloud_upload` 已随 2026-12-08 清理删除（本就不在生产闭包）。
 - **界面入口**：是否“有端点没入口”随 UI 迭代变化，不在 API 目录里抄；当前可用页面与缺口见 `AGENTS.md`「当前状态」与 `11-cloudy-only.md`。

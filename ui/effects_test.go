@@ -4,6 +4,7 @@ package ui
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -123,5 +124,26 @@ func TestDownloadedEffectIDs(t *testing.T) {
 	ids := s.downloadedEffectIDs()
 	if !ids[1] || !ids[2] || ids[3] {
 		t.Fatalf("ids=%v", ids)
+	}
+}
+
+func TestDownloadedEffectShowsApplyHonestPrompt(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.page = pageEffects
+	s.effCategory = 0
+	s.effArtist.reset(stateLoaded)
+	s.effArtist.rows = []EffectRow{{ID: 9, Name: "现场人声", Source: "artist"}}
+	s.effArtist.state = stateLoaded
+	s.effFiles = []EffectFileRow{{ID: 9, Name: "现场人声", Source: "artist", SizeBytes: 1024}}
+	s.effFilesState = stateLoaded
+	tt := ui.NewTester(ShellView(s), 1000, 700)
+	tt.Frame()
+	if !tt.HasText("已下载") || !tt.HasText("应用") {
+		t.Fatalf("已下载卡应显示「已下载 / 应用」：%q", tt.Texts())
+	}
+	// 「应用」是诚实提示，不发任何请求。
+	s.applyEffectUnsupported()
+	if !strings.Contains(s.notice, "暂不支持实时应用") {
+		t.Fatalf("应用提示不符：%q", s.notice)
 	}
 }
