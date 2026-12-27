@@ -1,9 +1,11 @@
-# Cloudy 专属模块（不搬清单）
+# Cloudy 专属模块（不搬 / 已实装对照）
 
 > 随仓库走。对应「Cloudy UI/UX 全量移植」计划第 22 步。
+> 2026-12-27 W4 校正：EQ、音效广场、听歌识曲已实装，不再属于「不搬」。
 
 Cloudy（AGPL-3.0）有、但我们的 Kugou 后端没有对应能力的模块，**不搬页面、不列入
-「可用」清单**。侧栏与设置里都不给假入口；等后端有端点再回来接。
+「可用」清单**。侧栏与设置里都不给假入口；等后端有端点再回来接。已经用 Kugou
+自有端点实装的模块在表中直接标「已实装」，避免与旧版「隐藏」结论打架。
 
 | 模块 | Cloudy 依赖 | 我们的状态 |
 | --- | --- | --- |
@@ -11,11 +13,24 @@ Cloudy（AGPL-3.0）有、但我们的 Kugou 后端没有对应能力的模块�
 | 电台 | NetEase radio | 无端点，隐藏（侧栏「私人 FM」是 Kugou 自己的取批链路，不是 Cloudy 电台） |
 | 本地音乐 | 本地文件扫描 / 匹配 | 无扫描链路，隐藏 |
 | 下载 | 下载队列 / 本地文件管理 | 无下载链路，隐藏 |
-| EQ / 音效 | `audio.NewOutput` 的 EQ 与频谱 | 播放器无 EQ，隐藏 |
-| 听歌识曲 | 音频指纹 / 第三方识别 | 无识别能力，隐藏 |
-| 私信 | NetEase 私信 / 表情 / 贴纸 | 无端点，隐藏 |
+| EQ 均衡器 | `audio.NewOutput` 的 EQ | **已实装**（非 Cloudy 移植）：`player` 10 段 biquad（31–16k Hz）+ `ui/settings_eq.go`（7 预设 / 启用开关 / 恢复默认 / 持久化）；听感见 `09-manual-checklist.md` §10.1 |
+| 音效广场 | Cloudy 音效目录/试听 | **已实装**：`api/effects_*` + `api/get_model` + `services` + `ui/effects.go`（三分类浏览 / 下载 / 文件管理）；`.irs/.wav` 脉冲响应实时卷积试听 + 干湿比，VPF 闭源参数包显式不支持；手验见 09 §10.7.3 / §10.18.5 |
+| 听歌识曲 | 音频指纹 / 第三方识别 | **已实装**：`api/audio_match` + `services` + `ui/audiomatch.go`（录 8 秒 / 选音频文件识别；系统录音工具兜底，缺失时退化为文件识别）；真机采集见 09 §10.10 |
+| 私信 | NetEase 私信 / 表情 / 贴纸 | **已实装（Kugou 站内）**：关注用户的 `user_follow_chat` / `user_follow_message` → `ui/social.go` 私信抽屉；NetEase 表情/贴纸不搬 |
 | 周报 | NetEase 听歌报告 | 无端点，隐藏 |
 | 字体导入（`file:` 前缀） | 用户自带字体文件 | 只列系统字体，不打包/导入字体文件 |
+
+## 插件能力边界（W4，2026-12-27）
+
+- **插件市场**：不做。没有目录/托管/签名/撤销/审核的服务端，界面不提供「市场」入口，
+  也不伪造在线安装。
+- **QML 级插件自绘 SDK**：不提供。本仓库是 MyGo 原生 UI（无 QML/webview/JS），
+  进程内 Go 插件不可行，受控子进程无法触碰宿主窗口；插件是**声明式扩展**（设置项 /
+  播放栏按钮 / 帮助页 / 动作），没有任意绘制或自定义窗口能力。详见
+  `docs/architecture/15-plugins.md` §2.1。
+- 插件清单可声明 `dependencies` / `optionalDependencies` / `conflicts` / `loadAfter` /
+  `loadBefore` / `capabilities` / `platforms`，由宿主的依赖图与安装事务解析；这仍是
+  清单数据，不是插件代码。
 
 ## 私人 FM 页（2026-12-04）
 
