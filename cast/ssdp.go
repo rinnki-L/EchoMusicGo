@@ -7,8 +7,9 @@ package cast
 //
 // 纯 Go（仅标准库）：每个可用 IPv4 组播网卡各开一个绑定到该网卡地址的临时
 // UDP socket，用它发 M-SEARCH 并收单播响应。设备对 M-SEARCH 的回包是单播到
-// 请求源地址:端口，所以无需 join 组播组即可收齐响应（NOTIFY 被动公告不接，
-// 面板每次打开主动搜索已足够）。
+// 请求源地址:端口，所以无需 join 组播组即可收齐响应。另按网卡 join
+// 239.255.255.250:1900 组播组接收 NOTIFY 被动公告（ssdp:alive/update/byebye），
+// 与主动 M-SEARCH 并存：主动搜索负责冷启动，NOTIFY 让设备上下线及时反映。
 
 import (
 	"net"
@@ -53,7 +54,8 @@ type Candidate struct {
 type Discovery struct {
 	mu         sync.Mutex
 	candidates map[string]*Candidate
-	conns      []*net.UDPConn
+	conns      []*net.UDPConn // 主动搜索：每网卡一个临时端口 socket
+	notify     []*net.UDPConn // 被动发现：join 1900 组播组
 	running    bool
 	stop       chan struct{}
 	onChange   func()
@@ -94,6 +96,9 @@ func (d *Discovery) Start() error {
 	if len(conns) == 0 {
 		return ErrNoLANAddress
 	}
+	// NOTIFY 监听是增强路径：没有可用组播网卡/端口被占用时静默退化，
+	// 主动 M-SEARCH 仍能发现设备。
+	notify := openNotifySockets()
 
 	d.mu.Lock()
 	if d.running {
@@ -101,15 +106,22 @@ func (d *Discovery) Start() error {
 		for _, c := range conns {
 			c.Close()
 		}
+		for _, c := range notify {
+			c.Close()
+		}
 		return nil
 	}
 	d.conns = conns
+	d.notify = notify
 	d.running = true
 	d.stop = make(chan struct{})
 	stop := d.stop
 	d.mu.Unlock()
 
 	for _, c := range conns {
+		go d.readLoop(c, stop)
+	}
+	for _, c := range notify {
 		go d.readLoop(c, stop)
 	}
 	go d.searchLoop(stop)
@@ -128,7 +140,11 @@ func (d *Discovery) Stop() {
 	for _, c := range d.conns {
 		c.Close()
 	}
+	for _, c := range d.notify {
+		c.Close()
+	}
 	d.conns = nil
+	d.notify = nil
 	d.candidates = make(map[string]*Candidate)
 	d.mu.Unlock()
 	d.fireChange()
@@ -214,6 +230,29 @@ func openSearchSockets() []*net.UDPConn {
 	return conns
 }
 
+// openNotifySockets joins the SSDP multicast group on every multicast-capable
+// IPv4 interface, one socket per interface. Failures are ignored: NOTIFY is an
+// enhancement over active search, never a requirement for discovery.
+func openNotifySockets() []*net.UDPConn {
+	all, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	var conns []*net.UDPConn
+	for i := range all {
+		ifi := &all[i]
+		if ifi.Flags&net.FlagUp == 0 || ifi.Flags&net.FlagLoopback != 0 || ifi.Flags&net.FlagMulticast == 0 {
+			continue
+		}
+		c, err := net.ListenMulticastUDP("udp4", ifi, &net.UDPAddr{IP: ssdpGroup, Port: 1900})
+		if err != nil {
+			continue
+		}
+		conns = append(conns, c)
+	}
+	return conns
+}
+
 // writeSearch sends an M-SEARCH round for every target on one socket.
 func writeSearch(conn *net.UDPConn) {
 	dst := &net.UDPAddr{IP: ssdpGroup, Port: 1900}
@@ -278,6 +317,7 @@ func (d *Discovery) readLoop(conn *net.UDPConn, stop chan struct{}) {
 }
 
 // accept parses one SSDP datagram and updates the candidate cache.
+// Handles M-SEARCH responses and passive NOTIFY announcements.
 func (d *Discovery) accept(packet []byte, sender net.IP) {
 	end := indexHeaderEnd(packet)
 	if end < 0 {
@@ -289,8 +329,9 @@ func (d *Discovery) accept(packet []byte, sender net.IP) {
 	}
 	first := strings.TrimSpace(lines[0])
 	isResponse := strings.HasPrefix(first, "HTTP/1.1 200") || strings.HasPrefix(first, "HTTP/1.0 200")
-	if !isResponse {
-		return // ignore NOTIFY; active search covers discovery
+	isNotify := strings.HasPrefix(first, "NOTIFY")
+	if !isResponse && !isNotify {
+		return
 	}
 	headers := make(map[string]string)
 	for _, line := range lines[1:] {
@@ -299,16 +340,82 @@ func (d *Discovery) accept(packet []byte, sender net.IP) {
 			headers[strings.ToLower(strings.TrimSpace(line[:i]))] = strings.TrimSpace(line[i+1:])
 		}
 	}
+	if isNotify {
+		d.acceptNotify(headers, sender)
+		return
+	}
+	st := headers["st"]
+	if st == "" {
+		st = headers["nt"]
+	}
+	d.upsert(headers["usn"], headers["location"], st, headers["server"], headers["cache-control"], sender)
+}
+
+// acceptNotify handles ssdp:alive / ssdp:update / ssdp:byebye announcements.
+// alive/update refresh or add the candidate; byebye drops it immediately.
+func (d *Discovery) acceptNotify(headers map[string]string, sender net.IP) {
 	key := canonicalIdentity(headers["usn"])
 	if key == "" {
 		return
 	}
-	endpoint, ok := sanitizeLocation(headers["location"], sender)
+	nts := strings.ToLower(strings.TrimSpace(headers["nts"]))
+	switch nts {
+	case "ssdp:byebye":
+		d.mu.Lock()
+		_, ok := d.candidates[key]
+		if ok {
+			delete(d.candidates, key)
+		}
+		d.mu.Unlock()
+		if ok {
+			d.fireChange()
+		}
+	case "ssdp:alive", "ssdp:update":
+		st := headers["nt"]
+		if st == "" {
+			st = headers["st"]
+		}
+		// ssdp:update may omit LOCATION; keep the known endpoint then.
+		if strings.TrimSpace(headers["location"]) == "" {
+			d.mu.Lock()
+			c := d.candidates[key]
+			changed := false
+			if c != nil {
+				if st != "" && c.ST != st {
+					c.ST = st
+					changed = true
+				}
+				if srv := headers["server"]; srv != "" && c.Server != srv {
+					c.Server = srv
+					changed = true
+				}
+				c.LastSeen = time.Now()
+				c.Expires = c.LastSeen.Add(ssdpTTL(headers["cache-control"]))
+			}
+			d.mu.Unlock()
+			if changed {
+				d.fireChange()
+			}
+			return
+		}
+		d.upsert(headers["usn"], headers["location"], st, headers["server"], headers["cache-control"], sender)
+	}
+}
+
+// upsert inserts or refreshes one discovered endpoint. The change callback
+// fires only when the set changes (new identity or new location), not on every
+// periodic re-announcement.
+func (d *Discovery) upsert(usn, rawLocation, st, server, cacheControl string, sender net.IP) {
+	key := canonicalIdentity(usn)
+	if key == "" {
+		return
+	}
+	endpoint, ok := sanitizeLocation(rawLocation, sender)
 	if !ok {
 		return
 	}
 	now := time.Now()
-	ttl := ssdpTTL(headers["cache-control"])
+	ttl := ssdpTTL(cacheControl)
 
 	d.mu.Lock()
 	if _, exists := d.candidates[key]; !exists && len(d.candidates) >= ssdpMaxCandidates {
@@ -329,13 +436,11 @@ func (d *Discovery) accept(packet []byte, sender net.IP) {
 	c.Addr = append(net.IP(nil), sender...)
 	c.LastSeen = now
 	c.Expires = now.Add(ttl)
-	if st := headers["st"]; st != "" {
+	if st != "" {
 		c.ST = st
-	} else if nt := headers["nt"]; nt != "" {
-		c.ST = nt
 	}
-	if srv := headers["server"]; srv != "" {
-		c.Server = srv
+	if server != "" {
+		c.Server = server
 	}
 	d.mu.Unlock()
 	if changed {
