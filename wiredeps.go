@@ -1789,6 +1789,17 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				return nil
 			})
 		},
+		LoadLyricConvert: func() (string, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.LyricConvert, err
+		},
+		SaveLyricConvert: func(profile string) error {
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.LyricConvert = profile
+				return nil
+			})
+		},
+		ConvertLyricText: services.ConvertText,
 		LoadLyricSnap: func() (bool, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.LyricSnap, err

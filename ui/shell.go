@@ -542,6 +542,12 @@ type ShellDeps struct {
 	LoadLyricSkin func() (string, error)
 	SaveLyricSkin func(string) error
 
+	// 歌词简繁转换：LoadLyricConvert / SaveLyricConvert 读写档位（空串=关）；
+	// ConvertLyricText 走 services.ConvertText 做实际转换（ui 不 import services）。
+	LoadLyricConvert func() (string, error)
+	SaveLyricConvert func(string) error
+	ConvertLyricText func(text, profile string) string
+
 	// 播放行为：启动恢复上次播放 / 切歌淡入淡出。
 	LoadPlaybackBehavior func() (resume, fade bool, err error)
 	SavePlaybackBehavior func(resume, fade bool) error
@@ -969,6 +975,14 @@ func NewShell(deps ShellDeps) *Shell {
 		}
 	}
 	s.lyricSkinPick = lyricSkinIndex(s.lyricSkin)
+	// 歌词简繁转换默认关；读不到偏好也按关。
+	s.lyricConvert = ""
+	if deps.LoadLyricConvert != nil {
+		if v, err := deps.LoadLyricConvert(); err == nil {
+			s.lyricConvert = normalizeLyricConvert(v)
+		}
+	}
+	s.lyricConvertPick = lyricConvertIndex(s.lyricConvert)
 	s.npSkin = "classic"
 	if deps.LoadNpSkin != nil {
 		if v, err := deps.LoadNpSkin(); err == nil {

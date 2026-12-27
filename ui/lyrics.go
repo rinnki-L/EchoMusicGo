@@ -150,9 +150,41 @@ func (s *Shell) setRawLyrics(songID string, doc *LyricDoc) {
 	s.rebuildLyricDoc()
 }
 
-// rebuildLyricDoc 按当前 offset 从原始文档重建显示文档。
+// rebuildLyricDoc 按当前 offset 从原始文档重建显示文档，并按当前简繁档位转换
+// 每行正文/译文/音译（原始文档保持未转换，切换档位时无需重新下载）。
 func (s *Shell) rebuildLyricDoc() {
-	s.lyricDoc = shiftLyricDoc(s.lyricDocRaw, time.Duration(s.lyricOffset)*time.Millisecond)
+	shifted := shiftLyricDoc(s.lyricDocRaw, time.Duration(s.lyricOffset)*time.Millisecond)
+	s.lyricDoc = s.applyLyricConvert(shifted)
+}
+
+// applyLyricConvert 按 s.lyricConvert 转换整份歌词；档位为关、文档为空或未注入
+// 转换函数时原样返回（不复制）。原始文档不被修改。
+func (s *Shell) applyLyricConvert(doc *LyricDoc) *LyricDoc {
+	if doc == nil || s.lyricConvert == "" || s.deps.ConvertLyricText == nil {
+		return doc
+	}
+	conv := s.deps.ConvertLyricText
+	out := &LyricDoc{Lines: make([]LyricLine, len(doc.Lines))}
+	for i, line := range doc.Lines {
+		cl := line
+		cl.Text = conv(line.Text, s.lyricConvert)
+		if line.Translation != "" {
+			cl.Translation = conv(line.Translation, s.lyricConvert)
+		}
+		if line.Romanization != "" {
+			cl.Romanization = conv(line.Romanization, s.lyricConvert)
+		}
+		if len(line.Words) > 0 {
+			words := make([]LyricWord, len(line.Words))
+			copy(words, line.Words)
+			for j := range words {
+				words[j].Text = conv(words[j].Text, s.lyricConvert)
+			}
+			cl.Words = words
+		}
+		out.Lines[i] = cl
+	}
+	return out
 }
 
 // loadLyricOffset 读取某曲记住的歌词偏移（毫秒）；未接线/无记录/读取失败均按 0。
