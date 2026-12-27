@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -108,11 +109,11 @@ func TestFavoritesSelectionScope(t *testing.T) {
 
 // 在「我喜爱的音乐」页取消收藏成功后应重新读取该页（列表同步）。
 func TestFavoritesUnfavoriteReloadsOnFavoritesPage(t *testing.T) {
-	var loads int
+	var loads int32
 	s := newTestShell(ShellDeps{
 		Queue: newLocalQueue(),
 		FavoriteTracks: func(ctx context.Context) ([]domain.SearchSong, error) {
-			loads++
+			atomic.AddInt32(&loads, 1)
 			return []domain.SearchSong{favSong("1", "晴天")}, nil
 		},
 	})
@@ -124,10 +125,10 @@ func TestFavoritesUnfavoriteReloadsOnFavoritesPage(t *testing.T) {
 	s.applySelectionWrite("取消收藏", 1, 1, nil)
 	// loadFavorites 会异步发起一次读取；等待其调用一次。
 	deadline := time.Now().Add(2 * time.Second)
-	for loads == 0 && time.Now().Before(deadline) {
+	for atomic.LoadInt32(&loads) == 0 && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if loads == 0 {
+	if atomic.LoadInt32(&loads) == 0 {
 		t.Fatal("在收藏页写操作成功后应触发重新读取")
 	}
 }
