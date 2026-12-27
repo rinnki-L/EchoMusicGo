@@ -74,6 +74,11 @@ type Player struct {
 	speed          float64
 	preservesPitch bool
 
+	// A-B 循环：loopOn 为真时在 [loopStart, loopEnd] 间循环。切歌与曲目自然
+	// 播完都会清掉（不跨曲保留）。
+	loopStart, loopEnd time.Duration
+	loopOn             bool
+
 	// 自动续播：next 由 SetNext 注入；advancing 防 OnEnd 重入；
 	// gen 每次成功切歌递增，用于丢弃过期的结束回调与在途续播。
 	next          NextFunc
@@ -307,6 +312,8 @@ func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, src Source
 	p.source = src
 	p.tap = tap
 	p.endInner = nil
+	// 切歌自动重置 A-B 循环：新音源默认不循环，且不跨曲保留 A/B 点。
+	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
 	attach := p.next != nil
 	if attach {
 		p.endInner = inner
@@ -325,12 +332,27 @@ func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, src Source
 	if pitch {
 		inner.SetPreservesPitch(true)
 	}
+	// 始终挂一个内部 OnEnd：曲目自然播完时清 A-B 循环（与自动续播监听并存，
+	// 但两者的作用域互不依赖——续播没接线时这个也要生效）。
+	inner.OnEnd(func() { p.naturalEnd(inner, gen) })
 	if old != nil {
 		old.Close()
 	}
 	if attach {
 		p.attachEnd(inner, gen)
 	}
+}
+
+// naturalEnd 是曲目自然播完（非循环、非手动切歌）时的内部收尾：清 A-B 循环。
+// 只对「仍是当前 inner」的回调生效，避免切歌后过期回调误清新曲的循环状态。
+func (p *Player) naturalEnd(inner *mygoaudio.Player, gen uint64) {
+	p.mu.Lock()
+	if p.inner != inner || p.innerGen != gen {
+		p.mu.Unlock()
+		return
+	}
+	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
+	p.mu.Unlock()
 }
 
 // Preload 探测下一首并缓存开头至多 preloadBlocks 块，供之后 Open 命中。
@@ -707,6 +729,62 @@ func (p *Player) PreservesPitch() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.preservesPitch
+}
+
+// SetLoopRange 设置 A-B 循环：在 [start, end] 间无缝循环。end<=start 视为
+// 非法；end<=0 表示循环到曲末（需已知时长）。超出时长的 end 会被钳到时长。
+// 成功设到当前音源返回 true。切歌与自然播完会用 ClearLoop 的语义重置。
+func (p *Player) SetLoopRange(start, end time.Duration) bool {
+	if start < 0 {
+		return false
+	}
+	p.mu.Lock()
+	inner := p.inner
+	p.mu.Unlock()
+	var dur time.Duration
+	if inner != nil {
+		dur = inner.Duration()
+	}
+	if end <= 0 {
+		if dur <= 0 {
+			return false
+		}
+		end = dur
+	}
+	if dur > 0 && end > dur {
+		end = dur
+	}
+	if end <= start {
+		return false
+	}
+	p.mu.Lock()
+	p.loopStart, p.loopEnd, p.loopOn = start, end, true
+	p.mu.Unlock()
+	if inner != nil {
+		inner.SetLoopRange(start, end)
+	}
+	return true
+}
+
+// ClearLoop 清除 A-B 循环，恢复整首播放。
+func (p *Player) ClearLoop() {
+	p.mu.Lock()
+	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
+	inner := p.inner
+	p.mu.Unlock()
+	if inner != nil {
+		inner.SetLoop(false)
+	}
+}
+
+// LoopRange 返回当前 A-B 循环区间；active=false 时 start/end 为 0。
+func (p *Player) LoopRange() (start, end time.Duration, active bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.loopOn {
+		return 0, 0, false
+	}
+	return p.loopStart, p.loopEnd, true
 }
 
 func (p *Player) Seek(t time.Duration) {

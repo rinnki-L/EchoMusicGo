@@ -128,6 +128,9 @@ func (s *Shell) playerBar(c *ui.Context) {
 						s.notice = "先在搜索或歌单里播放一首歌，再看歌曲资料"
 					}
 				}
+				if playerIconButton(c, iconMore, "更多", "倍速 / A-B 循环 / 定时关闭").Clicked() {
+					s.togglePlayerMenu()
+				}
 			})
 
 			ui.Row(c).FillWidth().Gap(6).Justify(ui.End).AlignItems(ui.Center).Children(func() {

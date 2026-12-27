@@ -98,6 +98,10 @@ func (s *Shell) View(c *ui.Context) {
 		s.menu.open = false
 	}
 	s.cloudyMenu(c)
+	if s.playerMenuOpen && s.dialogActive() {
+		s.playerMenuOpen = false
+	}
+	s.playerMoreMenu(c)
 	if s.loginOpen {
 		s.loginOverlay(c)
 	}
