@@ -82,6 +82,38 @@ type FavoriteVideoRow struct {
 	DurationMS *uint64
 }
 
+// QualityBadge 是一档音质徽标（标准/高品/无损/Hi-Res 等），Available 表示当前
+// 资源是否提供该档（来自 privilege_lite）。
+type QualityBadge struct {
+	Label     string
+	Available bool
+}
+
+// SongQualityView 是歌曲音质权限视图（资料页音质徽标）。
+type SongQualityView struct {
+	Badges []QualityBadge
+}
+
+// SongClimaxView 是歌曲高潮段（毫秒）；零值表示没有。
+type SongClimaxView struct {
+	StartMS uint64
+	EndMS   uint64
+}
+
+// SongRankingDetailRow 是一条上榜详情（来自 song_ranking_filter）。
+type SongRankingDetailRow struct {
+	Name         string
+	PlatformName string
+	LogoURL      string
+	TopRanking   *uint64
+	Count        *uint64
+}
+
+// SongRankingDetailView 是上榜详情汇总。
+type SongRankingDetailView struct {
+	Rows []SongRankingDetailRow
+}
+
 // PlaylistRow 是「我的歌单」的界面 view model，避免把 api DTO 泄漏进界面。// 调用方从 services.LibraryService.Playlists 的 UserPlaylist 映射。
 type PlaylistRow struct {
 	CloudListID uint64
@@ -414,6 +446,16 @@ type ShellDeps struct {
 	// SongInfo 拉歌曲资料 + 上榜记录（services.SongInfoService.Lookup 适配）。
 	// 入参是 MixSongID；nil 时「歌曲资料」页显示未接入。
 	SongInfo func(ctx context.Context, albumAudioID uint64) (*SongInfo, error)
+
+	// --- 歌曲长尾数据（services.SongExtrasService 适配）---
+	// SongQuality 查歌曲音质权限（privilege_lite），用于资料页音质徽标。
+	SongQuality func(ctx context.Context, hash string, albumID uint64) (*SongQualityView, error)
+	// SongClimax 查歌曲高潮段（song_climax），用于播放页高潮标记。
+	SongClimax func(ctx context.Context, hash string) (*SongClimaxView, error)
+	// SongRankingDetail 查歌曲上榜详情（song_ranking_filter），用于资料页上榜详情。
+	SongRankingDetail func(ctx context.Context, albumAudioID uint64) (*SongRankingDetailView, error)
+	// ArtistImages 查歌手图片（images_audio），用于照片墙/歌手头像图源。
+	ArtistImages func(ctx context.Context, hash string, albumAudioID uint64, count uint32) ([]string, error)
 
 	// --- 评论（B4）：读一页 + 发/回复/删除（services.CommentWriteService 适配）---
 	// Comments 读一页评论，返回评论行 + 资源 childrenid + 总数。nil 时评论区显示未接入。
@@ -810,6 +852,9 @@ type Shell struct {
 	shellArtistDir
 
 	shellSongInfo
+
+	// 歌曲长尾数据：音质/高潮/上榜详情/歌手图片（定义见 songextras.go）。
+	shellExtras
 
 	shellMV
 

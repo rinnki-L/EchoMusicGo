@@ -193,6 +193,9 @@ func newAppServices() (*appServices, func()) {
 	s.cloudHistory = services.NewCloudHistory(st, client)
 	s.artistDirectory = services.NewArtistDirectory(st, client)
 	s.songInfo = services.NewSongInfo(st, client)
+	// 歌曲长尾数据：音质权限（privilege_lite）/ 高潮段（song_climax）/ 上榜详情
+	// （song_ranking_filter）/ 歌手图片（images_audio）。
+	s.songExtras = services.NewSongExtras(st, client)
 	// t6a 资料与推荐：歌曲足迹 / 概念场景 / 收藏智能分类 / 有声书。
 	s.songFootprint = services.NewSongFootprint(st, client)
 	s.freeListen = services.NewFreeListen(st, client)

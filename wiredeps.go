@@ -17,9 +17,11 @@ import (
 
 	"probe/api/audioeffect"
 	"probe/api/comment"
+	"probe/api/images_audio"
 	"probe/api/playlist_sort"
 	"probe/api/playlist_update"
 	"probe/api/playlistcard"
+	"probe/api/privilege_lite"
 	"probe/api/search_lyric"
 	"probe/api/user_preference"
 	"probe/api/user_preference_update"
@@ -101,6 +103,8 @@ type appServices struct {
 	freeListen       *services.FreeListenService
 	favoriteClassify *services.FavoriteClassifyService
 	audiobook        *services.AudiobookService
+	// 歌曲长尾数据（音质权限 / 高潮段 / 上榜详情 / 歌手图片）
+	songExtras *services.SongExtrasService
 	// t6b 传输线 UI
 	youthHistory *services.YouthHistoryService
 	preference   *services.PreferenceService
@@ -211,6 +215,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	stats := s.stats
 	account, asset := s.account, s.asset
 	cloudHistory, artistDirectory, songInfo := s.cloudHistory, s.artistDirectory, s.songInfo
+	songExtras := s.songExtras
 	mv := s.mv
 	commentWrite, favorite := s.commentWrite, s.favorite
 	album, artist, lyrics, cloud := s.album, s.artist, s.lyrics, s.cloud
@@ -973,6 +978,84 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 						PlatformName: entry.PlatformName, Position: entry.Position,
 						Times: entry.Times, LastTime: entry.LastTime,
 					})
+				}
+			}
+			return out, nil
+		},
+		// 歌曲长尾数据：音质徽标（privilege_lite）。
+		SongQuality: func(ctx context.Context, hash string, albumID uint64) (*appui.SongQualityView, error) {
+			if songExtras == nil || strings.TrimSpace(hash) == "" {
+				return nil, nil
+			}
+			rq := privilege_lite.ResourceQuery{Hash: hash}
+			if albumID != 0 {
+				a := albumID
+				rq.AlbumID = &a
+			}
+			res, err := songExtras.Privileges(ctx, []privilege_lite.ResourceQuery{rq})
+			if err != nil || len(res) == 0 {
+				return nil, err
+			}
+			return mapSongQuality(res[0]), nil
+		},
+		// 歌曲高潮段（song_climax）。
+		SongClimax: func(ctx context.Context, hash string) (*appui.SongClimaxView, error) {
+			if songExtras == nil || strings.TrimSpace(hash) == "" {
+				return nil, nil
+			}
+			segs, err := songExtras.Climax(ctx, hash)
+			if err != nil || len(segs) == 0 {
+				return nil, err
+			}
+			for _, s := range segs {
+				if s.StartMS != nil && s.EndMS != nil && *s.EndMS > *s.StartMS {
+					return &appui.SongClimaxView{StartMS: *s.StartMS, EndMS: *s.EndMS}, nil
+				}
+			}
+			return nil, nil
+		},
+		// 歌曲上榜详情（song_ranking_filter）。
+		SongRankingDetail: func(ctx context.Context, albumAudioID uint64) (*appui.SongRankingDetailView, error) {
+			if songExtras == nil || albumAudioID == 0 {
+				return nil, nil
+			}
+			ranking, err := songExtras.RankingFilter(ctx, albumAudioID, 1, 20)
+			if err != nil || ranking == nil {
+				return nil, err
+			}
+			view := &appui.SongRankingDetailView{}
+			for _, row := range ranking.List {
+				view.Rows = append(view.Rows, appui.SongRankingDetailRow{
+					Name: row.Name, PlatformName: row.PlatformName, LogoURL: row.LogoPic,
+					TopRanking: row.TopRanking, Count: row.Count,
+				})
+			}
+			return view, nil
+		},
+		// 歌手图片（images_audio），照片墙/头像图源。
+		ArtistImages: func(ctx context.Context, hash string, albumAudioID uint64, count uint32) ([]string, error) {
+			if songExtras == nil || strings.TrimSpace(hash) == "" {
+				return nil, nil
+			}
+			res := images_audio.Resource{Hash: hash}
+			if albumAudioID != 0 {
+				res.AlbumAudioID = images_audio.ResourceID(albumAudioID)
+			}
+			groups, err := songExtras.ArtistImages(ctx, []images_audio.Resource{res}, count)
+			if err != nil || len(groups) == 0 {
+				return nil, err
+			}
+			out := make([]string, 0, 8)
+			for _, artist := range groups[0] {
+				if artist.AvatarURL != nil && strings.TrimSpace(*artist.AvatarURL) != "" {
+					out = append(out, *artist.AvatarURL)
+				}
+				for _, portraits := range artist.Images {
+					for _, p := range portraits {
+						if p.URL != nil && strings.TrimSpace(*p.URL) != "" {
+							out = append(out, *p.URL)
+						}
+					}
 				}
 			}
 			return out, nil
@@ -2391,4 +2474,32 @@ type shareClipboard struct{}
 
 func (shareClipboard) WriteText(text string) error {
 	return mygo.Clipboard.Write(transfer.TextData(text))
+}
+
+// mapSongQuality 把 privilege_lite 的音质权限映射成资料页徽标（标准/高品/无损/
+// Hi-Res 四档，present 表示该资源提供该档）。
+func mapSongQuality(r domain.ResourcePrivileges) *appui.SongQualityView {
+	present := map[string]bool{}
+	add := func(q string) {
+		if q = strings.ToLower(strings.TrimSpace(q)); q != "" {
+			present[q] = true
+		}
+	}
+	add(r.Primary.Quality)
+	for _, v := range r.Variants {
+		add(v.Quality)
+	}
+	if r.OGGStandard != nil {
+		present["128"] = true
+	}
+	if r.OGGHigh != nil {
+		present["320"] = true
+	}
+	view := &appui.SongQualityView{}
+	for _, b := range []struct{ label, key string }{
+		{"标准", "128"}, {"高品", "320"}, {"无损", "flac"}, {"Hi-Res", "high"},
+	} {
+		view.Badges = append(view.Badges, appui.QualityBadge{Label: b.label, Available: present[b.key]})
+	}
+	return view
 }

@@ -33,6 +33,10 @@ func (s *Shell) View(c *ui.Context) {
 	s.atmoColor, s.atmoOn = s.coverAtmosphere()
 	s.syncQueueCurrent()
 	s.syncPlayMode()
+	// 播放页（照片墙皮肤/进度高潮标记）需要当前曲目的长尾数据；按 song key 惰性加载。
+	if s.npOpen && s.hasPlaying {
+		s.ensureSongExtrasForSong(s.nowPlaying)
+	}
 	s.registerShortcuts(c)
 	if s.lyricsOpen {
 		s.ensureLyrics()
