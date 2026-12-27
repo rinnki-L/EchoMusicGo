@@ -767,9 +767,26 @@ type shellLogin struct {
 	loginGen    uint64
 	loginStop   chan struct{}
 
-	// B3：登录方式切换（0=酷狗二维码, 1=QQ, 2=微信）与其临时状态。
+	// B3：登录方式切换（0=酷狗二维码, 1=QQ, 2=微信, 3=密码, 4=验证码）与其临时状态。
 	loginMethod      int
 	loginMethodIndex int
 	qqLogin          qqLoginState
 	wxKey            string
+
+	// W5：密码登录表单。
+	loginUser     string
+	loginPassword string
+	loginBusy     bool
+	loginError    string
+
+	// W5：手机验证码登录表单。
+	smsMobile        string
+	smsCode          string
+	smsSending       bool
+	smsBusy          bool
+	smsError         string
+	smsCountdown     int
+	smsCountdownStop chan struct{}
+	smsCandidates    []LoginSMSCandidate
+	smsPendingUser   uint64
 }

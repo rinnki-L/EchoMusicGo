@@ -511,7 +511,7 @@ type ShellDeps struct {
 
 	// Login 登录编排。
 	Login LoginDeps
-	// LoginMethods 额外登录方式（QQ / 微信）编排；全部为 nil 时只保留酷狗二维码。
+	// LoginMethods 额外登录方式（密码 / 验证码 / QQ / 微信）编排；全部为 nil 时只保留酷狗二维码。
 	LoginMethods LoginMethodDeps
 
 	// --- 设置 ---

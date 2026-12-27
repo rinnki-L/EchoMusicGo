@@ -1936,10 +1936,35 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			},
 		},
 		LoginMethods: appui.LoginMethodDeps{
-			QQCreate: loginMethods.QQCreate,
-			QQPoll:   loginMethods.QQPoll,
-			WXCreate: loginMethods.WXCreate,
-			WXPoll:   loginMethods.WXPoll,
+			QQCreate:      loginMethods.QQCreate,
+			QQPoll:        loginMethods.QQPoll,
+			WXCreate:      loginMethods.WXCreate,
+			WXPoll:        loginMethods.WXPoll,
+			PasswordLogin: loginMethods.PasswordLogin,
+			SendSMSCode:   loginMethods.SendSMSCode,
+			SMSLogin: func(ctx context.Context, mobile, code string, userID *uint64) (*appui.LoginSMSResult, error) {
+				out, err := loginMethods.SMSLogin(ctx, mobile, code, userID)
+				if err != nil {
+					return nil, err
+				}
+				result := &appui.LoginSMSResult{}
+				if out.Authorization != nil {
+					result.UserID = out.Authorization.UserID
+					result.Token = out.Authorization.Token
+					result.Nickname = out.Authorization.Nickname
+					result.AvatarURL = out.Authorization.AvatarURL
+				}
+				for _, candidate := range out.Candidates {
+					result.Candidates = append(result.Candidates, appui.LoginSMSCandidate{
+						UserID:    candidate.UserID,
+						Nickname:  candidate.Nickname,
+						AvatarURL: candidate.AvatarURL,
+						Username:  candidate.Username,
+						AppID:     candidate.AppID,
+					})
+				}
+				return result, nil
+			},
 		},
 		LoadVolume: func() (float64, error) {
 			prefs, err := store.LoadPreferences(st)

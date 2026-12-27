@@ -1,6 +1,6 @@
 package ui
 
-// B3：登录遮罩的登录方式切换（酷狗二维码 / QQ / 微信）。
+// B3：登录遮罩的登录方式切换（酷狗二维码 / QQ / 微信；W5 加密码 / 验证码）。
 //
 // 三种方式共用同一套 loginState 状态机与 loginQR 图片；差别只在「创建二维码 / 轮询状态」
 // 依赖。所有网络都在 goroutine，结果经 update 回主线程；迟到结果按 loginGen、loginMethod
@@ -19,10 +19,31 @@ import (
 )
 
 const (
-	methodKugou = 0
-	methodQQ    = 1
-	methodWX    = 2
+	methodKugou    = 0
+	methodQQ       = 1
+	methodWX       = 2
+	methodPassword = 3
+	methodSMS      = 4
 )
+
+// LoginSMSCandidate 是验证码登录 34175 的多账号候选（界面行，来自 api DTO 适配）。
+type LoginSMSCandidate struct {
+	UserID    uint64
+	Nickname  string
+	AvatarURL string
+	Username  string
+	AppID     *uint64
+}
+
+// LoginSMSResult 是 services.SMSLogin 的界面适配结果：授权成功时 UserID/Token
+// 非空，多账号时 Candidates 非空。
+type LoginSMSResult struct {
+	UserID     uint64
+	Token      string
+	Nickname   string
+	AvatarURL  string
+	Candidates []LoginSMSCandidate
+}
 
 // qqLoginState 持有 QQ 二维码会话材料（不落日志）。has=false 表示尚无有效会话。
 type qqLoginState struct {
@@ -37,14 +58,19 @@ type LoginMethodDeps struct {
 	QQPoll   func(ctx context.Context, session login_qq_qr_create.Session) (*domain.QrLoginStatus, error)
 	WXCreate func(ctx context.Context) (*login_wx_create.Session, error)
 	WXPoll   func(ctx context.Context, key string) (*domain.QrLoginStatus, error)
+	// PasswordLogin / SendSMSCode / SMSLogin 是 W5 新增的密码与手机验证码登录。
+	PasswordLogin func(ctx context.Context, username, password string) (*domain.LoginAuthorization, error)
+	SendSMSCode   func(ctx context.Context, mobile string) error
+	SMSLogin      func(ctx context.Context, mobile, code string, userID *uint64) (*LoginSMSResult, error)
 }
 
 // switchLoginMethod 切换登录方式并重新申请该方式的二维码。
 func (s *Shell) switchLoginMethod(m int) {
-	if m < methodKugou || m > methodWX {
+	if m < methodKugou || m > methodSMS {
 		return
 	}
 	s.stopLoginPoll()
+	s.stopSMSCountdown()
 	s.loginGen++ // 作废旧方式的在途结果
 	s.loginMethod = m
 	s.loginMethodIndex = m
@@ -52,17 +78,28 @@ func (s *Shell) switchLoginMethod(m int) {
 	s.qqLogin = qqLoginState{}
 	s.wxKey = ""
 	s.loginStatus = ""
+	s.loginError = ""
+	s.smsError = ""
+	s.smsCandidates = nil
+	s.smsPendingUser = 0
+	s.loginBusy = false
+	s.smsBusy = false
+	s.smsSending = false
+	s.login = loginClosed
 	s.beginMethodLogin()
 	s.refresh()
 }
 
-// beginMethodLogin 按当前登录方式申请二维码。
+// beginMethodLogin 按当前登录方式申请二维码；密码/验证码是表单，不请求二维码。
 func (s *Shell) beginMethodLogin() {
 	switch s.loginMethod {
 	case methodQQ:
 		s.beginQQLogin()
 	case methodWX:
 		s.beginWXLogin()
+	case methodPassword, methodSMS:
+		s.login = loginClosed
+		s.loginStatus = ""
 	default:
 		s.beginLogin()
 	}
@@ -251,7 +288,7 @@ func (s *Shell) applyMethodPoll(gen uint64, method int, status *domain.QrLoginSt
 	}
 }
 
-// applyAuthorizedLogin 是三种登录方式共用的「登录成功」落点：刷新账号态并作废
+// applyAuthorizedLogin 是各登录方式共用的「登录成功」落点：刷新账号态并作废
 // 旧账号在途请求。login 状态与停轮询由调用方先行设置。
 func (s *Shell) applyAuthorizedLogin(auth *domain.QrAuthorization) {
 	s.loggedIn = true
@@ -286,6 +323,10 @@ func loginMethodHint(m int) string {
 		return "用 QQ App 扫描二维码登录（需 QQ 授权）"
 	case methodWX:
 		return "用微信扫描二维码登录（需微信授权）"
+	case methodPassword:
+		return "使用酷狗账号和密码登录；可能需要安全验证"
+	case methodSMS:
+		return "使用手机号和短信验证码登录，无需密码"
 	default:
 		return "用酷狗 App 扫描二维码，授权后即可使用歌单与每日推荐"
 	}

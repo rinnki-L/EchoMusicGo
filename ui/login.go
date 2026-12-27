@@ -41,9 +41,10 @@ const loginPollInterval = 2 * time.Second
 // openLogin 打开遮罩并申请一张新二维码。
 func (s *Shell) openLogin() {
 	s.loginOpen = true
-	// 每次打开回到酷狗二维码（QQ / 微信需用户显式切换）。
+	// 每次打开回到酷狗二维码（QQ / 微信 / 密码 / 验证码需用户显式切换）。
 	s.loginMethod = methodKugou
 	s.loginMethodIndex = methodKugou
+	s.resetLoginFormState()
 	s.beginMethodLogin()
 }
 
@@ -192,6 +193,7 @@ func (s *Shell) stopLoginPoll() {
 // closeLogin 关闭遮罩并作废在途结果。
 func (s *Shell) closeLogin() {
 	s.stopLoginPoll()
+	s.resetLoginFormState()
 	s.loginGen++ // 丢弃迟到的二维码/状态结果
 	s.loginOpen = false
 	s.login = loginClosed
@@ -268,16 +270,20 @@ func decodeDataURLBitmap(dataURL string) (*ui.Bitmap, error) {
 	return ui.DecodeBitmapScaled(raw, 512)
 }
 
-// loginOverlay 画居中卡片：二维码 + 状态文案 + 刷新/关闭。
+// loginOverlay 画居中卡片：二维码 + 状态文案 + 刷新/关闭，或密码/验证码表单。
 func (s *Shell) loginOverlay(c *ui.Context) {
 	t := c.Theme()
 	w, h := c.Size()
 	const cardW float32 = 360
+	cardH := float32(500)
+	if s.loginMethod == methodSMS && len(s.smsCandidates) > 0 {
+		cardH = 560
+	}
 	x := (w - cardW) / 2
 	if x < 8 {
 		x = 8
 	}
-	y := (h - 500) / 2
+	y := (h - cardH) / 2
 	if y < 16 {
 		y = 16
 	}
@@ -291,7 +297,7 @@ func (s *Shell) loginOverlay(c *ui.Context) {
 			Padding(20).Gap(12)
 		s.dialogPane(dialog, DialogRadius, false).Children(func() {
 			ui.Text(c, "登录").FontSize(cloudySectionLargeSize).FontWeight(700).LetterSpacing(-0.4)
-			if cloudySegmented(c, &s.loginMethodIndex, "酷狗二维码", "QQ", "微信") {
+			if cloudySegmented(c, &s.loginMethodIndex, "扫码", "QQ", "微信", "密码", "验证码") {
 				s.switchLoginMethod(s.loginMethodIndex)
 			}
 			ui.Text(c, loginMethodHint(s.loginMethod)).
@@ -305,25 +311,36 @@ func (s *Shell) loginOverlay(c *ui.Context) {
 						ui.Text(c, "账号已登录").TextColor(t.TextMuted).FontSize(CaptionSize)
 					})
 				})
-			} else if s.loginQR != nil {
-				ui.Image(c, s.loginQR).Width(220).Height(220).Fit(ui.Contain).AlignSelf(ui.Center)
+				if s.loginStatus != "" {
+					ui.Text(c, s.loginStatus).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+				}
 			} else {
-				ui.Box(c).Width(220).Height(220).Background(t.Surface).
-					Radius(CardRadius).Center().AlignSelf(ui.Center).Children(func() {
-					ui.Text(c, "二维码准备中…").TextColor(t.TextMuted)
-				})
-			}
-
-			if s.loginStatus != "" {
-				ui.Text(c, s.loginStatus).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+				switch s.loginMethod {
+				case methodPassword:
+					s.loginPasswordForm(c)
+				case methodSMS:
+					s.loginSMSForm(c)
+				default:
+					if s.loginQR != nil {
+						ui.Image(c, s.loginQR).Width(220).Height(220).Fit(ui.Contain).AlignSelf(ui.Center)
+					} else {
+						ui.Box(c).Width(220).Height(220).Background(t.Surface).
+							Radius(CardRadius).Center().AlignSelf(ui.Center).Children(func() {
+							ui.Text(c, "二维码准备中…").TextColor(t.TextMuted)
+						})
+					}
+					if s.loginStatus != "" {
+						ui.Text(c, s.loginStatus).TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+					}
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						if iconButton(c, iconRefresh, "刷新二维码", "刷新登录二维码").Clicked() {
+							s.beginMethodLogin()
+						}
+					})
+				}
 			}
 
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				if s.login != loginAuthorized {
-					if iconButton(c, iconRefresh, "刷新二维码", "刷新登录二维码").Clicked() {
-						s.beginMethodLogin()
-					}
-				}
 				if iconButton(c, iconClose, "关闭", "关闭登录").Clicked() {
 					s.closeLogin()
 				}
