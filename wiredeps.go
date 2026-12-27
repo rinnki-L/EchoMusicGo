@@ -1155,6 +1155,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 // mapStatWindow 把 store 的统计窗口映射成界面 view model。
 func mapStatWindow(w store.StatWindow) appui.StatsWindow {
 	return appui.StatsWindow{
+		Since:           w.Since,
 		TotalPlays:      w.TotalPlays,
 		TotalListenedMS: w.TotalListenedMS,
 		TopSongs:        mapStatEntries(w.TopSongs),

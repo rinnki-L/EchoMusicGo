@@ -131,6 +131,8 @@ type StatEntry struct {
 
 // StatsWindow 是一个时间窗口的统计（本周或全部）。
 type StatsWindow struct {
+	// Since 是窗口起点（零值表示「全部时间」）。
+	Since           time.Time
 	TotalPlays      int64
 	TotalListenedMS int64
 	TopSongs        []StatEntry

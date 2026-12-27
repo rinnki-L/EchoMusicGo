@@ -93,6 +93,7 @@ func (s *Shell) statsPage(c *ui.Context) {
 			if s.statsTab == 0 {
 				win = ov.Week
 			}
+			ui.Text(c, statRangeLabel(win)).TextColor(t.TextMuted).FontSize(CaptionSize)
 
 			// 概览两卡：次数 + 时长。
 			ui.Row(c).FillWidth().Gap(12).Children(func() {
@@ -174,6 +175,14 @@ func (s *Shell) statsRecentSection(c *ui.Context, t *ui.Theme, recent []RecentPl
 			})
 		}
 	})
+}
+
+// statRangeLabel 返回窗口的日期范围文案：本周显示起止/起点，全部显示「全部时间」。
+func statRangeLabel(w StatsWindow) string {
+	if w.Since.IsZero() {
+		return "全部时间"
+	}
+	return "自 " + w.Since.Local().Format("2006-01-02") + " 起"
 }
 
 // formatListenDuration 把毫秒渲染成「X 小时 Y 分」/「N 分钟」。

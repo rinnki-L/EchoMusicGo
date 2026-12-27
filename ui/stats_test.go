@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -124,5 +125,15 @@ func TestStatsToggleWindow(t *testing.T) {
 	}
 	if tt.HasText("本周歌") {
 		t.Fatal("全部窗口不应显示本周歌")
+	}
+}
+
+func TestStatRangeLabel(t *testing.T) {
+	if got := statRangeLabel(StatsWindow{}); got != "全部时间" {
+		t.Fatalf("零值应显示全部时间, got %q", got)
+	}
+	since := time.Date(2026, 12, 21, 0, 0, 0, 0, time.Local)
+	if got := statRangeLabel(StatsWindow{Since: since}); got != "自 2026-12-21 起" {
+		t.Fatalf("本周范围文案不符: %q", got)
 	}
 }
