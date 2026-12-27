@@ -20,13 +20,17 @@ const (
 	OpSearch           Operation = "search"
 	OpSongUrlAuthMerge Operation = "song_url_auth_merge"
 
-	// L1-P0：二维码登录 3（token/qr_key/qr_check）+ 用户信息 3 + 歌词 1 + 歌单链路 6。
-	// 密码/验证码登录（login / login_cellphone / captcha_sent）与独立取址用的
-	// get_verify_info / user_verify 已随死代码清理删除：生产登录只走二维码链路，
-	// 取址链在 api/playback 内部拼装，不依赖这两个独立端点包（见 03-api-catalog.md）。
+	// L1-P0：二维码登录 3（token/qr_key/qr_check）+ 密码/验证码登录 3（W5 重新
+	// 移植：login / login_cellphone / captcha_sent）+ 验证配置 get_verify_info
+	// + 用户信息 3 + 歌词 1 + 歌单链路 6。user_verify 仍不搬（验证提交走
+	// verify_user_info）；取址链在 api/playback 内部拼装。
 	OpLoginQrKey          Operation = "login_qr_key"
 	OpLoginQrCheck        Operation = "login_qr_check"
 	OpLoginToken          Operation = "login_token"
+	OpLogin               Operation = "login"
+	OpLoginCellphone      Operation = "login_cellphone"
+	OpCaptchaSent         Operation = "captcha_sent"
+	OpGetVerifyInfo       Operation = "get_verify_info"
 	OpUserDetail          Operation = "user_detail"
 	OpUserInfo            Operation = "user_info"
 	OpUserVipDetail       Operation = "user_vip_detail"
