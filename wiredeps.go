@@ -39,6 +39,11 @@ type appServices struct {
 	reporter     *services.ListeningReporter
 	listenReport *services.ListenReportService
 
+	// sleepTimer 是睡眠定时（定时关闭）；requestQuit 在窗口装配后接 desktop.quit，
+	// 供定时动作「退出应用」调用。
+	sleepTimer  *services.SleepTimer
+	requestQuit func()
+
 	playback        *services.PlaybackService
 	discovery       *services.DiscoveryService
 	personalFM      *services.PersonalFMService

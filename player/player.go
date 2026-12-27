@@ -86,6 +86,10 @@ type Player struct {
 	keepAwake    func() (release func())
 	awakeRelease func()
 
+	// trackEndHook 在曲目自然播完时回调（跨曲稳定，由 SetTrackEndHook 注入）；
+	// 供睡眠定时等上层感知「一首歌真的播完了」。nil 表示无监听。
+	trackEndHook func()
+
 	// 自动续播：next 由 SetNext 注入；advancing 防 OnEnd 重入；
 	// gen 每次成功切歌递增，用于丢弃过期的结束回调与在途续播。
 	next          NextFunc
@@ -360,12 +364,16 @@ func (p *Player) naturalEnd(inner *mygoaudio.Player, gen uint64) {
 	}
 	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
 	autoAdvance := p.next != nil
+	hook := p.trackEndHook
 	p.mu.Unlock()
 	// 没有自动续播时，曲目自然播完就是真停：这里释放防休眠。有续播时交给
 	// trackEnded 决定——续播成功就保持占用（Play 的守卫不会重复获取），
 	// 续播失败/队列到头才在它的收尾里释放，避免每首歌一顿释放/再获取。
 	if !autoAdvance {
 		p.setAwake(false)
+	}
+	if hook != nil {
+		hook()
 	}
 }
 
@@ -752,6 +760,14 @@ func (p *Player) PreservesPitch() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.preservesPitch
+}
+
+// SetTrackEndHook 注入「曲目自然播完」回调（跨曲稳定，nil 清除）。回调在
+// MyGo 的 OnEnd goroutine 上执行，实现方不要持锁做重活。
+func (p *Player) SetTrackEndHook(fn func()) {
+	p.mu.Lock()
+	p.trackEndHook = fn
+	p.mu.Unlock()
 }
 
 // SetLoopRange 设置 A-B 循环：在 [start, end] 间无缝循环。end<=start 视为

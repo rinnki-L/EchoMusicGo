@@ -45,6 +45,20 @@ func newAppServices() (*appServices, func()) {
 	// 系统媒体控制（MPRIS/SMTC/MPNowPlaying）：更新系统媒体面板并接收媒体键。
 	mediaCtl := services.NewMediaControl()
 	s := &appServices{st: st, p: p, mediaCtl: mediaCtl}
+	// 睡眠定时：墙钟计时，到点暂停播放或退出应用；可选「播完当前曲」（到点
+	// 不打断当前曲，等自然播完再执行，期间 SetNext 见 ShouldHaltAtTrackEnd
+	// 为真则不续播）。曲目自然播完经 player.SetTrackEndHook 通知它。
+	s.sleepTimer = services.NewSleepTimer(time.Now, p.Playing, func(action services.SleepTimerAction) {
+		switch action {
+		case services.SleepActionPause:
+			p.Pause()
+		case services.SleepActionQuit:
+			if s.requestQuit != nil {
+				s.requestQuit()
+			}
+		}
+	})
+	p.SetTrackEndHook(func() { s.sleepTimer.OnTrackEnded() })
 	s.updateNowPlaying = func(song domain.SearchSong) {
 		if mediaCtl == nil {
 			return
@@ -146,6 +160,10 @@ func newAppServices() (*appServices, func()) {
 	// 自动续播：自然播完取队列下一首，取址成功才续；播放历史在这里补记
 	// （自动续播不经过 PlaybackService.Play）。
 	p.SetNext(func(ctx context.Context) (player.Source, bool, error) {
+		// 睡眠定时「播完当前曲」：到点且等曲末时不续播，让当前曲自然收尾。
+		if s.sleepTimer != nil && s.sleepTimer.ShouldHaltAtTrackEnd() {
+			return player.Source{}, false, nil
+		}
 		song, ok := s.queue.Next()
 		if !ok {
 			return player.Source{}, false, nil

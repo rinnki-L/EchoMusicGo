@@ -133,6 +133,7 @@ func main() {
 	svc, cleanup := newAppServices()
 	defer cleanup()
 	d := newDesktop(svc)
+	svc.requestQuit = d.quit // 睡眠定时的「退出应用」动作接真正的退出路径
 	d.setupPlaybackCallbacks()
 	d.buildShell()
 	mygo.App.WhenReady(d.whenReady)
