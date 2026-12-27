@@ -69,8 +69,14 @@ func (s *Shell) applyStats(gen uint64, ov *StatsOverview, err error) {
 func (s *Shell) statsPage(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		pageHeader(c, "听歌统计", "本机播放次数与时长（智能分类暂未开放）", func() {
-			if iconButton(c, iconRefresh, "刷新", "刷新听歌统计").Clicked() {
+		pageHeader(c, s.tr("听歌统计"), s.tr("本机播放次数与时长（智能分类暂未开放）"), func() {
+			share := iconButton(c, iconShare, s.tr("分享统计"), s.tr("分享统计"))
+			if share.Clicked() {
+				b := share.Bounds()
+				s.openCloudyMenu(b.X, b.Y+b.H+4, s.statsShareMenuItems())
+			}
+		}, func() {
+			if iconButton(c, iconRefresh, s.tr("刷新"), s.tr("刷新听歌统计")).Clicked() {
 				s.loadStats()
 			}
 		})
@@ -89,10 +95,7 @@ func (s *Shell) statsPage(c *ui.Context) {
 			}
 
 			cloudySegmented(c, &s.statsTab, "本周", "全部")
-			win := ov.All
-			if s.statsTab == 0 {
-				win = ov.Week
-			}
+			win := statsWindowFor(ov, s.statsTab)
 			ui.Text(c, statRangeLabel(win)).TextColor(t.TextMuted).FontSize(CaptionSize)
 
 			// 概览两卡：次数 + 时长。
