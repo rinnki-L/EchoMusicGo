@@ -708,8 +708,8 @@ type ShellDeps struct {
 	KickDevice func(ctx context.Context, device DeviceSession) error
 	// UpdateProfile 提交资料差分补丁；nil 时资料编辑入口不出现。
 	UpdateProfile func(ctx context.Context, patch ProfilePatch) error
-	// UploadAvatar 上传本地图片并返回服务端文件名；传输未接入时返回
-	// apierr.KindUnsupported，界面显示「当前环境不支持」。
+	// UploadAvatar 上传本地图片并返回服务端文件名；设置页头像入口已按用户
+	// 要求移除，字段保留供后续账号页复用。
 	UploadAvatar func(ctx context.Context, imagePath string) (string, error)
 	// UpdateAvatar 用已上传的文件名更新头像；nil 时该入口不出现。
 	UpdateAvatar func(ctx context.Context, fileName string) (AvatarUpdate, error)

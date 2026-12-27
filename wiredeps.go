@@ -1678,7 +1678,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				Signature: patch.Signature, Province: patch.Province, City: patch.City,
 			})
 		},
-		// 图片上传在无外部 BSS 传输时返回 KindUnsupported，UI 显示「不支持」。
+		// 头像上传走 apiutil.UploadAvatar；设置页入口此前已按用户要求移除。
 		UploadAvatar: accountSecurity.UploadAvatar,
 		UpdateAvatar: func(ctx context.Context, fileName string) (appui.AvatarUpdate, error) {
 			res, err := accountSecurity.UpdateAvatar(ctx, fileName)
