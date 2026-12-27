@@ -124,6 +124,10 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			// 布局自定义（播放栏顺序 / 侧栏分组）追加在最末，避免移动既有
 			// 区块改变测试点击坐标。
 			s.layoutSection(c, k)
+			// 开机自启（仅 Linux）也追加在最末。
+			s.autostartSection(c, k)
+			// 网络增强（DoH / 系统代理）追加在最末。
+			s.networkSection(c, k)
 		})
 	})
 }

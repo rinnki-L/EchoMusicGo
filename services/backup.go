@@ -35,6 +35,8 @@ type backupPayload struct {
 	Preferences   store.Preferences    `json:"preferences"`
 	SearchHistory []string             `json:"search_history"`
 	PlaybackState *store.PlaybackState `json:"playback_state,omitempty"`
+	// Plugins 是插件根目录（各插件包 + state.json）的快照，仅在配置了插件根时填充。
+	Plugins *pluginsBackup `json:"plugins,omitempty"`
 }
 
 // backupEnvelope 是落盘外层：明文时 Data 直接是 payload JSON；加密时 Data 是密文。
@@ -49,8 +51,9 @@ type backupEnvelope struct {
 
 // BackupService 导出/导入本地设置与缓存。
 type BackupService struct {
-	st  *store.Store
-	now func() time.Time
+	st         *store.Store
+	now        func() time.Time
+	pluginRoot string
 }
 
 // NewBackup 构造备份服务。
@@ -64,6 +67,12 @@ func (s *BackupService) SetClock(now func() time.Time) {
 		now = time.Now
 	}
 	s.now = now
+}
+
+// SetPluginRoot 设置插件根目录：设置后备份会包含插件目录 + state，恢复时原子
+// 替换该目录。传空串则备份不含插件。
+func (s *BackupService) SetPluginRoot(root string) {
+	s.pluginRoot = root
 }
 
 // Export 生成备份字节。passphrase 非空则加密。
@@ -86,6 +95,13 @@ func (s *BackupService) Export(passphrase string) ([]byte, error) {
 	}
 	if state, found, serr := store.LoadPlaybackState(s.st); serr == nil && found {
 		payload.PlaybackState = &state
+	}
+	if s.pluginRoot != "" {
+		plugins, perr := capturePlugins(s.pluginRoot)
+		if perr != nil {
+			return nil, perr
+		}
+		payload.Plugins = plugins
 	}
 	payloadBytes, merr := json.Marshal(payload)
 	if merr != nil {
@@ -172,6 +188,13 @@ func (s *BackupService) apply(payload backupPayload) error {
 	}
 	if payload.PlaybackState != nil {
 		if err := store.SavePlaybackState(s.st, *payload.PlaybackState); err != nil {
+			rollback()
+			return err
+		}
+	}
+	// 插件恢复：临时目录 + journal 原子替换插件根；失败则连同设置一起回滚。
+	if payload.Plugins != nil {
+		if err := restorePlugins(s.pluginRoot, payload.Plugins.Files); err != nil {
 			rollback()
 			return err
 		}

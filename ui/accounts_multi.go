@@ -9,6 +9,7 @@ package ui
 import (
 	"fmt"
 	"log"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -158,6 +159,7 @@ func (s *Shell) refreshIdentityAfterAccountChange() {
 
 // accountsSection 画「我的主页」的账号切换分组。
 func (s *Shell) accountsSection(c *ui.Context, t *ui.Theme) {
+	s.importAccountSection(c, t)
 	if s.deps.Accounts == nil {
 		return
 	}
@@ -222,4 +224,60 @@ func accountRowBg(t *ui.Theme, active, hovered bool) ui.Color {
 		return t.SurfaceHover.Alpha(0.6)
 	}
 	return ui.Transparent
+}
+
+// importAccountSection 画「实验性 · 粘贴导入账号」入口：粘贴 key=value 或 JSON
+// 登录信息，调用 services.AuthService.ImportAccount 直接落盘为当前账号。
+func (s *Shell) importAccountSection(c *ui.Context, t *ui.Theme) {
+	if s.deps.ImportAccount == nil {
+		return
+	}
+	cloudySection(c, "实验性 · 粘贴导入账号")
+	ui.Text(c, "从别处粘贴登录信息（userid=…;token=… 或 JSON）。这是实验性功能，仅导入可信来源；导入后即以该账号登录。").
+		TextColor(t.TextMuted).FontSize(CaptionSize).Wrap()
+	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.TextInput(c, &s.accountImportText).Label("账号导入内容").
+			Placeholder("userid=…;token=… 或 JSON").Grow(1)
+		if s.accountImportBusy {
+			ui.Text(c, "导入中…").TextColor(t.TextMuted).FontSize(CaptionSize)
+		} else if pillButton(c, nil, "导入", t.SurfaceHover, t.Text).Clicked() {
+			s.importAccountPaste()
+		}
+	})
+	if s.accountImportMsg != "" {
+		ui.Text(c, s.accountImportMsg).TextColor(t.TextMuted).FontSize(CaptionSize)
+	}
+}
+
+// importAccountPaste 把输入框文本交给服务异步导入；成功后刷新身份与账号列表。
+func (s *Shell) importAccountPaste() {
+	if s.accountImportBusy || s.deps.ImportAccount == nil {
+		return
+	}
+	text := strings.TrimSpace(s.accountImportText)
+	if text == "" {
+		s.accountImportMsg = "请先粘贴账号信息"
+		s.refresh()
+		return
+	}
+	s.accountImportBusy = true
+	s.accountImportMsg = ""
+	s.refresh()
+	importFn := s.deps.ImportAccount
+	go func() {
+		err := importFn(text)
+		s.update(func() {
+			s.accountImportBusy = false
+			if err != nil {
+				log.Printf("ui: 粘贴导入账号失败: %v", err)
+				s.accountImportMsg = "导入失败：" + briefReason(err)
+				s.refresh()
+				return
+			}
+			s.accountImportText = ""
+			s.accountImportMsg = "导入成功"
+			s.refreshIdentityAfterAccountChange()
+			s.loadAccounts()
+		})
+	}()
 }

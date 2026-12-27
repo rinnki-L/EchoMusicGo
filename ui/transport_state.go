@@ -108,6 +108,18 @@ type shellTransport struct {
 	accountsBusy     bool
 	accountsLoaded   bool
 	accountsDeleteID uint64
+	// 实验性粘贴导入账号。
+	accountImportText string
+	accountImportBusy bool
+	accountImportMsg  string
+	// 开机自启（仅 Linux，懒加载）。
+	autostartEnabled bool
+	autostartLoaded  bool
+	// 网络增强（DoH / 系统代理，懒加载）。
+	netDohEnabled   bool
+	netDohLoaded    bool
+	netProxyEnabled bool
+	netProxyLoaded  bool
 
 	// --- 备份恢复 ---
 	backupPass string

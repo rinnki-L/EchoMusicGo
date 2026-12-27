@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
+	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,7 +29,9 @@ import (
 	"probe/api/user_preference"
 	"probe/api/user_preference_update"
 	"probe/api/videokit"
+	"probe/apiutil"
 	"probe/domain"
+	"probe/internal/platform"
 	"probe/player"
 	"probe/plugin"
 	"probe/services"
@@ -43,6 +48,8 @@ type appServices struct {
 	p        *player.Player
 	queue    *services.Queue
 	mediaCtl *services.MediaControlService
+	// client 是 apiutil.Client，供网络增强（DoH / 系统代理）设置项开关。
+	client *apiutil.Client
 	// libraryNotice 是资料库打开期的可展示提示（损坏自愈/降级空库），空串表示正常。
 	libraryNotice string
 
@@ -263,6 +270,35 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		setAutoDownload = func(on bool) error { mygoupdater.SetAutomaticDownloads(on); return nil }
 	}
 
+	// 开机自启（仅 Linux）：非 Linux 留 nil，设置页不显示该项。
+	var autostartEnabledDep func() bool
+	var setAutostartDep func(bool) error
+	if runtime.GOOS == "linux" {
+		autostartEnabledDep = platform.AutostartEnabled
+		executable, _ := os.Executable()
+		setAutostartDep = func(enabled bool) error { return platform.SetAutostart(enabled, executable) }
+	}
+	// 网络增强开关：client 始终存在。
+	var dohEnabledDep func() bool
+	var setDoHDep func(bool) error
+	var systemProxyEnabledDep func() bool
+	var setSystemProxyDep func(bool) error
+	if s.client != nil {
+		dohEnabledDep = s.client.DoHEnabled
+		setDoHDep = func(on bool) error {
+			if !s.client.SetDoH(on) {
+				return errors.New("网络设置失败")
+			}
+			return nil
+		}
+		systemProxyEnabledDep = s.client.SystemProxyEnabled
+		setSystemProxyDep = func(on bool) error {
+			if !s.client.SetSystemProxy(on) {
+				return errors.New("网络设置失败")
+			}
+			return nil
+		}
+	}
 	return appui.ShellDeps{
 		StartupNotice:   s.libraryNotice,
 		Search:          search,
@@ -1316,8 +1352,18 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return out, nil
 		},
-		SwitchAccount:        auth.SwitchAccount,
-		DeleteAccount:        auth.DeleteAccount,
+		SwitchAccount: auth.SwitchAccount,
+		DeleteAccount: auth.DeleteAccount,
+		ImportAccount: func(text string) error {
+			_, err := auth.ImportAccount(text)
+			return err
+		},
+		AutostartEnabled:     autostartEnabledDep,
+		SetAutostart:         setAutostartDep,
+		DoHEnabled:           dohEnabledDep,
+		SetDoH:               setDoHDep,
+		SystemProxyEnabled:   systemProxyEnabledDep,
+		SetSystemProxy:       setSystemProxyDep,
 		ExportBackup:         backup.Export,
 		ImportBackup:         backup.Import,
 		CloudUploadSupported: cloudUpload.CloudUploadSupported,
