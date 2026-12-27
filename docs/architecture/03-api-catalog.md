@@ -84,10 +84,11 @@
 > 2026-12-08 已删除本组 17 个未进生产闭包的端点（见 §3 各组「不搬」与文首清理说明）。
 > 注：`ArtistSongs` 的 Go 目录是 `api/artist_songs`，上游 module 文件名为 `artist_audios_new.rs`（见 §6 ⚠）。
 
-### 3.1 发现与推荐（保留 15；概念卡片 3 + AiRecommendSong 于 2026-12-27 W3 重新移植并接线）
+### 3.1 发现与推荐（保留 15 + AiFreeScene 2；概念卡片 3 + AiRecommendSong 于 2026-12-27 W3 重新移植并接线）
 `TopSong`✅ `TopAlbum`✅ `TopPlaylist`✅ `TopIp`✅ `EverydayRecommend`✅ `EverydayStyleRecommend`✅
 `PersonalFm`✅ `HomeDiscover`✅ `RankTop`✅ `RankList`✅ `RankAudio`✅
 `DiscoveryCardRecommend`✅ `DiscoveryCardSingle`✅ `DiscoveryCardTag`✅ `AiRecommendSong`✅
+`AiFreeScene`✅ `AiFreeSceneRecommend`✅（`api/ai_free_scene` / `api/ai_free_scene_recommend`）
 （W3：`api/ai_recommend_song` 免费听分页 + `api/discovery_card_{single,recommend,tag}` 概念卡，
 共享 `api/discoverycards`；消费方：免费听页、首页概念推荐卡）
 
