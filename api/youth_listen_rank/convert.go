@@ -97,6 +97,8 @@ func convertRow(row map[string]any) domain.DiscoverySong {
 			CoverURL:   youthkit.Text(row["image"]),
 			Privilege:  toU32(youthkit.Number(row["privilege"])),
 		},
+		// 已知裁剪：listen_count 未单独建模，保留在 ProviderExtension（原始 row）中；
+		// 下游暂未消费该计数字段。
 		Metadata: domain.SongMetadata{
 			AudioID:           youthkit.Number(row["id"]),
 			SourceFileName:    name,

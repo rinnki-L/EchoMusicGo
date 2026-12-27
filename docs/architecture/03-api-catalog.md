@@ -27,7 +27,8 @@
 >   / `discovery_card_tag` / `ai_recommend_song`（仅被 `discoverycards` 与 livecheck 引用）
 > - 登录验证 5：`captcha_sent` / `login` / `login_cellphone` / `get_verify_info` / `user_verify`
 >   （生产登录只走二维码链路；取址链在 `api/playback` 内部拼装，不依赖这两个独立包）
-> - 云盘 2：`user_cloud_match` / `user_cloud_upload`（BSS 上传未接入、无生产调用）
+> - 云盘 2：`user_cloud_match` / `user_cloud_upload`（2026-12-08 清理时均无生产调用；
+>   其中 `user_cloud_upload` 已于 t6b 重新实现并接线，见 §4.2；`user_cloud_match` 仍不搬）
 > - 偏好 2：`user_preference` / `user_preference_update`
 > - 弹幕 2：`song_barrage` / `song_barrage_send`
 > - 歌曲长尾 5：`song_climax` / `song_ranking_filter` / `images_audio` / `album_dycover` / `privilege_lite`
@@ -115,9 +116,10 @@
 `PlaylistAdd`✅ `PlaylistDel`✅ `PlaylistUpdate`✅ `PlaylistSort`✅ `PlaylistTracksAdd`✅
 `PlaylistTracksDel`✅ `PlaylistTracksSort`✅ `PlaylistPicUpload`✅ `ImportPlaylist`✅ `PlaylistTags`✅
 
-### 4.2 云盘（保留 3；UserCloudMatch / UserCloudUpload 不搬 2026-12-08）
+### 4.2 云盘（保留 3 + UserCloudUpload 五阶段；UserCloudMatch 不搬）
 `UserCloud`✅ `UserCloudUrl`✅ `UserCloudDel`✅
-~~`UserCloudMatch`~~ ❌ ~~`UserCloudUpload`~~ ❌（BSS 上传未接入、无生产调用，不搬）
+`UserCloudUpload`✅*（五阶段 auth/initiate/part/complete/add 已实现并接线：`services/cloud_upload.go` + `wiredeps` 的 `cloudUpload`；运行时 `CloudUploadSupported()=false`——apiutil 未实现 BSS 直传 `request_cloud_upload`，服务层返回 `KindUnsupported`，UI 显示「当前版本不支持」）*
+~~`UserCloudMatch`~~ ❌（不搬）
 
 ### 4.3 历史 / 已购 / 偏好（保留 7；UserPreference / UserPreferenceUpdate 不搬 2026-12-08）
 
@@ -319,5 +321,5 @@
 - **已实现**：以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test` 或 `bash scripts/ci-stats.sh` 为准；本文 §2–§6 只保留上游映射与批次，不再维护逐端点状态表。
 - **明确不做**：MV 弹幕（`video_barrage*`）、AirPlay（投屏仅 DLNA/UPnP）。
 - **已接入**：社交关系 12（feat/t7-social，§4.4）；插件系统（feat/t7-plugin，§4.5）；音效 / 耳机目录 5 端点（`effects_artist`/`effects_brand`/`effects_brand_detail`/`effects_match`/`get_model`，音效广场页支持浏览/下载/文件管理；**已知限制**：目录只提供卷积脉冲响应 IR 与 VPF 参数包，无预览片段，试听/应用需实时卷积暂不可用，UI 用诚实提示）；一起听 3（feat/t7-listentogether）；听歌识曲 `audio_match`（系统音频采集用系统录音工具兜底、缺失退化为文件识别，真机采集待验）；投屏 DLNA/UPnP（真机渲染器待验）。
-- **传输未接入**：头像上传（imgphp multipart）对应 operation 返回 `KindUnsupported`，界面显示“暂不支持”，不伪装成功；云盘上传（BSS）的 `user_cloud_upload` 已随 2026-12-08 清理删除（本就不在生产闭包）。
+- **传输未接入**：头像上传（imgphp multipart）对应 operation 返回 `KindUnsupported`，界面显示“暂不支持”，不伪装成功；云盘上传（BSS）的 `user_cloud_upload` 五阶段协议已实现并接线（`services/cloud_upload.go`），但运行时 `CloudUploadSupported()=false`——apiutil 未实现 BSS 直传，服务层返回 `KindUnsupported`，UI 显示「当前版本不支持」，不伪造成功。
 - **界面入口**：是否“有端点没入口”随 UI 迭代变化，不在 API 目录里抄；当前可用页面与缺口见 `AGENTS.md`「当前状态」与 `11-cloudy-only.md`。

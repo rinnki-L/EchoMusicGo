@@ -64,6 +64,8 @@ func Convert(raw []byte, page, pageSize uint32) (*AlbumAudios, error) {
 	if len(songData) == 0 {
 		songData = json.RawMessage("{}")
 	}
+	// 已知裁剪：album_songs.AlbumTrack 未建模 artists 的 avatar 与逐曲原始
+	// provider_extension；这两项上游有下发但下游暂未使用，按需再补，不留空占位。
 	tracks, err := album_songs.FromSongs(songData, sd.Extra.DiscCnt, page, pageSize)
 	if err != nil {
 		return nil, err
