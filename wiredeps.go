@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,8 @@ import (
 	"probe/api/playlist_update"
 	"probe/api/playlistcard"
 	"probe/api/search_lyric"
+	"probe/api/user_preference"
+	"probe/api/user_preference_update"
 	"probe/domain"
 	"probe/player"
 	"probe/services"
@@ -84,6 +87,11 @@ type appServices struct {
 	freeListen       *services.FreeListenService
 	favoriteClassify *services.FavoriteClassifyService
 	audiobook        *services.AudiobookService
+	// t6b 传输线 UI
+	youthHistory *services.YouthHistoryService
+	preference   *services.PreferenceService
+	backup       *services.BackupService
+	cloudUpload  *services.CloudUploadService
 }
 
 // shellHandlers 是 ShellDeps 里跨窗口/进程的回调，由 main() 的窗口装配提供。
@@ -123,6 +131,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	cloudHistory, artistDirectory, songInfo := s.cloudHistory, s.artistDirectory, s.songInfo
 	commentWrite, favorite := s.commentWrite, s.favorite
 	album, artist, lyrics, cloud := s.album, s.artist, s.lyrics, s.cloud
+	youthHistory, preference, backup, cloudUpload := s.youthHistory, s.preference, s.backup, s.cloudUpload
 	auth, loginMethods, accountSecurity := s.auth, s.loginMethods, s.accountSecurity
 	toggleMini, toggleDesktopLyrics := h.toggleMini, h.toggleDesktopLyrics
 	showMain, quit := h.showMain, h.quit
@@ -922,6 +931,76 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return out, nil
 		},
+		// ---- t6b 传输线 UI ----
+		ListenRank: func(ctx context.Context, kind uint32) (*appui.ListenRankView, error) {
+			r, err := youthHistory.ListenRank(ctx, kind)
+			if err != nil || r == nil {
+				return nil, err
+			}
+			return &appui.ListenRankView{
+				ListenTotal: r.ListenTotal, TotalWeek: r.TotalWeek,
+				TotalHistory: r.TotalHistory, Songs: r.Songs,
+			}, nil
+		},
+		YouthPlayHistory: func(ctx context.Context, cursor string) (*appui.YouthHistoryPage, error) {
+			p, err := youthHistory.PlayHistory(ctx, cursor)
+			if err != nil || p == nil {
+				return nil, err
+			}
+			items := make([]appui.YouthHistoryItem, 0, len(p.Items))
+			for _, it := range p.Items {
+				items = append(items, appui.YouthHistoryItem{
+					Song: it.Song, PlayCount: it.PlayCount, PlayedAt: it.PlayedAt,
+				})
+			}
+			return &appui.YouthHistoryPage{Items: items, Cursor: p.Cursor, HasMore: p.HasMore}, nil
+		},
+		LoadPreference: func(ctx context.Context) (*appui.PreferenceView, error) {
+			p, err := preference.Load(ctx)
+			if err != nil || p == nil {
+				return nil, err
+			}
+			v := &appui.PreferenceView{
+				Languages:      prefWeightView(p.Languages),
+				Styles:         prefWeightView(p.Styles),
+				Recommendation: prefWeightView(p.Recommendation),
+			}
+			if p.RecommendationMode != nil {
+				v.RecommendationMode = *p.RecommendationMode
+			}
+			if p.Gender != nil {
+				v.Gender = *p.Gender
+			}
+			if p.Age != nil {
+				v.Age = *p.Age
+			}
+			return v, nil
+		},
+		SavePreference: func(ctx context.Context, patch appui.PreferencePatch) error {
+			return preference.Update(ctx, user_preference_update.Query{
+				RecommendationMode: patch.RecommendationMode,
+				Gender:             patch.Gender,
+				Age:                patch.Age,
+			})
+		},
+		Accounts: func() ([]appui.AccountRow, error) {
+			list, err := auth.Accounts()
+			if err != nil {
+				return nil, err
+			}
+			out := make([]appui.AccountRow, 0, len(list))
+			for _, a := range list {
+				out = append(out, appui.AccountRow{
+					UserID: a.UserID, Nickname: a.Nickname, AvatarURL: a.AvatarURL, Active: a.Active,
+				})
+			}
+			return out, nil
+		},
+		SwitchAccount:        auth.SwitchAccount,
+		DeleteAccount:        auth.DeleteAccount,
+		ExportBackup:         backup.Export,
+		ImportBackup:         backup.Import,
+		CloudUploadSupported: cloudUpload.CloudUploadSupported,
 		// ---- B4：评论读一页 + 发 / 回复 / 删除 ----
 		Comments: func(ctx context.Context, resource, id string, page, pageSize uint32) ([]appui.CommentRow, string, uint64, error) {
 			entries, resID, total, err := commentWrite.Comments(ctx, commentResource(resource), id, page, pageSize)
@@ -1604,6 +1683,28 @@ func commentImages(in []comment.Image) []appui.CommentImage {
 	out := make([]appui.CommentImage, 0, len(in))
 	for _, img := range in {
 		out = append(out, appui.CommentImage{URL: img.URL, Width: img.Width, Height: img.Height})
+	}
+	return out
+}
+
+// prefWeightView 把 user_preference 的权重偏好映射成界面视图：原文保留，
+// 解析出的权重按键排序拼成可读摘要（避免 map 迭代顺序抖动）。
+func prefWeightView(w user_preference.WeightPreference) appui.PreferenceWeightView {
+	out := appui.PreferenceWeightView{}
+	if w.Encoded != nil {
+		out.Encoded = *w.Encoded
+	}
+	if w.Weights != nil {
+		keys := make([]string, 0, len(w.Weights))
+		for k := range w.Weights {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		parts := make([]string, 0, len(keys))
+		for _, k := range keys {
+			parts = append(parts, k+"="+strconv.FormatFloat(w.Weights[k], 'f', 2, 64))
+		}
+		out.Summary = strings.Join(parts, "、")
 	}
 	return out
 }

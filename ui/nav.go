@@ -112,5 +112,7 @@ func (s *Shell) refreshPage() {
 		}
 	case pagePlaylistTags:
 		s.loadPlaylistTags()
+	case pageListenRank:
+		s.loadListenRank()
 	}
 }

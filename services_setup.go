@@ -136,6 +136,11 @@ func newAppServices() (*appServices, func()) {
 	s.freeListen = services.NewFreeListen(st, client)
 	s.favoriteClassify = services.NewFavoriteClassify(st, client)
 	s.audiobook = services.NewAudiobook(st, client)
+	// t6b 传输线：听歌排行/云历史、听歌偏好、备份恢复、云盘上传。
+	s.youthHistory = services.NewYouthHistory(st, client)
+	s.preference = services.NewPreference(st, client)
+	s.backup = services.NewBackup(st)
+	s.cloudUpload = services.NewCloudUpload(st, client)
 	// 方向 B：账号安全与资料管理（设备列表/踢线/资料编辑/头像）。
 	s.accountSecurity = services.NewAccountSecurity(st, client)
 	s.queue = s.playback.Queue()

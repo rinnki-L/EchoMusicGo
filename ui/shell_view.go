@@ -66,6 +66,9 @@ func (s *Shell) View(c *ui.Context) {
 	if s.page == pageFavorites {
 		s.ensureFavorites()
 	}
+	if s.page == pageListenRank {
+		s.ensureListenRank()
+	}
 	if s.page == pagePersonalFM {
 		s.ensurePersonalFM()
 	}
@@ -166,6 +169,8 @@ func (s *Shell) switchPage(p page) {
 		s.ensureArtistDirectory()
 	case pagePlaylistTags:
 		s.ensurePlaylistTags()
+	case pageListenRank:
+		s.ensureListenRank()
 	}
 }
 
@@ -430,6 +435,8 @@ func (s *Shell) pageContent(c *ui.Context, p page) {
 		s.playlistTagsPage(c)
 	case pageImportPlaylist:
 		s.importPlaylistPage(c)
+	case pageListenRank:
+		s.listenRankPage(c)
 	}
 }
 
