@@ -15,6 +15,7 @@ import (
 
 	"probe/api/comment"
 	"probe/api/import_playlist"
+	"probe/internal/taskcenter"
 	"probe/internal/version"
 	appui "probe/ui"
 )
@@ -168,6 +169,44 @@ func importTaskRow(t *import_playlist.ImportTask) *appui.ImportTaskRow {
 		row.CloudListID = *t.CloudListID
 	}
 	return row
+}
+
+// taskRows 把后台任务快照映射成界面行（ui.TaskRow）。
+func taskRows(tasks []taskcenter.Task) []appui.TaskRow {
+	rows := make([]appui.TaskRow, 0, len(tasks))
+	for _, t := range tasks {
+		rows = append(rows, appui.TaskRow{
+			ID:         t.ID,
+			Kind:       t.Kind,
+			Title:      t.Title,
+			Subtitle:   t.Subtitle,
+			Status:     taskStatus(t.Status),
+			Done:       t.Done,
+			Total:      t.Total,
+			HasTotal:   t.HasTotal,
+			Message:    t.Message,
+			Err:        t.Err,
+			Cancelable: t.Cancelable,
+			Retryable:  t.Retryable,
+		})
+	}
+	return rows
+}
+
+// taskStatus 把内部任务状态映射成界面状态。
+func taskStatus(st taskcenter.Status) appui.TaskStatus {
+	switch st {
+	case taskcenter.StatusRunning:
+		return appui.TaskRunning
+	case taskcenter.StatusSucceeded:
+		return appui.TaskSucceeded
+	case taskcenter.StatusFailed:
+		return appui.TaskFailed
+	case taskcenter.StatusCanceled:
+		return appui.TaskCanceled
+	default:
+		return appui.TaskQueued
+	}
 }
 
 // commentResource 把界面用的资源字符串映射成 api/comment.Resource。

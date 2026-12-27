@@ -430,6 +430,8 @@ func (s *Shell) pageContent(c *ui.Context, p page) {
 		s.playlistTagsPage(c)
 	case pageImportPlaylist:
 		s.importPlaylistPage(c)
+	case pageTasks:
+		s.tasksPage(c)
 	}
 }
 

@@ -282,6 +282,18 @@ type ShellDeps struct {
 	// SortLibrary 重排歌单库（services.PlaylistWriteService.SortLibrary 适配）。
 	SortLibrary func(ctx context.Context, targets []LibrarySortOrder) error
 
+	// --- 任务中心（services.TaskService 适配）---
+	// Tasks 返回当前后台任务快照；nil 时任务中心显示「未接入」。
+	Tasks func() []TaskRow
+	// StartImportTask 用分享链接创建歌单导入后台任务，返回任务 ID（0 表示失败）。
+	StartImportTask func(url string) uint64
+	// CancelTask 请求取消一个进行中的任务。
+	CancelTask func(id uint64)
+	// RetryTask 重试一个失败 / 已取消的任务。
+	RetryTask func(id uint64)
+	// RemoveTask 从列表移除一个已结束的任务。
+	RemoveTask func(id uint64)
+
 	// 最近播放：返回已按 SongID 去重、带歌曲元数据的记录。
 	// nil 时页面显示「未接入」。limit 是原始历史窗口大小。
 	RecentPlays func(ctx context.Context, limit int) ([]RecentPlayRow, error)
@@ -573,6 +585,8 @@ const (
 	pageStats
 	// pageFavorites 是「我喜爱的音乐」基础页（默认收藏歌单曲目 + 播放全部/多选）。
 	pageFavorites
+	// pageTasks 是后台「任务中心」页（歌单导入等长任务的进度 / 重试 / 取消）。
+	pageTasks
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -616,6 +630,8 @@ type Shell struct {
 	shellTags
 
 	shellImport
+
+	shellTasks
 
 	shellTracks
 

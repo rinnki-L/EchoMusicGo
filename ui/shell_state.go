@@ -244,6 +244,12 @@ type shellImport struct {
 	importBusy       bool
 }
 
+// shellTasks 收纳 Shell 中「任务中心」领域的字段（匿名嵌入，s.field 访问不变）。
+type shellTasks struct {
+	// taskImportURL 是任务中心顶部「从分享链接发起歌单导入」输入框的内容。
+	taskImportURL string
+}
+
 // shellTracks 收纳 Shell 中「曲目详情（榜单 / 推荐歌单 / 搜索结果）」领域的字段（匿名嵌入，s.field 访问不变）。
 type shellTracks struct {
 	// --- 曲目详情（榜单 / 推荐歌单 / 搜索结果）---

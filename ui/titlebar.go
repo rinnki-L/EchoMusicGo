@@ -20,7 +20,11 @@ package ui
 // 关闭按钮最终走 Window.Close()，因此 main.go 的 OnClose（关闭到托盘）
 // 仍是唯一决策点，没有被绕过。
 
-import "github.com/egoist/mygo/ui"
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // titleBarHeight 与 WindowOptions.TitleBarHeight 保持一致：Windows 上
 // captionless 窗口的顶边命中区按这个高度算，两边数值漂移会出现
@@ -49,6 +53,15 @@ func (s *Shell) titleBar(c *ui.Context) {
 		}
 		if iconButton(c, iconRefresh, "刷新当前页", "重新加载当前页").Clicked() {
 			s.refreshPage()
+		}
+
+		// 任务中心入口：常驻标题栏，进行中的任务数写进悬停提示。
+		taskTip := "任务中心"
+		if n := s.activeTaskCount(); n > 0 {
+			taskTip = fmt.Sprintf("任务中心（%d 个进行中）", n)
+		}
+		if iconButton(c, iconTasks, "任务中心", taskTip).Clicked() {
+			s.navigate(pageTasks)
 		}
 
 		ui.Spacer(c).Grow(1)

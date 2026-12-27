@@ -103,6 +103,8 @@ func newAppServices() (*appServices, func()) {
 	s.artist = services.NewArtist(st, client)
 	s.personalFM = services.NewPersonalFM(st, client)
 	s.playlistWrite = services.NewPlaylistWrite(st, client)
+	// 后台任务中心：歌单导入等长任务在后台运行，界面读取快照渲染。
+	s.taskCenter = services.NewTaskService(s.playlistWrite)
 	s.favorite = services.NewFavoriteService(s.library, s.playlistWrite)
 	s.loginMethods = services.NewLoginMethods(st, client)
 	s.commentWrite = services.NewCommentWrite(st, client)
@@ -162,6 +164,10 @@ func newAppServices() (*appServices, func()) {
 	// 后台回调改 UI 必须走 windows.update。窗口未就绪（含 Tester 无窗口）时
 	// 直接执行 fn——此时调用方即 UI 线程，无并发问题。
 	s.updater = func(fn func()) { wins.update(fn) }
+	// 任务状态变化（后台 goroutine）触发一次界面重绘；UI 每帧读快照。
+	if s.taskCenter != nil {
+		s.taskCenter.OnChange(func() { s.updater(func() {}) })
+	}
 
 	// 自动续播：自然播完取队列下一首，取址成功才续；播放历史在这里补记
 	// （自动续播不经过 PlaybackService.Play）。
