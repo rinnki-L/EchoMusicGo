@@ -92,6 +92,9 @@ var (
 	iconMinus            = iconMinimize
 	iconPictureInPicture = iconSVG(`<rect x="2" y="4" width="20" height="16" rx="2"/>` +
 		`<rect x="12" y="12" width="7" height="5" rx="1"/>`)
+	// iconTasks 是任务中心：清单 + 逐项勾选。
+	iconTasks = iconSVG(`<path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/>` +
+		`<path d="M3.5 6l1.2 1.2L7 4.9"/><path d="M3.5 12l1.2 1.2L7 10.9"/><path d="M3.5 18l1.2 1.2L7 16.9"/>`)
 )
 
 // 播放模式：顺序 / 列表循环 / 单曲循环 / 随机。
@@ -157,6 +160,8 @@ func navIcon(p page) *ui.SVG {
 		return iconRecent
 	case pageCloud:
 		return iconCloud
+	case pageTasks:
+		return iconTasks
 	case pageSettings:
 		return iconSettings
 	case pageListenRank:

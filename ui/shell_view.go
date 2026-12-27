@@ -444,6 +444,8 @@ func (s *Shell) pageContent(c *ui.Context, p page) {
 		s.mvPage(c)
 	case pageListenRank:
 		s.listenRankPage(c)
+	case pageTasks:
+		s.tasksPage(c)
 	}
 }
 

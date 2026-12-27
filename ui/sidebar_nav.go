@@ -322,6 +322,7 @@ func (s *Shell) sidebarAccount(c *ui.Context, t *ui.Theme) {
 		b := btn.Bounds()
 		s.openCloudyMenu(b.X, b.Y+b.H+4, []cloudyMenuItem{
 			{Label: "我的主页", Icon: iconUser, Do: func() { s.navigate(pageProfile) }},
+			{Label: "任务中心", Icon: iconTasks, Do: func() { s.navigate(pageTasks) }},
 			{Label: "设置", Icon: iconSettings, Do: func() { s.navigate(pageSettings) }},
 			{Label: "退出登录", Icon: iconClose, Danger: true, Do: func() { s.logout() }},
 		})

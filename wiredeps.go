@@ -67,6 +67,7 @@ type appServices struct {
 	searchSvc       *services.SearchService
 	library         *services.LibraryService
 	playlistWrite   *services.PlaylistWriteService
+	taskCenter      *services.TaskService
 	history         *services.HistoryService
 	stats           *services.StatsService
 	account         *services.AccountService
@@ -128,6 +129,18 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	discovery, personalFM := s.discovery, s.personalFM
 	searchSvc := s.searchSvc
 	library, playlistWrite, history := s.library, s.playlistWrite, s.history
+	taskCenter := s.taskCenter
+	// 任务中心依赖：taskCenter 为 nil（无窗口/测试）时保持 nil，界面显示「未接入」。
+	var tasksDep func() []appui.TaskRow
+	var startImportDep func(url string) uint64
+	var cancelTaskDep, retryTaskDep, removeTaskDep func(id uint64)
+	if taskCenter != nil {
+		tasksDep = func() []appui.TaskRow { return taskRows(taskCenter.Snapshot()) }
+		startImportDep = taskCenter.StartImport
+		cancelTaskDep = taskCenter.Cancel
+		retryTaskDep = taskCenter.Retry
+		removeTaskDep = taskCenter.Remove
+	}
 	stats := s.stats
 	account, asset := s.account, s.asset
 	cloudHistory, artistDirectory, songInfo := s.cloudHistory, s.artistDirectory, s.songInfo
@@ -584,6 +597,12 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			_, err := playlistWrite.SortLibrary(ctx, targets)
 			return err
 		},
+		// 任务中心：歌单导入等长任务的进度/重试/取消。
+		Tasks:           tasksDep,
+		StartImportTask: startImportDep,
+		CancelTask:      cancelTaskDep,
+		RetryTask:       retryTaskDep,
+		RemoveTask:      removeTaskDep,
 		RecentPlays: func(ctx context.Context, limit int) ([]appui.RecentPlayRow, error) {
 			entries, err := history.RecentPlays(limit)
 			if err != nil {
