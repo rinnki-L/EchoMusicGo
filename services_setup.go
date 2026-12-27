@@ -143,6 +143,9 @@ func newAppServices() (*appServices, func()) {
 	s.preference = services.NewPreference(st, client)
 	s.backup = services.NewBackup(st)
 	s.cloudUpload = services.NewCloudUpload(st, client)
+	// 扩展 P3：一起听（房间/队列同步/聊天/断线重连）。
+	s.listenTogether = services.NewListenTogether(st, client)
+	s.ltPoller = newListenTogetherPoller(s.listenTogether)
 	// 方向 B：账号安全与资料管理（设备列表/踢线/资料编辑/头像）。
 	s.accountSecurity = services.NewAccountSecurity(st, client)
 	s.queue = s.playback.Queue()

@@ -36,6 +36,7 @@ var cloudySmokePages = []struct {
 	{"daily", pageDaily},
 	{"charts", pageCharts},
 	{"profile", pageProfile},
+	{"listentogether", pageListenTogether},
 }
 
 func TestCloudyPagesSmoke(t *testing.T) {

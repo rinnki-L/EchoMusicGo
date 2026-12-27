@@ -121,5 +121,7 @@ func (s *Shell) refreshPage() {
 		}
 	case pageListenRank:
 		s.loadListenRank()
+	case pageListenTogether:
+		s.ensureListenTogether()
 	}
 }
