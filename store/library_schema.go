@@ -16,6 +16,9 @@ import (
 )
 
 // librarySchemaVersion 是当前程序支持的最高版本。
+//
+// v1 建基础表；v2 给 play_history 补 listened_ms（听歌时长账本，t4）；v3 建
+// 歌词偏移与歌词来源选择两表（t2）。两条迁移各自只管自己的特性，顺序固定。
 const librarySchemaVersion = 3
 
 // migrations 按版本顺序排列：migrations[0] 把库从 v0 升到 v1。
@@ -23,6 +26,20 @@ var migrations = []func(*sql.Tx) error{
 	migrateV1,
 	migrateV2,
 	migrateV3,
+}
+
+// migrateV2 给播放历史补列 listened_ms（听歌时长账本，毫秒，默认 0）。
+//
+// 为什么放在 play_history 行上：一行 = 一次起播，play_count 直接取行数，
+// listened_ms 记录这次播放实际听了多久；两者一起就能算「周/全部」的次数与
+// 时长。口径见 stats.go 顶部与 AddPlayedDuration 的注释。
+func migrateV2(tx *sql.Tx) error {
+	if _, err := tx.Exec(
+		`ALTER TABLE play_history ADD COLUMN listened_ms INTEGER NOT NULL DEFAULT 0`,
+	); err != nil {
+		return libErr("store: 无法升级资料库（listened_ms）", err)
+	}
+	return nil
 }
 
 func migrateV1(tx *sql.Tx) error {
@@ -71,26 +88,16 @@ func migrateV1(tx *sql.Tx) error {
 	return nil
 }
 
-// migrateV2 新增单曲歌词偏移表：按 song_id 保存 offset_ms（毫秒，±1h）。
-func migrateV2(tx *sql.Tx) error {
+// migrateV3 建两首歌词语义表：
+//   - lyric_offsets：单曲歌词偏移（按 song_id 保存 offset_ms，毫秒，±1h）。
+//   - lyric_choices：单曲歌词来源选择（记住用户为每首歌选的候选）。
+func migrateV3(tx *sql.Tx) error {
 	statements := []string{
 		`CREATE TABLE IF NOT EXISTS lyric_offsets (
 			song_id    TEXT PRIMARY KEY,
 			offset_ms  INTEGER NOT NULL DEFAULT 0,
 			updated_at INTEGER NOT NULL DEFAULT 0
 		)`,
-	}
-	for _, stmt := range statements {
-		if _, err := tx.Exec(stmt); err != nil {
-			return libErr("store: 无法创建资料库表", err)
-		}
-	}
-	return nil
-}
-
-// migrateV3 新增单曲歌词来源选择表：记住用户为每首歌选的候选。
-func migrateV3(tx *sql.Tx) error {
-	statements := []string{
 		`CREATE TABLE IF NOT EXISTS lyric_choices (
 			song_id    TEXT PRIMARY KEY,
 			source_id  TEXT NOT NULL DEFAULT '',

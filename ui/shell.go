@@ -120,6 +120,33 @@ type RecentPlayRow struct {
 	HasMeta  bool
 }
 
+// StatEntry 是「听歌统计」榜单的一项（歌曲 / 歌手 / 专辑）。
+type StatEntry struct {
+	Title      string
+	Subtitle   string
+	CoverURL   string
+	PlayCount  int64
+	ListenedMS int64
+}
+
+// StatsWindow 是一个时间窗口的统计（本周或全部）。
+type StatsWindow struct {
+	// Since 是窗口起点（零值表示「全部时间」）。
+	Since           time.Time
+	TotalPlays      int64
+	TotalListenedMS int64
+	TopSongs        []StatEntry
+	TopArtists      []StatEntry
+	TopAlbums       []StatEntry
+}
+
+// StatsOverview 是「听歌统计」页的数据：两个窗口 + 最近活动。
+type StatsOverview struct {
+	Week   StatsWindow
+	All    StatsWindow
+	Recent []RecentPlayRow
+}
+
 // ShellDeps 是界面外壳的全部外部依赖。任何函数为 nil 时对应区块显示
 // 「未接入」，不 panic；这既方便 Tester，也让 main.go 可以分步接线。
 type ShellDeps struct {
@@ -252,6 +279,11 @@ type ShellDeps struct {
 	RecentPlays func(ctx context.Context, limit int) ([]RecentPlayRow, error)
 	// ClearPlayHistory 清空全部播放历史（页面「清空历史」二次确认后调用）。
 	ClearPlayHistory func() error
+	// Stats 读取听歌统计（services.StatsService.Overview 适配）。nil 时统计页显示未接入。
+	Stats func(ctx context.Context) (*StatsOverview, error)
+	// FavoriteTracks 读取默认收藏歌单（我喜爱的音乐）的曲目（services 适配）。
+	// nil 时「我喜爱的音乐」页显示未接入。
+	FavoriteTracks func(ctx context.Context) ([]domain.SearchSong, error)
 	// CloudHistory 拉一页云端播放历史（services.CloudHistoryService.Page 适配），
 	// cursor 为空表示首页。nil 时最近播放页的「云端」页签显示未接入。
 	CloudHistory func(ctx context.Context, cursor string) (*CloudHistoryPage, error)
@@ -517,6 +549,10 @@ const (
 	pageCharts
 	// pageProfile 是「我的主页」个人页（账号资料 facts + 创建/收藏歌单）。
 	pageProfile
+	// pageStats 是「听歌统计」页（周/全部榜单 + 最近活动，数据来自本机 SQLite）。
+	pageStats
+	// pageFavorites 是「我喜爱的音乐」基础页（默认收藏歌单曲目 + 播放全部/多选）。
+	pageFavorites
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -564,6 +600,10 @@ type Shell struct {
 	shellTracks
 
 	shellRecent
+
+	shellStats
+
+	shellFavorites
 
 	shellAccount
 

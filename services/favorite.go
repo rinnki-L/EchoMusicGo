@@ -45,6 +45,44 @@ func NewFavoriteService(lib *LibraryService, pw *PlaylistWriteService) *Favorite
 	return &FavoriteService{lib: lib, pw: pw}
 }
 
+// LikedTracks 返回默认收藏歌单（我喜爱的音乐）的曲目（只读）。
+//
+// 云歌单端点对「收藏」类歌单可能返回 count=0（LESSON §三），此时回退到公开
+// 端点（CreatorGlobalID → GlobalID）；两条路径都失败才上抛。找不到合格歌单
+// 时返回 ErrFavoriteNoLikedList。
+func (s *FavoriteService) LikedTracks(ctx context.Context) ([]domain.SongSummary, error) {
+	if s == nil || s.lib == nil {
+		return nil, ErrFavoriteUnavailable
+	}
+	items, err := s.lib.Playlists(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i := likedRow(items)
+	if i < 0 {
+		return nil, ErrFavoriteNoLikedList
+	}
+	it := items[i]
+	songs, err := s.lib.PlaylistTracks(ctx, *it.CloudListID)
+	if err == nil && len(songs) > 0 {
+		return songs, nil
+	}
+	gid := strings.TrimSpace(it.CreatorGlobalID)
+	if gid == "" {
+		gid = strings.TrimSpace(it.GlobalID)
+	}
+	if gid != "" {
+		if entries, err2 := s.lib.CollectedPlaylistTracks(ctx, gid); err2 == nil {
+			out := make([]domain.SongSummary, 0, len(entries))
+			for _, e := range entries {
+				out = append(out, e.Song)
+			}
+			return out, nil
+		}
+	}
+	return songs, err
+}
+
 // LikedCloudList 返回默认收藏歌单的 cloud list id；没有合格歌单时 ok=false。
 func (s *FavoriteService) LikedCloudList(ctx context.Context) (uint64, bool, error) {
 	if s == nil || s.lib == nil {

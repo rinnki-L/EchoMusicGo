@@ -98,6 +98,7 @@ func newAppServices() (*appServices, func()) {
 	s.lyrics = services.NewLyrics(st, client)
 	s.searchSvc = services.NewSearch(st, client)
 	s.history = services.NewHistory(lib)
+	s.stats = services.NewStats(lib, s.history)
 	s.album = services.NewAlbum(st, client)
 	s.artist = services.NewArtist(st, client)
 	s.personalFM = services.NewPersonalFM(st, client)
@@ -231,5 +232,9 @@ func newAppServices() (*appServices, func()) {
 		return services.SearchLyricsPageFunc(client, id)(ctx, keyword, page, pageSize)
 	}
 
-	return s, func() { lib.Close() }
+	return s, func() {
+		// 退出前结算当前曲的听歌时长，再关库（关库后写入会失败）。
+		s.playback.FlushListenedDuration()
+		lib.Close()
+	}
 }
