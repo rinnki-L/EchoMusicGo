@@ -88,6 +88,8 @@ type appServices struct {
 	auth            *services.AuthService
 	loginMethods    *services.LoginMethodsService
 	accountSecurity *services.AccountSecurityService
+	// t7-social：社交关系（关注/粉丝/好友/访客/黑名单/私信）
+	social *services.SocialService
 	// t6a 资料与推荐
 	songFootprint    *services.SongFootprintService
 	freeListen       *services.FreeListenService
@@ -156,6 +158,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	youthHistory, preference, backup, cloudUpload := s.youthHistory, s.preference, s.backup, s.cloudUpload
 	effects := s.effects
 	auth, loginMethods, accountSecurity := s.auth, s.loginMethods, s.accountSecurity
+	social := s.social
 	toggleMini, toggleDesktopLyrics := h.toggleMini, h.toggleDesktopLyrics
 	showMain, quit := h.showMain, h.quit
 	sleepTimer := s.sleepTimer
@@ -656,6 +659,8 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return out, nil
 		},
+		// ---- 社交关系（关注/粉丝/好友/访客/黑名单/私信）----
+		Social: socialDeps(social),
 		// ---- 无入口端点接线（账号资料 / 云端历史 / 歌手分类 / 歌曲资料 / 默认搜索词）----
 		// 账号资料：user_detail + user_info + user_vip_detail。
 		Account: func(ctx context.Context) (*appui.AccountInfo, error) {
@@ -1923,13 +1928,6 @@ func prefWeightView(w user_preference.WeightPreference) appui.PreferenceWeightVi
 func valueU32(p *uint32) uint32 {
 	if p == nil {
 		return 0
-	}
-	return *p
-}
-
-func derefString(p *string) string {
-	if p == nil {
-		return ""
 	}
 	return *p
 }

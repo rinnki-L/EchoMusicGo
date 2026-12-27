@@ -178,3 +178,17 @@ probe/api/effects_brand 61.3
 probe/api/effects_brand_detail 63.6
 probe/api/effects_match 59.5
 probe/api/get_model 60.5
+# 社交关系 12 端点 + 共享 helper（feat/t7-social，2026-12-27 实测 - 2pp）
+probe/api/artist_follow 66.0
+probe/api/artist_unfollow 62.0
+probe/api/blacklist 83.1
+probe/api/blacklist_list 80.7
+probe/api/socialkit 89.4
+probe/api/user_fans 66.3
+probe/api/user_follow 80.3
+probe/api/user_follow_add 67.2
+probe/api/user_follow_chat 71.0
+probe/api/user_follow_del 59.3
+probe/api/user_follow_message 81.6
+probe/api/user_friends 74.1
+probe/api/user_visitors 69.4

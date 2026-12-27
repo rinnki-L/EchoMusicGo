@@ -126,9 +126,14 @@
 ~~`UserPreference`~~ ❌ ~~`UserPreferenceUpdate`~~ ❌（不搬）
 
 ### 4.4 社交（14）
-`ArtistFollow` `ArtistUnfollow` `UserFollow` `UserFollowAdd` `UserFollowDel`
-`UserFollowMessage` `UserFollowChat` `UserFans` `UserFriends` `UserVisitors`
-`Blacklist` `BlacklistList` `LoginDevice`✅ `LoginDeviceKick`✅（其余社交端点明确不做）
+`ArtistFollow`✅ `ArtistUnfollow`✅ `UserFollow`✅ `UserFollowAdd`✅ `UserFollowDel`✅
+`UserFollowMessage`✅ `UserFollowChat`✅ `UserFans`✅ `UserFriends`✅ `UserVisitors`✅
+`Blacklist`✅ `BlacklistList`✅ `LoginDevice`✅ `LoginDeviceKick`✅
+
+> 12 个社交端点由 feat/t7-social 移植（2026-12-27）：`api/` 一 operation 一包 +
+> `api/socialkit` 共享协议 helper；服务层见 `services/social.go`。传输复用现有
+> `OriginRelationUser` / `ModeComment`（request_relation/request_grade）与
+> `apiutil.ArtistFollowEnvelope`，未新增 Origin 或签名分支。
 
 ### 4.5 账号管理（6）
 `RegisterDev`✅ `UserUpdate`✅ `UserAvatarUpload`✅ `UserUpdateAvatar`✅ `UserBatchUnionVipinfo`✅
@@ -312,7 +317,8 @@
 ## 7. 状态与去向
 
 - **已实现**：以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test` 或 `bash scripts/ci-stats.sh` 为准；本文 §2–§6 只保留上游映射与批次，不再维护逐端点状态表。
-- **明确不做**：社交关系 12、投屏、插件系统（本仓库不再排期）。
+- **明确不做**：投屏（本仓库不再排期）。
 - **暂缓 / 能力受阻**：一起听 3、听歌识曲 `audio_match`（需系统音频采集）。音效 / 耳机目录 5 端点（`effects_artist`/`effects_brand`/`effects_brand_detail`/`effects_match`/`get_model`）协议与服务已接（2026-12-27），音效广场页支持浏览/下载/文件管理。**已知限制**：目录只提供卷积脉冲响应（IR，`sound` 下载为 `.irs`）与 VPF 参数包，**没有可听预览片段**，故「试听」本质需实时卷积、当前不可用；「应用」暂不支持实时应用（需在 `player` 解码出口叠加卷积 DSP，VPF 格式未知、实时卷积需真机听感验收），UI 用诚实提示，不伪造。
+- **社交关系**：12 端点已由 feat/t7-social 实现（见 §4.4）；插件系统已由 feat/t7-plugin 实现（见 §4.5）。
 - **传输未接入**：头像上传（imgphp multipart）对应 operation 返回 `KindUnsupported`，界面显示“暂不支持”，不伪装成功；云盘上传（BSS）的 `user_cloud_upload` 已随 2026-12-08 清理删除（本就不在生产闭包）。
 - **界面入口**：是否“有端点没入口”随 UI 迭代变化，不在 API 目录里抄；当前可用页面与缺口见 `AGENTS.md`「当前状态」与 `11-cloudy-only.md`。

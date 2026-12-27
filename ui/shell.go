@@ -249,6 +249,9 @@ type ShellDeps struct {
 	// Asset 拉「我的」页会员/资产（services.AssetService.Overview 适配）。
 	// nil 时资产区块显示「未接入会员资产服务」，歌单列表照常可用。
 	Asset func(ctx context.Context) (*AssetInfo, error)
+	// Social 是「我的主页」社交关系区（关注/粉丝/好友/访客/黑名单 + 私信）。
+	// nil 时社交区显示「未接入社交服务」。
+	Social *SocialDeps
 
 	// --- 歌单写操作（services.PlaylistWriteService 适配）---
 	// PlaylistTracksDetailed 读取曲目并附带 file_id 与 revision，供自建歌单的
@@ -716,6 +719,8 @@ type Shell struct {
 	shellFavorites
 
 	shellAccount
+
+	shellSocial
 
 	shellArtistDir
 

@@ -48,6 +48,7 @@ func (s *Shell) View(c *ui.Context) {
 	if s.page == pageProfile {
 		s.ensureLibrary()
 		s.ensureRecent()
+		s.ensureSocial()
 	}
 	if s.page == pageLibrary {
 		s.ensureLibrary()
@@ -106,6 +107,9 @@ func (s *Shell) View(c *ui.Context) {
 	if s.lyricsOpen {
 		s.lyricsPanel(c)
 	}
+	// 社交关系：用户主页浮层与私信抽屉（在页面/抽屉之上，菜单之下）。
+	s.socialUserOverlay(c)
+	s.socialChatDrawer(c)
 	// 菜单压在页面/抽屉上，但在登录与歌单对话框之下；对话框打开时收起菜单。
 	if s.menu.open && s.dialogActive() {
 		s.menu.open = false
