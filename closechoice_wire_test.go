@@ -236,6 +236,17 @@ func TestCloseChoiceWiring(t *testing.T) {
 	if err != nil {
 		t.Fatalf("打开临时 store 失败: %v", err)
 	}
+	// 全新 store 的用户协议标记默认为未同意，NewShell 会弹出「首次启动用户协议」
+	// 对话框；其全屏遮罩会盖住询问框按钮，导致按坐标点「最小化到托盘」落空。
+	// 本测试只验证关窗询问接线，先把协议标为已同意（模拟老用户），排除协议遮罩。
+	prefs, perr := store.LoadPreferences(st)
+	if perr != nil {
+		t.Fatalf("读取临时偏好失败: %v", perr)
+	}
+	prefs.UserAgreementAccepted = true
+	if serr := store.SavePreferences(st, prefs); serr != nil {
+		t.Fatalf("写入临时偏好失败: %v", serr)
+	}
 
 	var got []bool
 	// buildShellDeps 只在函数体里读 s.* 的字段（不调用方法），但 NewShell 会
