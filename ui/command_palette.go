@@ -53,6 +53,16 @@ func (s *Shell) commands() []commandItem {
 		items[i].label = s.tr(items[i].label)
 		items[i].hint = s.tr(items[i].hint)
 	}
+	// 活动插件的声明式页面也进命令面板（与侧栏同一入口）。
+	for i := range s.pluginRenderPages {
+		rp := s.pluginRenderPages[i]
+		items = append(items, commandItem{
+			label: rp.Title,
+			hint:  "插件页面 · " + rp.PluginName,
+			icon:  iconSparkles,
+			run:   func() { s.openPluginRenderPage(rp) },
+		})
+	}
 	return items
 }
 

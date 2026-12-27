@@ -536,3 +536,17 @@ AirPlay 1（RAOP）发送端：mDNS 发现 `_airplay._tcp`/`_raop._tcp`、RTSP �
 | 10.26.8 | 长时间播放（>10 分钟） | 无逐渐漂移/爆音/断流；sync/重传生效 | 待真机（RTP/sync/重传单测；长时听感待验） |
 
 - 自动化已覆盖（非真机）：`cast/airplay/mdns_test.go`（PTR/SRV/TXT/A/压缩名/合并/能力判定）、`alac_test.go`（uncompressed 帧往返、magic cookie）、`pcm_test.go`（重采样/环形缓冲）、`rtsp_test.go`（序列化/解析/Digest 向量/Transport）、`sdp_test.go`、`timing_test.go`（PT82/PT84）、`stream_test.go`（RTP/PT96/重传）、`session_test.go`（假 RTSP 状态机/401/FairPlay 拒绝）、`services/cast_airplay_test.go`（设备合并/本地状态）、`ui/cast_test.go`（不支持设备展示）、`player/tap_test.go`（PCM 订阅/静音）。以上只证明协议装配与状态机，**不等于真实 AirPlay 设备出声**。
+
+### 10.27 W6 插件声明式渲染 Phase 1（fix/w6-pluginsdk）
+
+插件清单新增 `render.pages`：Stack / Row / Text / Image / Rect / Button / Scroll 七种受限原语，宿主动态列页并用 MyGo 原生控件绘制；按钮触发清单动作（command 子进程或 builtin）。**不是 QML/JS SDK**，JS 运行时/point-mesh/shader 未做。
+
+| # | 操作 | 期望 | 状态 |
+| --- | --- | --- | --- |
+| 10.27.1 | 启用含 `render.pages` 的示例插件 | 「示例面板」出现在侧栏主导航与 Ctrl+K；打开后按清单显示文本/矩形/按钮，亮暗主题颜色跟随 | 待真机（渲染/布局/导航单测；真窗观感与窄窗折叠待验） |
+| 10.27.2 | 插件页放一张插件目录内图片 | 图片按 width/height/fit/radius 显示；缺失、越界或符号链接路径显示「图片不可用」占位，不崩溃 | 待真机（受控路径/解码/占位单测；真实图片缩放观感待验） |
+| 10.27.3 | 点插件页按钮 | 声明 command 动作需插件活动且已授予 `process.execute`；builtin `open_plugins`/`open_settings`/`none` 由宿主解释并导航/无操作 | 待真机（动作分派/导航单测；真实子进程与授权流程待验） |
+| 10.27.4 | 停用/卸载插件 | 其渲染页从侧栏与命令面板消失；正在查看该页时回到插件管理页 | 待真机（贡献聚合/页面移除单测；真窗切换待验） |
+| 10.27.5 | 构造恶意清单（未知组件/未知字段/超大尺寸/非法颜色/图片路径穿越/动作 id 不存在） | 安装或加载时拒绝并给字段级原因；不生成半装插件、不执行任何内容 | 待真机/真网（schema 拒绝与边界单测覆盖；真实安装目录交互待验） |
+
+- 自动化已覆盖（非真机）：`plugin/render_test.go`（七种原语合法树、未知字段/组件、颜色/尺寸/文本/图片路径/动作引用、深度/节点/子节点上限、活动态聚合、资产解析越界与符号链接）、`ui/plugin_render_test.go`（侧栏导航、布局（Stack/Row）、按钮 command/builtin 动作、图片受控解析与占位、页面移除回落）、`plugin/example_test.go`（示例清单含 render 仍合法）。以上只证明 schema、布局与状态机，不等于真窗口观感与真实插件生态。

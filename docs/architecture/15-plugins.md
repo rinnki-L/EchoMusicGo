@@ -1,11 +1,12 @@
 # 15 · 插件系统（声明式插件 + 受控子进程）
 
 > 对应待办：32134733（插件运行时与生命周期）、4f99a509（插件管理页与 SDK 扩展点）、
-> W4 插件生态（依赖图 / 安装事务 / 插件数据 / 声明式边界）。
+> W4 插件生态（依赖图 / 安装事务 / 插件数据 / 声明式边界）、W6 插件自绘 SDK
+> Phase 1（声明式渲染，见 §6.1）。
 > 本文是插件模型的长期契约，源码见 `plugin/`（清单 `manifest.go`/`version.go`、依赖
-> `dependency.go`、安装事务 `install.go`、数据 `storage.go`、运行时与权限）、
-> `ui/plugin.go`（管理页与扩展点渲染）、`plugin_wire.go`（顶层接线）、
-> `examples/plugins/hello-world/`（示例）。
+> `dependency.go`、安装事务 `install.go`、数据 `storage.go`、运行时与权限、渲染
+> schema `render.go`）、`ui/plugin.go` 与 `ui/plugin_render.go`（管理页与声明式
+> 渲染器）、`plugin_wire.go`（顶层接线）、`examples/plugins/hello-world/`（示例）。
 
 ---
 
@@ -33,12 +34,12 @@
 
 | 形态 | 代码执行 | 能力 | 本仓库采用 |
 | --- | --- | --- | --- |
-| 声明式插件（manifest 数据） | 无 | 设置项 / 播放栏按钮 / 帮助页 / 内置动作 | ✅ 默认，完整实现 |
+| 声明式插件（manifest 数据） | 无 | 设置项 / 播放栏按钮 / 帮助页 / 声明式渲染页 / 内置动作 | ✅ 默认，完整实现（渲染为 Phase 1 原语） |
 | 受限脚本（内嵌解释器） | 有（沙箱内） | 复杂逻辑 | ❌ 需引入解释器依赖，违背无 cgo/精简依赖，暂不做 |
 | 进程内 Go 插件（`plugin.Open`） | 有（同进程） | 任意能力 | ❌ 见 §1，不可行 |
 | 子进程插件（外部可执行文件） | 有（独立进程） | 任意能力（受权限约束） | ⚠️ 仅作受控通道，默认不鼓励 |
 
-### 2.1 能力边界：声明式扩展，不提供 QML 级自绘 SDK
+### 2.1 能力边界：声明式渲染 Phase 1，不是 QML/JS 自绘 SDK
 
 上游 EchoMusicNext 的插件是 QML/JS 运行时，插件可以声明 `windows`、`component`、
 `graphics.*` 能力并在宿主窗口里自绘。本仓库**不提供等价能力**，这是有意的边界，不是
@@ -47,16 +48,19 @@
 - 本机是 MyGo 原生 UI（无 QML、无 webview、无 JS 引擎）。插件没有可以注入的渲染树；
 - 进程内 Go 插件不可行（§1）；受控子进程只能读写自己的 stdin/stdout 与数据目录，
   无法直接触碰宿主窗口或 MyGo 的 `ui` 绘制 API；
-- 要实现「插件自绘」只能新增一套场景图/绘制 DSL + 解释器 + 资源与输入事件协议，
+- 要实现「任意自绘」只能新增一套场景图/绘制 DSL + 解释器 + 资源与输入事件协议，
   这是一块全新的、需要单独威胁建模的攻击面（任意坐标绘制、资源耗尽、事件欺骗），
   远超当前插件系统的边界，风险高，不做；
-- 因此插件的渲染面只有**声明式**的设置项、播放栏按钮、帮助页文本与动作。清单里
-  出现 `render`/`windows`/`qml` 等未知字段会在解析时被 `DisallowUnknownFields`
-  直接拒绝，避免作者误以为写了就能生效。
+- 本仓库提供的是更窄的**声明式渲染 Phase 1**（`render.pages`，见 §6.1）：插件用
+  受严格校验的 JSON 组件树描述页面，宿主用 MyGo 原生控件逐项绘制。组件只有
+  `Stack` / `Row` / `Text` / `Image` / `Rect` / `Button` / `Scroll`，没有脚本、
+  事件系统、网络资源或任意坐标绘制；
+- 清单里出现 `windows` / `qml` / `component` / `graphics.*` 等未知字段仍会被
+  `DisallowUnknownFields` 直接拒绝，避免作者误以为写了就能生效。
 
-若将来确有需要，方向是**宿主定义的基础控件原语**（例如文本、进度条、图标按钮），
-由清单枚举并逐项校验，而不是把任意绘制命令或脚本交给插件；每加一个原语都要有
-对应测试与手验，不能靠「能跑就行」。
+**Phase 1 明确不是**：QML/JS SDK、内嵌解释器、point-mesh/shader 绘制、任意
+插件自绘。后续阶段若要引入 JS 运行时或 GPU 场景图，必须单独立项、单独威胁建模，
+不能把本节的声明式原语偷换成通用 UI 运行时。
 
 ---
 
@@ -74,7 +78,7 @@
   "description": "说明",        // 可选
   "homepage": "https://...",    // 可选，http(s)
   "permissions": ["read:library", "process.execute"],
-  "capabilities": ["settings", "playbar", "pages", "actions", "process"],
+  "capabilities": ["settings", "playbar", "pages", "render", "actions", "process"],
   "platforms": ["linux", "windows", "macos"],
   "dependencies":          { "com.example.base": ">=1.0.0 <2.0.0" },
   "optionalDependencies":  { "com.example.extra": ">=0.5.0" },
@@ -84,6 +88,19 @@
   "settings":  [ { "id": "show_tip", "label": "显示提示", "description": "…", "default": true } ],
   "playbar":   [ { "id": "open", "label": "插件示例", "action": "open_plugins" } ],
   "pages":     [ { "id": "about", "title": "关于", "sections": [ { "heading": "…", "body": "…" } ] } ],
+  "render": {
+    "pages": [{
+      "id": "dashboard", "title": "示例面板", "subtitle": "声明式渲染 Phase 1",
+      "root": {
+        "type": "stack", "gap": 8, "padding": 12, "background": "surface", "radius": 10,
+        "children": [
+          { "type": "text", "text": "Hello", "fontSize": 16, "fontWeight": "semibold" },
+          { "type": "rect", "width": 320, "height": 2, "color": "border" },
+          { "type": "button", "label": "运行", "action": "run", "variant": "primary" }
+        ]
+      }
+    }]
+  },
   "actions":   [ { "id": "run", "label": "运行", "kind": "command",
                    "command": { "path": "run.sh", "args": [], "timeout_ms": 3000 } } ]
 }
@@ -103,15 +120,17 @@ W4 新增字段：
 - **`loadAfter` / `loadBefore`**：只影响启用顺序，不授予能力；目标 id 必须合法、
   不重复、不能指向自身，也不能同时前后矛盾；
 - **`capabilities`**：只能是宿主实际支持的能力
-  （`settings` / `playbar` / `pages` / `actions` / `process` / `storage`）。
+  （`settings` / `playbar` / `pages` / `render` / `actions` / `process` / `storage`）。
   声明 `process` 必须同时声明 `process.execute` 权限；声明 `storage` 必须同时声明
   `storage` 权限；未知能力直接拒绝；
 - **`platforms`**：只能是 `windows` / `macos` / `linux`，空表示全平台。安装时若当前
   系统不在列表内直接拒绝；
-- 清单严格解码：未知字段（包括上游 QML 的 `render` / `windows`）直接报错，不再被
-  `encoding/json` 静默忽略。
+- 清单严格解码：未知字段（包括上游 QML 的 `windows` / `qml` / `graphics`）直接报错，
+  不再被 `encoding/json` 静默忽略；`render` 是 W6 Phase 1 明确支持的字段，但其内部
+  组件与属性同样逐层白名单校验（见 §6.1）。
 
-**内置动作白名单**（不携代码，由宿主解释）：`open_plugins`（打开插件管理页）、`none`。
+**内置动作白名单**（不携代码，由宿主解释）：`open_plugins`（打开插件管理页）、
+`open_settings`（打开设置页）、`none`（无操作）。
 
 ---
 
@@ -199,7 +218,7 @@ W4 新增字段：
 
 ---
 
-## 6. 扩展点（页面 / 设置 / 播放栏）
+## 6. 扩展点（页面 / 渲染页 / 设置 / 播放栏）
 
 `plugin/extension.go` 只聚合 `Active()` 插件的扩展点：
 
@@ -209,11 +228,60 @@ W4 新增字段：
   **无插件声明时整块不渲染，默认界面零变化**（`ui/playerbar.go`）。
 - **页面**：插件的帮助页是声明式文本区块（`pages`），在插件卡片里点击「查看帮助」
   打开，不执行任何脚本（`ui.pluginPageView`）。
+- **渲染页面**：活动插件可在 `render.pages` 声明自定义页面，按启用拓扑序进入
+  侧栏主导航与 `Ctrl+K` 命令面板，也可从插件卡片「打开页面」进入；停用/卸载后
+  条目自动消失（`ui/plugin_render.go`、`ui/sidebar_nav.go`）。
 
-管理页本身（`ui.plugin.go` 的 `pluginsPage`）是插件系统的「页面」，三态齐备：
+管理页本身（`ui/plugin.go` 的 `pluginsPage`）是插件系统的「页面」，三态齐备：
 loading（骨架）/ empty（说明 + 安装引导）/ error（简要原因 + 重试）/ unavailable
 （未接线）。插件卡片展示名称/版本/作者/状态、启停开关、展开后的权限授权（逐项开关 +
 「授权全部」）、扩展点摘要、帮助入口、命令动作运行、卸载（二次确认）。
+
+### 6.1 声明式渲染页面（`render.pages`，W6 Phase 1）
+
+这是「宿主定义的受限原语」的实现，不是 QML/JS SDK（见 §2.1）。插件只描述数据，
+宿主用 MyGo 的 `ui.Column` / `ui.Row` / `ui.Text` / `ui.Image` / `ui.Box` /
+`ui.ButtonBase` / `ui.Scroll` 绘制。页面本身由宿主套上标准页头与滚动容器。
+
+**页面**：最多 16 个；`id` 必须匹配插件 id 形态且唯一；`title` 非空；可选
+`subtitle`；`root` 是一棵渲染树。
+
+**组件与允许字段**（JSON 键大小写敏感，未知键直接报错）：
+
+| 组件 `type` | 允许字段 | 语义 / 约束 |
+| --- | --- | --- |
+| `stack` | `children` `gap` `padding` `width` `height` `background` `radius` `borderColor` `borderWidth` | 纵向排列 |
+| `row` | 同 `stack` | 横向排列 |
+| `scroll` | 同 `stack` + `direction` | `direction` ∈ {`vertical`, `horizontal`}，默认纵向；建议给 `height` |
+| `text` | `text` `fontSize` `fontWeight` `color` `wrap` `align` `width` | `text` 必填 ≤2000 字符；`fontSize` 8–48；`fontWeight` ∈ {regular, medium, semibold, bold}；`align` ∈ {left, center, right}；`wrap` 默认 true |
+| `image` | `src` `width` `height` `fit` `radius` | `src` 必须是插件目录内的相对路径；宽高必填 1–4096；`fit` ∈ {cover, contain, fill} |
+| `rect` | `width` `height` `color` `radius` `borderColor` `borderWidth` | 宽高必填 1–4096；`color` 必填 |
+| `button` | `label` `action` `variant` `width` | `label` 必填 ≤100 字符；`action` 必须是清单 `actions` 里的 id 或内置动作；`variant` ∈ {primary, secondary, danger}；`width` 0–512 |
+
+**通用数值边界**：`gap` / `padding` 0–64；`radius` 0–256；`borderWidth` 0–8；
+`width` / `height` 0–4096（0 表示自适应，`rect`/`image` 必须显式给正数）。树深
+≤12 层、单页 ≤256 个节点、每个容器 ≤32 个子节点、单页图片节点 ≤16。超出任一限制
+即拒绝清单。
+
+**颜色**：只接受主题 token（`text` / `muted` / `accent` / `accentText` / `surface` /
+`surfaceHover` / `border` / `danger` / `background` / `transparent`）或
+`#RGB` / `#RGBA` / `#RRGGBB` / `#RRGGBBAA` 十六进制。不接受颜色名、`rgb()`、
+`url()` 等任意 CSS。
+
+**图片是唯一受控资源**：`src` 只能是插件目录内的相对路径，反斜杠、盘符、绝对路径、
+`..` 穿越一律拒绝；扩展名限 png/jpg/jpeg/gif/webp/bmp。`Manager.ResolveAsset`
+解析时还要 `EvalSymlinks` 确认仍在插件目录内、拒绝符号链接与非普通文件、限制
+5 MiB；渲染器解码前再检查文件 ≤8 MiB、单边 ≤2048、总像素 ≤4M，解码缩到 ≤768。
+没有网络 URL，没有 `file://`，没有宿主任意资源。
+
+**动作**：`button.action` 引用清单 `actions[].id` 或内置动作名。`command` 动作走
+§5 的受控子进程（要求插件活动且已授予 `process.execute`）；`builtin` 由 UI 解释
+（`open_plugins` / `open_settings` / `none`），不执行插件代码。按钮没有其他事件
+（悬停/输入/拖拽/定时器都不存在）。
+
+**安全立场**：渲染器对已校验值再做一次范围收敛；未知组件/字段/颜色/路径在解析
+清单时拒绝，不静默忽略；单页大小与嵌套深度有上限，防止恶意清单拖垮布局。这个
+攻击面仍然只是「画静态控件 + 点击触发已有动作」，没有脚本或任意绘制。
 
 ---
 
@@ -240,25 +308,35 @@ loading（骨架）/ empty（说明 + 安装引导）/ error（简要原因 + �
 **已实现（离线可测）**：清单 schema 与校验（含依赖/能力/平台/版本约束）、依赖图解析
 与启用拓扑排序（缺失/循环/冲突检测，可选依赖放行）、本地安装事务（暂存校验 + 原子
 发布 + 失败回滚）、本地安装/卸载/启停、权限声明与逐项授权、设置项持久化、每插件私有
-KV 数据存储（权限门控 + 子进程数据目录）、三类声明式扩展点聚合、受控子进程运行 +
+KV 数据存储（权限门控 + 子进程数据目录）、四类声明式扩展点聚合、受控子进程运行 +
 超时/输出/环境隔离、管理页三态与授权 UI、示例插件、官方市场目录/热度浏览与兼容条目
-安装/更新、上述全部单测。
+安装/更新、**声明式渲染 Phase 1**（`render.pages` schema、七种受限原语、宿主 MyGo
+渲染器、侧栏/命令面板导航、受控图片解析、按钮动作触发、越界/恶意输入拒绝）、上述
+全部单测。
 
-**未实现 / 待真机**：QML 级插件自绘 SDK（见 §2.1，明确不做）、在线插件公式签名与
-撤销列表（市场仅读取公开索引/统计，不信任未校验包）、进程内原生 UI 插件、跨平台子进程行为
-（Windows 下无进程组强杀，仅 kill 直接进程）、管理页在真窗口的交互手验（Wayland 目录
-选择框、安装大目录的进度反馈、依赖启用顺序、数据目录权限）。
+**未实现 / 待真机**：QML/JS 自绘 SDK（JS 运行时、point-mesh/shader 均未做，见
+§2.1 与 §9）、在线插件公式签名与撤销列表（市场仅读取公开索引/统计，不信任未校验包）、
+进程内原生 UI 插件、跨平台子进程行为（Windows 下无进程组强杀，仅 kill 直接进程）、
+声明式渲染页在真窗口的视觉/交互手验（图片缩放、横向滚动、侧栏窄窗折叠）、管理页在
+真窗口的交互手验（Wayland 目录选择框、安装大目录的进度反馈、依赖启用顺序、数据目录
+权限）。
 
 ---
 
 ## 9. 后续方向
 
-1. **在线源 / 市场**：当前已接官方公开索引（只读）与公开热度统计；后续若要支持作者
+1. **声明式渲染 Phase 2**（未实现，需单独立项）：在 Phase 1 原语之外增加列表/表格
+   等数据绑定、条件显隐与更细的布局，仍坚持「宿主枚举原语 + 清单逐项校验」，
+   不引入脚本或任意绘制。
+2. **JS 运行时 / point-mesh / shader**（未实现，明确不是 Phase 1）：若要做，需要
+   引入可沙箱化的 JS 引擎、资源配额、事件与绘制协议，并单独做威胁建模与真机验证；
+   当前仓库没有这些能力，不应在文档或界面里宣称支持。
+3. **在线源 / 市场**：当前已接官方公开索引（只读）与公开热度统计；后续若要支持作者
    签名/撤销列表，需要服务端与包格式一起升级——下载后先验签再安装，只允许 HTTPS。
    市场服务端不由本仓库自建。
-2. **子进程协议**：定义 stdin/stdout 的 JSON 请求-响应契约（当前只捕获输出，不交互），
+4. **子进程协议**：定义 stdin/stdout 的 JSON 请求-响应契约（当前只捕获输出，不交互），
    做成「受限逻辑插件」，仍受 `process.execute` 约束。
-3. **能力网关**：把 `read:library` 等权限真正接到宿主能力的受限代理上（当前权限是
+5. **能力网关**：把 `read:library` 等权限真正接到宿主能力的受限代理上（当前权限是
    「授权闸门 + 声明」，声明式插件不触达数据；子进程插件暂不直连资料库 API）。
 
 > 本节是方向，不是承诺。落地前先对齐「决策规则」：观察 → 记录 → 三次晋升 → 机器固化。

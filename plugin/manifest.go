@@ -42,6 +42,7 @@ const (
 	capSettings = "settings" // 声明式设置项
 	capPlaybar  = "playbar"  // 播放栏小组件
 	capPages    = "pages"    // 帮助页
+	capRender   = "render"   // 声明式渲染页面（Phase 1，非 QML/JS）
 	capActions  = "actions"  // 动作（builtin / command）
 	capProcess  = "process"  // 受控子进程
 	capStorage  = "storage"  // 插件私有数据存储
@@ -51,6 +52,7 @@ var supportedCapabilities = map[string]bool{
 	capSettings: true,
 	capPlaybar:  true,
 	capPages:    true,
+	capRender:   true,
 	capActions:  true,
 	capProcess:  true,
 	capStorage:  true,
@@ -73,7 +75,8 @@ func SupportedCapabilities() []string {
 }
 
 // Manifest 是插件清单（plugin.json）。它是声明式数据，不含可执行代码；
-// 宿主据此渲染设置项、播放栏小组件与帮助页，并按 Permissions 约束动作。
+// 宿主据此渲染设置项、播放栏小组件、帮助页与声明式渲染页，并按 Permissions
+// 约束动作。
 type Manifest struct {
 	Schema      int             `json:"schema"`
 	ID          string          `json:"id"`
@@ -86,6 +89,7 @@ type Manifest struct {
 	Settings    []Setting       `json:"settings,omitempty"`
 	Playbar     []PlaybarWidget `json:"playbar,omitempty"`
 	Pages       []DeclaredPage  `json:"pages,omitempty"`
+	Render      *RenderSpec     `json:"render,omitempty"`
 	Actions     []Action        `json:"actions,omitempty"`
 
 	// 依赖关系。键是插件 id，值是版本约束（如 ">=1.0.0 <2.0.0"）。
@@ -468,6 +472,9 @@ func (m Manifest) Validate() error {
 		}
 	}
 
+	// 声明式渲染页面（Phase 1）。动作已解析完，按钮可以引用它们。
+	m.validateRenderBlock(add)
+
 	if len(errs) == 0 {
 		return nil
 	}
@@ -546,8 +553,9 @@ func (m Manifest) PlatformLabel() string {
 
 // knownBuiltins 是宿主支持的 builtin 动作名（白名单）。它们不携代码。
 var knownBuiltins = map[string]bool{
-	"open_plugins": true, // 打开插件管理页
-	"none":         true, // 无操作（占位）
+	"open_plugins":  true, // 打开插件管理页
+	"open_settings": true, // 打开设置页
+	"none":          true, // 无操作（占位）
 }
 
 // KnownBuiltinAction 报告 builtin 名字是否在宿主白名单内。

@@ -73,7 +73,9 @@ func pluginDepsFor(m *plugin.Manager) appui.PluginDeps {
 		PlaybarWidgets: func() []appui.PluginPlaybarWidget {
 			return mapPluginWidgets(m)
 		},
-		DevDir: func() string { return m.Root() },
+		RenderPages:  func() []appui.PluginRenderPage { return mapPluginRenderPages(m) },
+		ResolveAsset: m.ResolveAsset,
+		DevDir:       func() string { return m.Root() },
 		MarketList: func(ctx context.Context) ([]appui.PluginMarketRow, error) {
 			entries, err := market.Catalog(ctx)
 			if err != nil {
@@ -157,10 +159,59 @@ func mapPluginEntry(e plugin.Entry) appui.PluginRow {
 		}
 		row.Pages = append(row.Pages, page)
 	}
+	if e.Manifest.Render != nil {
+		for _, p := range e.Manifest.Render.Pages {
+			row.RenderPages = append(row.RenderPages, appui.PluginRenderPage{
+				PluginID: e.Manifest.ID, PluginName: e.Manifest.Name,
+				ID: p.ID, Title: p.Title, Subtitle: p.Subtitle,
+				Root:    mapPluginRenderNode(p.Root),
+				Actions: mapPluginActions(e.Manifest.Actions),
+			})
+		}
+	}
 	for _, a := range e.Manifest.Actions {
-		row.Actions = append(row.Actions, appui.PluginAction{ID: a.ID, Label: a.Label, Kind: a.Kind})
+		row.Actions = append(row.Actions, appui.PluginAction{ID: a.ID, Label: a.Label, Kind: a.Kind, Builtin: a.Builtin})
 	}
 	return row
+}
+
+func mapPluginActions(actions []plugin.Action) []appui.PluginAction {
+	out := make([]appui.PluginAction, 0, len(actions))
+	for _, a := range actions {
+		out = append(out, appui.PluginAction{ID: a.ID, Label: a.Label, Kind: a.Kind, Builtin: a.Builtin})
+	}
+	return out
+}
+
+func mapPluginRenderNode(n plugin.RenderNode) appui.PluginRenderNode {
+	out := appui.PluginRenderNode{
+		Type: n.Type, Gap: n.Gap, Padding: n.Padding, Width: n.Width, Height: n.Height,
+		Radius: n.Radius, Background: n.Background, BorderColor: n.BorderColor,
+		BorderWidth: n.BorderWidth, Text: n.Text, FontSize: n.FontSize,
+		FontWeight: n.FontWeight, Color: n.Color, Align: n.Align,
+		Src: n.Src, Fit: n.Fit, Label: n.Label, Action: n.Action,
+		Variant: n.Variant, Direction: n.Direction,
+	}
+	// 默认换行：插件不写 wrap 时长文本也按阅读排版换行。
+	out.Wrap = n.Wrap == nil || *n.Wrap
+	for _, child := range n.Children {
+		out.Children = append(out.Children, mapPluginRenderNode(child))
+	}
+	return out
+}
+
+func mapPluginRenderPages(m *plugin.Manager) []appui.PluginRenderPage {
+	contribs := m.RenderPages()
+	out := make([]appui.PluginRenderPage, 0, len(contribs))
+	for _, c := range contribs {
+		out = append(out, appui.PluginRenderPage{
+			PluginID: c.PluginID, PluginName: c.PluginName,
+			ID: c.Page.ID, Title: c.Page.Title, Subtitle: c.Page.Subtitle,
+			Root:    mapPluginRenderNode(c.Page.Root),
+			Actions: mapPluginActions(c.Actions),
+		})
+	}
+	return out
 }
 
 func mapPluginSections(m *plugin.Manager) []appui.PluginSettingsSection {
