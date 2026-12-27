@@ -114,7 +114,7 @@ probe/api/user_avatar_upload 85.9
 probe/api/user_batch_union_vipinfo 78.0
 probe/api/user_cloud 82.4
 probe/api/user_cloud_del 79.4
-probe/api/user_cloud_match 81.3
+probe/api/user_cloud_match 84.6
 probe/api/user_cloud_url 86.3
 probe/api/user_detail 71.7
 probe/api/user_grade_info 64.7
