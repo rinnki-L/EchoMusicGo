@@ -135,10 +135,12 @@ const (
 	OpUserPreference       Operation = "user_preference"
 	OpUserPreferenceUpdate Operation = "user_preference_update"
 
-	// P2 云盘（user_cloud*）：列表/取址/删除。匹配/上传（BSS）无生产调用，已删除。
+	// P2 云盘（user_cloud*）：列表/取址/删除。
 	OpUserCloud    Operation = "user_cloud"
 	OpUserCloudURL Operation = "user_cloud_url"
 	OpUserCloudDel Operation = "user_cloud_del"
+	// 云盘上传匹配（W7）：上传前按文件指纹查询已有歌曲，补全 add 元数据。
+	OpUserCloudMatch Operation = "user_cloud_match"
 	// 云盘上传（t6b/W5）：五阶段协议 + apiutil BSS 直传（真实上传）。
 	OpUserCloudUpload Operation = "user_cloud_upload"
 

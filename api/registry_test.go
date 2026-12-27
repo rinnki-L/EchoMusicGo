@@ -64,6 +64,7 @@ import (
 	// P2 云盘（user_cloud*）
 	_ "probe/api/user_cloud"
 	_ "probe/api/user_cloud_del"
+	_ "probe/api/user_cloud_match"
 	_ "probe/api/user_cloud_upload"
 	_ "probe/api/user_cloud_url"
 
@@ -277,7 +278,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpPlaylistTracksAdd, api.OpPlaylistTracksDel, api.OpPlaylistTracksSort,
 		api.OpUserHistory,
 		api.OpUserPreference, api.OpUserPreferenceUpdate,
-		api.OpUserCloud, api.OpUserCloudURL, api.OpUserCloudDel, api.OpUserCloudUpload,
+		api.OpUserCloud, api.OpUserCloudURL, api.OpUserCloudDel, api.OpUserCloudMatch, api.OpUserCloudUpload,
 		api.OpLoginDevice, api.OpLoginDeviceKick, api.OpUserUpdate,
 		api.OpUserAvatarUpload, api.OpUserUpdateAvatar,
 		api.OpUserBatchUnionVipinfo, api.OpUserPurchasedSongs, api.OpUserPurchasedAlbums,

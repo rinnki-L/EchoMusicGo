@@ -197,7 +197,7 @@ func buildStage(id apiutil.Identity, q Query) (rawURL, method string, params map
 }
 
 func stageParams(id apiutil.Identity, hash string) (map[string]string, *apierr.ApiError) {
-	if err := validateHash(hash); err != nil {
+	if err := ValidateHash(hash); err != nil {
 		return nil, err
 	}
 	return map[string]string{
@@ -278,11 +278,11 @@ func ExecuteAdd(ctx context.Context, client ModeClient, id apiutil.Identity, fil
 	if id.UserID == 0 || id.Token == "" {
 		return nil, apierr.New(apierr.KindAuthentication, "请先登录")
 	}
-	if err := validateHash(file.Hash); err != nil {
+	if err := ValidateHash(file.Hash); err != nil {
 		return nil, err
 	}
 	if file.HashStd != "" {
-		if err := validateHash(file.HashStd); err != nil {
+		if err := ValidateHash(file.HashStd); err != nil {
 			return nil, err
 		}
 	}
@@ -328,7 +328,9 @@ func ExecuteAdd(ctx context.Context, client ModeClient, id apiutil.Identity, fil
 	return ConvertAdd(decrypted)
 }
 
-func validateHash(hash string) *apierr.ApiError {
+// ValidateHash 对齐 user_cloud_upload.rs:307-315：云盘音频指纹必须是
+// 32 位十六进制（大小写均可）。user_cloud_match 复用同一校验。
+func ValidateHash(hash string) *apierr.ApiError {
 	if len(hash) != 32 {
 		return apierr.New(apierr.KindInput, "无效的音频指纹")
 	}

@@ -240,11 +240,11 @@ func TestExecuteAdd(t *testing.T) {
 
 // TestValidateHash 覆盖指纹校验边界。
 func TestValidateHash(t *testing.T) {
-	if err := validateHash(goodHash); err != nil {
+	if err := ValidateHash(goodHash); err != nil {
 		t.Fatalf("valid hash rejected: %v", err)
 	}
 	for _, h := range []string{"", "zz", strings.Repeat("g", 32), goodHash[:31], goodHash + "0"} {
-		if err := validateHash(h); err == nil {
+		if err := ValidateHash(h); err == nil {
 			t.Fatalf("hash %q 应失败", h)
 		}
 	}
