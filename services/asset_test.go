@@ -150,3 +150,34 @@ func TestAssetOverviewRequiresLogin(t *testing.T) {
 		t.Fatal("未登录不应发请求")
 	}
 }
+
+func TestPurchasedSongsReturnsPlayableRows(t *testing.T) {
+	c := assetClient()
+	svc := NewAsset(loginStore(t), c)
+	page, err := svc.PurchasedSongs(context.Background(), 1, 0)
+	if err != nil {
+		t.Fatalf("PurchasedSongs: %v", err)
+	}
+	if page == nil || len(page.Items) != 1 {
+		t.Fatalf("已购单曲页不符: %+v", page)
+	}
+	item := page.Items[0]
+	if item.Title != "晴天" || item.ID != "1" || item.Hash == "" {
+		t.Fatalf("已购单曲缺少播放字段: %+v", item)
+	}
+}
+
+func TestPurchasedAlbumsReturnsSummaries(t *testing.T) {
+	c := assetClient()
+	svc := NewAsset(loginStore(t), c)
+	page, err := svc.PurchasedAlbums(context.Background(), 1, 0)
+	if err != nil {
+		t.Fatalf("PurchasedAlbums: %v", err)
+	}
+	if page == nil || len(page.Items) != 1 {
+		t.Fatalf("已购专辑页不符: %+v", page)
+	}
+	if page.Items[0].Title != "叶惠美" || page.Items[0].ID == nil || *page.Items[0].ID != 2 {
+		t.Fatalf("已购专辑不符: %+v", page.Items[0])
+	}
+}

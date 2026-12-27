@@ -193,6 +193,9 @@ func newAppServices() (*appServices, func()) {
 	s.cloudHistory = services.NewCloudHistory(st, client)
 	s.artistDirectory = services.NewArtistDirectory(st, client)
 	s.songInfo = services.NewSongInfo(st, client)
+	// 歌曲长尾数据：音质权限（privilege_lite）/ 高潮段（song_climax）/ 上榜详情
+	// （song_ranking_filter）/ 歌手图片（images_audio）。
+	s.songExtras = services.NewSongExtras(st, client)
 	// t6a 资料与推荐：歌曲足迹 / 概念场景 / 收藏智能分类 / 有声书。
 	s.songFootprint = services.NewSongFootprint(st, client)
 	s.freeListen = services.NewFreeListen(st, client)
@@ -216,6 +219,14 @@ func newAppServices() (*appServices, func()) {
 	s.accountSecurity = services.NewAccountSecurity(st, client)
 	// t7-social：社交关系（关注/粉丝/好友/访客/黑名单/私信）。
 	s.social = services.NewSocial(st, client)
+	// 分享：生成深链/落地页/文案并复制到剪贴板；昵称取当前账号快照。
+	s.share = services.NewShare(shareClipboard{}, func() string {
+		creds, found, err := s.auth.Credentials()
+		if err != nil || !found {
+			return ""
+		}
+		return creds.Nickname
+	})
 	s.queue = s.playback.Queue()
 
 	// 听歌时长上报：逐秒采样播放位置，累计满 60 秒时按上游 ListeningReporter

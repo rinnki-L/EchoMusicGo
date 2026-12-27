@@ -121,12 +121,21 @@ func (s *Shell) applySongInfo(gen uint64, info *SongInfo, err error) {
 func (s *Shell) songInfoPage(c *ui.Context) {
 	t := c.Theme()
 	s.ensureSongExponent()
+	s.ensureSongExtrasForSong(s.nowPlaying)
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
 		cloudyHeadingActions(c, "歌曲资料", "当前播放曲目的资料", func() {
 			if iconButton(c, iconRefresh, "刷新", "重新加载歌曲资料").Clicked() {
 				if s.songInfoSongID != 0 {
 					s.loadSongInfo(s.songInfoSongID)
 					s.loadComments(s.songInfoSongID)
+				}
+			}
+			if s.deps.ShareCopy != nil {
+				row := SearchRow{Song: s.nowPlaying}
+				if _, ok := songShareTarget(row); ok {
+					if iconButton(c, iconShare, "分享", "分享当前歌曲").Clicked() {
+						s.shareSongRow(row)
+					}
 				}
 			}
 		})
@@ -144,8 +153,11 @@ func (s *Shell) songInfoPage(c *ui.Context) {
 			return
 		}
 		s.songInfoHeader(c, t, s.songInfo)
+		s.songQualityBadges(c, t)
+		s.songClimaxLine(c, t)
 		s.songInfoFactsSection(c, t, s.songInfo.Facts)
 		s.songInfoRankingSection(c, t, s.songInfo.Ranking)
+		s.songRankingDetailSection(c, t)
 		s.songExponentSection(c, t)
 		if len(s.songInfo.Failures) > 0 {
 			ui.Text(c, "部分资料不可用："+strings.Join(s.songInfo.Failures, "；")).

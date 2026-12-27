@@ -15,6 +15,10 @@ type scrubState struct {
 	canceled bool // 按下被系统夺走，落点不算数
 	// snap 可选：把落点吸附到最近一句歌词句首（歌词吸附开关打开且已加载时）。
 	snap func(time.Duration) time.Duration
+	// climaxStart/climaxEnd 是当前曲目的高潮段（0 表示无）。有值时在轨道上画
+	// 一段淡色标记，帮助定位高潮。
+	climaxStart time.Duration
+	climaxEnd   time.Duration
 }
 
 // bar 画进度滑杆并收拢拖动语义：按住拖动期间歌曲按原进度继续响，松手才
@@ -76,6 +80,22 @@ func (st *scrubState) bar(c *ui.Context, player PlayerControl, pos, dur time.Dur
 			p.Fill(ui.Rect{X: xa, Y: r.Y, W: max(xb-xa, 0), H: r.H}, accent.Alpha(0.16), 2)
 			p.Fill(ui.Rect{X: xa - 1, Y: r.Y, W: 2, H: r.H}, accent, 1)
 			p.Fill(ui.Rect{X: xb - 1, Y: r.Y, W: 2, H: r.H}, accent, 1)
+		})
+	}
+	// 高潮段标记：一段柔和的强调色底 + 两端小点，叠在滑杆之上，不拦截交互。
+	if st.climaxEnd > st.climaxStart && dur > 0 {
+		a := clampF(st.climaxStart.Seconds()/hi, 0, 1)
+		b := clampF(st.climaxEnd.Seconds()/hi, 0, 1)
+		if b < a {
+			a, b = b, a
+		}
+		accent := c.Theme().Accent
+		bar = bar.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			xa := r.X + r.W*float32(a)
+			xb := r.X + r.W*float32(b)
+			p.Fill(ui.Rect{X: xa, Y: r.Y + r.H*0.3, W: max(xb-xa, 0), H: r.H * 0.4}, accent.Alpha(0.30), 2)
+			p.Fill(ui.Rect{X: xa - 1.5, Y: r.Y + r.H*0.15, W: 3, H: r.H * 0.7}, accent, 1.5)
+			p.Fill(ui.Rect{X: xb - 1.5, Y: r.Y + r.H*0.15, W: 3, H: r.H * 0.7}, accent, 1.5)
 		})
 	}
 	return bar

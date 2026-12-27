@@ -190,3 +190,18 @@ func TestSocialReadyGuards(t *testing.T) {
 	}
 	_ = errors.New
 }
+
+func TestSocialCollectedVideos(t *testing.T) {
+	st := loginStore(t)
+	c := &fakeSocialClient{byPath: map[string]string{
+		"/collectservice/v2/collect_list_mixvideo": `{"status":1,"error_code":0,"data":{"ctotal":"1","ver":"9","info":[{"video_id":"77","title":"MV一","singer_name":"歌手A","cover":"https://x/{size}.jpg","duration":180000}]}}`,
+	}}
+	svc := NewSocial(st, c)
+	page, err := svc.CollectedVideos(context.Background(), 1, 30)
+	if err != nil {
+		t.Fatalf("CollectedVideos: %v", err)
+	}
+	if page == nil || len(page.Page.Items) != 1 {
+		t.Fatalf("收藏视频页不符: %+v", page)
+	}
+}

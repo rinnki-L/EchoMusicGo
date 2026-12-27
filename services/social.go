@@ -23,6 +23,7 @@ import (
 	"probe/api/user_follow_del"
 	"probe/api/user_follow_message"
 	"probe/api/user_friends"
+	"probe/api/user_video_collect"
 	"probe/api/user_visitors"
 	"probe/apiutil"
 	"probe/domain"
@@ -224,4 +225,13 @@ func (s *SocialService) identity() (apiutil.Identity, error) {
 		return apiutil.Identity{}, err
 	}
 	return authenticatedIdentity(s.st)
+}
+
+// CollectedVideos 拉当前账号收藏的视频（user_video_collect），供「我喜爱」视频页签用。
+func (s *SocialService) CollectedVideos(ctx context.Context, page, pageSize uint32) (*user_video_collect.VideoPage, error) {
+	id, err := s.identity()
+	if err != nil {
+		return nil, err
+	}
+	return user_video_collect.Execute(ctx, s.client, id, user_video_collect.Query{Page: page, PageSize: pageSize})
 }

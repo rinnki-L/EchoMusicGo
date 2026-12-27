@@ -17,9 +17,11 @@ import (
 
 	"probe/api/audioeffect"
 	"probe/api/comment"
+	"probe/api/images_audio"
 	"probe/api/playlist_sort"
 	"probe/api/playlist_update"
 	"probe/api/playlistcard"
+	"probe/api/privilege_lite"
 	"probe/api/search_lyric"
 	"probe/api/user_preference"
 	"probe/api/user_preference_update"
@@ -94,11 +96,15 @@ type appServices struct {
 	accountSecurity *services.AccountSecurityService
 	// t7-social：社交关系（关注/粉丝/好友/访客/黑名单/私信）
 	social *services.SocialService
+	// 分享编排（生成 app 深链 / web 落地页 / 分享文案并复制剪贴板；解析分享目标）。
+	share *services.ShareService
 	// t6a 资料与推荐
 	songFootprint    *services.SongFootprintService
 	freeListen       *services.FreeListenService
 	favoriteClassify *services.FavoriteClassifyService
 	audiobook        *services.AudiobookService
+	// 歌曲长尾数据（音质权限 / 高潮段 / 上榜详情 / 歌手图片）
+	songExtras *services.SongExtrasService
 	// t6b 传输线 UI
 	youthHistory *services.YouthHistoryService
 	preference   *services.PreferenceService
@@ -209,6 +215,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	stats := s.stats
 	account, asset := s.account, s.asset
 	cloudHistory, artistDirectory, songInfo := s.cloudHistory, s.artistDirectory, s.songInfo
+	songExtras := s.songExtras
 	mv := s.mv
 	commentWrite, favorite := s.commentWrite, s.favorite
 	album, artist, lyrics, cloud := s.album, s.artist, s.lyrics, s.cloud
@@ -218,6 +225,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	audioMatch := s.audioMatch
 	auth, loginMethods, accountSecurity := s.auth, s.loginMethods, s.accountSecurity
 	social := s.social
+	shareSvc := s.share
 	toggleMini, toggleDesktopLyrics := h.toggleMini, h.toggleDesktopLyrics
 	showMain, quit := h.showMain, h.quit
 	sleepTimer := s.sleepTimer
@@ -732,6 +740,55 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return out, nil
 		},
+		// 「我喜爱」关注歌手/用户：user_follow 拉一次，按 singer 拆成两组。
+		FavoriteFollowing: func(ctx context.Context) ([]appui.FollowUserRow, error) {
+			if social == nil {
+				return nil, nil
+			}
+			page, err := social.Following(ctx)
+			if err != nil || page == nil {
+				return nil, err
+			}
+			out := make([]appui.FollowUserRow, 0, len(page.Users))
+			for _, u := range page.Users {
+				row := appui.FollowUserRow{
+					Key:       u.Key,
+					UserID:    u.UserID,
+					Nickname:  u.Nickname,
+					AvatarURL: u.AvatarURL,
+					Singer:    u.ArtistID != nil || u.Identity.Singer,
+				}
+				if u.ArtistID != nil {
+					row.ArtistID = *u.ArtistID
+				}
+				out = append(out, row)
+			}
+			return out, nil
+		},
+		// 「我喜爱」收藏视频：user_video_collect 分页。
+		FavoriteVideos: func(ctx context.Context, page, pageSize uint32) (*domain.Page[appui.FavoriteVideoRow], error) {
+			if social == nil {
+				return nil, nil
+			}
+			res, err := social.CollectedVideos(ctx, page, pageSize)
+			if err != nil || res == nil {
+				return nil, err
+			}
+			out := &domain.Page[appui.FavoriteVideoRow]{
+				Page: res.Page.Page, PageSize: res.Page.PageSize, Total: res.Page.Total,
+			}
+			out.Items = make([]appui.FavoriteVideoRow, 0, len(res.Page.Items))
+			for _, v := range res.Page.Items {
+				row := appui.FavoriteVideoRow{
+					Title: v.Title, Artist: v.Artist, CoverURL: v.CoverURL, DurationMS: v.DurationMS,
+				}
+				if v.ID != nil {
+					row.ID = *v.ID
+				}
+				out.Items = append(out.Items, row)
+			}
+			return out, nil
+		},
 		// ---- 社交关系（关注/粉丝/好友/访客/黑名单/私信）----
 		Social: socialDeps(social),
 		// ---- 无入口端点接线（账号资料 / 云端历史 / 歌手分类 / 歌曲资料 / 默认搜索词）----
@@ -795,6 +852,13 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				}
 			}
 			return info, nil
+		},
+		// 已购音乐页：完整单曲列表 + 专辑网格（分页）。
+		PurchasedSongs: func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.SearchSong], error) {
+			return asset.PurchasedSongs(ctx, page, pageSize)
+		},
+		PurchasedAlbums: func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.AlbumSummary], error) {
+			return asset.PurchasedAlbums(ctx, page, pageSize)
 		},
 		// 云端播放历史（最近播放页「云端」页签）。
 		CloudHistory: func(ctx context.Context, cursor string) (*appui.CloudHistoryPage, error) {
@@ -914,6 +978,84 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 						PlatformName: entry.PlatformName, Position: entry.Position,
 						Times: entry.Times, LastTime: entry.LastTime,
 					})
+				}
+			}
+			return out, nil
+		},
+		// 歌曲长尾数据：音质徽标（privilege_lite）。
+		SongQuality: func(ctx context.Context, hash string, albumID uint64) (*appui.SongQualityView, error) {
+			if songExtras == nil || strings.TrimSpace(hash) == "" {
+				return nil, nil
+			}
+			rq := privilege_lite.ResourceQuery{Hash: hash}
+			if albumID != 0 {
+				a := albumID
+				rq.AlbumID = &a
+			}
+			res, err := songExtras.Privileges(ctx, []privilege_lite.ResourceQuery{rq})
+			if err != nil || len(res) == 0 {
+				return nil, err
+			}
+			return mapSongQuality(res[0]), nil
+		},
+		// 歌曲高潮段（song_climax）。
+		SongClimax: func(ctx context.Context, hash string) (*appui.SongClimaxView, error) {
+			if songExtras == nil || strings.TrimSpace(hash) == "" {
+				return nil, nil
+			}
+			segs, err := songExtras.Climax(ctx, hash)
+			if err != nil || len(segs) == 0 {
+				return nil, err
+			}
+			for _, s := range segs {
+				if s.StartMS != nil && s.EndMS != nil && *s.EndMS > *s.StartMS {
+					return &appui.SongClimaxView{StartMS: *s.StartMS, EndMS: *s.EndMS}, nil
+				}
+			}
+			return nil, nil
+		},
+		// 歌曲上榜详情（song_ranking_filter）。
+		SongRankingDetail: func(ctx context.Context, albumAudioID uint64) (*appui.SongRankingDetailView, error) {
+			if songExtras == nil || albumAudioID == 0 {
+				return nil, nil
+			}
+			ranking, err := songExtras.RankingFilter(ctx, albumAudioID, 1, 20)
+			if err != nil || ranking == nil {
+				return nil, err
+			}
+			view := &appui.SongRankingDetailView{}
+			for _, row := range ranking.List {
+				view.Rows = append(view.Rows, appui.SongRankingDetailRow{
+					Name: row.Name, PlatformName: row.PlatformName, LogoURL: row.LogoPic,
+					TopRanking: row.TopRanking, Count: row.Count,
+				})
+			}
+			return view, nil
+		},
+		// 歌手图片（images_audio），照片墙/头像图源。
+		ArtistImages: func(ctx context.Context, hash string, albumAudioID uint64, count uint32) ([]string, error) {
+			if songExtras == nil || strings.TrimSpace(hash) == "" {
+				return nil, nil
+			}
+			res := images_audio.Resource{Hash: hash}
+			if albumAudioID != 0 {
+				res.AlbumAudioID = images_audio.ResourceID(albumAudioID)
+			}
+			groups, err := songExtras.ArtistImages(ctx, []images_audio.Resource{res}, count)
+			if err != nil || len(groups) == 0 {
+				return nil, err
+			}
+			out := make([]string, 0, 8)
+			for _, artist := range groups[0] {
+				if artist.AvatarURL != nil && strings.TrimSpace(*artist.AvatarURL) != "" {
+					out = append(out, *artist.AvatarURL)
+				}
+				for _, portraits := range artist.Images {
+					for _, p := range portraits {
+						if p.URL != nil && strings.TrimSpace(*p.URL) != "" {
+							out = append(out, *p.URL)
+						}
+					}
 				}
 			}
 			return out, nil
@@ -1503,6 +1645,37 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		CopyText: func(text string) error {
 			return mygo.Clipboard.Write(transfer.TextData(text))
 		},
+		// 分享：生成文案并复制到剪贴板；解析剪贴板/文本里的分享目标。
+		ShareCopy: func(target appui.ShareTarget, title string) error {
+			if shareSvc == nil {
+				return nil
+			}
+			_, err := shareSvc.Copy(services.ShareTarget{
+				Type:  services.ShareResource(target.Kind),
+				ID:    target.ID,
+				Query: target.Query,
+			}, title)
+			return err
+		},
+		ParseShareTarget: func(text string) (appui.ShareTarget, bool) {
+			target, ok := services.ParseShareTarget(text)
+			if !ok || target == nil {
+				return appui.ShareTarget{}, false
+			}
+			return appui.ShareTarget{Kind: string(target.Type), ID: target.ID, Query: target.Query}, true
+		},
+		ReadClipboard: func() (string, error) {
+			data, err := mygo.Clipboard.Read(transfer.Text)
+			if err != nil {
+				return "", err
+			}
+			for _, item := range data.Items() {
+				if b, rerr := item.Read(transfer.Text); rerr == nil {
+					return string(b), nil
+				}
+			}
+			return "", nil
+		},
 		// 云盘读侧：列表（分页 + 配额）+ 云盘自己的取址播放 + 可选删除。
 		// 云盘取址走 user_cloud_url 的普通签名 GET，不经过 playback 三段链。
 		CloudList: func(ctx context.Context, page, pageSize uint32) (*appui.CloudPage, error) {
@@ -1967,6 +2140,9 @@ func mapMvDetail(video *videokit.Video) *appui.MvDetail {
 	if video.ID != nil {
 		detail.ID = strconv.FormatUint(*video.ID, 10)
 	}
+	if video.SongID != nil {
+		detail.CommentID = *video.SongID
+	}
 	for _, a := range video.Artists {
 		if strings.TrimSpace(a.Name) != "" {
 			detail.Artists = append(detail.Artists, a.Name)
@@ -2291,4 +2467,39 @@ func boolDeref(v *bool) bool {
 		return false
 	}
 	return *v
+}
+
+// shareClipboard 把 services.ShareCopier 接口适配到 mygo 剪贴板（写文本）。
+type shareClipboard struct{}
+
+func (shareClipboard) WriteText(text string) error {
+	return mygo.Clipboard.Write(transfer.TextData(text))
+}
+
+// mapSongQuality 把 privilege_lite 的音质权限映射成资料页徽标（标准/高品/无损/
+// Hi-Res 四档，present 表示该资源提供该档）。
+func mapSongQuality(r domain.ResourcePrivileges) *appui.SongQualityView {
+	present := map[string]bool{}
+	add := func(q string) {
+		if q = strings.ToLower(strings.TrimSpace(q)); q != "" {
+			present[q] = true
+		}
+	}
+	add(r.Primary.Quality)
+	for _, v := range r.Variants {
+		add(v.Quality)
+	}
+	if r.OGGStandard != nil {
+		present["128"] = true
+	}
+	if r.OGGHigh != nil {
+		present["320"] = true
+	}
+	view := &appui.SongQualityView{}
+	for _, b := range []struct{ label, key string }{
+		{"标准", "128"}, {"高品", "320"}, {"无损", "flac"}, {"Hi-Res", "high"},
+	} {
+		view.Badges = append(view.Badges, appui.QualityBadge{Label: b.label, Available: present[b.key]})
+	}
+	return view
 }

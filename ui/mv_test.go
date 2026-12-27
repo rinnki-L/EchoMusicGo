@@ -6,6 +6,8 @@ package ui
 import (
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"probe/domain"
 )
 
@@ -99,5 +101,29 @@ func TestApplyMVStreamError(t *testing.T) {
 	s.startMVPlayback() // deps.MvStream nil → unavailable
 	if s.mvStreamState != stateUnavailable {
 		t.Fatalf("deps.MvStream nil 应为 unavailable，得到 %v", s.mvStreamState)
+	}
+}
+
+// MV 详情带关联歌曲 ID 时，评论挂到该歌曲的 music 资源上。
+func TestMvCommentsUseRelatedSong(t *testing.T) {
+	s := newMvShell()
+	s.page = pageMV
+	s.mvDetailState = stateLoaded
+	s.applyMVDetail(s.mvGen, &MvDetail{Title: "MV", CommentID: 55}, nil)
+	if s.commentTargetID != 55 || s.commentResource != "music" {
+		t.Fatalf("评论目标=%d 资源=%q，期望 55/music", s.commentTargetID, s.commentResource)
+	}
+}
+
+// 无关联歌曲时 mvPage 如实提示暂不支持评论。
+func TestMvCommentsNoRelatedSong(t *testing.T) {
+	s := newMvShell()
+	s.page = pageMV
+	s.mvDetail = &MvDetail{Title: "MV"}
+	s.mvDetailState = stateLoaded
+	tt := ui.NewTester(ShellView(s), 1000, 720)
+	tt.Frame()
+	if !tt.HasText("暂不支持评论") {
+		t.Fatal("无关联歌曲应提示暂不支持评论")
 	}
 }

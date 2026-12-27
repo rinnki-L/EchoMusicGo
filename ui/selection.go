@@ -34,6 +34,7 @@ const (
 	selectionScopeRecent
 	selectionScopeArtistSongs
 	selectionScopeFavorites
+	selectionScopePurchased
 )
 
 // selectionDialog 是需要二次确认的批量动作（账号写操作）。
@@ -66,6 +67,8 @@ func selectionPage(scope selectionScope) page {
 		return pageArtist
 	case selectionScopeFavorites:
 		return pageFavorites
+	case selectionScopePurchased:
+		return pagePurchased
 	default:
 		return -1
 	}
@@ -106,6 +109,8 @@ func (s *Shell) selectionRows(scope selectionScope) []SearchRow {
 		return s.artistSongs.rows
 	case selectionScopeFavorites:
 		return s.favTracks
+	case selectionScopePurchased:
+		return s.purchased.purSongRows
 	default:
 		return nil
 	}

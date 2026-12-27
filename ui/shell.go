@@ -53,8 +53,68 @@ type LoginDeps struct {
 	CurrentUser func() (nickname string, loggedIn bool)
 }
 
-// PlaylistRow 是「我的歌单」的界面 view model，避免把 api DTO 泄漏进界面。
-// 调用方从 services.LibraryService.Playlists 的 UserPlaylist 映射。
+// ShareTarget 是界面侧的一个分享目标（类型 + ID + 额外元数据）。真正的 app/web
+// 链接与分享文案由 services 分享服务生成（ui 不 import services），这里只承接。
+// Kind 取 song/album/artist/playlist/listen-together，与 services 分享类型同名。
+type ShareTarget struct {
+	Kind  string
+	ID    string
+	Query map[string]string
+}
+
+// FollowUserRow 是「我喜爱」里关注歌手/用户的界面行（关注列表经 services 适配）。
+// Singer 为真时是歌手（ArtistID 有效），否则是普通用户（UserID 有效）。
+type FollowUserRow struct {
+	Key       string
+	UserID    uint64
+	ArtistID  uint64
+	Nickname  string
+	AvatarURL string
+	Singer    bool
+}
+
+// FavoriteVideoRow 是「我喜爱」视频页签的一张视频卡。
+type FavoriteVideoRow struct {
+	ID         uint64
+	Title      string
+	Artist     string
+	CoverURL   string
+	DurationMS *uint64
+}
+
+// QualityBadge 是一档音质徽标（标准/高品/无损/Hi-Res 等），Available 表示当前
+// 资源是否提供该档（来自 privilege_lite）。
+type QualityBadge struct {
+	Label     string
+	Available bool
+}
+
+// SongQualityView 是歌曲音质权限视图（资料页音质徽标）。
+type SongQualityView struct {
+	Badges []QualityBadge
+}
+
+// SongClimaxView 是歌曲高潮段（毫秒）；零值表示没有。
+type SongClimaxView struct {
+	StartMS uint64
+	EndMS   uint64
+}
+
+// SongRankingDetailRow 是一条上榜详情（来自 song_ranking_filter）。
+type SongRankingDetailRow struct {
+	Name         string
+	PlatformName string
+	LogoURL      string
+	TopRanking   *uint64
+	Count        *uint64
+}
+
+// SongRankingDetailView 是上榜详情汇总。
+type SongRankingDetailView struct {
+	Rows []SongRankingDetailRow
+}
+
+// PlaylistRow 是「我的歌单」的界面 view model，避免把 api DTO 泄漏进界面。// 调用方从 services.LibraryService.Playlists 的 UserPlaylist 映射。
 type PlaylistRow struct {
 	CloudListID uint64
 	Title       string
@@ -251,6 +311,10 @@ type ShellDeps struct {
 	// Asset 拉「我的」页会员/资产（services.AssetService.Overview 适配）。
 	// nil 时资产区块显示「未接入会员资产服务」，歌单列表照常可用。
 	Asset func(ctx context.Context) (*AssetInfo, error)
+	// PurchasedSongs / PurchasedAlbums 拉已购音乐页的单曲列表与专辑网格（分页）。
+	// nil 时已购页显示「未接入已购音乐服务」。
+	PurchasedSongs  func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.SearchSong], error)
+	PurchasedAlbums func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.AlbumSummary], error)
 	// Social 是「我的主页」社交关系区（关注/粉丝/好友/访客/黑名单 + 私信）。
 	// nil 时社交区显示「未接入社交服务」。
 	Social *SocialDeps
@@ -317,6 +381,12 @@ type ShellDeps struct {
 	// FavoriteTracks 读取默认收藏歌单（我喜爱的音乐）的曲目（services 适配）。
 	// nil 时「我喜爱的音乐」页显示未接入。
 	FavoriteTracks func(ctx context.Context) ([]domain.SearchSong, error)
+	// FavoriteFollowing 读取关注歌手/用户列表（user_follow 经 services 适配，按
+	// singer 拆成歌手与用户）。nil 时「我喜爱」的歌手/用户页签显示未接入。
+	FavoriteFollowing func(ctx context.Context) ([]FollowUserRow, error)
+	// FavoriteVideos 拉一页收藏视频（user_video_collect 经 services 适配）。
+	// nil 时「我喜爱」的视频页签显示未接入。
+	FavoriteVideos func(ctx context.Context, page, pageSize uint32) (*domain.Page[FavoriteVideoRow], error)
 	// CloudHistory 拉一页云端播放历史（services.CloudHistoryService.Page 适配），
 	// cursor 为空表示首页。nil 时最近播放页的「云端」页签显示未接入。
 	CloudHistory func(ctx context.Context, cursor string) (*CloudHistoryPage, error)
@@ -362,6 +432,13 @@ type ShellDeps struct {
 	ClearLyricChoice func(songID string) error
 	// CopyText 把文本写入系统剪贴板（接线层用 mygo.Clipboard）。nil 时复制提示失败。
 	CopyText func(text string) error
+	// ShareCopy 生成分享文案并复制到剪贴板（services 分享服务适配）。nil 时分享提示未接入。
+	ShareCopy func(target ShareTarget, title string) error
+	// ParseShareTarget 从文本/剪贴板内容解析分享目标（services 分享服务适配）。
+	// Role nil 时「打开分享」入口不可用。
+	ParseShareTarget func(text string) (ShareTarget, bool)
+	// ReadClipboard 读取系统剪贴板文本（接线层用 mygo.Clipboard）。nil 时无法从剪贴板打开分享。
+	ReadClipboard func() (string, error)
 	// LoadLyricSnap / SaveLyricSnap 读写「进度条歌词吸附」开关（默认开）。
 	LoadLyricSnap func() (bool, error)
 	SaveLyricSnap func(bool) error
@@ -369,6 +446,16 @@ type ShellDeps struct {
 	// SongInfo 拉歌曲资料 + 上榜记录（services.SongInfoService.Lookup 适配）。
 	// 入参是 MixSongID；nil 时「歌曲资料」页显示未接入。
 	SongInfo func(ctx context.Context, albumAudioID uint64) (*SongInfo, error)
+
+	// --- 歌曲长尾数据（services.SongExtrasService 适配）---
+	// SongQuality 查歌曲音质权限（privilege_lite），用于资料页音质徽标。
+	SongQuality func(ctx context.Context, hash string, albumID uint64) (*SongQualityView, error)
+	// SongClimax 查歌曲高潮段（song_climax），用于播放页高潮标记。
+	SongClimax func(ctx context.Context, hash string) (*SongClimaxView, error)
+	// SongRankingDetail 查歌曲上榜详情（song_ranking_filter），用于资料页上榜详情。
+	SongRankingDetail func(ctx context.Context, albumAudioID uint64) (*SongRankingDetailView, error)
+	// ArtistImages 查歌手图片（images_audio），用于照片墙/歌手头像图源。
+	ArtistImages func(ctx context.Context, hash string, albumAudioID uint64, count uint32) ([]string, error)
 
 	// --- 评论（B4）：读一页 + 发/回复/删除（services.CommentWriteService 适配）---
 	// Comments 读一页评论，返回评论行 + 资源 childrenid + 总数。nil 时评论区显示未接入。
@@ -701,6 +788,9 @@ const (
 	pageListenTogether
 	// pageAudioMatch 是「听歌识曲」页（P3：audio_match，原始 PCM 指纹上传）。
 	pageAudioMatch
+	// pagePurchased 是「已购音乐」页（已购单曲列表 + 已购专辑网格，从「我的」页
+	// 资产卡进入）。对照上游 Purchased/PurchasedPage.qml。
+	pagePurchased
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -763,6 +853,9 @@ type Shell struct {
 
 	shellSongInfo
 
+	// 歌曲长尾数据：音质/高潮/上榜详情/歌手图片（定义见 songextras.go）。
+	shellExtras
+
 	shellMV
 
 	shellNav
@@ -806,6 +899,8 @@ type Shell struct {
 	shellListen
 	// t7：听歌识曲页状态（定义见 audiomatch.go）。
 	shellAudioMatch
+	// 已购音乐页状态（定义见 purchased.go）。
+	purchased shellPurchased
 }
 
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。

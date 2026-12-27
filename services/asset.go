@@ -223,3 +223,66 @@ func joinArtistNames(refs []domain.ArtistRef) string {
 	}
 	return strings.Join(names, "、")
 }
+
+// PurchasedSongs 拉一页已购单曲（完整曲目行，可直接播放）。pageSize<=0 时用 30。
+// 已购页与「我的」页摘要共用端点，但这里返回完整 SongSummary（含 hash/专辑）。
+func (s *AssetService) PurchasedSongs(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.SearchSong], error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	if id.UserID == 0 || id.Token == "" {
+		return nil, apierr.New(apierr.KindAuthentication, "请先登录")
+	}
+	if page < 1 {
+		page = 1
+	}
+	if pageSize == 0 {
+		pageSize = 30
+	}
+	res, err := user_purchased_songs.Execute(ctx, s.client, id,
+		user_purchased_songs.Query{Page: page, PageSize: pageSize})
+	if err != nil {
+		return nil, err
+	}
+	out := &domain.Page[domain.SearchSong]{Page: res.Page, PageSize: res.PageSize, Total: res.Total}
+	out.Items = make([]domain.SearchSong, 0, len(res.Items))
+	for _, item := range res.Items {
+		out.Items = append(out.Items, SongFromSummary(item.SongSummary))
+	}
+	return out, nil
+}
+
+// PurchasedAlbums 拉一页已购专辑（专辑卡网格用）。pageSize<=0 时用 30。
+func (s *AssetService) PurchasedAlbums(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.AlbumSummary], error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	if id.UserID == 0 || id.Token == "" {
+		return nil, apierr.New(apierr.KindAuthentication, "请先登录")
+	}
+	if page < 1 {
+		page = 1
+	}
+	if pageSize == 0 {
+		pageSize = 30
+	}
+	res, err := user_purchased_albums.Execute(ctx, s.client, id,
+		user_purchased_albums.Query{Page: page, PageSize: pageSize})
+	if err != nil {
+		return nil, err
+	}
+	out := &domain.Page[domain.AlbumSummary]{Page: res.Page, PageSize: res.PageSize, Total: res.Total}
+	out.Items = make([]domain.AlbumSummary, 0, len(res.Items))
+	for _, item := range res.Items {
+		out.Items = append(out.Items, item.AlbumSummary)
+	}
+	return out, nil
+}

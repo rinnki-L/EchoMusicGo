@@ -109,6 +109,15 @@ func (s *Shell) npPhotoWallPane(c *ui.Context, pos time.Duration, accent ui.Colo
 	if s.queue.Detached() {
 		cur = -1
 	}
+	// 照片墙图源：队列封面之外，把当前歌手的 images_audio 图片作为装饰瓦片
+	// 追加在末尾（不可点击、不参与播放）。playable 记录真正可播放的队列数。
+	playable := len(items)
+	for _, img := range s.xSongImages {
+		if img == "" {
+			continue
+		}
+		items = append(items, domain.SearchSong{SongSummary: domain.SongSummary{CoverURL: img}})
+	}
 	st := &s.npPhotoWall
 	st.ensure()
 	tile := pwCardSizes[st.cardSize] * st.zoom
@@ -179,7 +188,7 @@ func (s *Shell) npPhotoWallPane(c *ui.Context, pos time.Duration, accent ui.Colo
 			col := int(math.Floor(float64(px / l.pitch)))
 			row := int(math.Floor(float64(py / l.pitch)))
 			i := row*l.cols + col
-			if col >= 0 && col < l.cols && row >= 0 && i < len(items) &&
+			if col >= 0 && col < l.cols && row >= 0 && i < playable &&
 				px-float32(col)*l.pitch < tile && py-float32(row)*l.pitch < tile {
 				hover = i
 				plane.Cursor(ui.CursorPointer)

@@ -412,6 +412,9 @@ func (s *Shell) albumPage(c *ui.Context) {
 					s.beginSelection(selectionScopeAlbum)
 				}
 			}
+			if s.albumID != 0 {
+				s.shareButton(c, t, ShareTarget{Kind: "album", ID: strconv.FormatUint(s.albumID, 10)}, func() string { return s.albumTitle })
+			}
 		})
 		ui.Divider(c)
 		s.albumSongsSection(c, t)
@@ -749,6 +752,9 @@ func (s *Shell) artistPage(c *ui.Context) {
 					}
 					s.artistInfoStateLine(c, t)
 				})
+			}
+			if s.artistID != 0 {
+				s.shareButton(c, t, ShareTarget{Kind: "artist", ID: strconv.FormatUint(s.artistID, 10)}, func() string { return s.artistName })
 			}
 		})
 		ui.Divider(c)

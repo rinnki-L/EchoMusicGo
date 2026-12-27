@@ -35,8 +35,39 @@ type CommentRow struct {
 
 const commentPageSize = 20
 
-// loadComments 读一页当前曲目的评论（resource=music）。
+// commentTargetOrDefault 返回当前评论资源 id：优先 commentTargetID（歌曲资料页
+// 与 MV 页都显式设置）；为空时回落到 songInfoSongID，兼容直接设置该字段的路径。
+func (s *Shell) commentTargetOrDefault() uint64 {
+	if s.commentTargetID != 0 {
+		return s.commentTargetID
+	}
+	return s.songInfoSongID
+}
+
+// commentResourceOrDefault 返回当前评论资源类型，空时回落到 music。
+func (s *Shell) commentResourceOrDefault() string {
+	if r := strings.TrimSpace(s.commentResource); r != "" {
+		return r
+	}
+	return "music"
+}
+
+// loadComments 读一页歌曲（music 资源）的评论。targetID 是当前曲目 MixSongID。
 func (s *Shell) loadComments(songID uint64) {
+	s.commentResource = "music"
+	s.commentTargetID = songID
+	s.loadCommentPage()
+}
+
+// loadVideoComments 读 MV 关联歌曲的评论：评论资源仍是 music，id 用视频详情的
+// 关联歌曲 album_audio_id（video_detail 的 SongID），因为酷狗无视频评论资源。
+func (s *Shell) loadVideoComments(id uint64) {
+	s.commentResource = "music"
+	s.commentTargetID = id
+	s.loadCommentPage()
+}
+
+func (s *Shell) loadCommentPage() {
 	s.commentGen++
 	gen := s.commentGen
 	s.commentErr = ""
@@ -47,9 +78,10 @@ func (s *Shell) loadComments(songID uint64) {
 	}
 	s.commentState = stateLoading
 	fetch := s.deps.Comments
-	id := strconv.FormatUint(songID, 10)
+	resource := s.commentResourceOrDefault()
+	id := strconv.FormatUint(s.commentTargetOrDefault(), 10)
 	go func() {
-		rows, resourceID, total, err := fetch(context.Background(), "music", id, 1, commentPageSize)
+		rows, resourceID, total, err := fetch(context.Background(), resource, id, 1, commentPageSize)
 		s.update(func() { s.applyComments(gen, rows, resourceID, total, err) })
 	}()
 }
@@ -80,17 +112,18 @@ func (s *Shell) applyComments(gen uint64, rows []CommentRow, resourceID string, 
 
 // loadMoreComments 追加下一页评论（分页）；用同一 generation 丢弃过期结果。
 func (s *Shell) loadMoreComments() {
-	if s.commentLoadingMore || !s.commentHasMore || s.deps.Comments == nil || s.songInfoSongID == 0 {
+	if s.commentLoadingMore || !s.commentHasMore || s.deps.Comments == nil || s.commentTargetOrDefault() == 0 {
 		return
 	}
 	gen := s.commentGen
 	fetch := s.deps.Comments
-	id := strconv.FormatUint(s.songInfoSongID, 10)
+	resource := s.commentResourceOrDefault()
+	id := strconv.FormatUint(s.commentTargetOrDefault(), 10)
 	next := s.commentPage + 1
 	s.commentLoadingMore = true
 	s.refresh()
 	go func() {
-		rows, resourceID, total, err := fetch(context.Background(), "music", id, next, commentPageSize)
+		rows, resourceID, total, err := fetch(context.Background(), resource, id, next, commentPageSize)
 		s.update(func() { s.applyMoreComments(gen, next, rows, resourceID, total, err) })
 	}()
 }
@@ -132,19 +165,19 @@ func (s *Shell) submitComment() {
 		s.refresh()
 		return
 	}
-	if s.songInfoSongID == 0 {
-		s.notice = "当前曲目没有可用的评论标识"
+	if s.commentTargetOrDefault() == 0 {
+		s.notice = "当前内容没有可用的评论标识"
 		s.refresh()
 		return
 	}
 	send := s.deps.SendComment
-	songID := s.songInfoSongID
+	songID := s.commentTargetOrDefault()
 	name := songTitle(s.nowPlaying)
 	s.commentBusy = true
 	s.notice = ""
 	s.refresh()
 	go func() {
-		err := send(context.Background(), "music", "", songID, name, content)
+		err := send(context.Background(), s.commentResourceOrDefault(), "", songID, name, content)
 		s.update(func() { s.applyCommentWrite("评论已提交，等待审核", err) })
 	}()
 }
@@ -193,7 +226,7 @@ func (s *Shell) submitReply() {
 	s.notice = ""
 	s.refresh()
 	go func() {
-		err := reply(context.Background(), "music", resID, target.ThreadID, target.ID, target.UserName, target.Content, name, content)
+		err := reply(context.Background(), s.commentResourceOrDefault(), resID, target.ThreadID, target.ID, target.UserName, target.Content, name, content)
 		s.update(func() { s.applyCommentWrite("回复已提交，等待审核", err) })
 	}()
 }
@@ -241,7 +274,7 @@ func (s *Shell) confirmDelete() {
 	s.notice = ""
 	s.refresh()
 	go func() {
-		err := del(context.Background(), "music", resID, commentID, threadID)
+		err := del(context.Background(), s.commentResourceOrDefault(), resID, commentID, threadID)
 		s.update(func() { s.applyCommentWrite("已删除评论", err) })
 	}()
 }
@@ -258,8 +291,8 @@ func (s *Shell) applyCommentWrite(okMessage string, err error) {
 	}
 	s.commentInput = ""
 	s.notice = okMessage
-	if s.songInfoSongID != 0 {
-		s.loadComments(s.songInfoSongID)
+	if s.commentTargetOrDefault() != 0 {
+		s.loadCommentPage()
 	}
 	s.refresh()
 }
@@ -275,7 +308,7 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 			s.rollCount(c, title, SectionSize, 700, t.Text).
 				LetterSpacing(-0.3).Margin(0, 0, 8, 0)
 			ui.Spacer(c).Grow(1)
-			if s.deps.CommentsRank != nil {
+			if s.deps.CommentsRank != nil && s.page != pageMV {
 				hotBg := t.SurfaceHover
 				if !s.commentSortNewest {
 					hotBg = t.Accent
@@ -291,8 +324,8 @@ func (s *Shell) commentsSection(c *ui.Context, t *ui.Theme) {
 					s.loadRankedComments(true)
 				}
 			}
-			if iconButton(c, iconRefresh, "刷新评论", "刷新评论").Clicked() && s.songInfoSongID != 0 {
-				s.loadComments(s.songInfoSongID)
+			if iconButton(c, iconRefresh, "刷新评论", "刷新评论").Clicked() && s.commentTargetOrDefault() != 0 {
+				s.loadCommentPage()
 			}
 		})
 
