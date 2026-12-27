@@ -237,6 +237,11 @@ func newAppServices() (*appServices, func()) {
 	// 自动续播：自然播完取队列下一首，取址成功才续；播放历史在这里补记
 	// （自动续播不经过 PlaybackService.Play）。
 	p.SetNext(func(ctx context.Context) (player.Source, bool, error) {
+		// 自然播完切点：先用结束曲的最终媒体位置结算它的听歌时长，并清空归属。
+		// 与手动 Play 共用同一结算函数（switchListenedSong），这样连播时每一曲的
+		// 时长都记到它自己名下，不会漏结算或错记到上一曲。无论后续是否续播成功，
+		// 结束曲都已真实播完，先结算。
+		s.switchListenedSong("", int64(p.Position()/time.Millisecond))
 		// 睡眠定时「播完当前曲」：到点且等曲末时，在这里确定性地触发动作并
 		// 不续播（让当前曲自然收尾）。放在这里而不是自然播完钩子里，是为了
 		// 避免与续播判定竞争——若钩子先清掉 pending，这里就会误判可续播。
@@ -256,6 +261,8 @@ func newAppServices() (*appServices, func()) {
 		if err != nil {
 			return player.Source{}, false, err
 		}
+		// 续播成功：把听歌归属切到新曲（起播后按它结算时长）。
+		s.setListenedSong(song.ID)
 		s.updateNowPlaying(song)
 		return src, true, nil
 	})
