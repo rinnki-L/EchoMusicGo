@@ -456,6 +456,7 @@ func (m *Manager) UpdateDir(srcDir string) (Entry, error) {
 		return Entry{}, fmt.Errorf("plugin: 发布更新目录失败: %w", err)
 	}
 	// 保留状态；只保留新清单仍声明的授权/设置。
+	oldEntry := cloneEntry(existing)
 	declaredPerms := map[string]bool{}
 	for _, p := range manifest.Permissions {
 		declaredPerms[p] = true
@@ -484,6 +485,8 @@ func (m *Manager) UpdateDir(srcDir string) (Entry, error) {
 		// 状态写失败：回滚目录（旧目录仍在 backup），内存状态回到旧清单。
 		_ = os.RemoveAll(dest)
 		_ = os.Rename(backup, dest)
+		*existing = oldEntry
+		m.normalizeEnabledLocked()
 		return Entry{}, err
 	}
 	committed = true
