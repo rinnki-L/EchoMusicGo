@@ -160,8 +160,11 @@ func newAppServices() (*appServices, func()) {
 	// 自动续播：自然播完取队列下一首，取址成功才续；播放历史在这里补记
 	// （自动续播不经过 PlaybackService.Play）。
 	p.SetNext(func(ctx context.Context) (player.Source, bool, error) {
-		// 睡眠定时「播完当前曲」：到点且等曲末时不续播，让当前曲自然收尾。
+		// 睡眠定时「播完当前曲」：到点且等曲末时，在这里确定性地触发动作并
+		// 不续播（让当前曲自然收尾）。放在这里而不是自然播完钩子里，是为了
+		// 避免与续播判定竞争——若钩子先清掉 pending，这里就会误判可续播。
 		if s.sleepTimer != nil && s.sleepTimer.ShouldHaltAtTrackEnd() {
+			s.sleepTimer.OnTrackEnded()
 			return player.Source{}, false, nil
 		}
 		song, ok := s.queue.Next()

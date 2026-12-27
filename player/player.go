@@ -366,14 +366,15 @@ func (p *Player) naturalEnd(inner *mygoaudio.Player, gen uint64) {
 	autoAdvance := p.next != nil
 	hook := p.trackEndHook
 	p.mu.Unlock()
-	// 没有自动续播时，曲目自然播完就是真停：这里释放防休眠。有续播时交给
-	// trackEnded 决定——续播成功就保持占用（Play 的守卫不会重复获取），
-	// 续播失败/队列到头才在它的收尾里释放，避免每首歌一顿释放/再获取。
+	// 没有自动续播时，曲目自然播完就是真停：这里释放防休眠并通知 track-end
+	// 钩子（睡眠定时的「播完当前曲」靠它收尾）。有续播时由 trackEnded 的取源
+	// 环节统一判断 ShouldHaltAtTrackEnd 并在此停下，这里不碰钩子/占用，避免
+	// 与续播判定竞争（钩子提前触发会让「停下」被误判成「可续播」）。
 	if !autoAdvance {
 		p.setAwake(false)
-	}
-	if hook != nil {
-		hook()
+		if hook != nil {
+			hook()
+		}
 	}
 }
 
@@ -871,6 +872,7 @@ func (p *Player) Close() {
 	p.inner = nil
 	p.tap = nil
 	p.gen++ // 让在途/过期的续播判定失效
+	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
 	if p.advanceCancel != nil {
 		p.advanceCancel()
 		p.advanceCancel = nil
