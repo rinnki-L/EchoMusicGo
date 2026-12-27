@@ -38,6 +38,24 @@ type LyricWord struct {
 	Text     string
 }
 
+// LyricCandidate 是「选择歌词」弹层里的一条候选（services.search_lyric.Candidate
+// 的界面 view model，避免 ui import services）。字段与上游 LyricSourceDialog 展示
+// 的一致：来源 ID/AccessKey、标题、歌手、昵称、时长、来源标签、语言、逐字/可滚动。
+type LyricCandidate struct {
+	SourceID    string
+	AccessKey   string
+	Title       string
+	Artist      string
+	Nickname    string
+	SourceLabel string
+	Language    string
+	DurationMS  uint64
+	HasDuration bool
+	WordTimed   bool
+	Scrollable  bool
+	Score       uint32
+}
+
 // LyricDoc 是解码后的歌词文档。Lines 为空表示没有可用歌词。
 type LyricDoc struct {
 	Lines []LyricLine
@@ -73,6 +91,7 @@ func (s *Shell) beginLyrics(song domain.SearchSong) uint64 {
 	gen := s.lyricsGen
 	s.lyricsSongID = song.ID
 	s.lyricDoc = nil
+	s.lyricDocRaw = nil
 	s.lyricsErr = ""
 	s.lyricsState = stateLoading
 	return gen
@@ -84,6 +103,7 @@ func (s *Shell) loadLyrics(song domain.SearchSong) {
 		s.lyricsGen++
 		s.lyricsSongID = song.ID
 		s.lyricDoc = nil
+		s.lyricDocRaw = nil
 		s.lyricsErr = "未接入歌词服务"
 		s.lyricsState = stateUnavailable
 		return
@@ -111,13 +131,63 @@ func (s *Shell) applyLyrics(gen uint64, song domain.SearchSong, doc *LyricDoc, e
 		s.lyricsErr = fmt.Sprintf("《%s》没有可用歌词：可换一首歌，或稍后再试。", songTitle(song))
 		return
 	}
-	s.lyricDoc = doc
+	s.setRawLyrics(song.ID, doc)
 	s.lyricsState = stateLoaded
 	// 新歌从顶部开始，并交回自动跟随。
 	s.npLyricScroll.Y = 0
 	s.npLyricSeen = 0
 	s.npLyricHold = time.Time{}
 	s.npLyricAt = -999
+}
+
+// setRawLyrics 保存未叠加偏移的原始文档，读取该曲的偏移并重建显示用的 lyricDoc。
+func (s *Shell) setRawLyrics(songID string, doc *LyricDoc) {
+	s.lyricDocRaw = doc
+	s.lyricOffset = s.loadLyricOffset(songID)
+	s.rebuildLyricDoc()
+}
+
+// rebuildLyricDoc 按当前 offset 从原始文档重建显示文档。
+func (s *Shell) rebuildLyricDoc() {
+	s.lyricDoc = shiftLyricDoc(s.lyricDocRaw, time.Duration(s.lyricOffset)*time.Millisecond)
+}
+
+// loadLyricOffset 读取某曲记住的歌词偏移（毫秒）；未接线/无记录/读取失败均按 0。
+func (s *Shell) loadLyricOffset(songID string) int64 {
+	if s.deps.LoadLyricOffset == nil {
+		return 0
+	}
+	ms, ok, err := s.deps.LoadLyricOffset(songID)
+	if err != nil || !ok {
+		return 0
+	}
+	return ms
+}
+
+// shiftLyricDoc 把整份歌词的行起始与逐字起始都平移 offset；offset 为 0 时
+// 原样返回（不复制）。用于手动校正歌词整体快慢。
+func shiftLyricDoc(raw *LyricDoc, offset time.Duration) *LyricDoc {
+	if raw == nil {
+		return nil
+	}
+	if offset == 0 {
+		return raw
+	}
+	out := &LyricDoc{Lines: make([]LyricLine, len(raw.Lines))}
+	for i, line := range raw.Lines {
+		shifted := line
+		shifted.At += offset
+		if len(line.Words) > 0 {
+			words := make([]LyricWord, len(line.Words))
+			copy(words, line.Words)
+			for j := range words {
+				words[j].At += offset
+			}
+			shifted.Words = words
+		}
+		out.Lines[i] = shifted
+	}
+	return out
 }
 
 // lyricIndexAt 返回 position 处应高亮的行下标；空文档返回 -1。
@@ -232,6 +302,11 @@ func (s *Shell) lyricsPanel(c *ui.Context) {
 		s.pane(drawer, PaneRadius, false).Children(func() {
 			ui.Row(c).FillWidth().Gap(8).Children(func() {
 				ui.Text(c, title).FontSize(SectionSize).Bold().MaxLines(1).Grow(1)
+				if s.deps.LyricCandidates != nil {
+					if pillButton(c, nil, "选择歌词", t.SurfaceHover, t.Text).Clicked() {
+						s.openLyricSource()
+					}
+				}
 				if iconButton(c, iconClose, "关闭", "关闭歌词").Clicked() {
 					s.lyricsOpen = false
 				}

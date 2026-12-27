@@ -257,6 +257,24 @@ type ShellDeps struct {
 	// Lyrics 可选：返回定时歌词文档（services.LyricsService 适配，见 LyricDoc）。
 	// 返回 nil 文档或空 Lines 都按「没有可用歌词」处理。
 	Lyrics func(ctx context.Context, song domain.SearchSong) (*LyricDoc, error)
+	// LyricCandidates 拉全部歌词候选（services.LyricsService.Candidates 适配），
+	// 供「选择歌词」弹层展示。nil 时弹层显示未接入。
+	LyricCandidates func(ctx context.Context, song domain.SearchSong) ([]LyricCandidate, error)
+	// FetchLyricCandidate 下载并解码指定候选（services.LyricsService.FetchCandidate
+	// 适配）。nil 时无法预览/切换候选。
+	FetchLyricCandidate func(ctx context.Context, song domain.SearchSong, cand LyricCandidate) (*LyricDoc, error)
+	// LoadLyricOffset / SaveLyricOffset / ClearLyricOffset 读写单曲歌词偏移（毫秒）。
+	// nil 时偏移只在本次运行生效。
+	LoadLyricOffset  func(songID string) (offsetMS int64, ok bool, err error)
+	SaveLyricOffset  func(songID string, offsetMS int64) error
+	ClearLyricOffset func(songID string) error
+	// LoadLyricChoice / SaveLyricChoice / ClearLyricChoice 记住每首歌选中的歌词
+	// 候选（sourceID+accessKey）。nil 时选择只在本次运行生效。
+	LoadLyricChoice  func(songID string) (sourceID, accessKey string, ok bool, err error)
+	SaveLyricChoice  func(songID, sourceID, accessKey string) error
+	ClearLyricChoice func(songID string) error
+	// CopyText 把文本写入系统剪贴板（接线层用 mygo.Clipboard）。nil 时复制提示失败。
+	CopyText func(text string) error
 
 	// SongInfo 拉歌曲资料 + 上榜记录（services.SongInfoService.Lookup 适配）。
 	// 入参是 MixSongID；nil 时「歌曲资料」页显示未接入。
@@ -587,6 +605,10 @@ func NewShell(deps ShellDeps) *Shell {
 	s.artistDirSex = -1
 	s.artistDirType = -1
 	s.searchStatus = "输入歌名，回车或点「搜索歌曲」开始"
+	// 歌词来源弹层与复制选择默认无选中（-1）。
+	s.lyricSel = -1
+	s.lyricSelAnchor = -1
+	s.lyricSelEnd = -1
 	s.covers = newCoverCache(deps.FetchCover, deps.Update)
 	if s.player != nil {
 		s.player.SetVolume(s.volume)

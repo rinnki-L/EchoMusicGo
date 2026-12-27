@@ -8,10 +8,12 @@ import (
 
 	"github.com/egoist/mygo"
 	mygoupdater "github.com/egoist/mygo/plugins/updater"
+	"github.com/egoist/mygo/transfer"
 
 	"probe/api/playlist_sort"
 	"probe/api/playlist_update"
 	"probe/api/playlistcard"
+	"probe/api/search_lyric"
 	"probe/domain"
 	"probe/player"
 	"probe/services"
@@ -24,6 +26,7 @@ import (
 // 这样 main() 只做启动编排，不掺服务构造与字段映射。
 type appServices struct {
 	st       *store.Store
+	lib      *store.Library
 	p        *player.Player
 	queue    *services.Queue
 	mediaCtl *services.MediaControlService
@@ -83,6 +86,7 @@ type shellHandlers struct {
 
 func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	st, p, queue := s.st, s.p, s.queue
+	lib := s.lib
 	search, searchPage := s.search, s.searchPage
 	cachePlayedSong, updateNowPlaying := s.cachePlayedSong, s.updateNowPlaying
 	updater := s.updater
@@ -763,24 +767,52 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		ArtistSongs:  artist.Songs,
 		ArtistAlbums: artist.Albums,
 		Lyrics: func(ctx context.Context, song domain.SearchSong) (*appui.LyricDoc, error) {
+			// 先按记住的候选取歌词；没有记忆或该候选失败时退回默认（首条候选）。
+			if lib != nil {
+				if sid, ak, ok, err := lib.LyricChoice(song.ID); err == nil && ok {
+					doc, status, ferr := lyrics.FetchCandidate(ctx, song, search_lyric.Candidate{SourceID: sid, AccessKey: ak})
+					if ferr == nil && status == services.LyricFetchOK {
+						return mapLyricDoc(doc), nil
+					}
+				}
+			}
 			doc, err := lyrics.Fetch(ctx, song)
 			if err != nil || doc == nil {
 				return nil, err
 			}
-			lines := make([]appui.LyricLine, 0, len(doc.Lines))
-			for _, line := range doc.Lines {
-				// 逐字时间轴必须一并搬过去：ui 侧靠 Words 判断按字高亮还是
-				// 整行高亮（纯 LRC 的 Words 为 nil，退化为旧行为）。
-				var words []appui.LyricWord
-				if len(line.Words) > 0 {
-					words = make([]appui.LyricWord, 0, len(line.Words))
-					for _, w := range line.Words {
-						words = append(words, appui.LyricWord{At: w.At, Duration: w.Duration, Text: w.Text})
-					}
-				}
-				lines = append(lines, appui.LyricLine{At: line.At, Text: line.Text, Words: words})
+			return mapLyricDoc(doc), nil
+		},
+		LyricCandidates: func(ctx context.Context, song domain.SearchSong) ([]appui.LyricCandidate, error) {
+			cands, err := lyrics.Candidates(ctx, song)
+			if err != nil {
+				return nil, err
 			}
-			return &appui.LyricDoc{Lines: lines}, nil
+			return mapLyricCandidates(cands), nil
+		},
+		FetchLyricCandidate: func(ctx context.Context, song domain.SearchSong, cand appui.LyricCandidate) (*appui.LyricDoc, error) {
+			doc, status, err := lyrics.FetchCandidate(ctx, song, search_lyric.Candidate{
+				SourceID: cand.SourceID, AccessKey: cand.AccessKey,
+			})
+			if err != nil {
+				return nil, err
+			}
+			if status != services.LyricFetchOK || doc == nil || len(doc.Lines) == 0 {
+				return nil, nil
+			}
+			return mapLyricDoc(doc), nil
+		},
+		LoadLyricOffset:  func(songID string) (int64, bool, error) { return lib.LyricOffset(songID) },
+		SaveLyricOffset:  func(songID string, offsetMS int64) error { return lib.SetLyricOffset(songID, offsetMS) },
+		ClearLyricOffset: func(songID string) error { return lib.ClearLyricOffset(songID) },
+		LoadLyricChoice: func(songID string) (string, string, bool, error) {
+			return lib.LyricChoice(songID)
+		},
+		SaveLyricChoice: func(songID, sourceID, accessKey string) error {
+			return lib.SetLyricChoice(songID, sourceID, accessKey)
+		},
+		ClearLyricChoice: func(songID string) error { return lib.ClearLyricChoice(songID) },
+		CopyText: func(text string) error {
+			return mygo.Clipboard.Write(transfer.TextData(text))
 		},
 		// 云盘读侧：列表（分页 + 配额）+ 云盘自己的取址播放 + 可选删除。
 		// 云盘取址走 user_cloud_url 的普通签名 GET，不经过 playback 三段链。
@@ -1106,4 +1138,51 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		},
 		Update: updater,
 	}
+}
+
+// mapLyricDoc 把 services.Lyrics 映射成界面 LyricDoc，逐字时间轴一并搬过去
+// （ui 侧靠 Words 判断按字高亮还是整行高亮）。
+func mapLyricDoc(doc *services.Lyrics) *appui.LyricDoc {
+	if doc == nil {
+		return nil
+	}
+	lines := make([]appui.LyricLine, 0, len(doc.Lines))
+	for _, line := range doc.Lines {
+		var words []appui.LyricWord
+		if len(line.Words) > 0 {
+			words = make([]appui.LyricWord, 0, len(line.Words))
+			for _, w := range line.Words {
+				words = append(words, appui.LyricWord{At: w.At, Duration: w.Duration, Text: w.Text})
+			}
+		}
+		lines = append(lines, appui.LyricLine{At: line.At, Text: line.Text, Words: words})
+	}
+	return &appui.LyricDoc{Lines: lines}
+}
+
+// mapLyricCandidates 把 search_lyric.Candidate 映射成界面 LyricCandidate。
+func mapLyricCandidates(cands []search_lyric.Candidate) []appui.LyricCandidate {
+	out := make([]appui.LyricCandidate, 0, len(cands))
+	for _, c := range cands {
+		row := appui.LyricCandidate{
+			SourceID: c.SourceID, AccessKey: c.AccessKey,
+			Title: c.Title, Artist: c.Artist, Nickname: c.Nickname,
+			SourceLabel: c.SourceLabel, Language: c.Language,
+		}
+		if c.DurationMS != nil {
+			row.DurationMS = *c.DurationMS
+			row.HasDuration = true
+		}
+		if c.WordTimed != nil {
+			row.WordTimed = *c.WordTimed
+		}
+		if c.Scrollable != nil {
+			row.Scrollable = *c.Scrollable
+		}
+		if c.Score != nil {
+			row.Score = *c.Score
+		}
+		out = append(out, row)
+	}
+	return out
 }

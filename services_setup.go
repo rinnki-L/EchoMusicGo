@@ -38,7 +38,7 @@ func newAppServices() (*appServices, func()) {
 
 	// 系统媒体控制（MPRIS/SMTC/MPNowPlaying）：更新系统媒体面板并接收媒体键。
 	mediaCtl := services.NewMediaControl()
-	s := &appServices{st: st, p: p, mediaCtl: mediaCtl}
+	s := &appServices{st: st, lib: lib, p: p, mediaCtl: mediaCtl}
 	s.updateNowPlaying = func(song domain.SearchSong) {
 		if mediaCtl == nil {
 			return

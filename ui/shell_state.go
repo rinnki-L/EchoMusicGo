@@ -406,6 +406,25 @@ type shellQueue struct {
 	lyricsErr       string
 	lyricsGen       uint64
 	lyricsSongID    string
+	// 歌词偏移（毫秒）：lyricDocRaw 是未叠加偏移的原始文档，lyricDoc 是叠加
+	// 偏移后的视图，显示与选行都读 lyricDoc。
+	lyricOffset int64
+	lyricDocRaw *LyricDoc
+	// 歌词来源弹层：候选列表 + 预览 + 选中下标（-1 表示无选中）。
+	lyricSourceOpen   bool
+	lyricCands        []LyricCandidate
+	lyricCandState    searchState
+	lyricCandErr      string
+	lyricCandGen      uint64
+	lyricSel          int
+	lyricPreview      *LyricDoc
+	lyricPreviewState searchState
+	lyricPreviewErr   string
+	lyricPreviewGen   uint64
+	lyricSourceBusy   bool
+	// 复制歌词的 Shift 连选区间：anchor/end 是行下标，-1 表示无选择。
+	lyricSelAnchor int
+	lyricSelEnd    int
 }
 
 // shellNowPlaying 收纳 Shell 中「Now Playing 全屏层：npBackground 取八景之一，npTab 为五个页签之一，」领域的字段（匿名嵌入，s.field 访问不变）。
