@@ -198,3 +198,6 @@ probe/api/user_follow_del 59.3
 probe/api/user_follow_message 81.6
 probe/api/user_friends 74.1
 probe/api/user_visitors 69.4
+# 收尾补登记（2026-12-27 实测；internal −3pp / plugin −2pp）：本轮新增即有测试但未登记
+probe/internal/taskcenter 82.9
+probe/plugin 76.9
