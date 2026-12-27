@@ -37,9 +37,9 @@ func Convert(raw []byte) ([]playlistcard.PlaylistCard, error) {
 		}
 		md := playlistcard.PlaylistMetadata{
 			PublicID: pl.SpecialID, CreatorID: pl.SUID,
-			CreatorAvatarURL: strPtr(domain.CoverURL(pl.Pic)),
-			Description:      strPtr(pl.Intro), Tags: tags, PlayCount: pl.PlayCount,
-			CollectionCount: pl.CollectCount, PublishedAt: strPtr(pl.Publishtime),
+			CreatorAvatarURL: someStrPtr(domain.CoverURL(pl.Pic)),
+			Description:      someStrPtr(pl.Intro), Tags: tags, PlayCount: pl.PlayCount,
+			CollectionCount: pl.CollectCount, PublishedAt: someStrPtr(pl.Publishtime),
 			SourceCode: pl.Source, KindCode: pl.Kind,
 		}
 		if pl.FlexibleCover != nil {
@@ -59,3 +59,7 @@ func strPtr(s string) *string {
 	}
 	return &s
 }
+
+// someStrPtr 对齐上游 Some(p.intro) / Some(cover_url(pic)) / Some(p.publishtime)：
+// 空串也保留为 Some("")，不折叠成 None。
+func someStrPtr(s string) *string { return &s }

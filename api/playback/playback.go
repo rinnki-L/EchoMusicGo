@@ -302,7 +302,6 @@ func resolveTracker(ctx context.Context, client Client, identity apiutil.Identit
 		"version":        "11430",
 		"open_time":      uintStr(auth.OpensAt),
 		"ptype":          "0",
-		"need_ogg":       "1",
 		"page_id":        "967177915",
 		"auth":           auth.Authorization,
 		"mtype":          "0",
@@ -317,6 +316,10 @@ func resolveTracker(ctx context.Context, client Client, identity apiutil.Identit
 		"pidversion":     "3001",
 		"cdnBackup":      "1",
 		"key":            apiutil.TrackerKey(hash, identity.MID, identity.UserID),
+	}
+	// song_url_auth.rs:163-165：omit_ogg 时才不发 need_ogg=1。
+	if !query.OmitOgg {
+		params["need_ogg"] = "1"
 	}
 	bytes, err := client.RequestEndpoint(ctx, identity, apiutil.Endpoint{
 		Origin: apiutil.OriginGateway,

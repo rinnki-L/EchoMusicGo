@@ -75,7 +75,7 @@ type LyricHit struct {
 	Excerpt  string           `json:"excerpt"`
 }
 
-// MvSummary 对齐 domain.rs:87-95。
+// MvSummary 对齐 domain.rs:87-96。
 type MvSummary struct {
 	ID            *uint64     `json:"id"`
 	Hash          string      `json:"hash"`
@@ -83,11 +83,39 @@ type MvSummary struct {
 	Artists       []ArtistRef `json:"artists"`
 	DurationMS    *uint64     `json:"duration_ms"`
 	ThumbnailFile string      `json:"thumbnail_file"`
+	CoverURL      string      `json:"cover_url"`
 }
 
-// SearchSong 对齐 domain.rs:97-107：Go 用匿名嵌入表达 #[serde(flatten)]，
+// Text / Range 对齐 domain/search.rs:1-14：搜索展示文本与 UTF-16 highlight 区间。
+// offset 以 UTF-16 code unit 计（与 QString/QML 一致），UI 不做额外匹配。
+type Text struct {
+	Text       string  `json:"text"`
+	Highlights []Range `json:"highlights"`
+}
+
+// Range 是 Text.Highlights 的一段 [start, start+length) UTF-16 区间。
+type Range struct {
+	Start  int `json:"start"`
+	Length int `json:"length"`
+}
+
+// SongPresentation 对齐 domain/search.rs:15-24：歌曲搜索独有的展示事实，
+// 与规范 SongSummary / 播放元数据分离。tag_details 用 json.RawMessage 侧载原样 JSON。
+type SongPresentation struct {
+	Title      Text            `json:"title"`
+	Suffix     Text            `json:"suffix"`
+	Auxiliary  Text            `json:"auxiliary"`
+	Artists    []Text          `json:"artists"`
+	Album      Text            `json:"album"`
+	TagContent string          `json:"tag_content"`
+	TagDetails json.RawMessage `json:"tag_details"`
+}
+
+// SearchSong 对齐 domain.rs:97-109：Go 用匿名嵌入表达 #[serde(flatten)]，
 // SongSummary 的键在解码/序列化时平铺在同一层。
 type SearchSong struct {
+	// SearchPresentation 对齐 domain.rs:101：song-search 独有展示事实。
+	SearchPresentation SongPresentation `json:"search_presentation"`
 	// AudioID 是 Audioid，与 MixSongID（album_audio_id）不同。
 	AudioID      *uint64          `json:"audio_id"`
 	SongSummary                   // #[serde(flatten)]

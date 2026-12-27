@@ -25,8 +25,8 @@ type wirePlaylist struct {
 	PlayCount          *uint64   `json:"play_count"`
 	CollectCount       *uint64   `json:"collectcount"`
 	Publishtime        string    `json:"publishtime"`
-	Source             *int64    `json:"source"`
-	Kind               *uint32   `json:"kind"`
+	Source             *int64    `json:"from"`
+	Kind               *uint32   `json:"type"`
 	FlexibleCover      *string   `json:"flexible_cover"`
 }
 
