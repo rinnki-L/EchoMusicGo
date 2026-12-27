@@ -147,6 +147,7 @@ probe/api/youth_audio_extend 73.5
 probe/api/youth_audio_cover 62.3
 probe/apierr 82.2
 probe/apiutil 75.2
+probe/audiooutput 68.7
 probe/cast 67.5
 probe/domain 68.5
 probe/domain/jsonutil 76.9
