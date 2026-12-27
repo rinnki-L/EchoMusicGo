@@ -61,13 +61,18 @@ const (
 	// 免费听分页歌曲流（上游 module/ai_recommend_song.rs，GET 语义的
 	// /concepts/v1/ai/recommend_song，数字 body 分页）。
 	OpAIRecommendSong Operation = "ai_recommend_song"
-	OpPersonalFm      Operation = "personal_fm"
-	OpHomeDiscover    Operation = "home_discover"
-	OpRankTop         Operation = "rank_top"
-	OpRankList        Operation = "rank_list"
-	OpRankAudio       Operation = "rank_audio"
-	OpAlbumDetail     Operation = "album_detail"
-	OpAlbumSongs      Operation = "album_songs"
+	// 概念推荐卡（上游 module/discovery_card_{single,recommend,tag}.rs +
+	// util/discovery_cards.rs；单卡 / 多卡批处理 / 标签预览）。
+	OpDiscoveryCardSingle    Operation = "discovery_card_single"
+	OpDiscoveryCardRecommend Operation = "discovery_card_recommend"
+	OpDiscoveryCardTag       Operation = "discovery_card_tag"
+	OpPersonalFm             Operation = "personal_fm"
+	OpHomeDiscover           Operation = "home_discover"
+	OpRankTop                Operation = "rank_top"
+	OpRankList               Operation = "rank_list"
+	OpRankAudio              Operation = "rank_audio"
+	OpAlbumDetail            Operation = "album_detail"
+	OpAlbumSongs             Operation = "album_songs"
 	// 专辑资料增强：album_audios（联合响应，时长/标签/曲风/评分/动态封面/曲目）
 	// 与 longaudio_album_detail（专辑内容分类，有声书识别用）。
 	OpAlbumAudios          Operation = "album_audios"

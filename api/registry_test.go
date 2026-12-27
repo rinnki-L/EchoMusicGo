@@ -107,6 +107,9 @@ import (
 	_ "probe/api/comment_image_upload"
 	_ "probe/api/comment_rank_newest"
 	_ "probe/api/comment_rank_topliked"
+	_ "probe/api/discovery_card_recommend"
+	_ "probe/api/discovery_card_single"
+	_ "probe/api/discovery_card_tag"
 	_ "probe/api/everyday_history"
 	_ "probe/api/everyday_more"
 	_ "probe/api/everyday_recommend"
@@ -244,6 +247,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpAlbumAudios, api.OpLongaudioAlbumDetail,
 		api.OpAIFreeScene, api.OpAIFreeSceneRecommend,
 		api.OpAIRecommendSong,
+		api.OpDiscoveryCardSingle, api.OpDiscoveryCardRecommend, api.OpDiscoveryCardTag,
 		api.OpSongExponent, api.OpSongExponentRank, api.OpSongExponentTrend, api.OpPlayPageRelated,
 		api.OpArtistInfo, api.OpArtistAuthor, api.OpArtistMemory, api.OpArtistMemoryListened,
 		api.OpArtistSongHotword, api.OpArtistSongHotwordSongs,
