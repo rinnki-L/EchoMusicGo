@@ -31,7 +31,8 @@
 >   `api/discovery_card_{single,recommend,tag}` + 共享 `api/discoverycards`，
 >   由免费听页与首页概念推荐卡消费，见 §3.1。
 > - 登录验证 5：`captcha_sent` / `login` / `login_cellphone` / `get_verify_info` / `user_verify`
->   （生产登录只走二维码链路；取址链在 `api/playback` 内部拼装，不依赖这两个独立包）
+>   （2026-12-08 清理时生产登录只走二维码链路；**2026-12-27 W5 已重新移植前四个**
+>   并接入密码/验证码登录；`user_verify` 仍不搬，验证提交走 `verify_user_info`）
 > - 云盘 2：`user_cloud_match` / `user_cloud_upload`（2026-12-08 清理时均无生产调用；
 >   其中 `user_cloud_upload` 已于 t6b 重新实现并接线，见 §4.2；`user_cloud_match` 仍不搬）
 > - 偏好 2：`user_preference` / `user_preference_update`
@@ -59,9 +60,9 @@
 | 3 | `LoginQrKey` | `api/login_qr_key` ✅ | `login_qr_key` | 二维码 key（主登录方式） |
 | 4 | `LoginQrCheck` | `api/login_qr_check` ✅ | `login_qr_check` | 二维码轮询 |
 | 5 | `LoginToken` | `api/login_token` ✅ | `login_token` | token 登录 |
-| 6 | `LoginCellphone` | ~~`api/login_cellphone` ✅~~ 不搬 | `login_cellphone` | 验证码登录（2026-12-08 删：生产只走二维码） |
-| 7 | `CaptchaSent` | ~~`api/captcha_sent` ✅~~ 不搬 | `captcha_sent` | 发送验证码（2026-12-08 删） |
-| 8 | `Login` | ~~`api/login` ✅~~ 不搬 | `login` | 密码登录（2026-12-08 删） |
+| 6 | `LoginCellphone` | `api/login_cellphone` ✅ | `login_cellphone` | 验证码登录（2026-12-27 W5 重新移植并接线：手机验证码 + 多账号候选） |
+| 7 | `CaptchaSent` | `api/captcha_sent` ✅ | `captcha_sent` | 发送验证码（W5 重新移植） |
+| 8 | `Login` | `api/login` ✅ | `login` | 密码登录（W5 重新移植） |
 | 9 | `UserDetail` | `api/user_detail` ✅ | `user_detail` | 用户信息 |
 | 10 | `UserInfo` | `api/user_info` ✅ | `user_info` | 用户详情 |
 | 11 | `UserVipDetail` | `api/user_vip_detail` ✅ | `user_vip_detail` | 会员态（决定音质） |
@@ -70,11 +71,12 @@
 | 14 | `PlaylistDetail` | `api/playlist_detail` ✅ | `playlist_detail` | 歌单详情 |
 | 15 | `PlaylistTrackAllNew` | `api/playlist_track_all_new` ✅ | `playlist_track_all_new` | 歌单歌曲（新） |
 | 16 | `PlaylistTrackAll` | `api/playlist_track_all` ✅ | `playlist_track_all` | 歌单歌曲（旧） |
-| 17 | `GetVerifyInfo` | ~~`api/get_verify_info` ✅~~ 不搬 | `get_verify_info` | 验证配置（2026-12-08 删：取址链在 api/playback 内部，不依赖独立包） |
+| 17 | `GetVerifyInfo` | `api/get_verify_info` ✅ | `get_verify_info` | 验证配置（W5 重新移植；SSA 挑战 UI 尚未接全） |
 | 18 | `UserVerify` | ~~`api/user_verify` ✅~~ 不搬 | `user_verify` | 用户播放授权（2026-12-08 删，同上） |
 
-> 取址链在 `api/playback` 内部自行拼装请求，不 import 这两个独立端点包；
-> `go list -deps .` 证实它们从未进入生产闭包，故 2026-12-08 一并删除。
+> 取址链在 `api/playback` 内部自行拼装请求，不 import `user_verify` / `get_verify_info`；
+> `get_verify_info` 现由 `services.LoginMethodsService.VerificationInfo` 消费（W5），
+> `user_verify` 仍不搬。
 
 ---
 
