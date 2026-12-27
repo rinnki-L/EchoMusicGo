@@ -471,7 +471,7 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 
 - 自动化已覆盖（非真机）：`api/song_barrage` / `api/video_barrage`（hash/分页校验、参数逐项、错误分支、注册）、`api/song_barrage_send`（解析池→单次 commentsv3/add、name 回退、空池业务错）、`api/video_barrage_send`（comments/addcomment 参数与无 key 证明）、`services/barrage_test.go`（1/100 分页、Mine、空文本过滤、发送编排）、`store/preferences_barrage_test.go`（默认关闭/往返/越界）、`ui/barrage_test.go`（默认关、面板开关保存、加载与起飞、关闭清空、发送成功/失败/校验）。以上只证明协议装配、状态机与软件渲染，不等于真网弹幕池/发送审核与真机观感。
 
-### 10.23 W5 上传真传输（fix/w5-upload）
+### 10.23 W5 BSS 上传：云盘/评论配图/头像（fix/w5-upload）
 
 云盘五阶段 BSS 上传、评论配图上传、头像上传（API/service）与账号头像更新。协议逐字对齐上游 `user_cloud_upload.rs` / `comment_image_upload.rs` / `user_avatar_upload.rs` / `user_update_avatar.rs`；单测只用 fake transport，**真机/真网全部待验**。
 
