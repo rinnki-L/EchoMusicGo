@@ -61,18 +61,22 @@ const (
 	OpRankAudio       Operation = "rank_audio"
 	OpAlbumDetail     Operation = "album_detail"
 	OpAlbumSongs      Operation = "album_songs"
-	OpArtistDetail    Operation = "artist_detail"
-	OpArtistSongs     Operation = "artist_songs" // 上游 operation=artist_songs，module=artist_audios_new.rs
-	OpArtistAlbums    Operation = "artist_albums"
-	OpArtistLists     Operation = "artist_lists"
-	OpCommentCount    Operation = "comment_count"
-	OpFavoriteCount   Operation = "favorite_count"
-	OpSearchHot       Operation = "search_hot"
-	OpSearchDefault   Operation = "search_default"
-	OpSearchSuggest   Operation = "search_suggest"
-	OpSearchLyric     Operation = "search_lyric"
-	OpKrmAudio        Operation = "krm_audio"
-	OpSongRanking     Operation = "song_ranking"
+	// 专辑资料增强：album_audios（联合响应，时长/标签/曲风/评分/动态封面/曲目）
+	// 与 longaudio_album_detail（专辑内容分类，有声书识别用）。
+	OpAlbumAudios          Operation = "album_audios"
+	OpLongaudioAlbumDetail Operation = "longaudio_album_detail"
+	OpArtistDetail         Operation = "artist_detail"
+	OpArtistSongs          Operation = "artist_songs" // 上游 operation=artist_songs，module=artist_audios_new.rs
+	OpArtistAlbums         Operation = "artist_albums"
+	OpArtistLists          Operation = "artist_lists"
+	OpCommentCount         Operation = "comment_count"
+	OpFavoriteCount        Operation = "favorite_count"
+	OpSearchHot            Operation = "search_hot"
+	OpSearchDefault        Operation = "search_default"
+	OpSearchSuggest        Operation = "search_suggest"
+	OpSearchLyric          Operation = "search_lyric"
+	OpKrmAudio             Operation = "krm_audio"
+	OpSongRanking          Operation = "song_ranking"
 
 	// S0 先行：设备注册（原 P2，但他是所有真机请求的前置，提到 L0 之后）。
 	OpRegisterDev Operation = "register_dev"

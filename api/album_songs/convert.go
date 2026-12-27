@@ -1,6 +1,8 @@
 package album_songs
 
 import (
+	"encoding/json"
+
 	"probe/api/catalog"
 	"probe/api/songfacts"
 	"probe/apierr"
@@ -18,12 +20,23 @@ func Convert(raw []byte, page, pageSize uint32) (*AlbumTracks, error) {
 	if failure := apierr.Success(w.Status, w.ErrorCode); failure != nil {
 		return nil, failure
 	}
+	return FromSongs(w.Data, w.Extra.DiscCount, page, pageSize)
+}
+
+// FromSongs 是 album_songs.rs:227-334 from_songs 的导出实现，供 album_audios 的
+// 联合响应复用（data 为含 total/songs|song_list 的对象；discCount 已由调用方
+// 从 audio extra.disc_cnt 摘出）。
+func FromSongs(data json.RawMessage, discCount *uint32, page, pageSize uint32) (*AlbumTracks, error) {
 	var d wireData
-	if err := jsonutil.Decode(w.Data, &d); err != nil {
+	if err := jsonutil.Decode(data, &d); err != nil {
 		return nil, apierr.Decode()
 	}
-	items := make([]AlbumTrack, 0, len(d.Songs))
-	for _, item := range d.Songs {
+	songs := d.Songs
+	if len(songs) == 0 {
+		songs = d.SongList
+	}
+	items := make([]AlbumTrack, 0, len(songs))
+	for _, item := range songs {
 		rights, oggResources, _ := catalog.ApplyTrans(item.TransParam)
 		payType := item.Deprecated.PayType
 		privileges := item.Copyright
@@ -99,7 +112,7 @@ func Convert(raw []byte, page, pageSize uint32) (*AlbumTracks, error) {
 			Total:    d.Total,
 			Items:    items,
 		},
-		DiscCount: w.Extra.DiscCount,
+		DiscCount: discCount,
 	}, nil
 }
 

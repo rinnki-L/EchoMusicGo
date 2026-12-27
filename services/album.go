@@ -15,8 +15,10 @@ import (
 	"context"
 	"fmt"
 
+	"probe/api/album_audios"
 	"probe/api/album_detail"
 	"probe/api/album_songs"
+	"probe/api/longaudio_album_detail"
 	"probe/apierr"
 	"probe/domain"
 	"probe/store"
@@ -100,6 +102,35 @@ func (s *AlbumService) Songs(ctx context.Context, albumID uint64, page, pageSize
 		Total:    tracks.Page.Total,
 		Items:    items,
 	}, nil
+}
+
+// Audios 拉取专辑联合详情（album_audios）：增强元数据（时长/标签/曲风/评分/动态
+// 封面）+ 一页曲目 + 碟数。分页越界归一化后照常请求。供 UI 做专辑详情增强。
+func (s *AlbumService) Audios(ctx context.Context, albumID uint64, page, pageSize uint32) (*album_audios.AlbumAudios, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	if albumID == 0 {
+		return nil, apierr.New(apierr.KindInput, "专辑 ID 无效")
+	}
+	page, pageSize = normalizePage(page, pageSize, albumSongPageSize, albumSongMaxPageSize)
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	return album_audios.Execute(ctx, s.client, id, album_audios.Query{ID: albumID, Page: page, PageSize: pageSize})
+}
+
+// Categories 批量解析专辑内容分类（longaudio_album_detail），用于有声书识别。
+func (s *AlbumService) Categories(ctx context.Context, albumIDs []uint64) (map[string]uint32, error) {
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	id, err := Identity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	return longaudio_album_detail.Execute(ctx, s.client, id, longaudio_album_detail.Query{IDs: albumIDs})
 }
 
 // normalizePage 归一化分页参数：页码至少 1，PageSize 取默认值并夹到上限。

@@ -14,10 +14,12 @@ type wireExtra struct {
 	DiscCount *uint32 `json:"disc_cnt"`
 }
 
-// wireData 对齐 album_songs.rs:28-34。
+// wireData 对齐 album_songs.rs:28-34。song_list 是上游 serde alias，album_audios
+// 的联合响应用的是 song_list；两者都接受，convert 里合并。
 type wireData struct {
-	Total *uint64    `json:"total"`
-	Songs []wireSong `json:"songs"`
+	Total    *uint64    `json:"total"`
+	Songs    []wireSong `json:"songs"`
+	SongList []wireSong `json:"song_list"`
 }
 
 // wireSong 对齐 album_songs.rs:40-58。

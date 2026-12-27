@@ -740,17 +740,27 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			return appui.AvatarUpdate{AvatarURL: res.AvatarURL, ReviewPending: res.ReviewPending}, nil
 		},
 		// 专辑详情：元数据 + 分页曲目（pageSize 传 0 由服务层取上游默认值）。
+		// 详情走 album_audios 联合响应，拿时长/标签/曲风/评分等增强字段。
 		AlbumDetail: func(ctx context.Context, albumID uint64) (*appui.AlbumInfo, error) {
-			detail, err := album.Detail(ctx, albumID)
-			if err != nil || detail == nil {
+			audios, err := album.Audios(ctx, albumID, 1, 1)
+			if err != nil {
 				return nil, err
 			}
+			if audios == nil || audios.Detail == nil {
+				return nil, nil
+			}
+			detail := audios.Detail
 			info := &appui.AlbumInfo{
 				Title:       detail.Title,
 				Artists:     detail.Artists,
 				CoverURL:    detail.CoverURL,
 				PublishedAt: detail.PublishedAt,
 				Publisher:   detail.Publisher,
+				Description: detail.Description,
+				Category:    detail.Category,
+				DurationMS:  detail.DurationMS,
+				Tags:        detail.Tags,
+				RatingCount: detail.RatingCount,
 			}
 			if detail.ID != nil {
 				info.ID = *detail.ID

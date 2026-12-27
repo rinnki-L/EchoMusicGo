@@ -4,9 +4,11 @@
 probe 0.0
 probe/api 74.0
 probe/api/ai_recommend_song 69.3
+probe/api/album_audios 81.7
 probe/api/album_detail 71.3
 probe/api/album_dycover 80.4
 probe/api/album_songs 81.3
+probe/api/longaudio_album_detail 73.3
 probe/api/apivalidate 98.0
 probe/api/artist_albums 80.4
 probe/api/artist_detail 71.0

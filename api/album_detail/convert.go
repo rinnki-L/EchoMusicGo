@@ -1,6 +1,7 @@
 package album_detail
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -21,8 +22,14 @@ func Convert(raw []byte) (*AlbumDetail, error) {
 	if len(w.Data) == 0 || strings.TrimSpace(string(w.Data[0])) == "{}" {
 		return nil, nil
 	}
+	return FromAlbum(w.Data[0])
+}
+
+// FromAlbum 是 album_detail.rs:74-118 from_album 的导出实现，供 album_audios 的
+// 联合响应复用（raw 为单条 album_info 对象）。
+func FromAlbum(raw json.RawMessage) (*AlbumDetail, error) {
 	var a wireAlbum
-	if err := jsonutil.Decode(w.Data[0], &a); err != nil {
+	if err := jsonutil.Decode(raw, &a); err != nil {
 		return nil, apierr.Decode()
 	}
 	id, _ := strconv.ParseUint(a.AlbumID, 10, 64)
