@@ -107,6 +107,61 @@ func (s *LyricsService) Fetch(ctx context.Context, song domain.SearchSong) (*Lyr
 	return DecodeLyrics(doc.Format, doc.Encoding, doc.Content)
 }
 
+// LyricFetchStatus 是取单个候选歌词的显式结果。供「选择歌词」流程区分三种
+// 失败：候选缺失、下载失败、解码失败；不再用「空文档」把三者混为一谈。
+type LyricFetchStatus int
+
+const (
+	// LyricFetchOK 下载并解码成功（或文档为空但流程成功）。
+	LyricFetchOK LyricFetchStatus = iota
+	// LyricFetchNoCandidate 候选缺失（SourceID/AccessKey 为空或越界）。
+	LyricFetchNoCandidate
+	// LyricFetchDownloadFailed 下载端点失败（transport/http/business 等）。
+	LyricFetchDownloadFailed
+	// LyricFetchDecodeFailed 下载成功但 KRC/LRC/文本解码失败。
+	LyricFetchDecodeFailed
+)
+
+// FetchCandidate 下载并解码指定候选，不动 lyric 协议（仍走 api/lyric 的
+// 单次下载）。候选 SourceID/AccessKey 为空时返回 LyricFetchNoCandidate；
+// 下载失败返回 LyricFetchDownloadFailed 并带原始错误；解码失败返回
+// LyricFetchDecodeFailed 并带解码错误；成功返回 LyricFetchOK。
+func (s *LyricsService) FetchCandidate(ctx context.Context, song domain.SearchSong, cand search_lyric.Candidate) (*Lyrics, LyricFetchStatus, error) {
+	if s == nil || s.client == nil {
+		return nil, LyricFetchDownloadFailed, fmt.Errorf("services: 缺少传输客户端")
+	}
+	if cand.SourceID == "" || cand.AccessKey == "" {
+		return nil, LyricFetchNoCandidate, nil
+	}
+	id, err := identityFromStore(s.st)
+	if err != nil {
+		return nil, LyricFetchDownloadFailed, err
+	}
+	doc, err := lyric.Execute(ctx, s.client, id, lyric.Query{
+		ID: cand.SourceID, AccessKey: cand.AccessKey,
+	})
+	if err != nil {
+		return nil, LyricFetchDownloadFailed, err
+	}
+	if doc == nil {
+		return &Lyrics{}, LyricFetchOK, nil
+	}
+	out, err := DecodeLyrics(doc.Format, doc.Encoding, doc.Content)
+	if err != nil {
+		return nil, LyricFetchDecodeFailed, err
+	}
+	return out, LyricFetchOK, nil
+}
+
+// SelectCandidate 按 index 从候选列表选一个并下载解码；越界视为空候选。
+// 供「选择歌词」弹层把用户选中项落到下载动作。
+func (s *LyricsService) SelectCandidate(ctx context.Context, song domain.SearchSong, candidates []search_lyric.Candidate, index int) (*Lyrics, LyricFetchStatus, error) {
+	if index < 0 || index >= len(candidates) {
+		return nil, LyricFetchNoCandidate, nil
+	}
+	return s.FetchCandidate(ctx, song, candidates[index])
+}
+
 // Candidates 返回曲目的全部歌词候选（search_lyric 的 man=yes 全候选模式），
 // 供「选择歌词」弹层展示与切换。每个候选含 SourceID/AccessKey、标题、歌手、
 // 昵称、时长、来源标签、语言与是否逐字（WordTimed）/可滚动（Scrollable），

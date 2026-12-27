@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"probe/api/search_lyric"
 	"probe/apierr"
 	"probe/apiutil"
 	"probe/domain"
@@ -351,6 +352,73 @@ func (emptyLyricClient) RequestEndpoint(_ context.Context, _ apiutil.Identity, e
 		return []byte(`{"status":404,"candidates":[]}`), nil
 	}
 	return nil, errors.New("unexpected path")
+}
+
+// downloadFailClient 让 search 返回一个候选、download 直接报错。
+type downloadFailClient struct{}
+
+func (downloadFailClient) RequestEndpoint(_ context.Context, _ apiutil.Identity, ep apiutil.Endpoint) ([]byte, error) {
+	if strings.HasSuffix(ep.Path, "/v1/search") {
+		return []byte(`{"status":200,"candidates":[{"id":"137","accesskey":"ak","song":"歌"}]}`), nil
+	}
+	return nil, errors.New("download boom")
+}
+
+// decodeFailClient 让 download 返回非法 base64，触发解码失败。
+type decodeFailClient struct{}
+
+func (decodeFailClient) RequestEndpoint(_ context.Context, _ apiutil.Identity, ep apiutil.Endpoint) ([]byte, error) {
+	if strings.HasSuffix(ep.Path, "/v1/search") {
+		return []byte(`{"status":200,"candidates":[{"id":"137","accesskey":"ak","song":"歌"}]}`), nil
+	}
+	return []byte(`{"status":200,"error_code":0,"contenttype":0,"content":"!!!not-base64"}`), nil
+}
+
+// FetchCandidate 显式区分成功/空候选/下载失败/解码失败，SelectCandidate 越界
+// 视为空候选。
+func TestFetchCandidateStatuses(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureDevice(st); err != nil {
+		t.Fatal(err)
+	}
+	song := domainSong("1", "h", 1000)
+	cand := search_lyric.Candidate{SourceID: "137", AccessKey: "ak"}
+
+	// 成功。
+	okSvc := NewLyrics(st, fakeLyricClient{krc: buildKRC(t, "[0,500]<0,100,0>hello")})
+	doc, status, err := okSvc.FetchCandidate(context.Background(), song, cand)
+	if err != nil || status != LyricFetchOK || doc == nil || len(doc.Lines) != 1 {
+		t.Fatalf("成功取候选：doc=%+v status=%v err=%v", doc, status, err)
+	}
+
+	// 空候选。
+	if doc, status, err = okSvc.FetchCandidate(context.Background(), song, search_lyric.Candidate{}); err != nil || status != LyricFetchNoCandidate || doc != nil {
+		t.Fatalf("空候选：doc=%+v status=%v err=%v", doc, status, err)
+	}
+
+	// 下载失败。
+	failSvc := NewLyrics(st, downloadFailClient{})
+	if _, status, err = failSvc.FetchCandidate(context.Background(), song, cand); err == nil || status != LyricFetchDownloadFailed {
+		t.Fatalf("下载失败：status=%v err=%v", status, err)
+	}
+
+	// 解码失败。
+	decSvc := NewLyrics(st, decodeFailClient{})
+	if _, status, err = decSvc.FetchCandidate(context.Background(), song, cand); err == nil || status != LyricFetchDecodeFailed {
+		t.Fatalf("解码失败：status=%v err=%v", status, err)
+	}
+
+	// SelectCandidate 越界 → 空候选。
+	if _, status, err = okSvc.SelectCandidate(context.Background(), song, []search_lyric.Candidate{cand}, 9); err != nil || status != LyricFetchNoCandidate {
+		t.Fatalf("越界选择：status=%v err=%v", status, err)
+	}
+	// SelectCandidate 命中 → 成功。
+	if _, status, err = okSvc.SelectCandidate(context.Background(), song, []search_lyric.Candidate{cand}, 0); err != nil || status != LyricFetchOK {
+		t.Fatalf("命中选择：status=%v err=%v", status, err)
+	}
 }
 
 func TestLyricsServiceFetch(t *testing.T) {
