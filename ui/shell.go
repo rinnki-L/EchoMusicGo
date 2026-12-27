@@ -303,6 +303,14 @@ type ShellDeps struct {
 	// CloudHistory 拉一页云端播放历史（services.CloudHistoryService.Page 适配），
 	// cursor 为空表示首页。nil 时最近播放页的「云端」页签显示未接入。
 	CloudHistory func(ctx context.Context, cursor string) (*CloudHistoryPage, error)
+	// 听歌识曲（services.AudioMatchService 适配）。三者任一为 nil 时该入口不可用：
+	// AudioMatchCaptureAvailable 报告当前环境能否做系统音频采集；
+	// AudioMatchListen 采集一段音频并识别；AudioMatchRecognizeFile 识别音频文件；
+	// PickAudioFile 打开系统文件选择框挑音频（取消返回空串）。
+	AudioMatchCaptureAvailable func() bool
+	AudioMatchListen           func(ctx context.Context) (*AudioMatchResult, error)
+	AudioMatchRecognizeFile    func(ctx context.Context, path string) (*AudioMatchResult, error)
+	PickAudioFile              func() (string, error)
 	// 专辑详情（services.AlbumService 适配）。Songs 返回分页结果，
 	// pageSize 传 0 由服务层归一化成与上游一致的默认值。
 	AlbumDetail func(ctx context.Context, albumID uint64) (*AlbumInfo, error)
@@ -623,6 +631,8 @@ const (
 	// pageListenRank 是「听歌排行 / 云历史」页（t6b item1：youth_listen_rank +
 	// youth_playhistory_get）。
 	pageListenRank
+	// pageAudioMatch 是「听歌识曲」页（P3：audio_match，原始 PCM 指纹上传）。
+	pageAudioMatch
 )
 
 // Shell 是 S3 三段式界面的全部状态。字段只在 UI 线程改；队列自身线程安全。
@@ -714,6 +724,9 @@ type Shell struct {
 
 	// t6b：传输线 UI 状态（听歌排行/云历史、听歌偏好、多账号、备份、云盘上传）。
 	shellTransport
+
+	// t7：听歌识曲页状态（定义见 audiomatch.go）。
+	shellAudioMatch
 }
 
 // NewShell 构造外壳。所有外部能力由 deps 注入；nil 依赖显示「未接入」。

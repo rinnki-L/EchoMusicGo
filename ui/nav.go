@@ -121,5 +121,11 @@ func (s *Shell) refreshPage() {
 		}
 	case pageListenRank:
 		s.loadListenRank()
+	case pageAudioMatch:
+		// 识别是一次性动作：刷新即复位回 idle，等待用户重新触发。
+		s.amGen++
+		s.amMatches = nil
+		s.amState = stateIdle
+		s.amErr = ""
 	}
 }

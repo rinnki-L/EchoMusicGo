@@ -143,6 +143,8 @@ func newAppServices() (*appServices, func()) {
 	s.preference = services.NewPreference(st, client)
 	s.backup = services.NewBackup(st)
 	s.cloudUpload = services.NewCloudUpload(st, client)
+	// t7 听歌识曲（audio_match + 系统音频采集 / 音频文件识别）。
+	s.audioMatch = services.NewAudioMatch(st, client)
 	// 方向 B：账号安全与资料管理（设备列表/踢线/资料编辑/头像）。
 	s.accountSecurity = services.NewAccountSecurity(st, client)
 	s.queue = s.playback.Queue()

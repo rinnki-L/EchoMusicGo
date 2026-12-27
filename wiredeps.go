@@ -94,6 +94,8 @@ type appServices struct {
 	preference   *services.PreferenceService
 	backup       *services.BackupService
 	cloudUpload  *services.CloudUploadService
+	// t7 听歌识曲
+	audioMatch *services.AudioMatchService
 }
 
 // shellHandlers 是 ShellDeps 里跨窗口/进程的回调，由 main() 的窗口装配提供。
@@ -113,6 +115,23 @@ type shellHandlers struct {
 	setDesktopLyricHotspot   func(int, int, int, int)
 	clearDesktopLyricHotspot func()
 	closeChoice              func(bool)
+}
+
+// mapAudioMatchResult 把 services.AudioMatchResult 映射成 UI DTO。
+func mapAudioMatchResult(res *services.AudioMatchResult) *appui.AudioMatchResult {
+	if res == nil {
+		return nil
+	}
+	out := &appui.AudioMatchResult{Matches: make([]appui.AudioMatchMatch, 0, len(res.Matches))}
+	for _, m := range res.Matches {
+		out.Matches = append(out.Matches, appui.AudioMatchMatch{
+			Song:       m.Song,
+			Distance:   m.Distance,
+			Confidence: m.Confidence,
+			TimeOffset: m.TimeOffset,
+		})
+	}
+	return out
 }
 
 func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
@@ -135,6 +154,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	commentWrite, favorite := s.commentWrite, s.favorite
 	album, artist, lyrics, cloud := s.album, s.artist, s.lyrics, s.cloud
 	youthHistory, preference, backup, cloudUpload := s.youthHistory, s.preference, s.backup, s.cloudUpload
+	audioMatch := s.audioMatch
 	auth, loginMethods, accountSecurity := s.auth, s.loginMethods, s.accountSecurity
 	toggleMini, toggleDesktopLyrics := h.toggleMini, h.toggleDesktopLyrics
 	showMain, quit := h.showMain, h.quit
@@ -705,6 +725,51 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				})
 			}
 			return &appui.CloudHistoryPage{Items: items, Cursor: page.Cursor, HasMore: page.HasMore}, nil
+		},
+		// 听歌识曲（audio_match）：系统音频采集不可用时，界面自动退化为文件识别。
+		AudioMatchCaptureAvailable: func() bool {
+			if audioMatch == nil {
+				return false
+			}
+			return audioMatch.CaptureAvailable()
+		},
+		AudioMatchListen: func(ctx context.Context) (*appui.AudioMatchResult, error) {
+			if audioMatch == nil {
+				return nil, nil
+			}
+			res, err := audioMatch.Listen(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return mapAudioMatchResult(res), nil
+		},
+		AudioMatchRecognizeFile: func(ctx context.Context, path string) (*appui.AudioMatchResult, error) {
+			if audioMatch == nil {
+				return nil, nil
+			}
+			res, err := audioMatch.RecognizeFile(ctx, path)
+			if err != nil {
+				return nil, err
+			}
+			return mapAudioMatchResult(res), nil
+		},
+		PickAudioFile: func() (string, error) {
+			// 原生文件选择框；只在后台 goroutine 调用（Dialog.Open 会 postMain）。
+			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+				Title:       "选择用于识别的音频文件",
+				ButtonLabel: "选择",
+				Filters: []mygo.FileFilter{{
+					Name:       "音频",
+					Extensions: []string{"mp3", "flac", "wav", "m4a", "aac", "ogg", "ape"},
+				}},
+			})
+			if err != nil {
+				return "", err
+			}
+			if len(paths) == 0 {
+				return "", nil // 用户取消
+			}
+			return paths[0], nil
 		},
 		// 歌手分类目录（侧栏「歌手分类」页）。
 		ArtistDirectory: func(ctx context.Context, sex, category, musician uint32) (*appui.ArtistDirectoryPage, error) {
