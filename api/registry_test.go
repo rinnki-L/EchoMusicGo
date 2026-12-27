@@ -98,6 +98,8 @@ import (
 	// L1-P1（逐批登记）
 	_ "probe/api/ai_free_scene"
 	_ "probe/api/ai_free_scene_recommend"
+	// 免费听分页歌曲流 + 概念推荐卡（W3）。
+	_ "probe/api/ai_recommend_song"
 	_ "probe/api/album_audios"
 	_ "probe/api/album_detail"
 	_ "probe/api/artist_detail"
@@ -105,6 +107,9 @@ import (
 	_ "probe/api/comment_image_upload"
 	_ "probe/api/comment_rank_newest"
 	_ "probe/api/comment_rank_topliked"
+	_ "probe/api/discovery_card_recommend"
+	_ "probe/api/discovery_card_single"
+	_ "probe/api/discovery_card_tag"
 	_ "probe/api/everyday_history"
 	_ "probe/api/everyday_more"
 	_ "probe/api/everyday_recommend"
@@ -241,6 +246,8 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpSearchDefault, api.OpAlbumDetail, api.OpArtistDetail,
 		api.OpAlbumAudios, api.OpLongaudioAlbumDetail,
 		api.OpAIFreeScene, api.OpAIFreeSceneRecommend,
+		api.OpAIRecommendSong,
+		api.OpDiscoveryCardSingle, api.OpDiscoveryCardRecommend, api.OpDiscoveryCardTag,
 		api.OpSongExponent, api.OpSongExponentRank, api.OpSongExponentTrend, api.OpPlayPageRelated,
 		api.OpArtistInfo, api.OpArtistAuthor, api.OpArtistMemory, api.OpArtistMemoryListened,
 		api.OpArtistSongHotword, api.OpArtistSongHotwordSongs,

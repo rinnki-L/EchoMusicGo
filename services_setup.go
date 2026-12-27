@@ -199,6 +199,7 @@ func newAppServices() (*appServices, func()) {
 	// t6a 资料与推荐：歌曲足迹 / 概念场景 / 收藏智能分类 / 有声书。
 	s.songFootprint = services.NewSongFootprint(st, client)
 	s.freeListen = services.NewFreeListen(st, client)
+	s.discoveryCard = services.NewDiscoveryCard(st, client)
 	s.favoriteClassify = services.NewFavoriteClassify(st, client)
 	s.audiobook = services.NewAudiobook(st, client)
 	// t7 MV：MV 详情/取址/权限/收藏。

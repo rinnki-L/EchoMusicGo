@@ -208,6 +208,8 @@ func (s *Shell) switchPage(p page) {
 		s.ensureListenTogether()
 	case pagePurchased:
 		s.ensurePurchased()
+	case pageFreeListen:
+		s.ensureFreeListen()
 	}
 }
 
@@ -487,6 +489,8 @@ func (s *Shell) pageContent(c *ui.Context, p page) {
 		s.audioMatchPage(c)
 	case pagePurchased:
 		s.purchasedPage(c)
+	case pageFreeListen:
+		s.freeListenPage(c)
 	}
 }
 

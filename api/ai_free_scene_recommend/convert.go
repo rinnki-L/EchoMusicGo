@@ -3,6 +3,7 @@ package ai_free_scene_recommend
 import (
 	"encoding/json"
 
+	"probe/api/ai_recommend_song"
 	"probe/api/aifree"
 	"probe/apierr"
 	"probe/domain/jsonutil"
@@ -25,7 +26,7 @@ func Convert(raw []byte) (*Songs, error) {
 	}
 	out := &Songs{Songs: make([]SceneSong, 0, len(d.List)), IsEnd: d.IsEnd, CurMark: d.CurMark}
 	for _, rawSong := range d.List {
-		song, err := ConvertSong(rawSong)
+		song, err := ai_recommend_song.ConvertSong(rawSong)
 		if err != nil {
 			return nil, err
 		}

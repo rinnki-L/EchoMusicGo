@@ -29,6 +29,7 @@ func (s *Shell) sidebarTopItems(c *ui.Context, t *ui.Theme) {
 		{pageDaily, "每日推荐"},
 		{pagePersonalFM, "私人 FM"},
 		{pageCharts, "排行榜"},
+		{pageFreeListen, "免费听"},
 		{pageListenRank, "听歌排行"},
 		{pagePlugins, "插件"},
 		{pageListenTogether, "一起听"},

@@ -1,4 +1,4 @@
-package ai_free_scene_recommend
+package ai_recommend_song
 
 import (
 	"encoding/json"
@@ -9,14 +9,26 @@ import (
 	"probe/domain"
 )
 
-// ConvertSong 对齐 module/ai_recommend_song.rs:215-500 Song::convert_song 的语义：
-// 10 档音质资源、artists 头像、id 优先级（mixsongid→album_audio_id→hash）、
-// 语言回退、推荐语/策展人/封面，provider_extension 保留原始 song。
+// ConvertSong 对齐 module/ai_recommend_song.rs:583-594 convert_song：解析原始行
+// 并走歌名回退的转换入口（供 discovery_cards / ai_free_scene_recommend 复用）。
 func ConvertSong(raw json.RawMessage) (*domain.DiscoverySong, error) {
 	root, err := aifree.Parse(raw)
 	if err != nil {
 		return nil, apierr.Decode()
 	}
+	return ConvertSongValue(root)
+}
+
+// ConvertSongValue 与 ConvertSong 同义，但接受已解析的 IR 值（jsonutil.Parse 产物），
+// 避免调用方重复反序列化。语义对齐 convert_song（应用歌名回退）。
+func ConvertSongValue(root any) (*domain.DiscoverySong, error) {
+	return convertSongCore(root, true)
+}
+
+// convertSongCore 对齐 module/ai_recommend_song.rs:215-552 Song::convert。
+// fallbackTitle=true 时对齐 convert_song：songname 为空回退 ori_audio_name + (suffix)。
+// 免费听列表自身的 convert 用 fallbackTitle=false（Song::convert 不做回退）。
+func convertSongCore(root any, fallbackTitle bool) (*domain.DiscoverySong, error) {
 	m := aifree.Obj(root)
 	album := aifree.Obj(m["album_info"])
 	audio := aifree.Obj(m["audio_info"])
@@ -25,7 +37,7 @@ func ConvertSong(raw json.RawMessage) (*domain.DiscoverySong, error) {
 	songName := aifree.Text(m["songname"])
 	oriAudioName := aifree.Text(m["ori_audio_name"])
 	suffix := aifree.Text(m["suffix_audio_name"])
-	if songName == "" {
+	if fallbackTitle && songName == "" {
 		songName = oriAudioName
 		if suffix != "" {
 			songName = songName + " (" + suffix + ")"

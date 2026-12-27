@@ -25,6 +25,9 @@
 >   / `comment_floor_send` / `comment_music_del`（生产写走 `api/commentwrite`）
 > - 概念卡片 3 + `ai_recommend_song`：`discovery_card_recommend` / `discovery_card_single`
 >   / `discovery_card_tag` / `ai_recommend_song`（仅被 `discoverycards` 与 livecheck 引用）
+>   —— **2026-12-27（W3）已重新移植并接线**：`api/ai_recommend_song` +
+>   `api/discovery_card_{single,recommend,tag}` + 共享 `api/discoverycards`，
+>   由免费听页与首页概念推荐卡消费，见 §3.1。
 > - 登录验证 5：`captcha_sent` / `login` / `login_cellphone` / `get_verify_info` / `user_verify`
 >   （生产登录只走二维码链路；取址链在 `api/playback` 内部拼装，不依赖这两个独立包）
 > - 云盘 2：`user_cloud_match` / `user_cloud_upload`（2026-12-08 清理时均无生产调用；
@@ -79,10 +82,12 @@
 > 2026-12-08 已删除本组 17 个未进生产闭包的端点（见 §3 各组「不搬」与文首清理说明）。
 > 注：`ArtistSongs` 的 Go 目录是 `api/artist_songs`，上游 module 文件名为 `artist_audios_new.rs`（见 §6 ⚠）。
 
-### 3.1 发现与推荐（保留 11；概念卡片 3 + AiRecommendSong 不搬 2026-12-08）
+### 3.1 发现与推荐（保留 15；概念卡片 3 + AiRecommendSong 于 2026-12-27 W3 重新移植并接线）
 `TopSong`✅ `TopAlbum`✅ `TopPlaylist`✅ `TopIp`✅ `EverydayRecommend`✅ `EverydayStyleRecommend`✅
 `PersonalFm`✅ `HomeDiscover`✅ `RankTop`✅ `RankList`✅ `RankAudio`✅
-~~`DiscoveryCardRecommend`~~ ❌ ~~`DiscoveryCardSingle`~~ ❌ ~~`DiscoveryCardTag`~~ ❌ ~~`AiRecommendSong`~~ ❌（不搬）
+`DiscoveryCardRecommend`✅ `DiscoveryCardSingle`✅ `DiscoveryCardTag`✅ `AiRecommendSong`✅
+（W3：`api/ai_recommend_song` 免费听分页 + `api/discovery_card_{single,recommend,tag}` 概念卡，
+共享 `api/discoverycards`；消费方：免费听页、首页概念推荐卡）
 
 ### 3.2 专辑与歌手（保留 6；AlbumDycover / ImagesAudio 不搬 2026-12-08）
 `AlbumDetail`✅ `AlbumSongs`✅ `ArtistDetail`✅ `ArtistSongs`✅*(module: `artist_audios_new`)*

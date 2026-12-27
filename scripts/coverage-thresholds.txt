@@ -205,3 +205,10 @@ probe/plugin 76.9
 # W2 服务/本地能力新增（2026-12-27 实测；--suggest 人工确认）
 probe/embeddedcover 70.2
 probe/internal/platform 62.9
+
+# W3 免费听分页 + 概念推荐卡新增包（2026-12-27 实测；--suggest 人工确认，协议 2pp 余量）
+probe/api/ai_recommend_song 70.3
+probe/api/discoverycards 81.1
+probe/api/discovery_card_single 75.8
+probe/api/discovery_card_recommend 75.8
+probe/api/discovery_card_tag 78.0

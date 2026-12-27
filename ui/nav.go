@@ -146,5 +146,7 @@ func (s *Shell) refreshPage() {
 	case pagePurchased:
 		s.loadPurchasedSongs(1)
 		s.loadPurchasedAlbums(1)
+	case pageFreeListen:
+		s.reloadFreeListen()
 	}
 }
