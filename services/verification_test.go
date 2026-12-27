@@ -97,3 +97,29 @@ func TestVerificationRequiresStoreAndClient(t *testing.T) {
 		t.Fatal("缺客户端应报错")
 	}
 }
+
+type identityCaptureClient struct {
+	id  apiutil.Identity
+	raw []byte
+}
+
+func (c *identityCaptureClient) RequestEndpoint(_ context.Context, id apiutil.Identity, _ apiutil.Endpoint) ([]byte, error) {
+	c.id = id
+	return c.raw, nil
+}
+
+// TestSubmitLoginChallengeUsesDeviceOnlyIdentity 登录挑战与 login.Execute 一样
+// 只用设备快照：即使本机存着旧账号凭证，userid/token 也不能带进验证提交。
+func TestSubmitLoginChallengeUsesDeviceOnlyIdentity(t *testing.T) {
+	st := loginStore(t) // 含 userid=900001 / token=TOK
+	c := &identityCaptureClient{raw: []byte(`{"status":1,"error_code":0}`)}
+	if err := NewVerification(st, c).SubmitLoginChallenge(context.Background(), "ev-3", 32, "123456"); err != nil {
+		t.Fatal(err)
+	}
+	if c.id.UserID != 0 || c.id.Token != "" || c.id.T1 != "" {
+		t.Fatalf("验证提交不应带旧账号身份: %+v", c.id)
+	}
+	if c.id.MID == "" || c.id.DFID == "" {
+		t.Fatalf("设备快照缺失: %+v", c.id)
+	}
+}

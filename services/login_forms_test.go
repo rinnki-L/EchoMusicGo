@@ -119,3 +119,22 @@ func TestVerificationInfo(t *testing.T) {
 		t.Fatalf("请求路径不符: %+v", c.eps)
 	}
 }
+
+// TestVerificationInfoUsesDeviceOnlyIdentity 登录挑战配置必须与匿名登录请求
+// 同源：本机存着旧账号 token 时，get_verify_info 也不能带 userid/token。
+func TestVerificationInfoUsesDeviceOnlyIdentity(t *testing.T) {
+	st := loginStore(t)
+	c := &fakeFormClient{raw: []byte(`{"status":1,"error_code":0,"data":{"v_type":23,"v_type_list":[23],"url":"KGCodeTX|x"}}`)}
+	if _, err := NewLoginMethods(st, c).VerificationInfo(context.Background(), "event-2"); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.ids) != 1 {
+		t.Fatalf("请求身份数=%d", len(c.ids))
+	}
+	if c.ids[0].UserID != 0 || c.ids[0].Token != "" || c.ids[0].T1 != "" {
+		t.Fatalf("验证配置不应带旧账号身份: %+v", c.ids[0])
+	}
+	if c.ids[0].MID == "" || c.ids[0].DFID == "" {
+		t.Fatalf("设备快照缺失: %+v", c.ids[0])
+	}
+}

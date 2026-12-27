@@ -15,6 +15,7 @@ import (
 	"probe/api/get_verify_info"
 	"probe/api/login"
 	"probe/api/login_cellphone"
+	"probe/apiutil"
 	"probe/domain"
 )
 
@@ -88,8 +89,9 @@ func (s *LoginMethodsService) SMSLogin(ctx context.Context, mobile, code string,
 	}
 }
 
-// VerificationInfo 拉取账号安全验证配置（module/get_verify_info.rs）。目前只作为
-// 登录/安全链路的服务入口，UI 尚未接完整 SSA 挑战流程（见 09 手验清单）。
+// VerificationInfo 拉取账号安全验证配置（module/get_verify_info.rs）。
+// 登录挑战源自匿名登录请求：上游 ApiClient 用原请求的 identity 查询，
+// 这里同样清空账号字段，只保留设备快照（get_verify_info 的 userid 为 0）。
 func (s *LoginMethodsService) VerificationInfo(ctx context.Context, eventID string) (*domain.VerificationConfiguration, error) {
 	if err := s.ready(); err != nil {
 		return nil, err
@@ -98,5 +100,5 @@ func (s *LoginMethodsService) VerificationInfo(ctx context.Context, eventID stri
 	if err != nil {
 		return nil, err
 	}
-	return get_verify_info.Execute(ctx, s.client, id, get_verify_info.Query{EventID: eventID})
+	return get_verify_info.Execute(ctx, s.client, id.Apply(apiutil.DeviceOnly), get_verify_info.Query{EventID: eventID})
 }
