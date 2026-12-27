@@ -481,6 +481,12 @@ type ShellDeps struct {
 	// SetPlaybackFade 把淡入淡出开关应用到播放内核；nil 时不生效。
 	SetPlaybackFade func(bool)
 
+	// 均衡器：LoadEQ / SaveEQ 读写偏好，ApplyEQ 把设置实时应用到播放内核。
+	// 任一为 nil 时对应能力降级（不持久化 / 不实时生效），设置页照常显示。
+	LoadEQ  func() (EQState, error)
+	SaveEQ  func(EQState) error
+	ApplyEQ func(EQState)
+
 	// 窗口快捷键自定义：动作名 → 编码后的按键（或旧版标签）。
 	LoadShortcutOverrides func() (map[string]string, error)
 	SaveShortcutOverrides func(map[string]string) error
@@ -819,6 +825,18 @@ func NewShell(deps ShellDeps) *Shell {
 	}
 	if deps.SetPlaybackFade != nil {
 		deps.SetPlaybackFade(s.playbackFade)
+	}
+	s.eq = defaultEQState()
+	s.eqSlider = -1
+	if deps.LoadEQ != nil {
+		if eq, err := deps.LoadEQ(); err == nil {
+			s.eq = eq.normalized()
+		} else {
+			log.Printf("ui: 读取均衡器偏好失败: %v", err)
+		}
+	}
+	if deps.ApplyEQ != nil {
+		deps.ApplyEQ(s.eq)
 	}
 	if deps.LoadShortcutOverrides != nil {
 		if m, err := deps.LoadShortcutOverrides(); err == nil {

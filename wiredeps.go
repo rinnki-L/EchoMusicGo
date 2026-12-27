@@ -1165,6 +1165,29 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				p.SetFade(on)
 			}
 		},
+		// 均衡器：偏好读写 + 实时应用到播放内核（player.SetEQ）。
+		LoadEQ: func() (appui.EQState, error) {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				return appui.EQState{}, err
+			}
+			return eqStateFromPrefs(prefs), nil
+		},
+		SaveEQ: func(eq appui.EQState) error {
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.EQEnabled = eq.Enabled
+				prefs.EQBypass = eq.Bypass
+				prefs.EQPreamp = eq.Preamp
+				prefs.EQGains = append([]float64(nil), eq.Gains[:]...)
+				prefs.EQPreset = eq.Preset
+				return nil
+			})
+		},
+		ApplyEQ: func(eq appui.EQState) {
+			if p != nil {
+				p.SetEQ(eqSettings(eq))
+			}
+		},
 		LoadShortcutOverrides: func() (map[string]string, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.ShortcutOverrides, err
@@ -1312,6 +1335,35 @@ func mapLyricCandidates(cands []search_lyric.Candidate) []appui.LyricCandidate {
 		out = append(out, row)
 	}
 	return out
+}
+
+// eqStateFromPrefs 把偏好里的 EQ 字段映射成界面 EQState（空增益按平直）。
+func eqStateFromPrefs(prefs store.Preferences) appui.EQState {
+	st := appui.EQState{
+		Enabled: prefs.EQEnabled,
+		Bypass:  prefs.EQBypass,
+		Preamp:  prefs.EQPreamp,
+		Preset:  prefs.EQPreset,
+	}
+	for i := 0; i < len(st.Gains) && i < len(prefs.EQGains); i++ {
+		st.Gains[i] = prefs.EQGains[i]
+	}
+	if st.Preset == "" {
+		st.Preset = "flat"
+	}
+	return st
+}
+
+// eqSettings 把界面 EQState 映射成 player.EQSettings。
+func eqSettings(eq appui.EQState) player.EQSettings {
+	var s player.EQSettings
+	s.Enabled = eq.Enabled
+	s.Bypass = eq.Bypass
+	s.Preamp = eq.Preamp
+	for i := 0; i < player.EQBands && i < len(eq.Gains); i++ {
+		s.Gains[i] = eq.Gains[i]
+	}
+	return s
 }
 
 // mapStatWindow 把 store 的统计窗口映射成界面 view model。
