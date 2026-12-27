@@ -58,12 +58,37 @@ type Source struct {
 // err 只进日志，不上抛到 UI。
 type NextFunc func(ctx context.Context) (Source, bool, error)
 
+// maxPlaybackSpeed 是倍速上限，与 MyGo audio.Player.SetSpeed 的钳制值一致
+// （audio.go:434）。UI 只暴露到 5x，但内核能力到 16x，这里不擅自压低。
+const maxPlaybackSpeed = 16
+
 // Player 持有 MyGo audio.Player 与当前 source。切歌时 Close 旧的，避免泄漏。
 type Player struct {
 	mu     sync.Mutex
 	inner  *mygoaudio.Player
 	source Source
 	volume float64
+
+	// speed 是播放倍速（1=原速）；preservesPitch 为真时变速保持音高。
+	// 两者都与音量一样在 adoptInner 时重应用到新音源（切歌不丢）。
+	speed          float64
+	preservesPitch bool
+
+	// A-B 循环：loopOn 为真时在 [loopStart, loopEnd] 间循环。切歌与曲目自然
+	// 播完都会清掉（不跨曲保留）。
+	loopStart, loopEnd time.Duration
+	loopOn             bool
+
+	// 防休眠：keepAwake 由组装层注入（player 不直接依赖 mygo），调用它返回
+	// 一个 release；awakeRelease 是当前持有的释放函数，nil 表示未占用。
+	// awakeMu 串行化获取/释放，避免重复获取与漏释放。
+	awakeMu      sync.Mutex
+	keepAwake    func() (release func())
+	awakeRelease func()
+
+	// trackEndHook 在曲目自然播完时回调（跨曲稳定，由 SetTrackEndHook 注入）；
+	// 供睡眠定时等上层感知「一首歌真的播完了」。nil 表示无监听。
+	trackEndHook func()
 
 	// 自动续播：next 由 SetNext 注入；advancing 防 OnEnd 重入；
 	// gen 每次成功切歌递增，用于丢弃过期的结束回调与在途续播。
@@ -91,7 +116,7 @@ type Player struct {
 
 // New 返回一个未打开音源的 Player。
 func New() *Player {
-	p := &Player{volume: 1}
+	p := &Player{volume: 1, speed: 1}
 	p.startPlayback = p.Play
 	return p
 }
@@ -298,19 +323,58 @@ func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, src Source
 	p.source = src
 	p.tap = tap
 	p.endInner = nil
+	// 切歌自动重置 A-B 循环：新音源默认不循环，且不跨曲保留 A/B 点。
+	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
 	attach := p.next != nil
 	if attach {
 		p.endInner = inner
 	}
 	v := p.volume
+	speed := p.speed
+	pitch := p.preservesPitch
 	p.mu.Unlock()
 
 	inner.SetVolume(v)
+	// 倍速/保调与音量一样随切歌重应用：新音源默认 1x/不保调，不重设会丢。
+	// speed<=0 只可能出现在零值构造（正常经 New 为 1），此时交给 MyGo 忽略。
+	if speed > 0 {
+		inner.SetSpeed(speed)
+	}
+	if pitch {
+		inner.SetPreservesPitch(true)
+	}
+	// 始终挂一个内部 OnEnd：曲目自然播完时清 A-B 循环（与自动续播监听并存，
+	// 但两者的作用域互不依赖——续播没接线时这个也要生效）。
+	inner.OnEnd(func() { p.naturalEnd(inner, gen) })
 	if old != nil {
 		old.Close()
 	}
 	if attach {
 		p.attachEnd(inner, gen)
+	}
+}
+
+// naturalEnd 是曲目自然播完（非循环、非手动切歌）时的内部收尾：清 A-B 循环。
+// 只对「仍是当前 inner」的回调生效，避免切歌后过期回调误清新曲的循环状态。
+func (p *Player) naturalEnd(inner *mygoaudio.Player, gen uint64) {
+	p.mu.Lock()
+	if p.inner != inner || p.innerGen != gen {
+		p.mu.Unlock()
+		return
+	}
+	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
+	autoAdvance := p.next != nil
+	hook := p.trackEndHook
+	p.mu.Unlock()
+	// 没有自动续播时，曲目自然播完就是真停：这里释放防休眠并通知 track-end
+	// 钩子（睡眠定时的「播完当前曲」靠它收尾）。有续播时由 trackEnded 的取源
+	// 环节统一判断 ShouldHaltAtTrackEnd 并在此停下，这里不碰钩子/占用，避免
+	// 与续播判定竞争（钩子提前触发会让「停下」被误判成「可续播」）。
+	if !autoAdvance {
+		p.setAwake(false)
+		if hook != nil {
+			hook()
+		}
 	}
 }
 
@@ -404,6 +468,8 @@ func (p *Player) trackEnded(inner *mygoaudio.Player, gen uint64) {
 	defer func() {
 		if !keep {
 			cancel()
+			// 没续播成（队列到头/出错/过期）：释放防休眠，别让它一直占着。
+			p.setAwake(false)
 		}
 		p.mu.Lock()
 		if !keep {
@@ -545,6 +611,7 @@ func (p *Player) Play() {
 	if !p.fade {
 		p.mu.Unlock()
 		inner.Play()
+		p.setAwake(true)
 		return
 	}
 	p.fadeGen++
@@ -553,6 +620,7 @@ func (p *Player) Play() {
 	p.mu.Unlock()
 	inner.SetVolume(0)
 	inner.Play()
+	p.setAwake(true)
 	go p.rampVolume(inner, gen, 0, target, 20, 15*time.Millisecond)
 }
 
@@ -566,12 +634,15 @@ func (p *Player) Pause() {
 	if !p.fade {
 		p.mu.Unlock()
 		inner.Pause()
+		p.setAwake(false)
 		return
 	}
 	p.fadeGen++
 	gen := p.fadeGen
 	from := p.volume
 	p.mu.Unlock()
+	// 用户已请求暂停：立刻释放防休眠（不必等淡出结束）。
+	p.setAwake(false)
 	go func() {
 		p.rampVolume(inner, gen, from, 0, 10, 12*time.Millisecond)
 		p.mu.Lock()
@@ -616,10 +687,12 @@ func (p *Player) SetFade(on bool) {
 
 func (p *Player) Stop() {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.inner != nil {
-		p.inner.Stop()
+	inner := p.inner
+	p.mu.Unlock()
+	if inner != nil {
+		inner.Stop()
 	}
+	p.setAwake(false)
 }
 
 func (p *Player) Playing() bool {
@@ -643,6 +716,115 @@ func (p *Player) Volume() float64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.volume
+}
+
+// SetSpeed 设置播放倍速（1=原速）。无效值（<=0 或 Inf）忽略，上限
+// maxPlaybackSpeed 与 MyGo 一致；是否保持音高交给 SetPreservesPitch。
+// 变化立即作用于当前音源，并在切歌（adoptInner）时重新应用。
+func (p *Player) SetSpeed(v float64) {
+	if !(v > 0) || math.IsInf(v, 0) {
+		return
+	}
+	if v > maxPlaybackSpeed {
+		v = maxPlaybackSpeed
+	}
+	p.mu.Lock()
+	p.speed = v
+	inner := p.inner
+	p.mu.Unlock()
+	if inner != nil {
+		inner.SetSpeed(v)
+	}
+}
+
+// Speed 返回当前倍速（默认 1）。
+func (p *Player) Speed() float64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.speed
+}
+
+// SetPreservesPitch 设置变速时是否保持音高（默认 false，与 MyGo/HTML 一致：
+// false 变速变调，true 时间伸缩保调）。变化立即作用于当前音源并在切歌时重应用。
+func (p *Player) SetPreservesPitch(on bool) {
+	p.mu.Lock()
+	p.preservesPitch = on
+	inner := p.inner
+	p.mu.Unlock()
+	if inner != nil {
+		inner.SetPreservesPitch(on)
+	}
+}
+
+// PreservesPitch 报告变速是否保持音高。
+func (p *Player) PreservesPitch() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.preservesPitch
+}
+
+// SetTrackEndHook 注入「曲目自然播完」回调（跨曲稳定，nil 清除）。回调在
+// MyGo 的 OnEnd goroutine 上执行，实现方不要持锁做重活。
+func (p *Player) SetTrackEndHook(fn func()) {
+	p.mu.Lock()
+	p.trackEndHook = fn
+	p.mu.Unlock()
+}
+
+// SetLoopRange 设置 A-B 循环：在 [start, end] 间无缝循环。end<=start 视为
+// 非法；end<=0 表示循环到曲末（需已知时长）。超出时长的 end 会被钳到时长。
+// 成功设到当前音源返回 true。切歌与自然播完会用 ClearLoop 的语义重置。
+func (p *Player) SetLoopRange(start, end time.Duration) bool {
+	if start < 0 {
+		return false
+	}
+	p.mu.Lock()
+	inner := p.inner
+	p.mu.Unlock()
+	var dur time.Duration
+	if inner != nil {
+		dur = inner.Duration()
+	}
+	if end <= 0 {
+		if dur <= 0 {
+			return false
+		}
+		end = dur
+	}
+	if dur > 0 && end > dur {
+		end = dur
+	}
+	if end <= start {
+		return false
+	}
+	p.mu.Lock()
+	p.loopStart, p.loopEnd, p.loopOn = start, end, true
+	p.mu.Unlock()
+	if inner != nil {
+		inner.SetLoopRange(start, end)
+	}
+	return true
+}
+
+// ClearLoop 清除 A-B 循环，恢复整首播放。
+func (p *Player) ClearLoop() {
+	p.mu.Lock()
+	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
+	inner := p.inner
+	p.mu.Unlock()
+	if inner != nil {
+		inner.SetLoop(false)
+	}
+}
+
+// LoopRange 返回当前 A-B 循环区间；active=false 时 start/end 为 0。
+func (p *Player) LoopRange() (start, end time.Duration, active bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.loopOn {
+		return 0, 0, false
+	}
+	return p.loopStart, p.loopEnd, true
 }
 
 func (p *Player) Seek(t time.Duration) {
@@ -690,6 +872,7 @@ func (p *Player) Close() {
 	p.inner = nil
 	p.tap = nil
 	p.gen++ // 让在途/过期的续播判定失效
+	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
 	if p.advanceCancel != nil {
 		p.advanceCancel()
 		p.advanceCancel = nil
@@ -698,6 +881,7 @@ func (p *Player) Close() {
 	if inner != nil {
 		inner.Close()
 	}
+	p.setAwake(false) // 关闭/退出：释放防休眠
 }
 
 // Source 返回当前音源（可能为零值）。

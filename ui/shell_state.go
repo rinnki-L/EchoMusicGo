@@ -595,6 +595,21 @@ type shellPlayerBar struct {
 	// playMode 是队列播放模式的界面副本，只用于渲染与切模式；
 	// 真值在队列上（Queue.Mode/SetMode），这样自动续播也走同一份状态。
 	playMode string
+	// playerMenuOpen 是播放栏「更多」弹层（倍速 / A-B 循环 / 定时关闭）。
+	playerMenuOpen bool
+	// A-B 循环的暂存点：用户先设 A 再设 B，两点都有效且 B>A 才落到播放器。
+	loopHasA bool
+	loopHasB bool
+	loopA    time.Duration
+	loopB    time.Duration
+	// 睡眠定时的界面选择：动作（0=暂停 1=退出）、是否播完当前曲、自定义分钟滑杆。
+	sleepAction    int
+	sleepFinish    bool
+	sleepCustomMin float64
+	// 倍速 UI：speedUI 绑定滑杆（0.1–5），speedPreserves 是保调开关。
+	// 真值在 player；这里只做界面副本（不持久化，重启回 1x）。
+	speedUI        float64
+	speedPreserves bool
 }
 
 // shellLogin 收纳 Shell 中「账号 / 登录」领域的字段（匿名嵌入，s.field 访问不变）。

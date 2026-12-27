@@ -23,7 +23,7 @@ type scrubState struct {
 // 判断「松手」，实际上每帧都 seek，解码器被反复打断，声音就卡在拖动点、发刺。
 // 这里用 HandleInput 跟踪指针按下/松开（滑杆取到 PointerDown 后，后续 Move/Up
 // 无论指针在哪都会送回它）。
-func (st *scrubState) bar(c *ui.Context, player PlayerControl, pos, dur time.Duration) ui.Element {
+func (st *scrubState) bar(c *ui.Context, player PlayerControl, pos, dur time.Duration, loopStart, loopEnd time.Duration, loopOn bool) ui.Element {
 	hi := dur.Seconds()
 	if hi <= 0 {
 		hi = 1
@@ -53,6 +53,23 @@ func (st *scrubState) bar(c *ui.Context, player PlayerControl, pos, dur time.Dur
 		st.seeking = false
 		st.canceled = false
 	}
+	// A-B 循环标记：在轨道上画两条竖线与区间淡色底。用 DrawOver 叠在主题
+	// 滑杆之上，不改 Slider 的绘制与交互（拖动/松手 seek 语义不变）。
+	if loopOn && dur > 0 {
+		a := clampF(float64(loopStart.Seconds())/hi, 0, 1)
+		b := clampF(float64(loopEnd.Seconds())/hi, 0, 1)
+		if b < a {
+			a, b = b, a
+		}
+		accent := c.Theme().Accent
+		bar = bar.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			xa := r.X + r.W*float32(a)
+			xb := r.X + r.W*float32(b)
+			p.Fill(ui.Rect{X: xa, Y: r.Y, W: max(xb-xa, 0), H: r.H}, accent.Alpha(0.16), 2)
+			p.Fill(ui.Rect{X: xa - 1, Y: r.Y, W: 2, H: r.H}, accent, 1)
+			p.Fill(ui.Rect{X: xb - 1, Y: r.Y, W: 2, H: r.H}, accent, 1)
+		})
+	}
 	return bar
 }
 
@@ -66,7 +83,14 @@ func (st *scrubState) shown(pos time.Duration) time.Duration {
 
 // scrubBar 是播放栏/Now Playing 共用的进度滑杆。
 func (s *Shell) scrubBar(c *ui.Context, pos, dur time.Duration) ui.Element {
-	return s.seek.bar(c, s.player, pos, dur)
+	var loopStart, loopEnd time.Duration
+	var loopOn bool
+	if lp, ok := s.player.(interface {
+		LoopRange() (time.Duration, time.Duration, bool)
+	}); ok {
+		loopStart, loopEnd, loopOn = lp.LoopRange()
+	}
+	return s.seek.bar(c, s.player, pos, dur, loopStart, loopEnd, loopOn)
 }
 
 // scrubShown 是进度条旁该显示的时间。

@@ -105,7 +105,7 @@ func (s *Shell) miniView(c *ui.Context) {
 		// 进度行：可拖动 seek 的滑杆 + 时间（拖动只跟手，松手才定位）。
 		shown := s.miniSeek.shown(pos)
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			s.miniSeek.bar(c, s.player, pos, dur).Grow(1).Label("播放进度")
+			s.miniSeek.bar(c, s.player, pos, dur, 0, 0, false).Grow(1).Label("播放进度")
 			ui.Text(c, formatDuration(shown)+" / "+formatDuration(dur)).
 				TextColor(t.TextMuted).FontSize(CaptionSize)
 		})
