@@ -154,7 +154,7 @@
 | 登录方式 | `LoginQq`✅ `LoginQqQrCreate`✅ `LoginQqQrCheck`✅ `LoginWxCreate`✅ `LoginWxCheck`✅ `LoginOpenplat`✅ |
 | MV / 视频（已接 7） | `VideoDetail`✅ `VideoUrl`✅ `VideoPrivilege`✅ `KmrAudioMv`✅ `MvCollect`✅ `MvCollectDel`✅ `UserVideoCollect`✅（2026-12-27 重新接入）。弹幕 `VideoBarrage`/`VideoBarrageSend` 不搬：需长连接/轮询且无稳定离线契约，播放页先用静态弹幕占位或不做 |
 | 音效 EQ（未做） | `EffectsArtist` `EffectsBrand` `EffectsBrandDetail` `EffectsMatch` `GetModel` |
-| 听歌识曲（未做） | `AudioMatch` |
+| 听歌识曲（已接 1） | `AudioMatch`✅（2026-12-27）：`api/audio_match` 上传 8kHz 单声道 s16le 原始 PCM 指纹（Origin=Gateway，octet-stream body 参与 android 签名）。系统音频采集：MyGo v0.11.1 的 `audio` 仅播放、无录音/回环 API 也无 `plugins/audiocapture`，故接线层用系统录音工具（pw-record/parecord/arecord/ffmpeg）兜底；工具缺失时界面退化为「选音频文件识别」（MyGo 内置解码器降采样到 8k）。真机采集待验 |
 | 一起听（未做） | `ListenTogetherRoom` `ListenTogetherMusic` `ListenTogetherChat` |
 | 其他 | `Capabilities`（本地能力查询，非网络端点） |
 
@@ -313,6 +313,6 @@
 
 - **已实现**：以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test` 或 `bash scripts/ci-stats.sh` 为准；本文 §2–§6 只保留上游映射与批次，不再维护逐端点状态表。
 - **明确不做**：社交关系 12、投屏、插件系统（本仓库不再排期）。
-- **暂缓 / 能力受阻**：一起听 3、音效与耳机目录 5（等 MyGo `audio.NewOutput`）、听歌识曲 `audio_match`（需系统音频采集）。
+- **暂缓 / 能力受阻**：一起听 3、音效与耳机目录 5（等 MyGo `audio.NewOutput`）。听歌识曲 `audio_match` 端点已接（见 §5）；系统音频采集受限于 MyGo 无采集 API，接线层用系统录音工具兜底、缺失时退化为文件识别，真机采集待验。
 - **传输未接入**：头像上传（imgphp multipart）对应 operation 返回 `KindUnsupported`，界面显示“暂不支持”，不伪装成功；云盘上传（BSS）的 `user_cloud_upload` 已随 2026-12-08 清理删除（本就不在生产闭包）。
 - **界面入口**：是否“有端点没入口”随 UI 迭代变化，不在 API 目录里抄；当前可用页面与缺口见 `AGENTS.md`「当前状态」与 `11-cloudy-only.md`。

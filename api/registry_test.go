@@ -147,6 +147,9 @@ import (
 	_ "probe/api/youth_listen_rank_total"
 	_ "probe/api/youth_playhistory_get"
 	_ "probe/api/youth_playhistory_upload"
+
+	// t7 听歌识曲：原始 PCM 指纹上传
+	_ "probe/api/audio_match"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -235,6 +238,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpAlbumDycover, api.OpKtvBgVideo,
 		api.OpVideoDetail, api.OpVideoURL, api.OpVideoPrivilege, api.OpKmrAudioMv,
 		api.OpMvCollect, api.OpMvCollectDel, api.OpUserVideoCollect,
+		api.OpAudioMatch,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)

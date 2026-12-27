@@ -1,0 +1,55 @@
+{
+  "status": 1,
+  "error_code": 0,
+  "data": [
+    {
+      "mixsongid": 339415062,
+      "songname": "测试歌曲A",
+      "singername": "歌手甲",
+      "album_id": "12345",
+      "hash_hit": "HASHHIT1",
+      "union_cover": "http://img.kugou.com/{size}/cover.jpg",
+      "dist": 0.12,
+      "privilege": 8,
+      "is_original": 1,
+      "is_publish": 1,
+      "timeoffset": 1500,
+      "songid": 999,
+      "publish_date": "2020-01-01",
+      "songNameSuffix": "(Live)",
+      "remark": "备注",
+      "hash_128": "H128",
+      "filesize_128": 3500000,
+      "timelength_128": 265430,
+      "bitrate_128": 320,
+      "hash_flac": "HFLAC",
+      "filesize_flac": 25325000,
+      "authors": [{"author_id": 6076, "author_name": "歌手甲"}],
+      "album": [{"albumid": "12345", "albumname": "专辑A"}],
+      "res_privilege": [
+        {
+          "type": "audio",
+          "pay_type": 3,
+          "fail_process": 0,
+          "old_cpy": 0,
+          "trans_param": {
+            "qualitymap": {"attr0": 1},
+            "ogg_128_hash": "OGG128",
+            "ogg_128_filesize": 111
+          }
+        }
+      ]
+    },
+    {
+      "mixsongid": "339415063",
+      "songname": "测试歌曲B",
+      "singername": "歌手乙",
+      "album_id": "222",
+      "hash_hit": "HASHHIT2",
+      "dist": 0.5,
+      "authors": [],
+      "album": [],
+      "res_privilege": []
+    }
+  ]
+}
