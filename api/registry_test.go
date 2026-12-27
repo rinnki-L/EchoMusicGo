@@ -50,6 +50,8 @@ import (
 	_ "probe/api/top_song"
 	_ "probe/api/user_detail"
 	_ "probe/api/user_history"
+	_ "probe/api/user_preference"
+	_ "probe/api/user_preference_update"
 	_ "probe/api/user_info"
 	_ "probe/api/user_playlist"
 	_ "probe/api/user_vip_detail"
@@ -206,6 +208,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpPlaylistAdd, api.OpPlaylistDel, api.OpPlaylistUpdate,
 		api.OpPlaylistTracksAdd, api.OpPlaylistTracksDel, api.OpPlaylistTracksSort,
 		api.OpUserHistory,
+		api.OpUserPreference, api.OpUserPreferenceUpdate,
 		api.OpUserCloud, api.OpUserCloudURL, api.OpUserCloudDel,
 		api.OpLoginDevice, api.OpLoginDeviceKick, api.OpUserUpdate,
 		api.OpUserAvatarUpload, api.OpUserUpdateAvatar,

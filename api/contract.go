@@ -110,6 +110,9 @@ const (
 	OpPlaylistTracksDel  Operation = "playlist_tracks_del"
 	OpPlaylistTracksSort Operation = "playlist_tracks_sort"
 	OpUserHistory        Operation = "user_history"
+	// 听歌偏好（t6b）：读取/差分更新当前账号推荐偏好。
+	OpUserPreference       Operation = "user_preference"
+	OpUserPreferenceUpdate Operation = "user_preference_update"
 
 	// P2 云盘（user_cloud*）：列表/取址/删除。匹配/上传（BSS）无生产调用，已删除。
 	OpUserCloud    Operation = "user_cloud"
