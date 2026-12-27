@@ -398,6 +398,7 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.17.4 | 概念卡子卡个别失败 | 该卡跳过、不影响其它卡渲染（服务层逐子卡解码容错） | 待真网（RecommendCards 单测覆盖跳过逻辑；真网业务错误回包待验） |
 
 - 自动化已覆盖（非真机）：`api/ai_recommend_song`（签名固定向量/默认分页/source=1 匿名/不回退歌名）、`api/discoverycards`（11 卡签名/3103 两路/3107 数字分页/分组预览/批处理解析）、`api/discovery_card_{single,recommend,tag}`（注册与路径）、`services`（FreeListenSongPage 分页/DiscoveryCardService.Single/Tag/RecommendCards）、`ui/w3_discovery_test.go`（分页状态机/错误/空/迟到丢弃/开卡进列表）。以上只证明协议装配与状态机，不等于真网回包、真机出声与无限滚动手感。
+
 ### 10.18 W3 音频/投屏细化（fix/w3-audio）
 
 淡变、音量归一化、音效卷积、投屏边缘。**这些为真机待验项，未验的都不冒充**（单测只证明状态机/DSP 数值，不等于听感与真网）。
