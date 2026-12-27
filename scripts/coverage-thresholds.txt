@@ -36,6 +36,9 @@ probe/api/comment 77.5
 probe/api/comment_album 35.5
 probe/api/comment_album_send 23.0
 probe/api/comment_count 59.5
+probe/api/comment_image_upload 28.6
+probe/api/comment_rank_newest 28.6
+probe/api/comment_rank_topliked 28.6
 probe/api/comment_floor 35.5
 probe/api/comment_floor_send 16.2
 probe/api/comment_music 35.5

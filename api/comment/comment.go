@@ -9,6 +9,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"probe/apierr"
 	"probe/apiutil"
@@ -128,6 +129,57 @@ func Fetch(ctx context.Context, client Client, id apiutil.Identity, q Query, res
 // 直接解码，避免复制整套 DTO 与容错逻辑（原 song_barrage / video_barrage 端点已删除）。
 // 纯函数：不访问网络、文件、时钟或全局状态。
 func Convert(raw []byte) (*Page, error) { return convertPage(raw) }
+
+// RankQuery 是评论排行（热门/最新）的入参。对齐 comment_music_main.rs:29-95 的 rank
+// 分支：必须带歌曲 hash，用作 schash + extdata。
+type RankQuery struct {
+	ID       string
+	Hash     string
+	Page     uint32
+	PageSize uint32
+}
+
+// FetchRank 对齐 comment_music_main.rs:29-95 的 list(_, rank=Some(path))：GET 排行路径，
+// router=m.comment.service.kugou.com；参数 ver=10/reply_version=3 + 图片/相对标签开关，
+// 歌曲身份 mask（mixsongid）+ schash/extdata；返回与普通评论相同的 Page。
+func FetchRank(ctx context.Context, client Client, id apiutil.Identity, q RankQuery, rankPath string) (*Page, error) {
+	if q.ID == "" || q.Page == 0 || q.PageSize == 0 {
+		return nil, apierr.New(apierr.KindInput, "评论资源或分页无效")
+	}
+	if strings.TrimSpace(q.Hash) == "" {
+		return nil, apierr.New(apierr.KindInput, "缺少歌曲 hash，无法读取评论排行")
+	}
+	params := map[string]string{
+		"mixsongid":            q.ID,
+		"code":                 ResourceCodeMusic,
+		"p":                    strconv.FormatUint(uint64(q.Page), 10),
+		"pagesize":             strconv.FormatUint(uint64(q.PageSize), 10),
+		"ver":                  "10",
+		"reply_version":        "3",
+		"hidden_cmt":           "1",
+		"ret_images":           "1",
+		"ret_relativity_label": "1",
+		"schash":               q.Hash,
+	}
+	if id.Token != "" {
+		params["clienttoken"] = id.Token
+	}
+	if id.UserID != 0 {
+		params["kugouid"] = strconv.FormatUint(id.UserID, 10)
+	}
+	if strings.TrimSpace(q.Hash) != "" {
+		params["extdata"] = q.Hash
+	}
+	ep := apiutil.Endpoint{
+		Origin: apiutil.OriginGateway, Path: rankPath, Router: "m.comment.service.kugou.com",
+		Method: http.MethodGet, Params: params,
+	}
+	raw, err := client.RequestEndpoint(ctx, id, ep)
+	if err != nil {
+		return nil, err
+	}
+	return convertPage(raw)
+}
 
 // validate 对齐 comment.rs:390 的入参校验。
 func validate(q Query) error {

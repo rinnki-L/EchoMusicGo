@@ -99,6 +99,9 @@ import (
 	_ "probe/api/album_detail"
 	_ "probe/api/artist_detail"
 	_ "probe/api/comment_count"
+	_ "probe/api/comment_image_upload"
+	_ "probe/api/comment_rank_newest"
+	_ "probe/api/comment_rank_topliked"
 	_ "probe/api/everyday_history"
 	_ "probe/api/everyday_more"
 	_ "probe/api/everyday_recommend"
@@ -185,6 +188,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpArtistInfo, api.OpArtistAuthor, api.OpArtistMemory, api.OpArtistMemoryListened,
 		api.OpArtistSongHotword, api.OpArtistSongHotwordSongs,
 		api.OpYouthClassifyVersion, api.OpYouthClassifySongs, api.OpYouthAudioExtend, api.OpYouthAudioCover,
+		api.OpCommentRankTopliked, api.OpCommentRankNewest, api.OpCommentImageUpload,
 		api.OpRankTop, api.OpRankList, api.OpTopIp, api.OpTopPlaylist,
 		api.OpEverydayRecommend, api.OpEverydayStyleRecommend,
 		api.OpEverydayHistory, api.OpEverydayMore,
