@@ -42,24 +42,37 @@ func FromAlbum(raw json.RawMessage) (*AlbumDetail, error) {
 		ID: uintPtr(id), Title: a.AlbumName, Artists: artists,
 		CoverURL: domain.CoverURL(a.SizableCover), PublishedAt: a.PublishDate,
 		Publisher: a.PublishCompany, Description: a.Intro, Language: a.Language,
-		Category: a.Type, Heat: uintPtr(parseU(a.Heat)), Quality: uint32Ptr(parseU(a.Quality)),
+		Category: a.Type, Heat: parseOptU64(a.Heat), Quality: parseOptU32(a.Quality),
 		Exclusive: flag(a.Exclusive), Published: flag(a.IsPublish),
 	}, nil
 }
 
-func parseU(s string) uint64 { v, _ := strconv.ParseUint(s, 10, 64); return v }
+// parseOptU64 对齐 album_detail.rs:107 `album.heat.parse().ok()`：解析成功即
+// Some（含 0），仅解析失败/越界为 None。不 trim（Rust FromStr 不跳空白）。
+func parseOptU64(s string) *uint64 {
+	v, err := strconv.ParseUint(s, 10, 64)
+	if err != nil {
+		return nil
+	}
+	return &v
+}
+
+// parseOptU32 对齐 album_detail.rs:108 `album.quality.parse().ok()`：成功即
+// Some（含 0），越界（>u32）或非数字为 None。
+func parseOptU32(s string) *uint32 {
+	v, err := strconv.ParseUint(s, 10, 32)
+	if err != nil {
+		return nil
+	}
+	u := uint32(v)
+	return &u
+}
+
 func uintPtr(v uint64) *uint64 {
 	if v == 0 {
 		return nil
 	}
 	return &v
-}
-func uint32Ptr(v uint64) *uint32 {
-	if v == 0 {
-		return nil
-	}
-	u := uint32(v)
-	return &u
 }
 func flag(s string) *bool {
 	v, err := strconv.Atoi(s)
