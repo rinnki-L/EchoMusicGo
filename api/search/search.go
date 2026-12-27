@@ -35,6 +35,8 @@ const (
 	KindSpecial = domain.KindSpecial
 	KindLyric   = domain.KindLyric
 	KindMv      = domain.KindMv
+	// KindAudiobook 走 album 搜索端点，category=2。
+	KindAudiobook = domain.KindAudiobook
 )
 
 const searchRouter = "complexsearch.kugou.com"
@@ -86,9 +88,13 @@ func buildEndpoint(identity apiutil.Identity, q SearchQuery) (apiutil.Endpoint, 
 		params["area_code"] = "1"
 		params["dopicfull"] = "1"
 		path = "/v2/search/song"
-	case KindAlbum:
+	case KindAlbum, KindAudiobook:
 		params["clientver"] = "201"
-		params["category"] = "1"
+		if q.Kind == KindAudiobook {
+			params["category"] = "2"
+		} else {
+			params["category"] = "1"
+		}
 		params["sorttype"] = "0"
 		params["searchsong"] = "0"
 		path = "/v1/search/album"
@@ -205,7 +211,7 @@ func Convert(kind SearchKind, bytes []byte) (*SearchResults, error) {
 			return nil, err
 		}
 		return &SearchResults{Kind: domain.ResultsSongs, Value: p}, nil
-	case KindAlbum:
+	case KindAlbum, KindAudiobook:
 		page, err := decodePage(bytes)
 		if err != nil {
 			return nil, err

@@ -139,6 +139,8 @@ const (
 	KindSpecial
 	KindLyric
 	KindMv
+	// KindAudiobook 复用 album 搜索端点（category=2）。追加在末尾，避免改变既有值。
+	KindAudiobook
 )
 
 // SearchQuery 对齐 module/search.rs:22-29 的入参契约
