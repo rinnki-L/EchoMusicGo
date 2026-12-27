@@ -310,6 +310,22 @@ type shellFavorites struct {
 	favErr    string
 	favGen    uint64
 	favList   ui.ListState
+	// favTab 是页签：0 歌曲 / 1 歌手 / 2 用户 / 3 专辑 / 4 视频。
+	favTab int
+	// 关注歌手/用户（user_follow 拆分）。
+	favSingers     []FollowUserRow
+	favUsers       []FollowUserRow
+	favFollowState searchState
+	favFollowErr   string
+	favFollowGen   uint64
+	// 收藏视频（user_video_collect）。
+	favVideos     []FavoriteVideoRow
+	favVideoState searchState
+	favVideoErr   string
+	favVideoGen   uint64
+	favVideoPage  uint32
+	favVideoTotal *uint64
+	favVideoMore  bool
 }
 
 // shellAccount 收纳 Shell 中「「我的」账号资料（user_detail + user_info + user_vip_detail）」领域的字段（匿名嵌入，s.field 访问不变）。

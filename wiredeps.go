@@ -735,6 +735,55 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return out, nil
 		},
+		// 「我喜爱」关注歌手/用户：user_follow 拉一次，按 singer 拆成两组。
+		FavoriteFollowing: func(ctx context.Context) ([]appui.FollowUserRow, error) {
+			if social == nil {
+				return nil, nil
+			}
+			page, err := social.Following(ctx)
+			if err != nil || page == nil {
+				return nil, err
+			}
+			out := make([]appui.FollowUserRow, 0, len(page.Users))
+			for _, u := range page.Users {
+				row := appui.FollowUserRow{
+					Key:       u.Key,
+					UserID:    u.UserID,
+					Nickname:  u.Nickname,
+					AvatarURL: u.AvatarURL,
+					Singer:    u.ArtistID != nil || u.Identity.Singer,
+				}
+				if u.ArtistID != nil {
+					row.ArtistID = *u.ArtistID
+				}
+				out = append(out, row)
+			}
+			return out, nil
+		},
+		// 「我喜爱」收藏视频：user_video_collect 分页。
+		FavoriteVideos: func(ctx context.Context, page, pageSize uint32) (*domain.Page[appui.FavoriteVideoRow], error) {
+			if social == nil {
+				return nil, nil
+			}
+			res, err := social.CollectedVideos(ctx, page, pageSize)
+			if err != nil || res == nil {
+				return nil, err
+			}
+			out := &domain.Page[appui.FavoriteVideoRow]{
+				Page: res.Page.Page, PageSize: res.Page.PageSize, Total: res.Page.Total,
+			}
+			out.Items = make([]appui.FavoriteVideoRow, 0, len(res.Page.Items))
+			for _, v := range res.Page.Items {
+				row := appui.FavoriteVideoRow{
+					Title: v.Title, Artist: v.Artist, CoverURL: v.CoverURL, DurationMS: v.DurationMS,
+				}
+				if v.ID != nil {
+					row.ID = *v.ID
+				}
+				out.Items = append(out.Items, row)
+			}
+			return out, nil
+		},
 		// ---- 社交关系（关注/粉丝/好友/访客/黑名单/私信）----
 		Social: socialDeps(social),
 		// ---- 无入口端点接线（账号资料 / 云端历史 / 歌手分类 / 歌曲资料 / 默认搜索词）----

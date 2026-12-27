@@ -62,8 +62,27 @@ type ShareTarget struct {
 	Query map[string]string
 }
 
-// PlaylistRow 是「我的歌单」的界面 view model，避免把 api DTO 泄漏进界面。
-// 调用方从 services.LibraryService.Playlists 的 UserPlaylist 映射。
+// FollowUserRow 是「我喜爱」里关注歌手/用户的界面行（关注列表经 services 适配）。
+// Singer 为真时是歌手（ArtistID 有效），否则是普通用户（UserID 有效）。
+type FollowUserRow struct {
+	Key       string
+	UserID    uint64
+	ArtistID  uint64
+	Nickname  string
+	AvatarURL string
+	Singer    bool
+}
+
+// FavoriteVideoRow 是「我喜爱」视频页签的一张视频卡。
+type FavoriteVideoRow struct {
+	ID         uint64
+	Title      string
+	Artist     string
+	CoverURL   string
+	DurationMS *uint64
+}
+
+// PlaylistRow 是「我的歌单」的界面 view model，避免把 api DTO 泄漏进界面。// 调用方从 services.LibraryService.Playlists 的 UserPlaylist 映射。
 type PlaylistRow struct {
 	CloudListID uint64
 	Title       string
@@ -330,6 +349,12 @@ type ShellDeps struct {
 	// FavoriteTracks 读取默认收藏歌单（我喜爱的音乐）的曲目（services 适配）。
 	// nil 时「我喜爱的音乐」页显示未接入。
 	FavoriteTracks func(ctx context.Context) ([]domain.SearchSong, error)
+	// FavoriteFollowing 读取关注歌手/用户列表（user_follow 经 services 适配，按
+	// singer 拆成歌手与用户）。nil 时「我喜爱」的歌手/用户页签显示未接入。
+	FavoriteFollowing func(ctx context.Context) ([]FollowUserRow, error)
+	// FavoriteVideos 拉一页收藏视频（user_video_collect 经 services 适配）。
+	// nil 时「我喜爱」的视频页签显示未接入。
+	FavoriteVideos func(ctx context.Context, page, pageSize uint32) (*domain.Page[FavoriteVideoRow], error)
 	// CloudHistory 拉一页云端播放历史（services.CloudHistoryService.Page 适配），
 	// cursor 为空表示首页。nil 时最近播放页的「云端」页签显示未接入。
 	CloudHistory func(ctx context.Context, cursor string) (*CloudHistoryPage, error)

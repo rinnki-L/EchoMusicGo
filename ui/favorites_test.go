@@ -146,3 +146,58 @@ func TestFavoritesApplyError(t *testing.T) {
 		t.Fatalf("空结果应进入空态，实际 %v", s.favState)
 	}
 }
+
+func TestFavoritesFollowingSplitsSingersUsers(t *testing.T) {
+	artistID := uint64(5)
+	s := newTestShell(ShellDeps{})
+	s.favFollowGen = 1
+	s.applyFavoritesFollowing(1, []FollowUserRow{
+		{Key: "artist:5", ArtistID: artistID, Nickname: "歌手A", Singer: true},
+		{Key: "user:9", UserID: 9, Nickname: "用户B"},
+	}, nil)
+	if len(s.favSingers) != 1 || len(s.favUsers) != 1 {
+		t.Fatalf("拆分错误 singers=%d users=%d", len(s.favSingers), len(s.favUsers))
+	}
+	if s.favFollowState != stateLoaded {
+		t.Fatalf("state=%v", s.favFollowState)
+	}
+}
+
+func TestFavoritesTabsRenderAndAlbumUnsupported(t *testing.T) {
+	// 歌手页签
+	s := newTestShell(ShellDeps{})
+	s.loggedIn = true
+	s.page = pageFavorites
+	s.favTab = 1
+	s.favFollowState = stateLoaded
+	s.favSingers = []FollowUserRow{{Key: "artist:5", ArtistID: 5, Nickname: "周杰伦", Singer: true}}
+	tt := ui.NewTester(ShellView(s), 1000, 720)
+	tt.Frame()
+	if !tt.HasText("周杰伦") {
+		t.Fatal("歌手页签未显示关注歌手")
+	}
+
+	// 专辑页签：诚实标注不支持
+	s2 := newTestShell(ShellDeps{})
+	s2.loggedIn = true
+	s2.page = pageFavorites
+	s2.favTab = 3
+	tt2 := ui.NewTester(ShellView(s2), 1000, 720)
+	tt2.Frame()
+	if !tt2.HasText("暂不支持查看收藏专辑") {
+		t.Fatal("专辑页签应诚实标注不支持")
+	}
+
+	// 视频页签
+	s3 := newTestShell(ShellDeps{})
+	s3.loggedIn = true
+	s3.page = pageFavorites
+	s3.favTab = 4
+	s3.favVideoState = stateLoaded
+	s3.favVideos = []FavoriteVideoRow{{ID: 7, Title: "MV一", Artist: "歌手A"}}
+	tt3 := ui.NewTester(ShellView(s3), 1000, 720)
+	tt3.Frame()
+	if !tt3.HasText("MV一") {
+		t.Fatal("视频页签未显示收藏视频")
+	}
+}
