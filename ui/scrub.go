@@ -13,6 +13,8 @@ type scrubState struct {
 	seeking  bool // 用户改过值，还没 seek
 	held     bool // 指针正按在滑杆上
 	canceled bool // 按下被系统夺走，落点不算数
+	// snap 可选：把落点吸附到最近一句歌词句首（歌词吸附开关打开且已加载时）。
+	snap func(time.Duration) time.Duration
 }
 
 // bar 画进度滑杆并收拢拖动语义：按住拖动期间歌曲按原进度继续响，松手才
@@ -48,7 +50,13 @@ func (st *scrubState) bar(c *ui.Context, player PlayerControl, pos, dur time.Dur
 	}
 	if st.seeking && !st.held {
 		if player != nil && dur > 0 && !st.canceled {
-			player.Seek(time.Duration(st.value * float64(time.Second)))
+			target := time.Duration(st.value * float64(time.Second))
+			if st.snap != nil {
+				target = st.snap(target)
+				// 吸附后把滑块也对到句首，避免松手瞬间又跳回原始落点。
+				st.value = clampF(target.Seconds(), 0, hi)
+			}
+			player.Seek(target)
 		}
 		st.seeking = false
 		st.canceled = false
@@ -66,8 +74,41 @@ func (st *scrubState) shown(pos time.Duration) time.Duration {
 
 // scrubBar 是播放栏/Now Playing 共用的进度滑杆。
 func (s *Shell) scrubBar(c *ui.Context, pos, dur time.Duration) ui.Element {
+	s.seek.snap = s.snapSeek
 	return s.seek.bar(c, s.player, pos, dur)
 }
 
 // scrubShown 是进度条旁该显示的时间。
 func (s *Shell) scrubShown(pos time.Duration) time.Duration { return s.seek.shown(pos) }
+
+// snapSeek 在歌词吸附开启且有歌词时，把 seek 落点对到最近一句句首。
+func (s *Shell) snapSeek(target time.Duration) time.Duration {
+	if !s.lyricSnap || s.lyricDoc == nil || len(s.lyricDoc.Lines) == 0 {
+		return target
+	}
+	return snapToLyricLine(s.lyricDoc.Lines, target)
+}
+
+// snapToLyricLine 返回距 target 最近的一行起始时间；空列表原样返回。
+func snapToLyricLine(lines []LyricLine, target time.Duration) time.Duration {
+	if len(lines) == 0 {
+		return target
+	}
+	best := lines[0].At
+	bestDiff := absDuration(target - best)
+	for _, ln := range lines[1:] {
+		if d := absDuration(target - ln.At); d < bestDiff {
+			bestDiff = d
+			best = ln.At
+		}
+	}
+	return best
+}
+
+// absDuration 返回时长绝对值。
+func absDuration(d time.Duration) time.Duration {
+	if d < 0 {
+		return -d
+	}
+	return d
+}

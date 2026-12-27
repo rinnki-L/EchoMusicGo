@@ -275,6 +275,9 @@ type ShellDeps struct {
 	ClearLyricChoice func(songID string) error
 	// CopyText 把文本写入系统剪贴板（接线层用 mygo.Clipboard）。nil 时复制提示失败。
 	CopyText func(text string) error
+	// LoadLyricSnap / SaveLyricSnap 读写「进度条歌词吸附」开关（默认开）。
+	LoadLyricSnap func() (bool, error)
+	SaveLyricSnap func(bool) error
 
 	// SongInfo 拉歌曲资料 + 上榜记录（services.SongInfoService.Lookup 适配）。
 	// 入参是 MixSongID；nil 时「歌曲资料」页显示未接入。
@@ -735,6 +738,13 @@ func NewShell(deps ShellDeps) *Shell {
 		}
 	}
 	s.lyricSkinPick = lyricSkinIndex(s.lyricSkin)
+	// 进度条歌词吸附默认开；读不到偏好也按开。
+	s.lyricSnap = true
+	if deps.LoadLyricSnap != nil {
+		if v, err := deps.LoadLyricSnap(); err == nil {
+			s.lyricSnap = v
+		}
+	}
 	s.playbackResume = true
 	if deps.LoadPlaybackBehavior != nil {
 		if resume, fade, err := deps.LoadPlaybackBehavior(); err == nil {

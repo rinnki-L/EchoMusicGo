@@ -84,6 +84,8 @@ type Preferences struct {
 	DesktopLyricLocked bool `json:"desktop_lyric_locked,omitempty"`
 	// LyricSkin 是歌词皮肤（空串/cover=跟随封面；mono/gold/teal/rose）。
 	LyricSkin string `json:"lyric_skin,omitempty"`
+	// LyricSnap 让拖动进度条时吸附到最近一句歌词句首（默认开）。
+	LyricSnap bool `json:"lyric_snap"`
 	// 播放行为：启动恢复上次播放（默认开）、切歌淡入淡出（默认关）。
 	PlaybackResume bool `json:"playback_resume"`
 	PlaybackFade   bool `json:"playback_fade,omitempty"`
@@ -106,6 +108,7 @@ func DefaultPreferences() Preferences {
 		GlassOpacity:           60,
 		DesktopLyricNextLine:   true,
 		DesktopLyricBold:       true,
+		LyricSnap:              true,
 		GlobalShortcutsEnabled: true,
 	}
 }
@@ -142,6 +145,7 @@ type preferencesWire struct {
 	DesktopLyricY           *int               `json:"desktop_lyric_y,omitempty"`
 	DesktopLyricLocked      *bool              `json:"desktop_lyric_locked,omitempty"`
 	LyricSkin               *string            `json:"lyric_skin,omitempty"`
+	LyricSnap               *bool              `json:"lyric_snap,omitempty"`
 	PlaybackResume          *bool              `json:"playback_resume,omitempty"`
 	PlaybackFade            *bool              `json:"playback_fade,omitempty"`
 	ShortcutOverrides       *map[string]string `json:"shortcut_overrides,omitempty"`
@@ -285,6 +289,9 @@ func loadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.LyricSkin != nil {
 		prefs.LyricSkin = *wire.LyricSkin
+	}
+	if wire.LyricSnap != nil {
+		prefs.LyricSnap = *wire.LyricSnap
 	}
 	if wire.PlaybackResume != nil {
 		prefs.PlaybackResume = *wire.PlaybackResume

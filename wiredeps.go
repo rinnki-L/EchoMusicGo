@@ -1023,6 +1023,16 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				return nil
 			})
 		},
+		LoadLyricSnap: func() (bool, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.LyricSnap, err
+		},
+		SaveLyricSnap: func(on bool) error {
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.LyricSnap = on
+				return nil
+			})
+		},
 		LoadPlaybackBehavior: func() (bool, bool, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.PlaybackResume, prefs.PlaybackFade, err

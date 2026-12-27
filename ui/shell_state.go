@@ -548,6 +548,8 @@ type shellSettings struct {
 	// lyricSkinPick 是设置页分段控件下标。
 	lyricSkin     string
 	lyricSkinPick int
+	// lyricSnap 让拖动进度条吸附到最近一句歌词句首（默认开）。
+	lyricSnap bool
 	// 播放行为：启动恢复上次播放（默认开）/ 切歌淡入淡出（默认关）。
 	playbackResume bool
 	playbackFade   bool
