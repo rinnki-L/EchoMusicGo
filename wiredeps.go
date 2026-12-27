@@ -41,6 +41,8 @@ type appServices struct {
 	p        *player.Player
 	queue    *services.Queue
 	mediaCtl *services.MediaControlService
+	// libraryNotice 是资料库打开期的可展示提示（损坏自愈/降级空库），空串表示正常。
+	libraryNotice string
 
 	search     func(ctx context.Context, keyword string) ([]domain.SearchSong, error)
 	searchPage func(ctx context.Context, keyword string, page, pageSize uint32) ([]domain.SearchSong, bool, error)
@@ -254,6 +256,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	}
 
 	return appui.ShellDeps{
+		StartupNotice:   s.libraryNotice,
 		Search:          search,
 		SearchPage:      searchPage,
 		SearchAlbums:    searchAlbums,
@@ -1786,6 +1789,17 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				return nil
 			})
 		},
+		LoadLyricConvert: func() (string, error) {
+			prefs, err := store.LoadPreferences(st)
+			return prefs.LyricConvert, err
+		},
+		SaveLyricConvert: func(profile string) error {
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.LyricConvert = profile
+				return nil
+			})
+		},
+		ConvertLyricText: services.ConvertText,
 		LoadLyricSnap: func() (bool, error) {
 			prefs, err := store.LoadPreferences(st)
 			return prefs.LyricSnap, err

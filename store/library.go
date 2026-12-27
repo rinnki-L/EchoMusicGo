@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,6 +30,8 @@ const LibraryFileName = "library.db"
 type Library struct {
 	db   *sql.DB
 	path string
+	// notice 是打开期可展示给用户的提示（如损坏自愈），无异常为空串。
+	notice string
 }
 
 // libraryError 把错误文案与底层 cause 分开：Error() 只输出固定文案，
@@ -55,49 +58,155 @@ func libErr(msg string, cause error) error {
 const libraryDSNSuffix = "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)" +
 	"&_pragma=foreign_keys(1)&_pragma=cache_size(-1024)&_pragma=mmap_size(0)"
 
+// memoryDSNSuffix 是进程内空库的 DSN 参数。:memory: 不支持 WAL，故只留
+// busy_timeout 与 foreign_keys；表结构与正式库一致（同一套迁移）。
+const memoryDSNSuffix = "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
+
 // OpenLibrary 打开（必要时创建并迁移）<dir>/library.db。
 // dir 为空时用 DefaultDir()。目录 0700，库文件 0600。重复打开幂等。
+//
+// 库文件损坏时（PRAGMA quick_check 非 ok 或无法读取），把原文件连同
+// -wal/-shm 改名隔离为 library.db.corrupt-<ts>，重建空库并继续，损坏不再
+// 让调用方启动失败。可展示的提示通过 OpenLibraryWithNotice 返回，或读
+// (*Library).Notice()。
 func OpenLibrary(dir string) (*Library, error) {
+	lib, _, err := OpenLibraryWithNotice(dir)
+	return lib, err
+}
+
+// OpenLibraryWithNotice 同 OpenLibrary，额外返回可展示的提示（无损坏时为空串）。
+func OpenLibraryWithNotice(dir string) (*Library, string, error) {
 	if dir == "" {
 		var err error
 		if dir, err = DefaultDir(); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 	}
 	dir = filepath.Clean(dir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, libErr("store: 无法创建资料库目录", err)
+		return nil, "", libErr("store: 无法创建资料库目录", err)
 	}
 	info, err := os.Stat(dir)
 	if err != nil {
-		return nil, libErr("store: 无法访问资料库目录", err)
+		return nil, "", libErr("store: 无法访问资料库目录", err)
 	}
 	if !info.IsDir() {
-		return nil, libErr("store: 资料库路径不是目录", nil)
+		return nil, "", libErr("store: 资料库路径不是目录", nil)
 	}
+	return openLibraryAt(filepath.Join(dir, LibraryFileName))
+}
 
-	path := filepath.Join(dir, LibraryFileName)
+// openLibraryAt 打开指定路径的资料库：先 quick_check 探完整性，损坏则隔离
+// 重建；随后迁移、设权限。返回库、可展示提示与错误。
+func openLibraryAt(path string) (*Library, string, error) {
 	db, err := sql.Open("sqlite", path+libraryDSNSuffix)
 	if err != nil {
-		return nil, libErr("store: 无法打开资料库", err)
+		return nil, "", libErr("store: 无法打开资料库", err)
 	}
 	// 资料库是缓存：单连接串行化，避免并发路径各开一份页缓存与一条 WAL 读事务。
 	// 页缓存大小由 DSN 的 client cache_size 钉住（见 libraryDSNSuffix）。
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+
+	notice := ""
+	if ok, _ := libraryHealthy(db); !ok {
+		// 损坏：先关连接（把可能残留的 WAL 落盘），再隔离文件、重建空库。
+		_ = db.Close()
+		quarantined, qerr := quarantineLibrary(path)
+		if qerr != nil {
+			return nil, "", libErr("store: 资料库损坏且无法隔离", qerr)
+		}
+		db, err = sql.Open("sqlite", path+libraryDSNSuffix)
+		if err != nil {
+			return nil, "", libErr("store: 无法重建资料库", err)
+		}
+		db.SetMaxOpenConns(1)
+		db.SetMaxIdleConns(1)
+		// 提示里只带文件名，不带目录路径（凭证/路径纪律）。
+		notice = "资料库文件损坏，已隔离为 " + filepath.Base(quarantined) + " 并重建空库"
+	}
+
+	if err := applyMigrations(db); err != nil {
+		db.Close()
+		return nil, "", err
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		db.Close()
+		return nil, "", libErr("store: 无法设置资料库权限", err)
+	}
+	// WAL 附属文件在首次写入后才出现，权限尽力而为（失败不影响可用性）。
+	for _, suffix := range []string{"-wal", "-shm"} {
+		_ = os.Chmod(path+suffix, 0o600)
+	}
+	return &Library{db: db, path: path, notice: notice}, notice, nil
+}
+
+// libraryHealthy 用 PRAGMA quick_check 探查库文件完整性。false 表示需要隔离
+// 重建：quick_check 报错、或返回任何非 "ok" 的行（含 "file is not a database"）。
+// 查询成功且每行都是 "ok"（含空库的一行 ok）返回 true。
+func libraryHealthy(db *sql.DB) (bool, string) {
+	rows, err := db.Query(`PRAGMA quick_check`)
+	if err != nil {
+		return false, err.Error()
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var result string
+		if err := rows.Scan(&result); err != nil {
+			return false, err.Error()
+		}
+		if result != "ok" {
+			return false, result
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, err.Error()
+	}
+	return true, ""
+}
+
+// quarantineLibrary 把损坏的库文件与 -wal/-shm 改名隔离，返回主文件的新名。
+// 用时间戳后缀，重复时加序号，绝不覆盖已有隔离文件。
+func quarantineLibrary(path string) (string, error) {
+	base := path + ".corrupt-" + time.Now().Format("20060102-150405")
+	target := base
+	for i := 1; ; i++ {
+		if _, err := os.Stat(target); os.IsNotExist(err) {
+			break
+		}
+		target = base + "-" + strconv.Itoa(i)
+	}
+	if err := os.Rename(path, target); err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		_ = os.Rename(path+suffix, target+suffix)
+	}
+	return target, nil
+}
+
+// NewInMemoryLibrary 打开一个进程内空资料库（:memory:），仅用于正式库文件
+// 无法打开时的降级启动：数据不落盘、退出即失。表结构与正式库一致。
+func NewInMemoryLibrary() (*Library, error) {
+	db, err := sql.Open("sqlite", "file::memory:"+memoryDSNSuffix)
+	if err != nil {
+		return nil, libErr("store: 无法打开内存资料库", err)
+	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	if err := applyMigrations(db); err != nil {
 		db.Close()
 		return nil, err
 	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		db.Close()
-		return nil, libErr("store: 无法设置资料库权限", err)
+	return &Library{db: db}, nil
+}
+
+// Notice 返回打开期可展示给用户的提示（如损坏自愈），无异常为空串。
+func (l *Library) Notice() string {
+	if l == nil {
+		return ""
 	}
-	// WAL 附属文件在首次写入后才出现，权限尽力而为（失败不影响可用性）。
-	for _, suffix := range []string{"-wal", "-shm"} {
-		_ = os.Chmod(path+suffix, 0o600)
-	}
-	return &Library{db: db, path: path}, nil
+	return l.notice
 }
 
 // Close 关闭资料库。

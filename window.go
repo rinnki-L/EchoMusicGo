@@ -64,6 +64,8 @@ func (d *desktop) setupPlaybackCallbacks() {
 			case services.MediaCmdPrevious:
 				d.prevTrack()
 			}
+			// 媒体键改动了播放/暂停/进度后立刻回写状态，让下一次切换基于真实状态。
+			d.svc.syncMediaPlayback()
 		})
 	}
 }

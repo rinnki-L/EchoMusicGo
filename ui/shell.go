@@ -542,6 +542,12 @@ type ShellDeps struct {
 	LoadLyricSkin func() (string, error)
 	SaveLyricSkin func(string) error
 
+	// 歌词简繁转换：LoadLyricConvert / SaveLyricConvert 读写档位（空串=关）；
+	// ConvertLyricText 走 services.ConvertText 做实际转换（ui 不 import services）。
+	LoadLyricConvert func() (string, error)
+	SaveLyricConvert func(string) error
+	ConvertLyricText func(text, profile string) string
+
 	// 播放行为：启动恢复上次播放 / 切歌淡入淡出。
 	LoadPlaybackBehavior func() (resume, fade bool, err error)
 	SavePlaybackBehavior func(resume, fade bool) error
@@ -577,6 +583,10 @@ type ShellDeps struct {
 
 	// FetchCover 可选：测试注入假下载器；nil 用 HTTP 下载并缩放到 256px。
 	FetchCover func(ctx context.Context, url string) ([]byte, error)
+
+	// StartupNotice 是启动期要向用户提示的一行文本（如资料库损坏已自愈）；
+	// 非空时首帧作为 toast 弹出一次，之后清空，不参与页面状态。
+	StartupNotice string
 
 	// --- t6a 资料与推荐 UI（歌曲听歌足迹 / 歌手资料增强 / 评论排行 / 概念场景 /
 	// 收藏智能分类 / 有声书）。全部 nil 时对应区块显示「未接入」。---
@@ -815,6 +825,8 @@ func NewShell(deps ShellDeps) *Shell {
 	s.deps = deps
 	s.update = deps.Update
 	s.page = pageHome
+	// 启动提示（如资料库损坏自愈）作为首帧 toast 弹一次；cloudyToasts 负责去重。
+	s.notice = deps.StartupNotice
 	s.player = deps.Player
 	s.volume = 1
 	s.sleepCustomMin = 30
@@ -963,6 +975,14 @@ func NewShell(deps ShellDeps) *Shell {
 		}
 	}
 	s.lyricSkinPick = lyricSkinIndex(s.lyricSkin)
+	// 歌词简繁转换默认关；读不到偏好也按关。
+	s.lyricConvert = ""
+	if deps.LoadLyricConvert != nil {
+		if v, err := deps.LoadLyricConvert(); err == nil {
+			s.lyricConvert = normalizeLyricConvert(v)
+		}
+	}
+	s.lyricConvertPick = lyricConvertIndex(s.lyricConvert)
 	s.npSkin = "classic"
 	if deps.LoadNpSkin != nil {
 		if v, err := deps.LoadNpSkin(); err == nil {

@@ -320,3 +320,16 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 
 - 自动化已覆盖（非真机）代表位置：`ui/np_skin_render_test.go`、`ui/np_skin_test.go`（皮肤切换 / 照片墙 / KTV / 封面歌词渲染冒烟）、`ui/mv_test.go`、`ui/effects_test.go`、`ui/cast_test.go`、`ui/audiomatch_test.go`、`ui/lisentogether_test.go`、`ui/tasks_test.go`、`ui/plugin_test.go`、`ui/social_test.go`、`ui/settings_eq_test.go`、`ui/cloudhistory_test.go`。t6b 的多账号切换 / 备份恢复 / 听歌偏好页面目前无独立帧测试（属 `probe/ui` 整体覆盖范围），需靠真机手验。以上只证明界面状态机，不等于真机出声 / 真网成功。
 
+### 10.13 运行时/数据完整性修复（fix/w1-runtime）
+
+资料库损坏自愈、系统媒体控制（MPRIS/SMTC/MPNowPlaying）状态同步、歌词简繁转换。
+
+| # | 操作 | 期望 | 状态 |
+| --- | --- | --- | --- |
+| 10.13.1 | 用损坏字节伪造 `library.db` 后启动 | 自动把损坏文件隔离为 `library.db.corrupt-<ts>`、重建空库继续启动，界面出一条「资料库文件损坏，已隔离…」提示，不崩溃 | 待真机（单测已覆盖自愈；真机看提示与后续写库） |
+| 10.13.2 | 锁屏 / 系统媒体面板（KDE / GNOME / `playerctl`） | 面板显示当前曲目、封面、进度；暂停后按媒体键/面板键能恢复播放，播放中按能暂停；拖动进度条能 seek | 待真机（本机仅 Linux，锁屏/媒体键行为） |
+| 10.13.3 | 设置 → 歌词 → 歌词简繁转换 | 选繁→简/简→繁/繁→台/繁→港后，歌词正文/译文/音译即时按档位转换；关则回原文；重启后档位保持 | 待真机（单测覆盖转换与持久化；真机看整曲显示） |
+
+- 自动化已覆盖（非真机）：`store/library_corrupt_test.go`（损坏隔离重建 / 健康库不误报 / sidecar 隔离 / 内存库）、`services/mediacontrol_test.go`（fake 后端断言 State/Position/Artwork 与命令映射）、`store/preferences_lyricconvert_test.go` 与 `ui/settings_lyricconvert_test.go`（偏好往返 + 歌词转换/切档重建）。以上只证明状态机与转换逻辑，不等于真机锁屏面板/真网封面/整曲显示。
+
+

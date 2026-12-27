@@ -97,6 +97,7 @@ func (s *Shell) settingsPage(c *ui.Context) {
 				s.npSkinSection(c, k)
 				s.lyricSkinSection(c, k)
 				s.lyricSnapSection(c, k)
+				s.lyricConvertSection(c, k)
 				if s.deps.ToggleDesktopLyrics != nil {
 					s.desktopLyricSection(c, k)
 				}
