@@ -32,7 +32,11 @@ func init() {
 			if !ok {
 				return nil, apierr.New(apierr.KindInput, "listen_together_music 查询类型不匹配")
 			}
-			return Execute(ctx, client, id, *query)
+			dto, apiErr := Execute(ctx, client, id, *query)
+			if apiErr != nil {
+				return nil, apiErr
+			}
+			return dto, nil
 		},
 	})
 }

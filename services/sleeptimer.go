@@ -39,6 +39,10 @@ type SleepTimer struct {
 	active        bool
 	// pending：已到点但在等当前曲播完。
 	pending bool
+	// watch 是 pending 阶段的兜底看门狗：周期检查播放是否已停（暂停/停止/切歌
+	// 让「当前曲」不再前进），避免非自然结束时永久等待；watchEvery 为检查间隔。
+	watch      *time.Timer
+	watchEvery time.Duration
 }
 
 // NewSleepTimer 构造睡眠定时器。now/playing/onAction 为 nil 时分别回落到
@@ -50,7 +54,7 @@ func NewSleepTimer(now func() time.Time, playing func() bool, onAction func(Slee
 	if playing == nil {
 		playing = func() bool { return false }
 	}
-	return &SleepTimer{now: now, playing: playing, onAction: onAction}
+	return &SleepTimer{now: now, playing: playing, onAction: onAction, watchEvery: time.Second}
 }
 
 // Start 在 d 后触发 action。finishCurrent 为真时到点若仍在播放则等当前曲自然
@@ -65,6 +69,10 @@ func (t *SleepTimer) Start(d time.Duration, action SleepTimerAction, finishCurre
 	ver := t.version
 	if t.timer != nil {
 		t.timer.Stop()
+	}
+	if t.watch != nil {
+		t.watch.Stop()
+		t.watch = nil
 	}
 	t.deadline = t.now().Add(d)
 	t.action = action
@@ -85,6 +93,10 @@ func (t *SleepTimer) Cancel() {
 	if t.timer != nil {
 		t.timer.Stop()
 		t.timer = nil
+	}
+	if t.watch != nil {
+		t.watch.Stop()
+		t.watch = nil
 	}
 	t.active = false
 	t.pending = false
@@ -185,6 +197,10 @@ func (t *SleepTimer) OnTrackEnded() {
 		t.timer.Stop()
 		t.timer = nil
 	}
+	if t.watch != nil {
+		t.watch.Stop()
+		t.watch = nil
+	}
 	t.mu.Unlock()
 	t.fire(action)
 }
@@ -200,10 +216,12 @@ func (t *SleepTimer) onDeadline(ver uint64) {
 	t.mu.Unlock()
 
 	if finish && t.playing() {
-		// 等当前曲播完：先进入 pending，不动播放。
+		// 等当前曲播完：先进入 pending，不动播放。同时启动兜底看门狗：若在等
+		// 待期间用户暂停/停止/切歌使播放不再前进，看门狗会收尾，避免永久等待。
 		t.mu.Lock()
 		if ver == t.version && t.active {
 			t.pending = true
+			t.startWatchLocked(ver)
 		}
 		t.mu.Unlock()
 		return
@@ -228,4 +246,46 @@ func (t *SleepTimer) fire(action SleepTimerAction) {
 	if t.onAction != nil {
 		t.onAction(action)
 	}
+}
+
+// startWatchLocked 启动/重排 pending 阶段的兜底看门狗；调用方须持锁。
+func (t *SleepTimer) startWatchLocked(ver uint64) {
+	if t.watch != nil {
+		t.watch.Stop()
+	}
+	every := t.watchEvery
+	if every <= 0 {
+		every = time.Second
+	}
+	t.watch = time.AfterFunc(every, func() { t.onWatch(ver) })
+}
+
+// onWatch 是 pending 兜底看门狗的周期检查：仍在播放就继续等；一旦播放已停
+// （暂停/停止/切歌导致当前曲不再前进），执行到点动作，绝不永久等待。
+func (t *SleepTimer) onWatch(ver uint64) {
+	t.mu.Lock()
+	if ver != t.version || !t.active || !t.pending {
+		t.mu.Unlock()
+		return
+	}
+	if t.playing() {
+		// 仍在播放：重排下一次检查。
+		t.startWatchLocked(ver)
+		t.mu.Unlock()
+		return
+	}
+	action := t.action
+	t.active = false
+	t.pending = false
+	t.version++
+	if t.watch != nil {
+		t.watch.Stop()
+		t.watch = nil
+	}
+	if t.timer != nil {
+		t.timer.Stop()
+		t.timer = nil
+	}
+	t.mu.Unlock()
+	t.fire(action)
 }

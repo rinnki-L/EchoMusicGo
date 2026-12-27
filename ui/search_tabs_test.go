@@ -161,6 +161,30 @@ func TestSearchAlbumTabUnavailable(t *testing.T) {
 	}
 }
 
+// 未接入 MV 搜索服务时页签显示诚实文案（不再说「MV 功能待接入」）。
+func TestSearchMvTabUnavailable(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.page = pageSearch
+	s.searchStarted = true
+	s.query = "晴天"
+	s.searchKeyword = "晴天"
+	s.suggestInput = "晴天"
+	s.searchCommitted = true
+	s.searchState = stateLoaded
+	s.results = mapRows([]domain.SearchSong{song("1", "晴天")})
+	s.searchTab = searchTabMvs
+
+	tt := ui.NewTester(ShellView(s), 960, 720)
+	tt.Frame() // 触发 ensure → deps.SearchMvs 为 nil → unavailable
+	tt.Frame()
+	if s.mvSearch.state != stateUnavailable {
+		t.Fatalf("state=%v", s.mvSearch.state)
+	}
+	if !tt.HasText("未接入 MV 搜索服务") {
+		t.Fatalf("MV 未接入文案未渲染：%v", tt.Texts())
+	}
+}
+
 // ---- commit 3：结果卡片 / 歌词摘要 / MV 封面时长 ----
 
 // renderSearchTabShell 造一个已提交搜索、指定页签的搜索页，等页签首屏回调后

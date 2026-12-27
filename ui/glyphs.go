@@ -169,6 +169,8 @@ func navIcon(p page) *ui.SVG {
 		return iconTasks
 	case pageEffects:
 		return iconHeadset
+	case pagePlugins:
+		return iconSparkles
 	case pageSettings:
 		return iconSettings
 	case pageListenRank:

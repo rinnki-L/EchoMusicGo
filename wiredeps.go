@@ -111,6 +111,13 @@ type appServices struct {
 
 	// t7 听歌识曲
 	audioMatch *services.AudioMatchService
+
+	// 听歌时长归属：listenedSongID 是本曲数据库 song_id 的当前归属。切歌时
+	// （手动 Play 或自动续播 SetNext）都用它把「上一曲」的媒体播放位置结算进
+	// 其最近一条播放历史，再把归属切到新曲。两条切曲路径共用 switchListenedSong，
+	// 避免自动续播漏结算或把时长记到错误歌曲上。
+	listenMu       sync.Mutex
+	listenedSongID string
 }
 
 // shellHandlers 是 ShellDeps 里跨窗口/进程的回调，由 main() 的窗口装配提供。
@@ -130,6 +137,29 @@ type shellHandlers struct {
 	setDesktopLyricHotspot   func(int, int, int, int)
 	clearDesktopLyricHotspot func()
 	closeChoice              func(bool)
+}
+
+// switchListenedSong 是手动 Play 与自动续播共用的切曲结算：把「上一曲」的
+// 媒体播放位置 positionMS 累加进它最近一条播放历史，然后把听歌归属切到
+// nextSongID。positionMS<=0 或上一曲为空时只切归属，不写时长。
+func (a *appServices) switchListenedSong(nextSongID string, positionMS int64) {
+	a.listenMu.Lock()
+	prev := a.listenedSongID
+	a.listenedSongID = nextSongID
+	a.listenMu.Unlock()
+	if prev == "" || positionMS <= 0 {
+		return
+	}
+	if err := a.playback.AddListenedDuration(prev, positionMS); err != nil {
+		log.Printf("services: 结算听歌时长失败: %v", err)
+	}
+}
+
+// setListenedSong 只更新听歌归属（起播成功后把当前曲记为结算对象）。
+func (a *appServices) setListenedSong(songID string) {
+	a.listenMu.Lock()
+	a.listenedSongID = songID
+	a.listenMu.Unlock()
 }
 
 // mapAudioMatchResult 把 services.AudioMatchResult 映射成 UI DTO。
@@ -200,9 +230,8 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	clearDesktopLyricHotspot := h.clearDesktopLyricHotspot
 	var reportMixID uint64
 	var reportDurMS uint64
-	// reportSongID 是本曲的数据库 song_id：切歌时按媒体播放位置回填听歌时长
-	// （口径见 store.AddPlayedDuration）。与 reportMixID（CSCC 上报用的 mix id）不同。
-	var reportSongID string
+	// 听歌时长归属（reportSongID）已上移到 appServices.listenedSongID，手动 Play
+	// 与自动续播共用 switchListenedSong 结算；这里只保留 CSCC 上报用的 reportMixID。
 	// 更新相关 deps 只在 main 启用了 updater 插件后有值：测试直接调用
 	// buildShellDeps 时插件没启用，留空即可（设置页不显示更新项）。
 	var updateStatus func() appui.UpdateStatus
@@ -268,14 +297,9 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				prev := reportMixID
 				go func() { _ = listenReport.End(context.Background(), prev, elapsed, completed) }()
 			}
-			// 切歌结算上一曲的听歌时长：按媒体播放位置累加到最近一条播放历史。
-			if reportSongID != "" {
-				elapsedMS := int64(p.Position() / time.Millisecond)
-				prevSong := reportSongID
-				if err := playback.AddListenedDuration(prevSong, elapsedMS); err != nil {
-					log.Printf("services: 结算听歌时长失败: %v", err)
-				}
-			}
+			// 切歌结算上一曲的听歌时长：按媒体播放位置累加到最近一条播放历史，
+			// 并清空归属（起播成功后再记为当前曲）。与自动续播共用同一函数。
+			s.switchListenedSong("", int64(p.Position()/time.Millisecond))
 			var err error
 			if castSvc != nil && castSvc.Active() {
 				// 投放中：停本机输出，把歌曲交给投放设备。
@@ -289,7 +313,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				if castSvc != nil && castSvc.Active() {
 					// 投放不参与 CSCC 听歌事件，但历史照记。
 					reportMixID = 0
-					reportSongID = song.ID
+					s.setListenedSong(song.ID)
 					_ = playback.RecordPlay(song.ID)
 					return nil
 				}
@@ -303,7 +327,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				} else {
 					reportMixID = 0
 				}
-				reportSongID = song.ID
+				s.setListenedSong(song.ID)
 			}
 			return err
 		},

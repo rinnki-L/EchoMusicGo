@@ -106,6 +106,16 @@ func (s *Shell) refreshPage() {
 		s.reloadCloud()
 	case pageArtists:
 		s.loadArtistDirectory()
+	case pageProfile:
+		// 「我的主页」：账号资料 + 歌单 + 社交关系。社交页签复位后重新拉当前页签
+		// （资料/关系可能已变），其余页签保持 idle 待下次进入按需重拉。
+		s.loadAccount()
+		s.loadLibrary()
+		for tab := 0; tab < socialTabCount; tab++ {
+			s.socialState[tab] = stateIdle
+		}
+		s.socialBlacklist = nil
+		s.ensureSocial()
 	case pageSongInfo:
 		if s.songInfoSongID != 0 {
 			s.loadSongInfo(s.songInfoSongID)

@@ -81,7 +81,7 @@ func (s *Shell) ensureSearchTabLoaded() {
 	case searchTabLyrics:
 		startSearchTab(s, &s.lyricSearch, kw, s.deps.SearchLyrics, "未接入歌词搜索服务")
 	case searchTabMvs:
-		startSearchTab(s, &s.mvSearch, kw, s.deps.SearchMvs, "MV 搜索待 MV 待办接入")
+		startSearchTab(s, &s.mvSearch, kw, s.deps.SearchMvs, "未接入 MV 搜索服务")
 	}
 }
 
@@ -301,7 +301,7 @@ func (s *Shell) mvSearchBody(c *ui.Context, t *ui.Theme) {
 		cloudySkeletonRows(c, pageShimmer(c), 8)
 		return
 	}
-	if searchTabStatus(c, tab, "还没有找到相关 MV（MV 功能待接入）：换个关键词试试") {
+	if searchTabStatus(c, tab, "没有找到相关 MV，换个关键词试试") {
 		return
 	}
 	ui.Column(c).FillWidth().Grow(1).Gap(2).Children(func() {

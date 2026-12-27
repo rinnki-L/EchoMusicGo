@@ -587,3 +587,20 @@ func TestSessionTakeoverDetection(t *testing.T) {
 	}
 	sess.Close()
 }
+
+// countingTransport 记录 CloseIdleConnections 是否被调用。
+type countingTransport struct{ closed int }
+
+func (t *countingTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, nil }
+func (t *countingTransport) CloseIdleConnections()                           { t.closed++ }
+
+// Relay.Close 应关闭到上游的空闲连接，避免会话切换后残留 keep-alive。
+func TestRelayCloseClosesIdleConnections(t *testing.T) {
+	r := NewRelay()
+	ct := &countingTransport{}
+	r.client = &http.Client{Transport: ct}
+	r.Close()
+	if ct.closed != 1 {
+		t.Fatalf("CloseIdleConnections 调用 %d 次，想要 1", ct.closed)
+	}
+}

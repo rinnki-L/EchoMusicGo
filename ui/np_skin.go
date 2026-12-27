@@ -76,6 +76,10 @@ func npSkinLabel(key string) string { return npSkinAt(npSkinIndex(key)).label }
 // chooseNpSkin 立即应用并保存播放页皮肤。
 func (s *Shell) chooseNpSkin(key string) {
 	key = normalizeNpSkin(key)
+	// 切走 cover/ktv 时释放其动态封面/KTV 背景视频，避免换肤后视频仍在后台解码。
+	if key != s.npSkin {
+		s.closeNpVideos()
+	}
 	s.npSkin = key
 	s.npSkinPick = npSkinIndex(key)
 	save := s.deps.SaveNpSkin

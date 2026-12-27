@@ -228,11 +228,14 @@ func TestCastFetchDeviceAndEnsure(t *testing.T) {
 func TestCastSetOnEndedAndFire(t *testing.T) {
 	c := NewCast(nil)
 	defer c.Close()
-	fired := 0
-	c.SetOnEnded(func() { fired++ })
+	done := make(chan struct{})
+	c.SetOnEnded(func() { close(done) })
+	// fireEnded 异步派发：回调在独立 goroutine 里跑，等待其完成再断言。
 	c.fireEnded()
-	if fired != 1 {
-		t.Fatalf("fireEnded fired %d want 1", fired)
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("fireEnded 应异步触发 onEnded")
 	}
 	// enqueue after Close must not panic (hits the closed branch).
 	c.Close()

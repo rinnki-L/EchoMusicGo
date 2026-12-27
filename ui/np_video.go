@@ -89,6 +89,14 @@ func (s *Shell) npVideoPlayer(st *npVideoState) *ui.VideoPlayer {
 	return p
 }
 
+// closeNpVideos 关闭动态封面 / KTV 背景两个可选视频播放器，释放解码与 GPU
+// 资源。收起播放页、切走 cover/ktv 皮肤时调用；须在主线程。按空键 reset 会
+// 关闭底层 VideoPlayer 并让在途拉取（gen 不匹配）作废。
+func (s *Shell) closeNpVideos() {
+	s.npCoverVideo.reset("")
+	s.npKtvVideo.reset("")
+}
+
 // npDynamicCoverVideo 为动态封面触发一次拉取（音频 id / 专辑 id 来自当前曲）。
 func (s *Shell) npDynamicCoverVideo() {
 	if s.deps.LoadDynamicCover == nil || !s.hasPlaying {
