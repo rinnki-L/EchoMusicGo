@@ -5,6 +5,7 @@ import (
 	"log"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -15,6 +16,7 @@ import (
 	"probe/api/playlist_update"
 	"probe/api/playlistcard"
 	"probe/api/search_lyric"
+	"probe/api/videokit"
 	"probe/domain"
 	"probe/player"
 	"probe/services"
@@ -67,6 +69,7 @@ type appServices struct {
 	cloudHistory    *services.CloudHistoryService
 	artistDirectory *services.ArtistDirectoryService
 	songInfo        *services.SongInfoService
+	mv              *services.MvService
 	commentWrite    *services.CommentWriteService
 	favorite        *services.FavoriteService
 	album           *services.AlbumService
@@ -113,6 +116,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	stats := s.stats
 	account, asset := s.account, s.asset
 	cloudHistory, artistDirectory, songInfo := s.cloudHistory, s.artistDirectory, s.songInfo
+	mv := s.mv
 	commentWrite, favorite := s.commentWrite, s.favorite
 	album, artist, lyrics, cloud := s.album, s.artist, s.lyrics, s.cloud
 	auth, loginMethods, accountSecurity := s.auth, s.loginMethods, s.accountSecurity
@@ -161,6 +165,32 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		SearchPlaylists: searchPlaylists,
 		SearchLyrics:    searchLyrics,
 		SearchMvs:       searchMvs,
+		MvDetail: func(ctx context.Context, id string) (*appui.MvDetail, error) {
+			if mv == nil {
+				return nil, nil
+			}
+			video, err := mv.Detail(ctx, id)
+			if err != nil || video == nil {
+				return nil, err
+			}
+			return mapMvDetail(video), nil
+		},
+		MvStream: func(ctx context.Context, hash string) (*appui.MvStream, error) {
+			if mv == nil {
+				return nil, nil
+			}
+			stream, err := mv.Stream(ctx, hash)
+			if err != nil || stream == nil {
+				return nil, err
+			}
+			return &appui.MvStream{URL: stream.URL, BackupURLs: stream.BackupURLs, SizeBytes: stream.SizeBytes}, nil
+		},
+		MvCollect: func(ctx context.Context, id uint64, collect bool) error {
+			if mv == nil {
+				return nil
+			}
+			return mv.Collect(ctx, id, collect)
+		},
 		Play: func(ctx context.Context, song domain.SearchSong) error {
 			cachePlayedSong(song)
 			reporter.ResetPosition() // 切歌：丢弃上一曲的采样点，避免跳变计入时长
@@ -1264,6 +1294,31 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		},
 		Update: updater,
 	}
+}
+
+// mapMvDetail 把 api 层 videokit.Video 映射成界面 MvDetail（MV 页用）。
+func mapMvDetail(video *videokit.Video) *appui.MvDetail {
+	if video == nil {
+		return nil
+	}
+	detail := &appui.MvDetail{
+		Title:           video.Title,
+		CoverURL:        video.CoverURL,
+		Description:     video.Description,
+		PublishedAt:     video.PublishedAt,
+		DurationMS:      video.DurationMS,
+		PlayCount:       video.PlayCount,
+		CollectionCount: video.CollectionCount,
+	}
+	if video.ID != nil {
+		detail.ID = strconv.FormatUint(*video.ID, 10)
+	}
+	for _, a := range video.Artists {
+		if strings.TrimSpace(a.Name) != "" {
+			detail.Artists = append(detail.Artists, a.Name)
+		}
+	}
+	return detail
 }
 
 // mapLyricDoc 把 services.Lyrics 映射成界面 LyricDoc，逐字时间轴一并搬过去

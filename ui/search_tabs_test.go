@@ -355,14 +355,15 @@ func TestSearchLyricRowPlaysSong(t *testing.T) {
 	}
 }
 
-func TestSearchMvRowShowsReservedNotice(t *testing.T) {
+func TestSearchMvRowOpensMvPage(t *testing.T) {
 	q := newCallbackQueue()
 	s, tt := renderSearchTabShell(t, q, ShellDeps{
 		SearchMvs: func(ctx context.Context, kw string, page, size uint32) (*domain.Page[domain.MvSummary], error) {
 			dur := uint64(269000)
+			id := uint64(123)
 			return &domain.Page[domain.MvSummary]{
 				Page: &page, PageSize: &size, Total: ptrU64(1),
-				Items: []domain.MvSummary{{Title: "晴天 MV", DurationMS: &dur}},
+				Items: []domain.MvSummary{{ID: &id, Hash: "abc", Title: "晴天 MV", DurationMS: &dur}},
 			}, nil
 		},
 	}, searchTabMvs)
@@ -370,8 +371,11 @@ func TestSearchMvRowShowsReservedNotice(t *testing.T) {
 		t.Fatalf("点击 MV 行失败: %v", err)
 	}
 	tt.Frame()
-	if s.notice != "MV 播放待 MV 待办接入" {
-		t.Fatalf("MV 点击应提示待接入，notice=%q", s.notice)
+	if s.page != pageMV {
+		t.Fatalf("点击 MV 行应进入 MV 页，page=%v", s.page)
+	}
+	if s.mvID != "123" || s.mvHash != "abc" {
+		t.Fatalf("MV 摘要未带入: id=%q hash=%q", s.mvID, s.mvHash)
 	}
 }
 

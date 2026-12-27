@@ -114,6 +114,7 @@ func newAppServices() (*appServices, func()) {
 	s.cloudHistory = services.NewCloudHistory(st, client)
 	s.artistDirectory = services.NewArtistDirectory(st, client)
 	s.songInfo = services.NewSongInfo(st, client)
+	s.mv = services.NewMv(st, client)
 	// 方向 B：账号安全与资料管理（设备列表/踢线/资料编辑/头像）。
 	s.accountSecurity = services.NewAccountSecurity(st, client)
 	s.queue = s.playback.Queue()
