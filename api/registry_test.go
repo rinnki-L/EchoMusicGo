@@ -125,6 +125,12 @@ import (
 	_ "probe/api/youth_audio_extend"
 	_ "probe/api/youth_classify_songs"
 	_ "probe/api/youth_classify_version"
+
+	// t6b 传输线：概念听歌排行/云历史
+	_ "probe/api/youth_listen_rank"
+	_ "probe/api/youth_listen_rank_total"
+	_ "probe/api/youth_playhistory_get"
+	_ "probe/api/youth_playhistory_upload"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -188,6 +194,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpArtistInfo, api.OpArtistAuthor, api.OpArtistMemory, api.OpArtistMemoryListened,
 		api.OpArtistSongHotword, api.OpArtistSongHotwordSongs,
 		api.OpYouthClassifyVersion, api.OpYouthClassifySongs, api.OpYouthAudioExtend, api.OpYouthAudioCover,
+		api.OpYouthListenRank, api.OpYouthListenRankTotal, api.OpYouthPlayhistoryGet, api.OpYouthPlayhistoryUpload,
 		api.OpCommentRankTopliked, api.OpCommentRankNewest, api.OpCommentImageUpload,
 		api.OpRankTop, api.OpRankList, api.OpTopIp, api.OpTopPlaylist,
 		api.OpEverydayRecommend, api.OpEverydayStyleRecommend,

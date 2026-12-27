@@ -91,6 +91,9 @@ const (
 	OriginWebGateway  Origin = "web_gateway"
 	OriginMiniYueku   Origin = "mini_yueku"
 	OriginAudioExtend Origin = "audio_extend"
+	// OriginListenService 对齐上游 Origin::ListenService：PR300 概念听歌排行
+	// (youth_listen_rank/rank_total) 的独立 host（request.rs:610）。
+	OriginListenService Origin = "listen_service"
 )
 
 // endpointHost 对齐 request.rs:594-617 的完整 origin→host 映射。
@@ -116,6 +119,8 @@ func endpointHost(origin Origin, baseURL string) (string, bool) {
 		return "https://miniyueku.kugou.com", true
 	case OriginVideoCollect:
 		return "https://collectservice.kugou.com", true
+	case OriginListenService:
+		return "https://listenservice.kugou.com", true
 	case OriginGateway, OriginWebGateway, OriginDeviceLogout, OriginSumComment:
 		return baseURL, true
 	case OriginTracker:

@@ -132,6 +132,11 @@ const (
 	OpUserGradeInfo         Operation = "user_grade_info"
 	OpUserGradeProgress     Operation = "user_grade_progress"
 	OpYouthListenLevelRank  Operation = "youth_listen_level_rank"
+	// 概念听歌排行/云历史（t6b 传输线）：周/全部排行 + 累计 + 云历史读/写。
+	OpYouthListenRank        Operation = "youth_listen_rank"
+	OpYouthListenRankTotal   Operation = "youth_listen_rank_total"
+	OpYouthPlayhistoryGet    Operation = "youth_playhistory_get"
+	OpYouthPlayhistoryUpload Operation = "youth_playhistory_upload"
 	// 收藏智能分类（t6a）：分类版本/分类歌曲/歌曲扩展/收藏封面兜底。
 	OpYouthClassifyVersion Operation = "youth_classify_version"
 	OpYouthClassifySongs   Operation = "youth_classify_songs"
