@@ -1,13 +1,15 @@
 # 03 · API 端点清单与分批路线
 
-> 上游基准 commit `470c938`（v0.1.10）。清单从 `lib.rs:31-541` 的 `Request` 枚举实测提取：
-> **134 个 operation**（含本地操作 `Capabilities`），`module/` 下 **136 个 .rs 文件**
-> （135 个端点模块 + `mod.rs`）。
+> 上游基准 commit **`b46fd2f`**（2026-12-26，当前只读副本）。旧版本文按 `470c938`
+> 提取的 134 条历史映射保留在 §6；`b46fd2f` 相对它新增的 operation 已在本轮相关
+> 小节补登（§3.1/§3.2/§3.3/§3.5/§5），全量重采不在本轮范围。
 > Go 版已注册的 operation 以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test | wc -l`
 > 或 `bash scripts/ci-stats.sh` 实测为准；本文不再写“已实现/剩余”快照。
 > `verify_user_info` 在上游 `470c938` 无独立 `Request` 枚举、按任务注册。
-> 另有 9 个共享 helper 包（`catalog`/`recommend`/
-> `comment`/`apivalidate`/`rankcatalog`/`playlistcard`/`playlistsong`/`loginkit`/`userkit`）支撑端点复用。
+> 另有共享 helper 包（`catalog`/`recommend`/`comment`/`apivalidate`/`rankcatalog`/
+> `playlistcard`/`playlistsong`/`loginkit`/`userkit`，以及本轮新增的 `aifree`/
+> `discoverycards`/`songfacts`/`socialkit`/`listentogetherkit`/`youthkit`/`preferencekit`/
+> `videokit`）支撑端点复用，具体以 `api/` 目录为准。
 > 未实现的长尾按界面/产品需要逐批搬，不再整批推进；每个 operation 的当前状态以注册表和
 > `scripts/ci-stats.sh` 为准，本文只保留上游映射与去向。
 >
@@ -89,28 +91,51 @@
 （W3：`api/ai_recommend_song` 免费听分页 + `api/discovery_card_{single,recommend,tag}` 概念卡，
 共享 `api/discoverycards`；消费方：免费听页、首页概念推荐卡）
 
-### 3.2 专辑与歌手（保留 6；AlbumDycover / ImagesAudio 不搬 2026-12-08）
+### 3.2 专辑与歌手（保留 6 + t6a/2026-12-27 新增或重接 4）
 `AlbumDetail`✅ `AlbumSongs`✅ `ArtistDetail`✅ `ArtistSongs`✅*(module: `artist_audios_new`)*
 `ArtistAlbums`✅ `ArtistLists`✅
-~~`AlbumDycover`~~ ❌ ~~`ImagesAudio`~~ ❌（不搬）
+`AlbumAudios`✅ `LongaudioAlbumDetail`✅（t6a 专辑资料增强）
+`AlbumDycover`✅（`api/album_dycover`，动态封面；`services/album.go`）`ImagesAudio`✅（`api/images_audio`，2026-12-27 W1 重新移植；歌曲资料/照片墙图源；`services/songextras.go`）
 
-### 3.3 评论与收藏（保留 2；评论读 6 + 弹幕 2 不搬 2026-12-08）
+### 3.3 评论与收藏（保留 2 + 评论排行/图片上传 3；读走共享包）
 `CommentCount`✅ `FavoriteCount`✅
+`CommentRankTopliked`✅ `CommentRankNewest`✅（`api/comment_rank_*`，`CommentWriteService.RankedComments`；`comment_music_main.rs` rank 分支）
+`CommentImageUpload`✅（`api/comment_image_upload`，评论图片上传）
 ~~`CommentMusic`~~ ❌ ~~`CommentAlbum`~~ ❌ ~~`CommentPlaylist`~~ ❌ ~~`CommentFloor`~~ ❌
-~~`CommentMusicClassify`~~ ❌ ~~`CommentMusicHotword`~~ ❌ ~~`SongBarrage`~~ ❌ ~~`SongBarrageSend`~~ ❌（不搬）
-> 评论读生产走 `api/comment` 聚合包，这些独立端点包从未进入生产闭包。
+~~`CommentMusicClassify`~~ ❌ ~~`CommentMusicHotword`~~ ❌ ~~`SongBarrage`~~ ❌ ~~`SongBarrageSend`~~ ❌（独立包不搬）
+> 评论读生产走 `api/comment` 聚合包：歌曲评论 All 主路径为 `comment_music_main.rs:22-96`
+> 的 `GET /commentmain/v1/cmtlist`（`comment.Fetch(..., ModeAll)`，带 `hash`→`extdata`、
+> `ver=10/reply_version=3`、首页 `show_classify/is_show_hot_word=1`）；legacy
+> `POST /mcomment/v1/cmtlist`（mode0）保留给资料页取分类/热词一行与评论写解析。
+> `CommentMusicMain` 不单独建包，协议细节归 `api/comment`。
 
 > MV/视频相关端点：`VideoDetail` `VideoUrl` `VideoPrivilege` `KmrAudioMv` `MvCollect`
 > `MvCollectDel` `UserVideoCollect` 已于 2026-12-27 重新接入（见 §5）。弹幕
-> （`VideoBarrage` / `VideoBarrageSend`）与 `KtvBgVideo` 仍不搬——弹幕需长连接/轮询
-> 且与播放页强耦合，评估见 §5。
+> （`VideoBarrage` / `VideoBarrageSend`）仍不搬——弹幕需长连接/轮询
+> 且与播放页强耦合，评估见 §5。`KtvBgVideo` 已接（`api/ktv_bg_video`，KTV 皮肤背景，
+> `services/playback.go`）。
 
 ### 3.4 搜索完善（4）
 `SearchHot`✅ `SearchDefault`✅ `SearchSuggest`✅ `SearchLyric`✅
 
-### 3.5 歌曲元数据（保留 2；PrivilegeLite / SongClimax / SongRankingFilter 不搬 2026-12-08）
+### 3.5 歌曲元数据（保留 2 + 2026-12-27 重接 3）
 `KrmAudio`✅*(module: `krm_audio`)* `SongRanking`✅
-~~`PrivilegeLite`~~ ❌ ~~`SongClimax`~~ ❌ ~~`SongRankingFilter`~~ ❌（不搬）
+`PrivilegeLite`✅（音质徽标，`api/privilege_lite`）`SongClimax`✅（高潮段，`api/song_climax`）`SongRankingFilter`✅（上榜详情，`api/song_ranking_filter`）
+> 三者均由 W1 `services/songextras.go`（`SongExtrasService`）消费；SongExtras UI 见
+> 09 §10.14.7–10.14.8。`images_audio` 归 §3.2。
+
+### 3.6 b46fd2f 相对 470c938 新增 operation 去向（2026-12-27 核对）
+
+以下 29 个 operation 在 b46fd2f 才出现（另有 470c938 已有、本轮重接的 `AiRecommendSong`），
+Go 侧均已有对应包（按功能分组）：
+
+- 免费听：`AiFreeScene` `AiFreeSceneRecommend`（`api/ai_free_scene*`）、`AiRecommendSong`（`api/ai_recommend_song`，§3.1）
+- 专辑/歌手资料：`AlbumAudios` `LongaudioAlbumDetail`（§3.2）、`ArtistInfo` `ArtistAuthor` `ArtistMemory` `ArtistMemoryListened` `ArtistSongHotword` `ArtistSongHotwordSongs`（`api/artist_*`）、`PlayPageRelated`（`api/play_page_related`）
+- 歌曲指数：`SongExponent` `SongExponentRank` `SongExponentTrend`（`api/song_exponent*`）
+- 每日推荐：`EverydayHistory` `EverydayMore`（`api/everyday_history` / `api/everyday_more`）
+- 评论：`CommentMusicMain`（不单独建包，`api/comment.Fetch(..., ModeAll)`，§3.3）、`CommentRankTopliked` `CommentRankNewest` `CommentImageUpload`（§3.3）
+- KTV：`KtvBgVideo`（`api/ktv_bg_video`，KTV 皮肤背景）
+- 偏好 / 云端：`YouthAudioCover` `YouthAudioExtend` `YouthClassifySongs` `YouthClassifyVersion`（`api/youth_*`）、`YouthListenRank` `YouthListenRankTotal` `YouthPlayhistoryGet` `YouthPlayhistoryUpload`（`api/youth_*`）
 
 ---
 
@@ -126,11 +151,11 @@
 `UserCloudUpload`✅*（五阶段 auth/initiate/part/complete/add 已实现并接线：`services/cloud_upload.go` + `wiredeps` 的 `cloudUpload`；运行时 `CloudUploadSupported()=false`——apiutil 未实现 BSS 直传 `request_cloud_upload`，服务层返回 `KindUnsupported`，UI 显示「当前版本不支持」）*
 ~~`UserCloudMatch`~~ ❌（不搬）
 
-### 4.3 历史 / 已购 / 偏好（保留 7；UserPreference / UserPreferenceUpdate 不搬 2026-12-08）
+### 4.3 历史 / 已购 / 偏好（保留 7 + 偏好 2 于 t6b 重新接入）
 
 `UserHistory`✅ `UserPurchasedSongs`✅ `UserPurchasedAlbums`✅
 `UserListenReport`✅ `UserGradeInfo`✅ `UserGradeProgress`✅ `YouthListenLevelRank`✅
-~~`UserPreference`~~ ❌ ~~`UserPreferenceUpdate`~~ ❌（不搬）
+`UserPreference`✅ `UserPreferenceUpdate`✅（t6b 听歌偏好/去重设置；`services/preference.go` + `ui/preference.go`）
 
 ### 4.4 社交（14）
 `ArtistFollow`✅ `ArtistUnfollow`✅ `UserFollow`✅ `UserFollowAdd`✅ `UserFollowDel`✅
@@ -165,9 +190,9 @@
 | --- | --- |
 | 登录方式 | `LoginQq`✅ `LoginQqQrCreate`✅ `LoginQqQrCheck`✅ `LoginWxCreate`✅ `LoginWxCheck`✅ `LoginOpenplat`✅ |
 | MV / 视频（已接 7） | `VideoDetail`✅ `VideoUrl`✅ `VideoPrivilege`✅ `KmrAudioMv`✅ `MvCollect`✅ `MvCollectDel`✅ `UserVideoCollect`✅（2026-12-27 重新接入）。弹幕 `VideoBarrage`/`VideoBarrageSend` 不搬：需长连接/轮询且无稳定离线契约，播放页先用静态弹幕占位或不做 |
-| 音效 / 耳机目录（已接 5；试听/应用为已知限制） | `EffectsArtist`✅ `EffectsBrand`✅ `EffectsBrandDetail`✅ `EffectsMatch`✅ `GetModel`✅（2026-12-27：协议+服务+音效广场页/下载/文件管理；目录无预览片段，试听需实时卷积不可用；应用暂不支持实时应用） |
+| 音效 / 耳机目录（已接 5） | `EffectsArtist`✅ `EffectsBrand`✅ `EffectsBrandDetail`✅ `EffectsMatch`✅ `GetModel`✅（2026-12-27：协议+服务+音效广场页/下载/文件管理；W3 起 `.irs/.wav` 脉冲响应走播放器纯 Go FFT 卷积试听/应用 + 干湿比；VPF 闭源参数包显式不支持） |
 | 听歌识曲（已接 1） | `AudioMatch`✅（2026-12-27）：`api/audio_match` 上传 8kHz 单声道 s16le 原始 PCM 指纹（Origin=Gateway，octet-stream body 参与 android 签名）。系统音频采集：MyGo v0.11.1 的 `audio` 仅播放、无录音/回环 API 也无 `plugins/audiocapture`，故接线层用系统录音工具（pw-record/parecord/arecord/ffmpeg）兜底；工具缺失时界面退化为「选音频文件识别」（MyGo 内置解码器降采样到 8k）。真机采集待验 |
-| 一起听（未做） | `ListenTogetherRoom` `ListenTogetherMusic` `ListenTogetherChat` |
+| 一起听（已接 3） | `ListenTogetherRoom`✅ `ListenTogetherMusic`✅ `ListenTogetherChat`✅（`api/listentogetherkit` + `services` 断线重连 + `ui/lisentogether.go`） |
 | 其他 | `Capabilities`（本地能力查询，非网络端点） |
 
 ---
@@ -325,6 +350,6 @@
 
 - **已实现**：以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test` 或 `bash scripts/ci-stats.sh` 为准；本文 §2–§6 只保留上游映射与批次，不再维护逐端点状态表。
 - **明确不做**：MV 弹幕（`video_barrage*`）、AirPlay（投屏仅 DLNA/UPnP）。
-- **已接入**：社交关系 12（feat/t7-social，§4.4）；插件系统（feat/t7-plugin，§4.5）；音效 / 耳机目录 5 端点（`effects_artist`/`effects_brand`/`effects_brand_detail`/`effects_match`/`get_model`，音效广场页支持浏览/下载/文件管理；**已知限制**：目录只提供卷积脉冲响应 IR 与 VPF 参数包，无预览片段，试听/应用需实时卷积暂不可用，UI 用诚实提示）；一起听 3（feat/t7-listentogether）；听歌识曲 `audio_match`（系统音频采集用系统录音工具兜底、缺失退化为文件识别，真机采集待验）；投屏 DLNA/UPnP（真机渲染器待验）。
+- **已接入**：社交关系 12（feat/t7-social，§4.4）；插件系统（feat/t7-plugin，§4.5；声明式清单，无 QML 级自绘 SDK）；音效 / 耳机目录 5 端点（`effects_artist`/`effects_brand`/`effects_brand_detail`/`effects_match`/`get_model`，音效广场页支持浏览/下载/文件管理；W3 起 `.irs/.wav` 脉冲响应实时卷积试听/应用 + 干湿比，VPF 闭源参数包显式不支持）；一起听 3（feat/t7-listentogether）；听歌识曲 `audio_match`（系统音频采集用系统录音工具兜底、缺失退化为文件识别，真机采集待验）；投屏 DLNA/UPnP（真机渲染器待验）。
 - **传输未接入**：头像上传（imgphp multipart）对应 operation 返回 `KindUnsupported`，界面显示“暂不支持”，不伪装成功；云盘上传（BSS）的 `user_cloud_upload` 五阶段协议已实现并接线（`services/cloud_upload.go`），但运行时 `CloudUploadSupported()=false`——apiutil 未实现 BSS 直传，服务层返回 `KindUnsupported`，UI 显示「当前版本不支持」，不伪造成功。
 - **界面入口**：是否“有端点没入口”随 UI 迭代变化，不在 API 目录里抄；当前可用页面与缺口见 `AGENTS.md`「当前状态」与 `11-cloudy-only.md`。
