@@ -187,6 +187,8 @@ func (m *Manager) reload() error {
 		entries[manifest.ID] = e
 	}
 	m.entries = entries
+	// 依赖可能在磁盘上被手工删除/升级：重载时统一关闭不再成立的启用状态。
+	m.normalizeEnabledLocked()
 	return m.persistLocked()
 }
 
@@ -288,6 +290,9 @@ func (m *Manager) Get(id string) (Entry, bool) {
 
 // InstallDir 从本地目录安装插件：读该目录的 plugin.json → 校验 → 复制到
 // <root>/<id>。安装后默认停用、未授权，需用户授权后再启用。
+//
+// 安装前会做依赖预检：必需依赖必须已安装且版本匹配，不能与已安装插件冲突；
+// 可选依赖缺失不阻断。真正的「依赖必须已启用」检查在 SetEnabled。
 func (m *Manager) InstallDir(srcDir string) (Entry, error) {
 	srcDir = filepath.Clean(srcDir)
 	info, err := os.Stat(srcDir)
@@ -301,6 +306,10 @@ func (m *Manager) InstallDir(srcDir string) (Entry, error) {
 	if err != nil {
 		return Entry{}, err
 	}
+	if !manifest.SupportsCurrentPlatform() {
+		return Entry{}, fmt.Errorf("plugin: 插件 %s 仅支持 %s，当前平台为 %s",
+			manifest.ID, manifest.PlatformLabel(), CurrentPlatform())
+	}
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -310,6 +319,9 @@ func (m *Manager) InstallDir(srcDir string) (Entry, error) {
 	dest := filepath.Join(m.root, manifest.ID)
 	if _, err := os.Stat(dest); err == nil {
 		return Entry{}, fmt.Errorf("plugin: 目标目录已存在: %s", manifest.ID)
+	}
+	if err := m.checkInstallDependenciesLocked(manifest); err != nil {
+		return Entry{}, err
 	}
 	if err := copyPluginTree(srcDir, dest); err != nil {
 		_ = os.RemoveAll(dest)
@@ -333,13 +345,17 @@ func (m *Manager) InstallDir(srcDir string) (Entry, error) {
 	return cloneEntry(e), nil
 }
 
-// Uninstall 卸载插件：删除其目录并清除状态。
+// Uninstall 卸载插件：删除其目录、清理插件私有数据并清除状态。若仍有已启用
+// 插件依赖它，拒绝卸载并列出依赖者。
 func (m *Manager) Uninstall(id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e, ok := m.entries[id]
 	if !ok {
 		return ErrNotFound
+	}
+	if dependents := m.enabledDependentsLocked(id); len(dependents) > 0 {
+		return &DependentsError{PluginID: id, Dependents: dependents, Action: "卸载"}
 	}
 	if !isSubdir(m.root, e.Dir) {
 		return fmt.Errorf("plugin: 目录越界，拒绝删除: %s", e.Dir)
@@ -351,7 +367,9 @@ func (m *Manager) Uninstall(id string) error {
 	return m.persistLocked()
 }
 
-// SetEnabled 启用/停用插件。启用前要求全部权限已授权，否则返回 *AuthRequiredError。
+// SetEnabled 启用/停用插件。启用前要求全部权限已授权且依赖图可解析；
+// 停用前要求没有其他已启用插件依赖它。否则返回 *AuthRequiredError /
+// *DependencyError / *DependentsError。
 func (m *Manager) SetEnabled(id string, enabled bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -363,13 +381,19 @@ func (m *Manager) SetEnabled(id string, enabled bool) error {
 		if missing := e.MissingPermissions(); len(missing) > 0 {
 			return &AuthRequiredError{ID: id, Missing: missing}
 		}
+		result := m.resolveLocked(&e.Manifest, true)
+		if message := result.ErrorFor(id); message != "" {
+			return &DependencyError{PluginID: id, Message: message}
+		}
+	} else if dependents := m.enabledDependentsLocked(id); len(dependents) > 0 {
+		return &DependentsError{PluginID: id, Dependents: dependents}
 	}
 	e.Enabled = enabled
 	return m.persistLocked()
 }
 
 // SetPermissions 覆盖某插件的授权集合（只接受该插件声明过的权限）。撤销后若
-// 已不满足启用条件，则自动停用。
+// 已不满足启用条件，则自动停用；依赖它的插件也会随之停用（依赖图不再成立）。
 func (m *Manager) SetPermissions(id string, granted []string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -392,6 +416,7 @@ func (m *Manager) SetPermissions(id string, granted []string) error {
 	if e.Enabled && len(e.MissingPermissions()) > 0 {
 		e.Enabled = false
 	}
+	m.normalizeEnabledLocked()
 	return m.persistLocked()
 }
 
@@ -421,15 +446,210 @@ func (m *Manager) SetSetting(id, key string, value bool) error {
 }
 
 // ActiveEntries 返回已启用且已完整授权的插件副本（扩展点只能来自这些插件）。
+// 顺序是依赖图拓扑序：被依赖的插件排在前面，扩展点聚合因此稳定。
 func (m *Manager) ActiveEntries() []Entry {
-	all := m.List()
-	out := make([]Entry, 0, len(all))
-	for _, e := range all {
-		if e.Active() {
-			out = append(out, e)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	result := m.resolveLocked(nil, false)
+	out := make([]Entry, 0, len(result.Order))
+	seen := map[string]bool{}
+	for _, id := range result.Order {
+		e, ok := m.entries[id]
+		if !ok || !e.Active() {
+			continue
+		}
+		out = append(out, cloneEntry(e))
+		seen[id] = true
+	}
+	// 理论上所有活动插件都在 Order 里；防御性兜底，避免解析异常时丢扩展点。
+	rest := make([]*Entry, 0)
+	for id, e := range m.entries {
+		if !seen[id] && e.Active() {
+			rest = append(rest, e)
 		}
 	}
+	sort.Slice(rest, func(i, j int) bool {
+		if rest[i].Manifest.Name != rest[j].Manifest.Name {
+			return rest[i].Manifest.Name < rest[j].Manifest.Name
+		}
+		return rest[i].Manifest.ID < rest[j].Manifest.ID
+	})
+	for _, e := range rest {
+		out = append(out, cloneEntry(e))
+	}
 	return out
+}
+
+// Resolve 返回当前已启用插件的依赖解析结果（拓扑顺序与逐插件错误）。
+func (m *Manager) Resolve() Resolution {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.resolveLocked(nil, false)
+}
+
+// resolveLocked 构建已安装清单列表并解析依赖图。extra 非 nil 时把它注入为
+// 候选清单（安装预检 / 启用预检），enabledExtra 决定它是否按已启用参与解析。
+func (m *Manager) resolveLocked(extra *Manifest, enabledExtra bool) Resolution {
+	manifests := make([]Manifest, 0, len(m.entries)+1)
+	enabled := map[string]bool{}
+	for id, e := range m.entries {
+		manifests = append(manifests, e.Manifest)
+		if e.Enabled {
+			enabled[id] = true
+		}
+	}
+	if extra != nil {
+		// 预检已有插件时用候选清单替换同 id 的旧清单，避免被当成重复 ID。
+		replaced := false
+		for i := range manifests {
+			if manifests[i].ID == extra.ID {
+				manifests[i] = *extra
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			manifests = append(manifests, *extra)
+		}
+		if enabledExtra {
+			enabled[extra.ID] = true
+		}
+	}
+	return ResolveDependencies(manifests, enabled)
+}
+
+// normalizeEnabledLocked 关闭所有因依赖图不成立而不能再启用的插件（例如被
+// 卸载/撤权的依赖导致依赖者失效）。权限缺失同样会在这里被兜底停用。
+func (m *Manager) normalizeEnabledLocked() {
+	for {
+		result := m.resolveLocked(nil, false)
+		changed := false
+		for id := range result.Errors {
+			e := m.entries[id]
+			if e != nil && e.Enabled {
+				e.Enabled = false
+				changed = true
+			}
+		}
+		for _, e := range m.entries {
+			if e.Enabled && len(e.MissingPermissions()) > 0 {
+				e.Enabled = false
+				changed = true
+			}
+		}
+		if !changed {
+			return
+		}
+	}
+}
+
+// enabledDependentsLocked 返回已启用且把 id 声明为必需依赖的插件 id（排序）。
+func (m *Manager) enabledDependentsLocked(id string) []string {
+	var out []string
+	for otherID, e := range m.entries {
+		if otherID == id || !e.Enabled {
+			continue
+		}
+		if _, ok := e.Manifest.Dependencies[id]; ok {
+			out = append(out, otherID)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// checkInstallDependenciesLocked 做安装前依赖预检：必需依赖必须已安装且版本
+// 匹配；不能与任何已安装插件互相冲突；不能形成必需依赖环。可选依赖缺失放行。
+func (m *Manager) checkInstallDependenciesLocked(manifest Manifest) error {
+	var problems []string
+	for _, dep := range sortedKeys(manifest.Dependencies) {
+		constraint := manifest.Dependencies[dep]
+		installed, ok := m.entries[dep]
+		if !ok {
+			problems = append(problems, fmt.Sprintf("缺少依赖插件 %s（%s），请先安装", dep, constraint))
+			continue
+		}
+		if !VersionMatches(constraint, installed.Manifest.Version) {
+			problems = append(problems, fmt.Sprintf("依赖 %s 要求 %s，已安装 %s",
+				dep, constraint, installed.Manifest.Version))
+		}
+	}
+	for _, dep := range sortedKeys(manifest.Conflicts) {
+		if installed, ok := m.entries[dep]; ok && VersionMatches(manifest.Conflicts[dep], installed.Manifest.Version) {
+			problems = append(problems, fmt.Sprintf("与已安装插件 %s 冲突", dep))
+		}
+	}
+	// 反向冲突：已安装插件声明与本次插件冲突。
+	for id, e := range m.entries {
+		if constraint, ok := e.Manifest.Conflicts[manifest.ID]; ok &&
+			VersionMatches(constraint, manifest.Version) {
+			problems = append(problems, fmt.Sprintf("已安装插件 %s 声明与 %s 冲突", id, manifest.ID))
+		}
+	}
+	if len(problems) == 0 {
+		if cycle := installDependencyCycle(m.entries, manifest); len(cycle) > 0 {
+			problems = append(problems, "依赖存在循环："+strings.Join(cycle, " → "))
+		}
+	}
+	if len(problems) > 0 {
+		sort.Strings(problems)
+		return &DependencyError{PluginID: manifest.ID, Message: strings.Join(problems, "；")}
+	}
+	return nil
+}
+
+// installDependencyCycle 检查把 manifest 加入后是否存在只走必需依赖的环，
+// 返回环上的 id（含 manifest.ID）；无环返回 nil。
+func installDependencyCycle(entries map[string]*Entry, manifest Manifest) []string {
+	graph := map[string][]string{}
+	for id, e := range entries {
+		for dep := range e.Manifest.Dependencies {
+			graph[id] = append(graph[id], dep)
+		}
+	}
+	for dep := range manifest.Dependencies {
+		graph[manifest.ID] = append(graph[manifest.ID], dep)
+	}
+	state := map[string]int{} // 0=未访问 1=访问中 2=完成
+	var stack []string
+	var cycle []string
+	var visit func(string) bool
+	visit = func(id string) bool {
+		switch state[id] {
+		case 1:
+			// 找到环：从 stack 中截取到 id。
+			start := 0
+			for i, item := range stack {
+				if item == id {
+					start = i
+					break
+				}
+			}
+			cycle = append(append([]string(nil), stack[start:]...), id)
+			return true
+		case 2:
+			return false
+		}
+		state[id] = 1
+		stack = append(stack, id)
+		deps := append([]string(nil), graph[id]...)
+		sort.Strings(deps)
+		for _, dep := range deps {
+			if _, ok := entries[dep]; !ok && dep != manifest.ID {
+				continue
+			}
+			if visit(dep) {
+				return true
+			}
+		}
+		stack = stack[:len(stack)-1]
+		state[id] = 2
+		return false
+	}
+	if visit(manifest.ID) {
+		return cycle
+	}
+	return nil
 }
 
 // ---- 复制与校验辅助 ----
