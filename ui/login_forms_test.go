@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -189,5 +190,49 @@ func TestSMSLoginValidation(t *testing.T) {
 	s.submitSMSLogin(nil)
 	if !strings.Contains(s.smsError, "手机号码和验证码") {
 		t.Fatalf("校验提示不符: %q", s.smsError)
+	}
+}
+
+func TestPasswordLoginErrorState(t *testing.T) {
+	updates := make(chan func(), 16)
+	s := newTestShell(ShellDeps{
+		LoginMethods: LoginMethodDeps{
+			PasswordLogin: func(context.Context, string, string) (*domain.LoginAuthorization, error) {
+				return nil, errors.New("账号或密码错误")
+			},
+		},
+		Update: func(fn func()) { updates <- fn },
+	})
+	s.loginOpen = true
+	s.loginMethod = methodPassword
+	s.loginMethodIndex = methodPassword
+	s.loginUser = "user"
+	s.loginPassword = "bad"
+	s.submitPasswordLogin()
+	pumpUpdates(t, updates, func() bool { return !s.loginBusy })
+	if !strings.Contains(s.loginError, "登录失败") || s.loggedIn {
+		t.Fatalf("错误态不符: err=%q loggedIn=%v", s.loginError, s.loggedIn)
+	}
+}
+
+func TestSMSLoginErrorState(t *testing.T) {
+	updates := make(chan func(), 16)
+	s := newTestShell(ShellDeps{
+		LoginMethods: LoginMethodDeps{
+			SMSLogin: func(context.Context, string, string, *uint64) (*LoginSMSResult, error) {
+				return nil, errors.New("验证码错误")
+			},
+		},
+		Update: func(fn func()) { updates <- fn },
+	})
+	s.loginOpen = true
+	s.loginMethod = methodSMS
+	s.loginMethodIndex = methodSMS
+	s.smsMobile = "13800138000"
+	s.smsCode = "000000"
+	s.submitSMSLogin(nil)
+	pumpUpdates(t, updates, func() bool { return !s.smsBusy })
+	if !strings.Contains(s.smsError, "登录失败") || s.loggedIn {
+		t.Fatalf("错误态不符: err=%q loggedIn=%v", s.smsError, s.loggedIn)
 	}
 }
