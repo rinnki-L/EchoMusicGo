@@ -414,4 +414,3 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.18.7 | 设置→音频输出 | 只读显示「跟随系统默认」+ 指引；**MyGo 后端不暴露设备枚举/切换**，应用内无法选具体设备 | 已知能力缺失（非缺陷、非待验） |
 
 - 自动化已覆盖（非真机）：`player/transition_test.go`（等功率/线性曲线、淡入淡出镜像、等功率能量恒定、设置归一化）、`player/normalize_test.go`（增益计算、归一化层直通/收敛衰减）、`player/impulse_test.go`（分块频域卷积 vs 朴素时域卷积逐样本一致、单位脉冲复现、干湿比、WAV 解析/下混）、`cast/cast_edges_test.go`（回卷检测、relay 401 触发回调、GetProtocolInfo）、`services/cast_edges_test.go`（音量去抖合并、doReload 无会话安全）。以上只证明数值/状态机，不等于真机音色、真网渲染器行为与听感。
-
