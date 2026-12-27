@@ -500,6 +500,11 @@ type ShellDeps struct {
 	EffectsDownload   func(ctx context.Context, req EffectDownloadRow) (EffectFileRow, error)
 	EffectsDownloaded func() ([]EffectFileRow, error)
 	EffectsDelete     func(id uint64) error
+	// 音效卷积试听/应用：EffectsApplyImpulse 加载本地 .irs/.wav 脉冲响应并
+	// 启用卷积（mix 为干湿比 0..1）；EffectsClearImpulse 关闭。nil 时「应用」
+	// 按钮给诚实提示，不假装生效。
+	EffectsApplyImpulse func(soundPath string, mix float64) error
+	EffectsClearImpulse func()
 
 	// Login 登录编排。
 	Login LoginDeps
@@ -651,11 +656,24 @@ type ShellDeps struct {
 	// SetPlaybackFade 把淡入淡出开关应用到播放内核；nil 时不生效。
 	SetPlaybackFade func(bool)
 
+	// 淡变细节：LoadCrossfade / SaveCrossfade 读写时长（毫秒）与曲线
+	// （"equalPower"/"linear"）；SetCrossfade 把开关+时长+曲线一起应用到内核。
+	// 任一为 nil 时对应能力降级（不持久化 / 不实时生效），设置页照常显示。
+	LoadCrossfade func() (durationMS int, curve string, err error)
+	SaveCrossfade func(durationMS int, curve string) error
+	SetCrossfade  func(enabled bool, durationMS int, curve string)
+
 	// 均衡器：LoadEQ / SaveEQ 读写偏好，ApplyEQ 把设置实时应用到播放内核。
 	// 任一为 nil 时对应能力降级（不持久化 / 不实时生效），设置页照常显示。
 	LoadEQ  func() (EQState, error)
 	SaveEQ  func(EQState) error
 	ApplyEQ func(EQState)
+
+	// 音量归一化（LUFS）：LoadNormalize / SaveNormalize 读写偏好，
+	// ApplyNormalize 把开关+基准+上限实时应用到播放内核。nil 时降级显示。
+	LoadNormalize  func() (enabled bool, targetLUFS, maxGainDB float64, err error)
+	SaveNormalize  func(enabled bool, targetLUFS, maxGainDB float64) error
+	ApplyNormalize func(enabled bool, targetLUFS, maxGainDB float64)
 
 	// 窗口快捷键自定义：动作名 → 编码后的按键（或旧版标签）。
 	LoadShortcutOverrides func() (map[string]string, error)
@@ -954,6 +972,7 @@ func NewShell(deps ShellDeps) *Shell {
 	s.player = deps.Player
 	s.volume = 1
 	s.sleepCustomMin = 30
+	s.effImpulseMix = 1 // 音效卷积默认全湿（100%）
 	// 倍速 UI 初值从播放器读（默认 1x、不保调）；决定不持久化，重启回 1x。
 	s.speedUI = 1
 	if sp, ok := deps.Player.(interface{ Speed() float64 }); ok {
@@ -1144,13 +1163,25 @@ func NewShell(deps ShellDeps) *Shell {
 		}
 	}
 	s.playbackResume = true
+	s.fadeDurMS = 2000
+	s.fadeCurveIdx = 0
 	if deps.LoadPlaybackBehavior != nil {
 		if resume, fade, err := deps.LoadPlaybackBehavior(); err == nil {
 			s.playbackResume = resume
 			s.playbackFade = fade
 		}
 	}
-	if deps.SetPlaybackFade != nil {
+	if deps.LoadCrossfade != nil {
+		if ms, curve, err := deps.LoadCrossfade(); err == nil {
+			if ms >= 0 {
+				s.fadeDurMS = ms
+			}
+			s.fadeCurveIdx = fadeCurveIndex(curve)
+		}
+	}
+	if deps.SetCrossfade != nil {
+		deps.SetCrossfade(s.playbackFade, s.fadeDurMS, fadeCurveName(s.fadeCurveIdx))
+	} else if deps.SetPlaybackFade != nil {
 		deps.SetPlaybackFade(s.playbackFade)
 	}
 	s.eq = defaultEQState()
@@ -1164,6 +1195,22 @@ func NewShell(deps ShellDeps) *Shell {
 	}
 	if deps.ApplyEQ != nil {
 		deps.ApplyEQ(s.eq)
+	}
+	// 音量归一化：默认关、基准 -18 LUFS、最大增益 12 dB。
+	s.normEnabled = false
+	s.normTarget = -18
+	s.normMaxGain = 12
+	if deps.LoadNormalize != nil {
+		if on, target, maxGain, err := deps.LoadNormalize(); err == nil {
+			s.normEnabled = on
+			s.normTarget = target
+			s.normMaxGain = maxGain
+		} else {
+			log.Printf("ui: 读取音量归一化偏好失败: %v", err)
+		}
+	}
+	if deps.ApplyNormalize != nil {
+		deps.ApplyNormalize(s.normEnabled, s.normTarget, s.normMaxGain)
 	}
 	if deps.LoadShortcutOverrides != nil {
 		if m, err := deps.LoadShortcutOverrides(); err == nil {

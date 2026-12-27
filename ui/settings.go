@@ -8,6 +8,7 @@ package ui
 
 import (
 	"log"
+	"math"
 	"strconv"
 	"strings"
 
@@ -128,6 +129,10 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			s.autostartSection(c, k)
 			// 网络增强（DoH / 系统代理）追加在最末。
 			s.networkSection(c, k)
+			// 音量归一化追加在最末，避免推动既有区块改变点击坐标。
+			s.normalizationSection(c, k)
+			// 音频输出设备只读说明（后端不支持选择）追加在最末。
+			s.audioOutputSection(c, k)
 		})
 	})
 }
@@ -504,7 +509,8 @@ func (s *Shell) openQualityMenu(x, y float32) {
 	s.openCloudyMenu(x, y, items)
 }
 
-// playbackBehaviorSection 是「启动恢复上次播放 / 切歌淡入淡出」两个开关。
+// playbackBehaviorSection 是「启动恢复上次播放 / 切歌淡入淡出」两个开关，
+// 以及淡变的时长与曲线选择（仅开启淡变时显示）。
 func (s *Shell) playbackBehaviorSection(c *ui.Context, k *settingsKit) {
 	k.row(c, "启动恢复上次播放", "", func() {
 		if settingSwitch(c, &s.playbackResume).Changed() {
@@ -514,13 +520,79 @@ func (s *Shell) playbackBehaviorSection(c *ui.Context, k *settingsKit) {
 	})
 	k.row(c, "切歌淡入淡出", "", func() {
 		if settingSwitch(c, &s.playbackFade).Changed() {
-			if s.deps.SetPlaybackFade != nil {
-				s.deps.SetPlaybackFade(s.playbackFade)
-			}
+			s.applyCrossfade()
 			s.savePlaybackBehavior()
+			s.saveCrossfade()
 			s.refresh()
 		}
 	})
+	if !s.playbackFade {
+		return
+	}
+	k.row(c, "淡变时长", "换曲淡入的时长（等功率曲线更平滑）", func() {
+		sec := float64(s.fadeDurMS) / 1000
+		sl := ui.Slider(c, &sec, 0, 12).Width(180).Label("淡变时长（秒）")
+		if sl.Changed() {
+			s.fadeDurMS = int(math.Round(sec*2) * 500) // 0.5 s 步进
+			s.applyCrossfade()
+			s.saveCrossfade()
+			s.refresh()
+		}
+		ui.Text(c, formatFadeDuration(s.fadeDurMS)).TextColor(c.Theme().TextMuted).FontSize(CaptionSize)
+	})
+	k.row(c, "淡变曲线", "", func() {
+		if k.pick(c, "淡变曲线", &s.fadeCurveIdx, "等功率", "线性") {
+			s.applyCrossfade()
+			s.saveCrossfade()
+			s.refresh()
+		}
+	})
+}
+
+// fadeCurveName 把曲线下标转成落盘字符串（0 等功率 / 1 线性）。
+func fadeCurveName(idx int) string {
+	if idx == 1 {
+		return "linear"
+	}
+	return "equalPower"
+}
+
+// fadeCurveIndex 把落盘字符串转回下标（未知/空串按等功率）。
+func fadeCurveIndex(name string) int {
+	if name == "linear" {
+		return 1
+	}
+	return 0
+}
+
+// formatFadeDuration 把毫秒格式化成「2.0 s」。
+func formatFadeDuration(ms int) string {
+	if ms <= 0 {
+		return "0 s"
+	}
+	return strconv.FormatFloat(float64(ms)/1000, 'f', 1, 64) + " s"
+}
+
+// applyCrossfade 把当前淡变（开关+时长+曲线）应用到播放内核。
+func (s *Shell) applyCrossfade() {
+	if s.deps.SetCrossfade != nil {
+		s.deps.SetCrossfade(s.playbackFade, s.fadeDurMS, fadeCurveName(s.fadeCurveIdx))
+		return
+	}
+	if s.deps.SetPlaybackFade != nil {
+		s.deps.SetPlaybackFade(s.playbackFade)
+	}
+}
+
+// saveCrossfade 把淡变时长/曲线落盘（deps.SaveCrossfade 未接线时不报错，仅跳过）。
+func (s *Shell) saveCrossfade() {
+	if s.deps.SaveCrossfade == nil {
+		return
+	}
+	if err := s.deps.SaveCrossfade(s.fadeDurMS, fadeCurveName(s.fadeCurveIdx)); err != nil {
+		log.Printf("ui: 保存淡变设置失败: %v", err)
+		s.notice = "保存淡变设置失败：" + s.briefReason(err)
+	}
 }
 
 func (s *Shell) savePlaybackBehavior() {

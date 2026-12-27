@@ -1889,6 +1889,17 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		EffectsDelete: func(id uint64) error {
 			return effects.Delete(id)
 		},
+		EffectsApplyImpulse: func(soundPath string, mix float64) error {
+			if p == nil {
+				return errors.New("播放器未就绪")
+			}
+			return p.LoadImpulse(soundPath, mix)
+		},
+		EffectsClearImpulse: func() {
+			if p != nil {
+				p.SetImpulseEnabled(false)
+			}
+		},
 		Login: appui.LoginDeps{
 			Start: func(ctx context.Context) (string, string, error) {
 				session, err := auth.Start(ctx)
@@ -2119,6 +2130,33 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				p.SetFade(on)
 			}
 		},
+		LoadCrossfade: func() (int, string, error) {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				return 2000, "equalPower", err
+			}
+			ms := prefs.PlaybackFadeDurationMS
+			if ms <= 0 {
+				ms = 2000
+			}
+			curve := prefs.PlaybackFadeCurve
+			if curve == "" {
+				curve = "equalPower"
+			}
+			return ms, curve, nil
+		},
+		SaveCrossfade: func(durationMS int, curve string) error {
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.PlaybackFadeDurationMS = durationMS
+				prefs.PlaybackFadeCurve = curve
+				return nil
+			})
+		},
+		SetCrossfade: func(enabled bool, durationMS int, curve string) {
+			if p != nil {
+				p.SetCrossfade(crossfadeSettings(enabled, durationMS, curve))
+			}
+		},
 		// 均衡器：偏好读写 + 实时应用到播放内核（player.SetEQ）。
 		LoadEQ: func() (appui.EQState, error) {
 			prefs, err := store.LoadPreferences(st)
@@ -2140,6 +2178,34 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		ApplyEQ: func(eq appui.EQState) {
 			if p != nil {
 				p.SetEQ(eqSettings(eq))
+			}
+		},
+		LoadNormalize: func() (bool, float64, float64, error) {
+			prefs, err := store.LoadPreferences(st)
+			if err != nil {
+				return false, -18, 12, err
+			}
+			target := prefs.NormalizeTargetLUFS
+			if target == 0 {
+				target = -18
+			}
+			maxGain := prefs.NormalizeMaxGainDB
+			if maxGain <= 0 {
+				maxGain = 12
+			}
+			return prefs.NormalizeEnabled, target, maxGain, nil
+		},
+		SaveNormalize: func(enabled bool, targetLUFS, maxGainDB float64) error {
+			return st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.NormalizeEnabled = enabled
+				prefs.NormalizeTargetLUFS = targetLUFS
+				prefs.NormalizeMaxGainDB = maxGainDB
+				return nil
+			})
+		},
+		ApplyNormalize: func(enabled bool, targetLUFS, maxGainDB float64) {
+			if p != nil {
+				p.SetNormalization(player.NormalizationSettings{Enabled: enabled, TargetLUFS: targetLUFS, MaxGainDB: maxGainDB})
 			}
 		},
 		LoadShortcutOverrides: func() (map[string]string, error) {
@@ -2346,6 +2412,20 @@ func eqSettings(eq appui.EQState) player.EQSettings {
 		s.Gains[i] = eq.Gains[i]
 	}
 	return s
+}
+
+// crossfadeSettings 把界面的淡变参数（开关 / 毫秒 / 曲线名）映射成
+// player.CrossfadeSettings。曲线名 "linear" 为线性，其余按等功率。
+func crossfadeSettings(enabled bool, durationMS int, curve string) player.CrossfadeSettings {
+	c := player.FadeEqualPower
+	if curve == "linear" {
+		c = player.FadeLinear
+	}
+	return player.CrossfadeSettings{
+		Enabled:  enabled,
+		Duration: time.Duration(durationMS) * time.Millisecond,
+		Curve:    c,
+	}
 }
 
 // mapStatWindow 把 store 的统计窗口映射成界面 view model。

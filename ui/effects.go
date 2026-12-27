@@ -16,6 +16,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"math"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -101,6 +102,9 @@ type shellEffects struct {
 
 	effDownloading uint64 // 正在下载的音效 ID（0 表示无）
 	effDeleteID    uint64 // 待二次确认删除的文件 ID（0 表示无）
+	// 音效卷积试听/应用：当前已应用的音效 ID（0=未应用）与干湿比（0..1）。
+	effAppliedID  uint64
+	effImpulseMix float64
 }
 
 // ensureEffects 进入音效广场时按需加载首屏与已下载文件列表。
@@ -544,9 +548,16 @@ func (s *Shell) effectActionButton(c *ui.Context, t *ui.Theme, row EffectRow, do
 	case s.effDownloading == row.ID:
 		ui.Text(c, "下载中…").FontSize(CaptionSize).TextColor(t.TextMuted).AlignSelf(ui.Center)
 	case downloaded:
+		if s.effAppliedID == row.ID {
+			ui.Text(c, "已应用").FontSize(CaptionSize).TextColor(t.Accent).AlignSelf(ui.Center)
+			if pillButton(c, nil, "关闭", t.SurfaceHover, t.Text).Clicked() {
+				s.clearEffectImpulse()
+			}
+			return
+		}
 		ui.Text(c, "已下载").FontSize(CaptionSize).TextColor(t.Accent).AlignSelf(ui.Center)
-		if pillButton(c, nil, "应用", t.SurfaceHover, t.Text).Clicked() {
-			s.applyEffectUnsupported()
+		if pillButton(c, nil, "试听/应用", t.SurfaceHover, t.Text).Clicked() {
+			s.applyEffectImpulse(row)
 		}
 	default:
 		if pillButton(c, nil, "下载", t.SurfaceHover, t.Text).Clicked() {
@@ -555,10 +566,55 @@ func (s *Shell) effectActionButton(c *ui.Context, t *ui.Theme, row EffectRow, do
 	}
 }
 
-// applyEffectUnsupported 是「应用」按钮的诚实提示：实时应用需要播放器解码出口
-// 的卷积 DSP，而 VPF 参数包格式未知、实时卷积需真机听感验收，本版本不做。
-func (s *Shell) applyEffectUnsupported() {
-	s.notice = "暂不支持实时应用音效：需播放器卷积 DSP（VPF 格式未知、实时卷积需真机验收），当前仅支持下载与管理"
+// applyEffectImpulse 对已下载音效施加卷积试听/应用：找到本地 .irs/.wav 脉冲
+// 响应交给播放内核；只有 VPF 参数包或未接入时给诚实提示，绝不假装生效。
+func (s *Shell) applyEffectImpulse(row EffectRow) {
+	if s.deps.EffectsApplyImpulse == nil {
+		s.notice = "未接入音效应用能力"
+		s.refresh()
+		return
+	}
+	var soundPath string
+	for _, f := range s.effFiles {
+		if f.ID == row.ID {
+			soundPath = f.SoundPath
+			break
+		}
+	}
+	if soundPath == "" {
+		s.notice = "该音效只有 VPF 参数包，暂不支持（VPF 为闭源参数格式，无法忠实解析）；仅 .irs/.wav 脉冲响应可卷积试听"
+		s.refresh()
+		return
+	}
+	mix := s.effImpulseMix
+	if mix <= 0 {
+		mix = 1
+	}
+	s.effAppliedID = row.ID
+	s.notice = ""
+	apply := s.deps.EffectsApplyImpulse
+	go func() {
+		err := apply(soundPath, mix)
+		s.update(func() {
+			if err != nil {
+				s.effAppliedID = 0
+				log.Printf("ui: 应用音效卷积失败: %v", err)
+				s.notice = "应用音效失败：" + s.briefReason(err)
+			} else {
+				s.notice = "已应用音效（卷积试听）：" + row.Name
+			}
+			s.refresh()
+		})
+	}()
+}
+
+// clearEffectImpulse 关闭当前卷积试听。
+func (s *Shell) clearEffectImpulse() {
+	s.effAppliedID = 0
+	if s.deps.EffectsClearImpulse != nil {
+		s.deps.EffectsClearImpulse()
+	}
+	s.notice = "已关闭音效卷积"
 	s.refresh()
 }
 
@@ -599,7 +655,26 @@ func (s *Shell) effectFilesSection(c *ui.Context, t *ui.Theme) {
 			})
 		}
 	})
-	ui.Text(c, "试听不可用：音效目录只提供卷积脉冲响应（IR）与 VPF 参数包，没有可听预览片段；实时应用亦需播放器卷积 DSP，本版本仅支持浏览 / 下载 / 文件管理。").
+	if s.effAppliedID != 0 {
+		ui.Row(c).FillWidth().Gap(8).Children(func() {
+			ui.Text(c, "试听强度（干湿比）").FontSize(CaptionSize).TextColor(t.TextMuted).AlignSelf(ui.Center)
+			mix := s.effImpulseMix
+			sl := ui.Slider(c, &mix, 0, 1).Width(160).Label("干湿比")
+			if sl.Changed() {
+				s.effImpulseMix = clampUnit(mix)
+				// 重应用以更新干湿比（对已加载 IR 热更新）。
+				for _, f := range s.effFiles {
+					if f.ID == s.effAppliedID && f.SoundPath != "" && s.deps.EffectsApplyImpulse != nil {
+						_ = s.deps.EffectsApplyImpulse(f.SoundPath, s.effImpulseMix)
+						break
+					}
+				}
+			}
+			ui.Text(c, fmt.Sprintf("%d%%", int(math.Round(s.effImpulseMix*100)))).
+				TextColor(t.TextMuted).FontSize(CaptionSize)
+		})
+	}
+	ui.Text(c, "卷积试听：对已下载的 .irs/.wav 脉冲响应做实时卷积并叠加到播放。VPF 为闭源参数包，无法忠实解析，暂不支持。").
 		FontSize(CaptionSize).TextColor(t.TextMuted).Wrap()
 }
 

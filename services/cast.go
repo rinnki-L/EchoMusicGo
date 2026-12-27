@@ -104,6 +104,15 @@ type CastService struct {
 
 	onEnded func()
 
+	// curSong 是当前投放曲目（源过期时据此重新取址+装载）。仅在 worker 内读写。
+	curSong *domain.SearchSong
+
+	// 音量去抖：连续的 SetVolume 在 60ms 内合并成一次下发（避免拖动滑杆
+	// 时把每帧都发成一次 SOAP）。volTimer 到点由 flushVolume 入队一次。
+	volTimer     *time.Timer
+	volPending   float64
+	volScheduled bool
+
 	closeOnce sync.Once
 }
 
@@ -281,7 +290,7 @@ func (c *CastService) PlaySong(ctx context.Context, song domain.SearchSong) erro
 		return errors.New("services: 音源没有可用地址")
 	}
 	done := make(chan error, 1)
-	c.enqueue(castCmd{kind: "load", src: cs, media: mediaFromSong(song), done: done})
+	c.enqueue(castCmd{kind: "load", src: cs, media: mediaFromSong(song), song: &song, done: done})
 	select {
 	case err := <-done:
 		return err
@@ -324,11 +333,27 @@ func (c *CastService) Seek(pos time.Duration) {
 	c.enqueue(castCmd{kind: "seek", pos: pos})
 }
 
-// SetVolume 设置投放设备音量（0..1）。
+// SetVolume 设置投放设备音量（0..1）。连续调用在 60ms 内合并为一次下发。
 func (c *CastService) SetVolume(v float64) {
 	if c == nil {
 		return
 	}
+	c.mu.Lock()
+	c.volPending = v
+	if !c.volScheduled {
+		c.volScheduled = true
+		c.volTimer = time.AfterFunc(60*time.Millisecond, c.flushVolume)
+	}
+	c.mu.Unlock()
+}
+
+// flushVolume 把去抖窗口内最后一个音量值入队一次。
+func (c *CastService) flushVolume() {
+	c.mu.Lock()
+	v := c.volPending
+	c.volScheduled = false
+	c.volTimer = nil
+	c.mu.Unlock()
 	c.enqueue(castCmd{kind: "volume", vol: v})
 }
 
@@ -344,6 +369,11 @@ func (c *CastService) Close() {
 		sess := c.cur
 		c.cur = nil
 		c.active = false
+		c.curSong = nil
+		if c.volTimer != nil {
+			c.volTimer.Stop()
+			c.volTimer = nil
+		}
 		c.mu.Unlock()
 		if sess != nil {
 			sess.Close()
@@ -376,6 +406,8 @@ func (c *CastService) run() {
 				err = c.doDisconnect()
 			case "load":
 				err = c.doLoad(cmd)
+			case "reload":
+				err = c.doReload()
 			case "play":
 				err = c.sessionCall(func(s *cast.Session) error { return s.Play(context.Background()) })
 			case "pause":
@@ -450,7 +482,11 @@ func (c *CastService) doConnect(cmd castCmd) error {
 	}
 	sess.SetOnState(c.applyStatus)
 	sess.SetOnEnded(c.fireEnded)
+	// 源过期（relay 上游 401/403/410）：重新取址+装载当前曲（worker 内串行）。
+	sess.SetOnSourceExpired(func() { c.enqueue(castCmd{kind: "reload"}) })
 	vol, _ := sess.ReadVolume(ctx)
+	// 连接时 best-effort 取一次设备支持的协议（失败不影响播放）。
+	sess.FetchProtocolInfo(ctx)
 
 	c.mu.Lock()
 	c.cur = sess
@@ -462,6 +498,7 @@ func (c *CastService) doConnect(cmd castCmd) error {
 	c.hasMedia = false
 	c.position = 0
 	c.duration = 0
+	c.curSong = nil
 	c.mu.Unlock()
 
 	if cmd.song != nil && c.resolve != nil {
@@ -479,6 +516,11 @@ func (c *CastService) doConnect(cmd castCmd) error {
 			c.setErr(briefCastErr(lerr))
 			return nil
 		}
+		// 记录当前曲，供源过期时重载。
+		songCopy := *cmd.song
+		c.mu.Lock()
+		c.curSong = &songCopy
+		c.mu.Unlock()
 		if perr := sess.Play(ctx); perr != nil {
 			c.setErr(briefCastErr(perr))
 		}
@@ -497,6 +539,7 @@ func (c *CastService) doDisconnect() error {
 	c.position = 0
 	c.duration = 0
 	c.deviceName = ""
+	c.curSong = nil
 	c.mu.Unlock()
 	if sess != nil {
 		sess.Close()
@@ -515,6 +558,37 @@ func (c *CastService) doLoad(cmd castCmd) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := sess.Load(ctx, cmd.media, cmd.src); err != nil {
+		return err
+	}
+	if cmd.song != nil {
+		songCopy := *cmd.song
+		c.mu.Lock()
+		c.curSong = &songCopy
+		c.mu.Unlock()
+	}
+	return sess.Play(ctx)
+}
+
+// doReload 在源过期后按当前曲重新取址并装载播放（worker 内串行执行）。
+func (c *CastService) doReload() error {
+	c.mu.Lock()
+	sess := c.cur
+	song := c.curSong
+	c.mu.Unlock()
+	if sess == nil || song == nil || c.resolve == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	src, err := c.resolve(ctx, *song)
+	if err != nil {
+		return err
+	}
+	cs, ok := toCastSource(src)
+	if !ok {
+		return errors.New("services: 音源没有可用地址")
+	}
+	if err := sess.Load(ctx, mediaFromSong(*song), cs); err != nil {
 		return err
 	}
 	return sess.Play(ctx)

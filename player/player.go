@@ -111,6 +111,18 @@ type Player struct {
 	// 部分交给它并软限幅。未打开音源时为 nil。
 	gaind *gainDecoder
 
+	// norm 是音量归一化设置（跨曲记忆）；normd 是当前音源的归一化解码器
+	// （见 normalize.go）。未打开音源时 normd 为 nil。
+	norm  NormalizationSettings
+	normd *normDecoder
+
+	// 脉冲响应卷积（见 impulse.go）：跨曲记忆的 IR/干湿比/开关，impd 是当前
+	// 音源的卷积解码器。未打开音源时 impd 为 nil。
+	impulse    *ImpulseResponse
+	impulseMix float64
+	impulseOn  bool
+	impd       *impulseDecoder
+
 	// preload 是最近一次 Preload 的探测结果，Open 命中同 source 时消费掉。
 	preload *preload
 
@@ -121,14 +133,19 @@ type Player struct {
 	// 测试替换为 no-op 以避开声卡。
 	startPlayback func()
 
-	// fade 为切歌淡入淡出开关；fadeGen 让在途的音量渐变失效（改音量/再次切歌）。
-	fade    bool
-	fadeGen uint64
+	// fade 为切歌淡入淡出开关（等价 xfade.Enabled）；fadeGen 让在途的音量渐变
+	// 失效（改音量/再次切歌）。fadeDur/fadeCurve 是淡变时长与曲线（见
+	// transition.go）；xfade 保存完整设置以便切歌重应用。
+	fade      bool
+	fadeGen   uint64
+	fadeDur   time.Duration
+	fadeCurve FadeCurve
+	xfade     CrossfadeSettings
 }
 
 // New 返回一个未打开音源的 Player。
 func New() *Player {
-	p := &Player{volume: 1, speed: 1}
+	p := &Player{volume: 1, speed: 1, fadeDur: defaultFadeDuration, fadeCurve: FadeEqualPower}
 	p.startPlayback = p.Play
 	return p
 }
@@ -153,10 +170,16 @@ func (p *Player) Open(ctx context.Context, src Source) error {
 
 	var lastErr error
 	eq := p.EQ()
+	norm := p.Normalization()
+	p.mu.Lock()
+	ir := p.impulse
+	impOn := p.impulseOn
+	impMix := p.impulseMix
+	p.mu.Unlock()
 	if pl := p.takePreload(src); pl != nil {
-		inner, tap, eqd, gd, err := openSourceStream(pl.open(ctx, src.Headers, p.diskCache), eq)
+		inner, tap, eqd, gd, nd, impd, err := openSourceStream(pl.open(ctx, src.Headers, p.diskCache), eq, norm, ir, impOn, impMix)
 		if err == nil {
-			p.adoptInner(inner, tap, eqd, gd, src)
+			p.adoptInner(inner, tap, eqd, gd, nd, impd, src)
 			return nil
 		}
 		lastErr = err
@@ -174,12 +197,12 @@ func (p *Player) Open(ctx context.Context, src Source) error {
 			}
 			continue
 		}
-		inner, tap, eqd, gd, err := openSourceStream(st, eq)
+		inner, tap, eqd, gd, nd, impd, err := openSourceStream(st, eq, norm, ir, impOn, impMix)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		p.adoptInner(inner, tap, eqd, gd, src)
+		p.adoptInner(inner, tap, eqd, gd, nd, impd, src)
 		return nil
 	}
 	if lastErr == nil {
@@ -209,18 +232,22 @@ func openURLWithCache(ctx context.Context, rawURL string, headers map[string]str
 // eqDecoder（PCM 均衡），再套一层 tapDecoder（每次 Read 出去的数据同步喂
 // 分析器），最后套一层 gainDecoder（音量 >100% 软件增益+软限幅），交给
 // NewPlayer。播放路径仍是 MyGo 原生，不改 MyGo、不加 cgo、不重复请求网络。
-func openSourceStream(st *stream, eq EQSettings) (*mygoaudio.Player, *tapDecoder, *eqDecoder, *gainDecoder, error) {
+func openSourceStream(st *stream, eq EQSettings, norm NormalizationSettings, ir *ImpulseResponse, impulseOn bool, impulseMix float64) (*mygoaudio.Player, *tapDecoder, *eqDecoder, *gainDecoder, *normDecoder, *impulseDecoder, error) {
 	d, _, err := mygoaudio.NewDecoder(st)
 	if err != nil {
 		st.Close()
-		return nil, nil, nil, nil, fmt.Errorf("player: 解码音源失败: %w", err)
+		return nil, nil, nil, nil, nil, nil, fmt.Errorf("player: 解码音源失败: %w", err)
 	}
 	eqd := newEQDecoder(d, eq)
 	tap := newTapDecoder(eqd, st)
-	// 软件增益层放在分析旁路之后、交给 MyGo 之前：音量 >100% 的放大不影响
-	// 频谱/响度等分析读数，也不改 MyGo 原生播放路径。
-	gd := newGainDecoder(tap, tap.Close)
-	return mygoaudio.NewPlayer(gd), tap, eqd, gd, nil
+	// 归一化层放在分析旁路之后、用户音量增益之前：只对齐曲目自身响度。
+	nd := newNormDecoder(tap, norm)
+	// 脉冲响应卷积层：音效试听/应用，未启用时直通。
+	impd := newImpulseDecoder(nd, ir, impulseOn, impulseMix)
+	// 软件增益层放在最后、交给 MyGo 之前：音量 >100% 的放大不影响频谱/响度
+	// 等分析读数，也不改 MyGo 原生播放路径。
+	gd := newGainDecoder(impd, tap.Close)
+	return mygoaudio.NewPlayer(gd), tap, eqd, gd, nd, impd, nil
 }
 
 // tapDecoder 在解码器出口旁路 PCM：Read 返回的帧照常交给 MyGo 播放，同时
@@ -343,7 +370,7 @@ func (t *tapDecoder) feed(stereo []float32) {
 
 // adoptInner 换上新播放器：先换指针再关旧的（避免持锁做重活），
 // 并视 next 是否已注入决定挂不挂内部 OnEnd。
-func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDecoder, gd *gainDecoder, src Source) {
+func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDecoder, gd *gainDecoder, nd *normDecoder, impd *impulseDecoder, src Source) {
 	p.mu.Lock()
 	old := p.inner
 	p.gen++
@@ -354,6 +381,8 @@ func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDec
 	p.tap = tap
 	p.eqd = eqd
 	p.gaind = gd
+	p.normd = nd
+	p.impd = impd
 	p.endInner = nil
 	// 切歌自动重置 A-B 循环：新音源默认不循环，且不跨曲保留 A/B 点。
 	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
@@ -365,11 +394,21 @@ func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDec
 	speed := p.speed
 	pitch := p.preservesPitch
 	eq := p.eq
+	norm := p.norm
+	ir := p.impulse
+	impOn := p.impulseOn
+	impMix := p.impulseMix
 	p.mu.Unlock()
 
 	// 把最新 EQ 设置热更新到新音源的解码器（open 期间设置可能已变）。
 	if eqd != nil {
 		eqd.setSettings(eq)
+	}
+	if nd != nil {
+		nd.setSettings(norm)
+	}
+	if impd != nil {
+		impd.setImpulse(ir, impOn, impMix)
 	}
 	// 音量 >100% 的部分交给软件增益层并软限幅；原生音量封顶 1。
 	native, boost := splitVolume(v)
@@ -659,12 +698,14 @@ func (p *Player) Play() {
 	p.fadeGen++
 	gen := p.fadeGen
 	target := p.volume
+	dur := p.fadeDur
+	curve := p.fadeCurve
 	gd := p.gaind
 	p.mu.Unlock()
 	setEffectiveVolume(inner, gd, 0)
 	inner.Play()
 	p.setAwake(true)
-	go p.rampVolume(inner, gen, 0, target, 20, 15*time.Millisecond)
+	go p.rampFade(inner, gen, target, dur, curve, true)
 }
 
 func (p *Player) Pause() {
@@ -682,12 +723,17 @@ func (p *Player) Pause() {
 	}
 	p.fadeGen++
 	gen := p.fadeGen
-	from := p.volume
+	target := p.volume
+	dur := p.fadeDur
+	if dur > pauseFadeCap {
+		dur = pauseFadeCap
+	}
+	curve := p.fadeCurve
 	p.mu.Unlock()
 	// 用户已请求暂停：立刻释放防休眠（不必等淡出结束）。
 	p.setAwake(false)
 	go func() {
-		p.rampVolume(inner, gen, from, 0, 10, 12*time.Millisecond)
+		p.rampFade(inner, gen, target, dur, curve, false)
 		p.mu.Lock()
 		still := p.fadeGen == gen && p.inner == inner
 		p.mu.Unlock()
@@ -697,12 +743,31 @@ func (p *Player) Pause() {
 	}()
 }
 
-// rampVolume 把 inner 的音量从 from 渐变到 to；被 SetVolume/切歌/再次开关
-// 打断（fadeGen 变了）就停下。渐变也按原生/软件增益拆分施加，使 >100% 的
-// 淡入淡出在跨过 100% 时仍连续。
-func (p *Player) rampVolume(inner *mygoaudio.Player, gen uint64, from, to float64, steps int, step time.Duration) {
-	if steps <= 0 {
+// gainOf 读取当前音源的软件增益解码器（调用方需自行持锁或接受 nil）。
+// 这里独立成函数只是为了让 Play 在解锁前少写一行。
+func (p *Player) gainOf() *gainDecoder {
+	p.mu.Lock()
+	gd := p.gaind
+	p.mu.Unlock()
+	return gd
+}
+
+// rampFade 用给定曲线把 inner 的有效音量从 0 抬到 target（fadeIn）或从
+// target 压到 0（fadeOut），跨 dur。被 SetVolume/SetCrossfade/切歌/再次
+// 开关打断（fadeGen 变了）就停下。注意：读 gd 时持锁，sleep 不持锁。
+func (p *Player) rampFade(inner *mygoaudio.Player, gen uint64, target float64, dur time.Duration, curve FadeCurve, fadeIn bool) {
+	if dur <= 0 {
+		// 无时长：直接落到端点（fadeIn 到 target，fadeOut 到 0）。
+		if fadeIn {
+			setEffectiveVolume(inner, p.gainOf(), target)
+		} else {
+			setEffectiveVolume(inner, p.gainOf(), 0)
+		}
 		return
+	}
+	steps := int(dur / fadeTick)
+	if steps < 1 {
+		steps = 1
 	}
 	for i := 1; i <= steps; i++ {
 		p.mu.Lock()
@@ -712,8 +777,15 @@ func (p *Player) rampVolume(inner *mygoaudio.Player, gen uint64, from, to float6
 		if !ok {
 			return
 		}
-		setEffectiveVolume(inner, gd, from+(to-from)*float64(i)/float64(steps))
-		time.Sleep(step)
+		t := float64(i) / float64(steps)
+		var g float64
+		if fadeIn {
+			g = fadeGain(curve, t)
+		} else {
+			g = fadeOutGain(curve, t)
+		}
+		setEffectiveVolume(inner, gd, target*g)
+		time.Sleep(fadeTick)
 	}
 }
 
@@ -727,10 +799,12 @@ func setEffectiveVolume(inner *mygoaudio.Player, gd *gainDecoder, v float64) {
 	}
 }
 
-// SetFade 开关切歌淡入淡出；关闭时把音量恢复为当前设定值。
+// SetFade 开关切歌淡入淡出；关闭时把音量恢复为当前设定值。开关只影响
+// Enabled，保留已设置的时长/曲线。
 func (p *Player) SetFade(on bool) {
 	p.mu.Lock()
 	p.fade = on
+	p.xfade.Enabled = on
 	p.fadeGen++
 	inner := p.inner
 	vol := p.volume
@@ -739,6 +813,32 @@ func (p *Player) SetFade(on bool) {
 	if inner != nil {
 		setEffectiveVolume(inner, gd, vol)
 	}
+}
+
+// SetCrossfade 设置完整淡变参数（开关 / 时长 / 曲线）。设置记忆在 Player 上，
+// 下次 Play 起作用的淡入与 Pause 的淡出都采用它；关闭时把音量恢复为当前值。
+func (p *Player) SetCrossfade(s CrossfadeSettings) {
+	s = s.normalized()
+	p.mu.Lock()
+	p.xfade = s
+	p.fade = s.Enabled
+	p.fadeDur = s.Duration
+	p.fadeCurve = s.Curve
+	p.fadeGen++
+	inner := p.inner
+	vol := p.volume
+	gd := p.gaind
+	p.mu.Unlock()
+	if inner != nil {
+		setEffectiveVolume(inner, gd, vol)
+	}
+}
+
+// Crossfade 返回当前淡变设置。
+func (p *Player) Crossfade() CrossfadeSettings {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.xfade
 }
 
 func (p *Player) Stop() {
@@ -938,6 +1038,9 @@ func (p *Player) Close() {
 	p.inner = nil
 	p.tap = nil
 	p.eqd = nil
+	p.gaind = nil
+	p.normd = nil
+	p.impd = nil
 	p.gen++ // 让在途/过期的续播判定失效
 	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
 	if p.advanceCancel != nil {

@@ -629,6 +629,13 @@ type shellSettings struct {
 	// 播放行为：启动恢复上次播放（默认开）/ 切歌淡入淡出（默认关）。
 	playbackResume bool
 	playbackFade   bool
+	// 淡变时长（毫秒）与曲线下标（0 等功率 / 1 线性），默认 2000ms、等功率。
+	fadeDurMS    int
+	fadeCurveIdx int
+	// 音量归一化：开关、基准 LUFS、最大增益 dB，默认 -18 / 12。
+	normEnabled bool
+	normTarget  float64
+	normMaxGain float64
 	// 均衡器：界面状态、拖动待存标记与「当前正在拖的滑杆」（-1 空闲，
 	// 0..9 是频段，EQBandCount 是前级）。滑杆松手才落盘，避免拖动中频繁写盘。
 	eq       EQState
