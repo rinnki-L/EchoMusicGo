@@ -63,6 +63,7 @@ probe/api/home_discover 83.9
 probe/api/images_audio 82.7
 probe/api/import_playlist 81.1
 probe/api/krm_audio 84.1
+probe/api/ktv_bg_video 61.7
 probe/api/login 80.1
 probe/api/login_cellphone 79.0
 probe/api/login_device 83.9

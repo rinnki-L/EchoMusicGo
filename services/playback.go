@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"probe/api/ktv_bg_video"
 	"probe/api/playback"
 	"probe/apierr"
 	"probe/apiutil"
@@ -401,4 +402,32 @@ func resolveSource(ctx context.Context, client EndpointCaller, id apiutil.Identi
 		out.URL = src.URLs[0]
 	}
 	return out, nil
+}
+
+// KtvBackgroundVideo 拉当前曲目的 KTV 静音背景视频 URL 列表（可选资源，无则
+// 空）。需登录态：端点要求 identity 的 userid/token。audioID 是 album_audio_id
+// （MixSongID）。失败时上层按「无资源」回退静态封面，不阻断播放。
+func (s *PlaybackService) KtvBackgroundVideo(ctx context.Context, audioID uint64) ([]string, error) {
+	if s == nil || s.st == nil {
+		return nil, fmt.Errorf("services: 缺少存储")
+	}
+	if s.client == nil {
+		return nil, fmt.Errorf("services: 缺少传输客户端")
+	}
+	if audioID == 0 {
+		return nil, nil
+	}
+	id, err := authenticatedIdentity(s.st)
+	if err != nil {
+		return nil, err
+	}
+	tracks, err := ktv_bg_video.Execute(ctx, s.client, id, ktv_bg_video.Query{IDs: []uint64{audioID}})
+	if err != nil {
+		return nil, err
+	}
+	var urls []string
+	for _, t := range tracks {
+		urls = append(urls, t.URLs...)
+	}
+	return urls, nil
 }
