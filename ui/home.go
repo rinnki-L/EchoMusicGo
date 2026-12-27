@@ -47,6 +47,7 @@ func (s *Shell) homePage(c *ui.Context) {
 	t := c.Theme()
 	// 榜单卡要前 3 首真实试听（rank_audio）；同一代榜单只拉一次。
 	s.ensureRankPreviews()
+	s.ensureScenes()
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
 		// 区块间距按 Cloudy section 的 Margin(34,0,14,0)：页内 gap 交给
 		// 各区块自己的 MarginTop(34)，问候语到 deck 只留 heading 的 18。
@@ -67,6 +68,8 @@ func (s *Shell) homePage(c *ui.Context) {
 			} {
 				ui.Column(c).MarginTop(34).Children(section)
 			}
+			// item7：概念场景（场景切换 + 推荐流）。
+			ui.Column(c).MarginTop(34).Children(func() { s.homeScenesSection(c, t) })
 			// 底部「风格推荐」与上方「今日为你推荐」同一套区块/卡片系统。
 			s.homeStyleSection(c, t)
 		})

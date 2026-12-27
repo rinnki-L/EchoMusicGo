@@ -726,6 +726,28 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return out, nil
 		},
+		// item7：概念场景（ai_free_scene 场景目录 + ai_free_scene_recommend 推荐流）。
+		FreeListenScenes: func(ctx context.Context) ([]appui.FreeListenScene, error) {
+			scenes, err := s.freeListen.Scenes(ctx)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]appui.FreeListenScene, 0, len(scenes))
+			for _, sc := range scenes {
+				var tag int64
+				if sc.TagID != nil {
+					tag = *sc.TagID
+				}
+				out = append(out, appui.FreeListenScene{ID: sc.ID, Name: sc.Name, TagID: tag, IconURL: sc.IconURL})
+			}
+			return out, nil
+		},
+		FreeListenSceneSongs: func(ctx context.Context, tagID int64) ([]domain.SearchSong, error) {
+			if tagID <= 0 {
+				return nil, nil
+			}
+			return s.freeListen.SceneSongs(ctx, uint32(tagID))
+		},
 		// ---- B4：评论读一页 + 发 / 回复 / 删除 ----
 		Comments: func(ctx context.Context, resource, id string, page, pageSize uint32) ([]appui.CommentRow, string, uint64, error) {
 			entries, resID, total, err := commentWrite.Comments(ctx, commentResource(resource), id, page, pageSize)
