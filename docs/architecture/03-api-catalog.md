@@ -1,7 +1,7 @@
 # 03 · API 端点清单与分批路线
 
 > 上游基准 commit **`b46fd2f`**（2026-12-26，当前只读副本）。旧版本文按 `470c938`
-> 提取的 134 条历史映射保留在 §6；`b46fd2f` 相对它新增的 operation 已在本轮相关
+> 提取的历史映射保留在 §6；`b46fd2f` 相对它新增的 operation 已在本轮相关
 > 小节补登（§3.1/§3.2/§3.3/§3.5/§5），全量重采不在本轮范围。
 > Go 版已注册的 operation 以 `grep -rn 'SnakeName:' api/ --include='*.go' | grep -v _test | wc -l`
 > 或 `bash scripts/ci-stats.sh` 实测为准；本文不再写“已实现/剩余”快照。
@@ -127,8 +127,8 @@
 
 ### 3.6 b46fd2f 相对 470c938 新增 operation 去向（2026-12-27 核对）
 
-以下 29 个 operation 在 b46fd2f 才出现（另有 470c938 已有、本轮重接的 `AiRecommendSong`），
-Go 侧均已有对应包（按功能分组）：
+以下 operation 在 b46fd2f 才出现（另有 470c938 已有、本轮重接的 `AiRecommendSong`），
+Go 侧均已有对应包（按功能分组；数量以 `scripts/ci-stats.sh` 与注册表为准）：
 
 - 免费听：`AiFreeScene` `AiFreeSceneRecommend`（`api/ai_free_scene*`）、`AiRecommendSong`（`api/ai_recommend_song`，§3.1）
 - 专辑/歌手资料：`AlbumAudios` `LongaudioAlbumDetail`（§3.2）、`ArtistInfo` `ArtistAuthor` `ArtistMemory` `ArtistMemoryListened` `ArtistSongHotword` `ArtistSongHotwordSongs`（`api/artist_*`）、`PlayPageRelated`（`api/play_page_related`）
@@ -198,10 +198,10 @@ Go 侧均已有对应包（按功能分组）：
 
 ---
 
-## 6. 全量 operation → Go 目录映射（470c938 的 134 条历史快照）
+## 6. 全量 operation → Go 目录映射（470c938 历史快照）
 
-> 从 `470c938` 的 `lib.rs:31-541` `Request` 枚举按声明顺序实测提取，共 **134 条**
-> （b46fd2f 的新增项见 §3.6）。⚠ 标记表示
+> 从 `470c938` 的 `lib.rs:31-541` `Request` 枚举按声明顺序实测提取（b46fd2f 的
+> 新增项见 §3.6）。⚠ 标记表示
 > operation 名与 module 文件名不一致（上游历史遗留，Go 版目录名以 module 文件名为准）。
 > 已实现状态见 §2/§3/§4/§5 的 ✅；本节只做上游 operation → Go 目录映射，不重复状态。未实现项按需搬；当前数量与状态以注册表和 `scripts/ci-stats.sh` 为准。
 > **2026-12-08**：文首列出的 31 个 operation 包对应的 Go 目录已删除（不搬），本节仍保留其上游→module 映射以便对照，但 Go 侧不再有对应包。
