@@ -90,6 +90,9 @@ func newAppServices() (*appServices, func()) {
 	cancelRegister()
 
 	s.auth = services.NewAuth(st, client)
+	if err := s.auth.SetAccounts(lib); err != nil {
+		log.Printf("多账号表初始化失败，退回单账号: %v", err)
+	}
 	// 登录自动续期：墙钟调度，到期前续、失败退避、重启按 SavedAtUnix 恢复。
 	// 令牌只在 store 的 0600 文件里流转，日志不打印凭证。
 	renewal := services.NewRenewal(s.auth, st)

@@ -26,6 +26,9 @@ type AuthService struct {
 	st     *store.Store
 	client EndpointCaller
 	now    func() time.Time
+	// accounts 是多账号凭证表（store.Schema v4）。为 nil 时退化为单账号：
+	// 只写 credentials.json，不做多账号登记。生产由 SetAccounts 注入。
+	accounts *store.Library
 }
 
 // NewAuth 构造登录服务；st 与 client 均不可为 nil。
@@ -96,7 +99,15 @@ func (a *AuthService) Logout() error {
 	if a == nil || a.st == nil {
 		return fmt.Errorf("services: 缺少存储")
 	}
-	return a.st.Remove(store.CredentialsFile)
+	if err := a.st.Remove(store.CredentialsFile); err != nil {
+		return err
+	}
+	if a.accounts != nil {
+		if err := a.accounts.SetActiveAccount(0); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Identity 返回当前设备 + 账号合成快照；未登录时 UserID=0、Token 为空。
@@ -156,8 +167,27 @@ func (a *AuthService) Refresh(ctx context.Context) (*domain.AccountSession, erro
 	return session, nil
 }
 
-// save 以 0600 写入凭证并补齐保存时间。
+// save 以 0600 写入凭证并补齐保存时间；有账号表时同步登记为当前账号。
 func (a *AuthService) save(creds store.Credentials) error {
 	creds.SavedAtUnix = uint64(a.now().Unix())
-	return a.st.Write(store.CredentialsFile, creds, true)
+	if err := a.st.Write(store.CredentialsFile, creds, true); err != nil {
+		return err
+	}
+	if a.accounts != nil && creds.UserID != 0 {
+		if err := a.accounts.SaveAccount(store.Account{
+			UserID:            creds.UserID,
+			Token:             creds.Token,
+			RefreshCredential: creds.RefreshCredential,
+			Nickname:          creds.Nickname,
+			AvatarURL:         creds.AvatarURL,
+			SavedAtUnix:       creds.SavedAtUnix,
+			Active:            true,
+		}); err != nil {
+			return err
+		}
+		if err := a.accounts.SetActiveAccount(creds.UserID); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -18,14 +18,16 @@ import (
 // librarySchemaVersion 是当前程序支持的最高版本。
 //
 // v1 建基础表；v2 给 play_history 补 listened_ms（听歌时长账本，t4）；v3 建
-// 歌词偏移与歌词来源选择两表（t2）。两条迁移各自只管自己的特性，顺序固定。
-const librarySchemaVersion = 3
+// 歌词偏移与歌词来源选择两表（t2）；v4 建 accounts 多账号表（t6b 多账号切换，
+// 库文件本身 0600）。各迁移只负责自己的特性，顺序固定。
+const librarySchemaVersion = 4
 
 // migrations 按版本顺序排列：migrations[0] 把库从 v0 升到 v1。
 var migrations = []func(*sql.Tx) error{
 	migrateV1,
 	migrateV2,
 	migrateV3,
+	migrateV4,
 }
 
 // migrateV2 给播放历史补列 listened_ms（听歌时长账本，毫秒，默认 0）。
@@ -109,6 +111,29 @@ func migrateV3(tx *sql.Tx) error {
 		if _, err := tx.Exec(stmt); err != nil {
 			return libErr("store: 无法创建资料库表", err)
 		}
+	}
+	return nil
+}
+
+// migrateV4 建多账号表 accounts：按 user_id 存多份凭证（token 等）。
+//
+// 为什么放 SQLite：需求要求 store schema 升 v4 以承载多凭证；库文件本身以
+// 0600 打开（OpenLibrary 显式 Chmod），令牌权限仍受「凭证 0600」约束。
+// active=1 表示当前会话；当前会话凭证同时镜像到 credentials.json（0600），
+// 以保持既有 Identity / LoadCredentials 读取路径不变。
+func migrateV4(tx *sql.Tx) error {
+	if _, err := tx.Exec(
+		`CREATE TABLE IF NOT EXISTS accounts (
+			user_id            INTEGER PRIMARY KEY,
+			token              TEXT NOT NULL DEFAULT '',
+			refresh_credential TEXT NOT NULL DEFAULT '',
+			nickname           TEXT NOT NULL DEFAULT '',
+			avatar_url         TEXT NOT NULL DEFAULT '',
+			saved_at           INTEGER NOT NULL DEFAULT 0,
+			active             INTEGER NOT NULL DEFAULT 0
+		)`,
+	); err != nil {
+		return libErr("store: 无法创建多账号表", err)
 	}
 	return nil
 }

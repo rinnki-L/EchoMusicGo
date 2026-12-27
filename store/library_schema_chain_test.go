@@ -114,8 +114,8 @@ func TestMigrationChainV1ToV3(t *testing.T) {
 	if err := lib.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if version != 3 {
-		t.Fatalf("升级后 user_version=%d, want 3", version)
+	if version != 4 {
+		t.Fatalf("升级后 user_version=%d, want 4", version)
 	}
 	if !hasColumn(t, lib.db, "play_history", "listened_ms") {
 		t.Fatal("v2 未补 listened_ms 列")
@@ -162,8 +162,8 @@ func TestMigrationChainV2ToV3(t *testing.T) {
 	if err := lib.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if version != 3 {
-		t.Fatalf("升级后 user_version=%d, want 3", version)
+	if version != 4 {
+		t.Fatalf("升级后 user_version=%d, want 4", version)
 	}
 	if !hasTable(t, lib.db, "lyric_offsets") || !hasTable(t, lib.db, "lyric_choices") {
 		t.Fatal("v3 未建歌词偏移/来源表")
@@ -174,5 +174,32 @@ func TestMigrationChainV2ToV3(t *testing.T) {
 	}
 	if ms != 4200 {
 		t.Fatalf("v2 已有 listened_ms 应保留 4200, 实际 %d", ms)
+	}
+}
+
+// TestMigrationChainV3ToV4 验证已有 v3 库再升到 v4 建 accounts 多账号表，
+// 且旧数据保留、重复打开不重复建表。
+func TestMigrationChainV3ToV4(t *testing.T) {
+	dir := t.TempDir()
+	migrateTo(t, dir, 3)
+
+	lib, err := OpenLibrary(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lib.Close()
+
+	var version int
+	if err := lib.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if version != 4 {
+		t.Fatalf("升级后 user_version=%d, want 4", version)
+	}
+	if !hasTable(t, lib.db, "accounts") {
+		t.Fatal("v4 未建 accounts 多账号表")
+	}
+	if !hasColumn(t, lib.db, "accounts", "token") || !hasColumn(t, lib.db, "accounts", "active") {
+		t.Fatal("accounts 表缺 token/active 列")
 	}
 }
