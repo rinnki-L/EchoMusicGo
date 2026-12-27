@@ -217,7 +217,7 @@ func DecodeLyrics(format, encoding, content string) (*Lyrics, error) {
 				return nil, err
 			}
 			return parseKRC(decoded)
-		case "lrc", "text":
+		case "lrc", "text", "ttml":
 			decoded, err := decodeBase64String(content)
 			if err != nil {
 				return nil, err
@@ -237,7 +237,14 @@ func DecodeLyrics(format, encoding, content string) (*Lyrics, error) {
 		return parseKRC(text)
 	case "lrc":
 		return parseLRC(text)
+	case "ttml":
+		return parseTTML(text)
 	case "text":
+		// 明确的 XML/TTML 文档走 TTML 解析（对齐上游在内嵌 KRC/LRC/plain 前
+		// 先识别 TTML/XML）；否则按纯文本。
+		if isTTML(text) {
+			return parseTTML(text)
+		}
 		return parsePlain(text), nil
 	default:
 		return nil, fmt.Errorf("services: 不支持解析该歌词格式")

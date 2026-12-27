@@ -45,6 +45,7 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 	}
 	line, next, ok := s.CurrentLyricLine(pos)
 	translation := s.CurrentLyricTranslation(pos)
+	romanization := s.CurrentLyricRomanization(pos)
 	sung, unsung, hasWords, _ := s.CurrentLyricHighlight(pos)
 	lineIdx := s.lyricIndexAt(pos)
 	s.updateDesktopLyricAltAnim(c, lineIdx)
@@ -67,7 +68,7 @@ func (s *Shell) desktopLyricsView(c *ui.Context) {
 	pane.Children(func() {
 		// 更多弹层打开时收起歌词，避免半透明面板后面的文字与面板叠成两层。
 		if !s.desktopLyricMore {
-			s.desktopLyricBody(c, look, line, next, translation, ok, lineIdx, sung, unsung, hasWords, playing)
+			s.desktopLyricBody(c, look, line, next, translation, romanization, ok, lineIdx, sung, unsung, hasWords, playing)
 		}
 		s.desktopLyricToolbar(c, hovered, locked, playing, s.desktopLyricToolsUnder)
 		if s.desktopLyricMore && !locked {
@@ -421,7 +422,7 @@ func desktopLyricSecondaryAlign(main ui.Align, alternate bool) ui.Align {
 }
 
 // desktopLyricBody 是歌词区：整块可拖动（工具条以下），拖区里不放可点元素。
-func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, next, translation string, ok bool, lineIdx int, sung, unsung string, hasWords, playing bool) {
+func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, next, translation, romanization string, ok bool, lineIdx int, sung, unsung string, hasWords, playing bool) {
 	size := float32(s.desktopLyricSize)
 	if size <= 0 {
 		size = 30
@@ -522,6 +523,9 @@ func (s *Shell) desktopLyricBody(c *ui.Context, look desktopLyricLook, line, nex
 				}
 				if translation != "" {
 					renderSecondary(translation, align, moveTranslation)
+				}
+				if romanization != "" {
+					renderSecondary(romanization, align, moveTranslation)
 				}
 				if desktopLyricShowNext(translation, next, s.desktopLyricNextLine, s.desktopLyricNextAlways) {
 					renderSecondary(next, desktopLyricSecondaryAlign(align, s.desktopLyricAlign == 3), moveNext)

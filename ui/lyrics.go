@@ -275,6 +275,15 @@ func (s *Shell) CurrentLyricTranslation(position time.Duration) string {
 	return s.lyricDoc.Lines[idx].Translation
 }
 
+// CurrentLyricRomanization 返回 position 处当前行的音译；没有音译为空串。
+func (s *Shell) CurrentLyricRomanization(position time.Duration) string {
+	idx := s.lyricIndexAt(position)
+	if idx < 0 {
+		return ""
+	}
+	return s.lyricDoc.Lines[idx].Romanization
+}
+
 func (s *Shell) CurrentLyricHighlight(position time.Duration) (sung, unsung string, hasWords, ok bool) {
 	idx := s.lyricIndexAt(position)
 	if idx < 0 {
