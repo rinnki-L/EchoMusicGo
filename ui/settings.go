@@ -121,6 +121,8 @@ func (s *Shell) settingsPage(c *ui.Context) {
 			s.backupSection(c, k)
 			// 插件设置与插件管理入口追加在最末，避免移动既有区块。
 			s.pluginSettingsSection(c, k)
+			// 开机自启（仅 Linux）也追加在最末。
+			s.autostartSection(c, k)
 		})
 	})
 }

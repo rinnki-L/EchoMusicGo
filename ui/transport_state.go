@@ -112,6 +112,9 @@ type shellTransport struct {
 	accountImportText string
 	accountImportBusy bool
 	accountImportMsg  string
+	// 开机自启（仅 Linux，懒加载）。
+	autostartEnabled bool
+	autostartLoaded  bool
 
 	// --- 备份恢复 ---
 	backupPass string

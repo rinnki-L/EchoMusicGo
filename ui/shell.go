@@ -614,6 +614,9 @@ type ShellDeps struct {
 	DeleteAccount func(userID uint64) error
 	// ImportAccount 是「实验性」粘贴导入账号；nil 时不显示该入口。
 	ImportAccount func(text string) error
+	// AutostartEnabled / SetAutostart 是 Linux 开机自启开关；nil（非 Linux）时不显示。
+	AutostartEnabled func() bool
+	SetAutostart     func(enabled bool) error
 	// ExportBackup / ImportBackup 备份导出/导入（字节级，文件对话框在 UI 侧）。
 	ExportBackup func(passphrase string) ([]byte, error)
 	ImportBackup func(data []byte, passphrase string) error

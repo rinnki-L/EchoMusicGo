@@ -3,6 +3,7 @@ package main
 import (
 	_ "embed"
 	"log"
+	"os"
 	"runtime"
 	"runtime/debug"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"github.com/egoist/mygo/plugins/updater/native"
 
 	"probe/internal/diag"
+	"probe/internal/platform"
 	appui "probe/ui"
 )
 
@@ -124,6 +126,32 @@ func main() {
 	// 的致命信号；不做原生 minidump（见 internal/diag/signal_unix.go）。
 	stopSignals := diag.InstallFatalSignalHandler()
 	defer stopSignals()
+
+	// 单实例：以数据目录内的 flock 保证每用户仅一个进程；第二个进程把激活/链接
+	// 转发给主进程后退出。必须在打开 store / SQLite / 日志之前取得。
+	openURL := platform.ExtractOpenURL(os.Args[1:])
+	dataDir, dirErr := platform.DataDir()
+	var instance *platform.Instance
+	if dirErr == nil {
+		res, inst, ierr := platform.Acquire(dataDir, openURL)
+		switch {
+		case ierr != nil:
+			log.Printf("platform: 单实例获取失败，继续启动: %v", ierr)
+		case res == platform.Activated:
+			return // 已有实例并已聚焦/转发，本进程退出
+		default:
+			instance = inst
+			defer instance.Close()
+		}
+	}
+	// 注册 echomusic:// scheme（Linux 写用户级 .desktop + 尽力 xdg-mime），
+	// 失败只记日志不影响启动。
+	if exe, exeErr := os.Executable(); exeErr == nil {
+		if rerr := platform.RegisterURLScheme(exe); rerr != nil {
+			log.Printf("platform: URL scheme 注册跳过: %v", rerr)
+		}
+	}
+
 	// 自更新交给 MyGo 的 updater 插件（native.UI 窗口）：启动 10 秒后与每
 	// 24 小时查一次 GitHub Releases 的签名清单，下载、校验、替换后重启。
 	// 签名公钥进 mygo.json 的 updates，私钥只在 CI（CI 用 -ldflags 把 feed
@@ -142,6 +170,18 @@ func main() {
 	svc.requestQuit = d.quit // 睡眠定时的「退出应用」动作接真正的退出路径
 	d.setupPlaybackCallbacks()
 	d.buildShell()
+	// 第二实例转发的激活/链接：把主窗拉起并聚焦；链接内容脱敏后记日志（深链动作
+	// 暂未实现，仅聚焦）。
+	if instance != nil {
+		instance.OnActivate(func(url string) {
+			wins.update(func() {
+				d.showMain()
+				if url != "" {
+					log.Printf("platform: 收到链接: %s", diag.Redact(url))
+				}
+			})
+		})
+	}
 	mygo.App.WhenReady(d.whenReady)
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

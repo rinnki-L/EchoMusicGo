@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,6 +27,7 @@ import (
 	"probe/api/user_preference_update"
 	"probe/api/videokit"
 	"probe/domain"
+	"probe/internal/platform"
 	"probe/player"
 	"probe/plugin"
 	"probe/services"
@@ -255,6 +258,14 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		setAutoDownload = func(on bool) error { mygoupdater.SetAutomaticDownloads(on); return nil }
 	}
 
+	// 开机自启（仅 Linux）：非 Linux 留 nil，设置页不显示该项。
+	var autostartEnabledDep func() bool
+	var setAutostartDep func(bool) error
+	if runtime.GOOS == "linux" {
+		autostartEnabledDep = platform.AutostartEnabled
+		executable, _ := os.Executable()
+		setAutostartDep = func(enabled bool) error { return platform.SetAutostart(enabled, executable) }
+	}
 	return appui.ShellDeps{
 		StartupNotice:   s.libraryNotice,
 		Search:          search,
@@ -1180,6 +1191,8 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			_, err := auth.ImportAccount(text)
 			return err
 		},
+		AutostartEnabled:     autostartEnabledDep,
+		SetAutostart:         setAutostartDep,
 		ExportBackup:         backup.Export,
 		ImportBackup:         backup.Import,
 		CloudUploadSupported: cloudUpload.CloudUploadSupported,
