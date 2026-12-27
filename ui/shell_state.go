@@ -34,6 +34,15 @@ type shellSearch struct {
 	searchLoadingMore bool
 	searchMoreGen     uint64
 
+	// 搜索页结果页签：searchTab 是当前选中（0 歌曲 … 5 MV）。五个非歌曲页签
+	// 各有一份独立分页状态（searchTab[T]），切换页签 / 改关键词互不串结果。
+	searchTab      int
+	albumSearch    searchTab[domain.AlbumSummary]
+	artistSearch   searchTab[domain.ArtistSummary]
+	playlistSearch searchTab[domain.PlaylistSummary]
+	lyricSearch    searchTab[domain.LyricHit]
+	mvSearch       searchTab[domain.MvSummary]
+
 	// 热搜
 	hotGroups []domain.HotSearchGroup
 	hotState  searchState

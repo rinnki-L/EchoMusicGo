@@ -31,6 +31,12 @@ type appServices struct {
 	search     func(ctx context.Context, keyword string) ([]domain.SearchSong, error)
 	searchPage func(ctx context.Context, keyword string, page, pageSize uint32) ([]domain.SearchSong, bool, error)
 
+	searchAlbums    func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.AlbumSummary], error)
+	searchArtists   func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.ArtistSummary], error)
+	searchPlaylists func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.PlaylistSummary], error)
+	searchLyrics    func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.LyricHit], error)
+	searchMvs       func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.MvSummary], error)
+
 	cachePlayedSong  func(song domain.SearchSong)
 	updateNowPlaying func(song domain.SearchSong)
 
@@ -84,6 +90,8 @@ type shellHandlers struct {
 func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	st, p, queue := s.st, s.p, s.queue
 	search, searchPage := s.search, s.searchPage
+	searchAlbums, searchArtists := s.searchAlbums, s.searchArtists
+	searchPlaylists, searchLyrics, searchMvs := s.searchPlaylists, s.searchLyrics, s.searchMvs
 	cachePlayedSong, updateNowPlaying := s.cachePlayedSong, s.updateNowPlaying
 	updater := s.updater
 	reporter, listenReport := s.reporter, s.listenReport
@@ -130,8 +138,13 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 	}
 
 	return appui.ShellDeps{
-		Search:     search,
-		SearchPage: searchPage,
+		Search:          search,
+		SearchPage:      searchPage,
+		SearchAlbums:    searchAlbums,
+		SearchArtists:   searchArtists,
+		SearchPlaylists: searchPlaylists,
+		SearchLyrics:    searchLyrics,
+		SearchMvs:       searchMvs,
 		Play: func(ctx context.Context, song domain.SearchSong) error {
 			cachePlayedSong(song)
 			reporter.ResetPosition() // 切歌：丢弃上一曲的采样点，避免跳变计入时长

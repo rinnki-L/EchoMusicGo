@@ -172,6 +172,37 @@ func newAppServices() (*appServices, func()) {
 		}
 		return services.SearchPageFunc(client, id)(ctx, keyword, page, pageSize)
 	}
+	// 搜索页各 kind 页签：同样每次重新合成身份，返回带 page/total 的分页结果。
+	// MV 页签暂不接后端（MV 详情/播放属后续 MV 待办），留 nil 让界面显示
+	// 「MV 搜索待 MV 待办接入」的诚实空态，不伪造结果。
+	s.searchAlbums = func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.AlbumSummary], error) {
+		id, err := services.Identity(st)
+		if err != nil {
+			return nil, err
+		}
+		return services.SearchAlbumsPageFunc(client, id)(ctx, keyword, page, pageSize)
+	}
+	s.searchArtists = func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.ArtistSummary], error) {
+		id, err := services.Identity(st)
+		if err != nil {
+			return nil, err
+		}
+		return services.SearchArtistsPageFunc(client, id)(ctx, keyword, page, pageSize)
+	}
+	s.searchPlaylists = func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.PlaylistSummary], error) {
+		id, err := services.Identity(st)
+		if err != nil {
+			return nil, err
+		}
+		return services.SearchPlaylistsPageFunc(client, id)(ctx, keyword, page, pageSize)
+	}
+	s.searchLyrics = func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.LyricHit], error) {
+		id, err := services.Identity(st)
+		if err != nil {
+			return nil, err
+		}
+		return services.SearchLyricsPageFunc(client, id)(ctx, keyword, page, pageSize)
+	}
 
 	return s, func() { lib.Close() }
 }

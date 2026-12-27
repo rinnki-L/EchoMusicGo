@@ -128,6 +128,13 @@ type ShellDeps struct {
 	// SearchPage 是带分页的搜索，优先于 Search。page 从 1 开始，返回本页结果、
 	// 是否还有更多。未接入时回退到 Search（单页、不显示「加载更多」）。
 	SearchPage func(ctx context.Context, keyword string, page, pageSize uint32) (songs []domain.SearchSong, hasMore bool, err error)
+	// 搜索页各结果页签（按 domain.SearchKind 分页）；歌曲页签沿用 SearchPage，
+	// 以下五项对应专辑/歌手/歌单/歌词/MV，nil 时对应页签显示「未接入」。
+	SearchAlbums    func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.AlbumSummary], error)
+	SearchArtists   func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.ArtistSummary], error)
+	SearchPlaylists func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.PlaylistSummary], error)
+	SearchLyrics    func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.LyricHit], error)
+	SearchMvs       func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.MvSummary], error)
 	// Play 完成取址 + Open + Play + 播放历史；由服务层实现。
 	Play func(ctx context.Context, song domain.SearchSong) error
 	// Preload 可选：播放成功后预取下一首（player.Preload 适配）。
