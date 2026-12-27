@@ -41,9 +41,9 @@ const (
 	OpSidedt         Operation = "sidedt"
 
 	// L1-P1：保留的端点（operation 值对齐上游 lib.rs Request 枚举）。
-	// 概念卡片 3 + ai_recommend_song、评论读 6、弹幕 2、歌曲长尾 5
-	// （album_dycover / images_audio / privilege_lite / song_climax /
-	// song_ranking_filter）已随死代码清理删除，见 03-api-catalog.md。
+	// 概念卡片 3 + ai_recommend_song、评论读 6、弹幕 2 已随死代码清理删除，
+	// 见 03-api-catalog.md。歌曲长尾 5（album_dycover / images_audio /
+	// privilege_lite / song_climax / song_ranking_filter）已按需重新移植。
 	OpTopSong                Operation = "top_song"
 	OpTopAlbum               Operation = "top_album"
 	OpTopPlaylist            Operation = "top_playlist"
@@ -97,6 +97,14 @@ const (
 	OpSongExponentRank  Operation = "song_exponent_rank"
 	OpSongExponentTrend Operation = "song_exponent_trend"
 	OpPlayPageRelated   Operation = "play_page_related"
+
+	// 歌曲长尾（2026-12-27 重新移植）：批量音质权限 / 歌手图片 / 高潮段 /
+	// 上榜详情（song_ranking 的 details 分支）。
+	// 对齐上游 module/{privilege_lite,images_audio,song_climax,song_ranking_filter}.rs。
+	OpPrivilegeLite     Operation = "privilege_lite"
+	OpImagesAudio       Operation = "images_audio"
+	OpSongClimax        Operation = "song_climax"
+	OpSongRankingFilter Operation = "song_ranking_filter"
 
 	// S0 先行：设备注册（原 P2，但他是所有真机请求的前置，提到 L0 之后）。
 	OpRegisterDev Operation = "register_dev"
