@@ -18,6 +18,7 @@ func pluginDepsFor(m *plugin.Manager) appui.PluginDeps {
 	if m == nil {
 		return appui.PluginDeps{}
 	}
+	market := plugin.DefaultMarket()
 	return appui.PluginDeps{
 		List: func() ([]appui.PluginRow, error) {
 			return mapPluginRows(m.List()), nil
@@ -73,6 +74,38 @@ func pluginDepsFor(m *plugin.Manager) appui.PluginDeps {
 			return mapPluginWidgets(m)
 		},
 		DevDir: func() string { return m.Root() },
+		MarketList: func(ctx context.Context) ([]appui.PluginMarketRow, error) {
+			entries, err := market.Catalog(ctx)
+			if err != nil {
+				return nil, err
+			}
+			installed := make(map[string]plugin.Entry)
+			for _, e := range m.List() {
+				installed[e.Manifest.ID] = e
+			}
+			out := make([]appui.PluginMarketRow, 0, len(entries))
+			for _, e := range entries {
+				row := appui.PluginMarketRow{
+					ID: e.ID, Name: e.Name, Version: e.Version, Author: e.Author,
+					Description: e.Description, Homepage: e.Homepage,
+					Tags: append([]string(nil), e.Tags...), Score: e.Score,
+					Installable: e.Installable, Reason: e.IncompatibleReason,
+				}
+				if inst, ok := installed[e.ID]; ok {
+					row.Installed = true
+					row.InstalledVersion = inst.Manifest.Version
+					if cmp, ok := plugin.CompareVersions(e.Version, inst.Manifest.Version); ok && cmp > 0 {
+						row.UpdateAvailable = true
+					}
+				}
+				out = append(out, row)
+			}
+			return out, nil
+		},
+		MarketInstall: func(ctx context.Context, id string) error {
+			_, err := market.Install(ctx, id, m)
+			return err
+		},
 	}
 }
 

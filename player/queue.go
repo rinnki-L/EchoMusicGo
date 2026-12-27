@@ -213,6 +213,44 @@ func (q *Queue) Next() (domain.SearchSong, bool) {
 //   - 列表循环：首曲回到末曲；
 //   - 单曲循环：返回当前曲；
 //   - 随机：沿本轮实际播放顺序回退，回到头再退按「已播集合为空」处理（返回 false）。
+//
+// PeekNext 预测下一次 Next 会返回的曲目，但不改队列状态。随机模式无法
+// 在不推进随机状态的前提下预测，返回 false（调用方回退到曲末正常续播）。
+func (q *Queue) PeekNext() (domain.SearchSong, bool) {
+	q.mu.RLock()
+	defer q.mu.RUnlock()
+	n := len(q.items)
+	if n == 0 || q.index < 0 || q.index >= n {
+		return domain.SearchSong{}, false
+	}
+	if q.hasForceNext {
+		if q.forceNext >= 0 && q.forceNext < n {
+			return q.items[q.forceNext], true
+		}
+		return domain.SearchSong{}, false
+	}
+	if q.detached {
+		return q.items[q.index], true
+	}
+	mode := q.mode
+	if mode == "" {
+		mode = PlayModeSequence
+	}
+	switch mode {
+	case PlayModeLoop:
+		return q.items[(q.index+1)%n], true
+	case PlayModeSingle:
+		return q.items[q.index], true
+	case PlayModeShuffle:
+		return domain.SearchSong{}, false
+	default:
+		if q.index+1 >= n {
+			return domain.SearchSong{}, false
+		}
+		return q.items[q.index+1], true
+	}
+}
+
 func (q *Queue) Prev() (domain.SearchSong, bool) {
 	q.mu.Lock()
 	n := len(q.items)

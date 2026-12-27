@@ -167,9 +167,11 @@ func (s *AudioMatchService) recognize(ctx context.Context, pcm []byte) (*AudioMa
 	}
 	result := &AudioMatchResult{Matches: make([]AudioMatchMatch, 0, len(matches))}
 	for _, m := range matches {
+		summary := m.Song.SongSummary
+		summary.HasAccompaniment = m.Song.Metadata.HasAccompaniment
 		result.Matches = append(result.Matches, AudioMatchMatch{
 			Song: domain.SearchSong{
-				SongSummary: m.Song.SongSummary,
+				SongSummary: summary,
 				AudioID:     m.Song.Metadata.AudioID,
 			},
 			Distance:   m.Distance,

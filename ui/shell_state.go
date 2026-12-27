@@ -726,6 +726,10 @@ type shellPlayerBar struct {
 	hasPlaying        bool
 	playErr           string
 	playGen           uint64
+	// accompaniment 记录当前实际播放的是伴奏版本（false=原唱）；
+	// accompanimentBusy 防重复点击（切换要重新取址 + Open）。
+	accompaniment     bool
+	accompanimentBusy bool
 	// playMode 是队列播放模式的界面副本，只用于渲染与切模式；
 	// 真值在队列上（Queue.Mode/SetMode），这样自动续播也走同一份状态。
 	playMode string
@@ -744,6 +748,19 @@ type shellPlayerBar struct {
 	// 真值在 player；这里只做界面副本（不持久化，重启回 1x）。
 	speedUI        float64
 	speedPreserves bool
+}
+
+// shellAudioOutput 收纳「音频输出设备」设置页状态（定义见 settings_audio.go）。
+type shellAudioOutput struct {
+	audioOutputLoaded    bool
+	audioOutputLoading   bool
+	audioOutputAvailable bool
+	audioOutputBackend   string
+	audioOutputDevices   []AudioOutputDevice
+	audioOutputSelected  string
+	audioOutputMessage   string
+	audioOutputErr       string
+	audioOutputBusy      bool
 }
 
 // shellLogin 收纳 Shell 中「账号 / 登录」领域的字段（匿名嵌入，s.field 访问不变）。

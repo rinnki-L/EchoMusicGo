@@ -70,6 +70,9 @@ func TestConvertFixedVector(t *testing.T) {
 		track.AccompanimentCode == nil || *track.AccompanimentCode != 1 {
 		t.Errorf("extend=%+v", track)
 	}
+	if track.Song.HasAccompaniment == nil || !*track.Song.HasAccompaniment {
+		t.Errorf("SongSummary 未带伴奏标记: %+v", track.Song)
+	}
 	if track.Metadata.PaymentType == nil || *track.Metadata.PaymentType != 2 ||
 		track.Metadata.OldCopyrightCode == nil || *track.Metadata.OldCopyrightCode != 1 ||
 		track.Metadata.OriginalityCode != nil {

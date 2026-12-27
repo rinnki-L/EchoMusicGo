@@ -32,6 +32,7 @@ import (
 	"probe/api/user_preference_update"
 	"probe/api/videokit"
 	"probe/apiutil"
+	"probe/audiooutput"
 	"probe/domain"
 	"probe/internal/platform"
 	"probe/player"
@@ -54,6 +55,13 @@ type appServices struct {
 	client *apiutil.Client
 	// libraryNotice 是资料库打开期的可展示提示（损坏自愈/降级空库），空串表示正常。
 	libraryNotice string
+	// audioOutput 是 Linux 输出设备枚举/切换（pactl / wpctl）；启动时恢复上次选择。
+	audioOutput *audiooutput.Manager
+	// 双轨交叠：Preload 解析好的下一首（song_id + source），供曲末前交叠复用，
+	// 避免窗口内二次取址拿到不同签名 URL。
+	preparedMu         sync.Mutex
+	preparedNextID     string
+	preparedNextSource player.Source
 
 	search     func(ctx context.Context, keyword string) ([]domain.SearchSong, error)
 	searchPage func(ctx context.Context, keyword string, page, pageSize uint32) ([]domain.SearchSong, bool, error)
@@ -182,6 +190,23 @@ func (a *appServices) setListenedSong(songID string) {
 	a.listenMu.Lock()
 	a.listenedSongID = songID
 	a.listenMu.Unlock()
+}
+
+// restoreAudioOutput 在启动时恢复上次选择的输出设备。设备已断开或没有
+// PulseAudio/PipeWire 时保持系统默认；失败只记日志，不阻断启动。
+func (a *appServices) restoreAudioOutput() {
+	if a == nil || a.audioOutput == nil || a.st == nil {
+		return
+	}
+	prefs, err := store.LoadPreferences(a.st)
+	if err != nil || strings.TrimSpace(prefs.AudioOutputDevice) == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := a.audioOutput.Ensure(ctx, prefs.AudioOutputDevice); err != nil {
+		log.Printf("音频输出: 恢复上次设备失败: %v", err)
+	}
 }
 
 // mapAudioMatchResult 把 services.AudioMatchResult 映射成 UI DTO。
@@ -448,6 +473,46 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return err
 		},
+		// 伴奏/原唱切换：重新取址后接着当前进度播放，不重写播放历史。
+		PlayEffect: func(ctx context.Context, song domain.SearchSong, accompanied bool) error {
+			effect := domain.EffectNone
+			if accompanied {
+				effect = domain.EffectAccompaniment
+			}
+			return playback.PlayEffect(ctx, song, effect)
+		},
+		// 音频输出设备：枚举/切换走 audiooutput，选择写进偏好。
+		AudioOutputDevices: func(ctx context.Context) (appui.AudioOutputState, error) {
+			if s.audioOutput == nil {
+				return appui.AudioOutputState{Message: "未接入音频输出服务"}, nil
+			}
+			st, err := s.audioOutput.Snapshot(ctx)
+			if err != nil {
+				return appui.AudioOutputState{}, err
+			}
+			out := appui.AudioOutputState{
+				Backend: st.Backend, Available: st.Available, Message: st.Message,
+			}
+			for _, d := range st.Devices {
+				out.Devices = append(out.Devices, appui.AudioOutputDevice{ID: d.ID, Name: d.Name, Default: d.Default})
+			}
+			if prefs, perr := store.LoadPreferences(s.st); perr == nil {
+				out.Selected = prefs.AudioOutputDevice
+			}
+			return out, nil
+		},
+		AudioOutputSwitch: func(ctx context.Context, id string) error {
+			if s.audioOutput == nil {
+				return errors.New("音频输出服务不可用")
+			}
+			if err := s.audioOutput.Switch(ctx, id); err != nil {
+				return err
+			}
+			return s.st.UpdatePreferences(func(prefs *store.Preferences) error {
+				prefs.AudioOutputDevice = strings.TrimSpace(id)
+				return nil
+			})
+		},
 		Preload: func(ctx context.Context, song domain.SearchSong) error {
 			if castSvc != nil && castSvc.Active() {
 				return nil // 投放时本机不预取
@@ -456,7 +521,11 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			if err != nil {
 				return err
 			}
-			return p.Preload(ctx, src)
+			if err := p.Preload(ctx, src); err != nil {
+				return err
+			}
+			s.setPreparedNext(song.ID, src)
+			return nil
 		},
 		Queue:  queue,
 		Player: newCastRouter(p, castSvc),

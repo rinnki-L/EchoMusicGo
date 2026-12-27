@@ -133,6 +133,10 @@ type Preferences struct {
 	BarrageFontSize  int     `json:"barrage_font_size,omitempty"`
 	BarrageDensity   int     `json:"barrage_density,omitempty"`
 	BarrageArea      int     `json:"barrage_area,omitempty"`
+	// AudioOutputDevice 是用户选择的输出设备标识（pactl sink name /
+	// wpctl node id）；空串表示跟随系统默认。实际切换由 audiooutput 包
+	// 在设置页操作，store 只负责记住选择。
+	AudioOutputDevice string `json:"audio_output_device,omitempty"`
 	// 均衡器（EQ）：开关、临时旁路、前级 dB、10 段增益 dB 与当前预设名。
 	// EQGains 为空表示尚未设置过（UI 按平直处理）；老偏好文件缺键即走默认。
 	EQEnabled bool      `json:"eq_enabled,omitempty"`
@@ -214,6 +218,7 @@ type preferencesWire struct {
 	LyricSnap               *bool              `json:"lyric_snap,omitempty"`
 	PlaybackResume          *bool              `json:"playback_resume,omitempty"`
 	PlaybackFade            *bool              `json:"playback_fade,omitempty"`
+	AudioOutputDevice       *string            `json:"audio_output_device,omitempty"`
 	EQEnabled               *bool              `json:"eq_enabled,omitempty"`
 	EQBypass                *bool              `json:"eq_bypass,omitempty"`
 	EQPreamp                *float64           `json:"eq_preamp,omitempty"`
@@ -403,6 +408,9 @@ func loadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.PlaybackFade != nil {
 		prefs.PlaybackFade = *wire.PlaybackFade
+	}
+	if wire.AudioOutputDevice != nil {
+		prefs.AudioOutputDevice = strings.TrimSpace(*wire.AudioOutputDevice)
 	}
 	if wire.EQEnabled != nil {
 		prefs.EQEnabled = *wire.EQEnabled

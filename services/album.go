@@ -103,8 +103,10 @@ func (s *AlbumService) Songs(ctx context.Context, albumID uint64, page, pageSize
 	}
 	items := make([]domain.SearchSong, 0, len(tracks.Page.Items))
 	for _, track := range tracks.Page.Items {
+		summary := track.Song
+		summary.HasAccompaniment = track.HasAccompaniment
 		items = append(items, domain.SearchSong{
-			SongSummary: track.Song,
+			SongSummary: summary,
 			Metadata:    track.Metadata,
 		})
 	}

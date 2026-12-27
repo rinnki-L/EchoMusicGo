@@ -186,7 +186,7 @@ func SearchMvsPageFunc(c search.Client, id apiutil.Identity) func(context.Contex
 // resolveSource（services/playback.go），标准音质是这里的固定选择。
 func ResolveFunc(c playback.Client, id apiutil.Identity) func(context.Context, domain.SearchSong) (player.Source, error) {
 	return func(ctx context.Context, s domain.SearchSong) (player.Source, error) {
-		return resolveSource(ctx, c, id, s, domain.QualityStandard)
+		return resolveSource(ctx, c, id, s, domain.QualityStandard, domain.EffectNone)
 	}
 }
 

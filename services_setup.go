@@ -19,6 +19,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"probe/apiutil"
+	"probe/audiooutput"
 	"probe/domain"
 	"probe/player"
 	"probe/plugin"
@@ -74,7 +75,10 @@ func newAppServices() (*appServices, func()) {
 
 	// 系统媒体控制（MPRIS/SMTC/MPNowPlaying）：更新系统媒体面板并接收媒体键。
 	mediaCtl := services.NewMediaControl()
-	s := &appServices{st: st, lib: lib, p: p, mediaCtl: mediaCtl, plugin: plg, libraryNotice: libNotice, client: client}
+	s := &appServices{st: st, lib: lib, p: p, mediaCtl: mediaCtl, plugin: plg, libraryNotice: libNotice, client: client, audioOutput: audiooutput.New()}
+	// 恢复上次选择的音频输出设备（PulseAudio/PipeWire）。异步执行：pactl
+	// 可能因声卡服务启动慢而阻塞，绝不挡启动。
+	go s.restoreAudioOutput()
 	// 睡眠定时：墙钟计时，到点暂停播放或退出应用；可选「播完当前曲」（到点
 	// 不打断当前曲，等自然播完再执行，期间 SetNext 见 ShouldHaltAtTrackEnd
 	// 为真则不续播）。曲目自然播完经 player.SetTrackEndHook 通知它。
@@ -305,15 +309,20 @@ func newAppServices() (*appServices, func()) {
 		if err := s.playback.RecordPlay(song.ID); err != nil {
 			log.Printf("写入播放历史失败: %v", err)
 		}
-		src, err := s.playback.Resolve(ctx, song)
-		if err != nil {
-			return player.Source{}, false, err
+		src, prepared := s.takePreparedNext(song.ID)
+		if !prepared {
+			var err error
+			src, err = s.playback.Resolve(ctx, song)
+			if err != nil {
+				return player.Source{}, false, err
+			}
 		}
 		// 续播成功：把听歌归属切到新曲（起播后按它结算时长）。
 		s.setListenedSong(song.ID)
 		s.updateNowPlaying(song)
 		return src, true, nil
 	})
+	go s.crossfadeLoop()
 
 	// 搜索每次重新合成身份：登录后必须用新凭证，不能沿用启动时的匿名快照。
 	s.search = func(ctx context.Context, keyword string) ([]domain.SearchSong, error) {

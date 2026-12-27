@@ -70,7 +70,9 @@ func (s *FreeListenService) SceneSongs(ctx context.Context, tagID uint32) ([]dom
 	}
 	out := make([]domain.SearchSong, 0, len(res.Songs))
 	for _, s := range res.Songs {
-		out = append(out, domain.SearchSong{SongSummary: s.Song.SongSummary})
+		summary := s.Song.SongSummary
+		summary.HasAccompaniment = s.Song.Metadata.HasAccompaniment
+		out = append(out, domain.SearchSong{SongSummary: summary})
 	}
 	return out, nil
 }
@@ -110,7 +112,9 @@ func (s *FreeListenService) FreeListenSongPage(ctx context.Context, page, pageSi
 		return out, nil
 	}
 	for _, song := range res.Songs {
-		out.Songs = append(out.Songs, domain.SearchSong{SongSummary: song.SongSummary})
+		summary := song.SongSummary
+		summary.HasAccompaniment = song.Metadata.HasAccompaniment
+		out.Songs = append(out.Songs, domain.SearchSong{SongSummary: summary})
 	}
 	if res.CardInfo != nil {
 		out.CardTitle = res.CardInfo.CardTitle
