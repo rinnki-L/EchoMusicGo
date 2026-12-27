@@ -265,7 +265,7 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 
 ### 10.8 投屏 DLNA/UPnP（t7）
 
-播放栏投屏按钮 → 三态面板（搜索中 / 无设备 / 错误 + 设备列表 + 断开）。仅 DLNA/UPnP，AirPlay 未支持。
+播放栏投屏按钮 → 三态面板（搜索中 / 无设备 / 错误 + 设备列表 + 断开）。原仅 DLNA/UPnP；AirPlay Phase 1 见 §10.26（RAOP/AirPlay 1，AirPlay 2/FairPlay 仍不支持）。
 
 | # | 操作 | 期望 | 状态 |
 | --- | --- | --- | --- |
@@ -277,7 +277,7 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.8.6 | 长时间投放致签名 URL 过期（401/403/410） | 自动按当前曲重新取址并重载续播，不中断 | 待真网（relay 过期回调单测覆盖；真实 URL 过期需真网） |
 | 10.8.7 | 连接带 ConnectionManager 的设备 | 连接时 best-effort 读取设备 Sink 协议能力，失败不影响播放 | 待真机（GetProtocolInfo 单测覆盖） |
 
-- 已知缺口：投放时不参与 CSCC 听歌事件上报；退出时若正在投放（本机播放器未跑），恢复进度会归零。**AirPlay 未做**。
+- 已知缺口：DLNA 投放时不参与 CSCC 听歌事件上报；退出时若正在 DLNA 投放（本机播放器未跑），恢复进度会归零。AirPlay Phase 1 见 §10.26，**未真机验证**。
 
 ### 10.9 一起听（t7）
 
@@ -519,3 +519,20 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.25.4 | 市场安装中途断网/包损坏/版本升级 | 不留下半装目录；更新失败保留旧插件；校验不通过的包拒绝 | 待真网（暂存校验/原子替换/回滚单测；真实网络中断待验） |
 
 - 自动化已覆盖（非真机）：`services/playback_test.go`（PlayEffect 的 `magic_acappella`/进度/暂停/历史）、`ui/accompaniment_test.go`（入口可见性与播放栏渲染）、`cast/ssdp_notify_test.go`（alive/update/byebye/畸形包/响应兼容）、`audiooutput/*_test.go`（pactl/wpctl 解析/切换命令/无后端）、`player/crossfade_test.go`（混音边界/预解码/交叠接管/队列预测）、`plugin/market_test.go`（假 HTTP 目录/详情/统计/tar 安装/不兼容/无网络）与 `plugin/manager_test.go`（UpdateDir 保留状态）。以上只证明协议装配、混音数值与文件事务，不等于真机听感、真网设备/市场服务或声卡切换成功。
+
+### 10.26 W6 AirPlay Phase 1（fix/w6-airplay）
+
+AirPlay 1（RAOP）发送端：mDNS 发现 `_airplay._tcp`/`_raop._tcp`、RTSP 握手、NTP/RTP、ALAC 未压缩帧、AES/RSA（et=1）、UI 投放面板。能力边界与明确不做的 AirPlay 2/FairPlay/ALAC 压缩见 `docs/architecture/16-airplay.md`。**以下全部待真机，未验不冒充可用。**
+
+| # | 操作 | 期望 | 状态 |
+| --- | --- | --- | --- |
+| 10.26.1 | 同一 Wi-Fi 打开投屏面板 | 列表出现 AirPlay 设备（名称/型号/`AirPlay`）；同时存在 DLNA 设备时两者都在；无设备/断网显示可读空态/错误态 | 待真机（mDNS 解析合并单测；真实设备发现待验） |
+| 10.26.2 | 连接支持 RAOP 的音箱（et=0/1，如 AirPort Express/第三方 AirPlay 音箱） | 建立 OPTIONS/ANNOUNCE/SETUP/RECORD；本机开始播放后接收器出声；本机扬声器静音；断开恢复本机出声 | 待真机（真实接收器 + 真实音频；单测只到假 RTSP UDP） |
+| 10.26.3 | et=1（RSA/AES）设备 | SDP 带 `rsaaeskey/aesiv`，接收器正常解码出声 | 待真机（需真实 RSA 设备；单测只验证 RSA 输出长度/AES-CBC 往返） |
+| 10.26.4 | 播放中暂停/继续/切歌/拖动进度/调音量 | 本机播放器状态与 AirPlay 出声一致；音量下发 dB；切歌继续推流不重建会话 | 待真机（音量命令单测；真机听感/时序待验） |
+| 10.26.5 | 拔网线/设备断电/中途关闭接收器 | UI 显示简短失败原因，不崩溃；恢复后重新搜索/连接可用 | 待真机（错误路径单测；真网断连待验） |
+| 10.26.6 | 仅 AirPlay 2 / 仅 FairPlay 设备出现在列表 | 显示「不支持」（副标题点明 Phase1 不支持），点击不发起连接，不伪造可用 | 待真机（设备能力判定单测；真实 HomePod 待验） |
+| 10.26.7 | `pw=true` 设备 | 列表标「需要密码」；连接时提示需要密码（Phase1 无密码输入框），不静默失败 | 待真机（Digest 单测；真实密码设备待验） |
+| 10.26.8 | 长时间播放（>10 分钟） | 无逐渐漂移/爆音/断流；sync/重传生效 | 待真机（RTP/sync/重传单测；长时听感待验） |
+
+- 自动化已覆盖（非真机）：`cast/airplay/mdns_test.go`（PTR/SRV/TXT/A/压缩名/合并/能力判定）、`alac_test.go`（uncompressed 帧往返、magic cookie）、`pcm_test.go`（重采样/环形缓冲）、`rtsp_test.go`（序列化/解析/Digest 向量/Transport）、`sdp_test.go`、`timing_test.go`（PT82/PT84）、`stream_test.go`（RTP/PT96/重传）、`session_test.go`（假 RTSP 状态机/401/FairPlay 拒绝）、`services/cast_airplay_test.go`（设备合并/本地状态）、`ui/cast_test.go`（不支持设备展示）、`player/tap_test.go`（PCM 订阅/静音）。以上只证明协议装配与状态机，**不等于真实 AirPlay 设备出声**。
