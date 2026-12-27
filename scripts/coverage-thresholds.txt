@@ -3,6 +3,9 @@
 # 新增有测试的包必须登记；无测试文件的包见 docs/architecture/14-testing.md。
 probe 0.0
 probe/api 74.0
+probe/api/ai_free_scene 71.4
+probe/api/ai_free_scene_recommend 80.0
+probe/api/aifree 73.3
 probe/api/ai_recommend_song 69.3
 probe/api/album_audios 81.7
 probe/api/album_detail 71.3

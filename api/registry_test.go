@@ -87,6 +87,8 @@ import (
 	_ "probe/api/user_listen_report"
 
 	// L1-P1（逐批登记）
+	_ "probe/api/ai_free_scene"
+	_ "probe/api/ai_free_scene_recommend"
 	_ "probe/api/album_audios"
 	_ "probe/api/album_detail"
 	_ "probe/api/artist_detail"
@@ -164,6 +166,7 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpCommentCount, api.OpFavoriteCount,
 		api.OpSearchDefault, api.OpAlbumDetail, api.OpArtistDetail,
 		api.OpAlbumAudios, api.OpLongaudioAlbumDetail,
+		api.OpAIFreeScene, api.OpAIFreeSceneRecommend,
 		api.OpRankTop, api.OpRankList, api.OpTopIp, api.OpTopPlaylist,
 		api.OpEverydayRecommend, api.OpEverydayStyleRecommend,
 		api.OpEverydayHistory, api.OpEverydayMore,
