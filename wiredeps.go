@@ -780,6 +780,54 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			}
 			return view, nil
 		},
+		// item8：有声书识别（专辑分类 category==2）+ 增强字段。
+		AlbumAudios: func(ctx context.Context, albumID uint64) (*appui.AlbumExtraView, error) {
+			cats, err := s.audiobook.Categories(ctx, []uint64{albumID})
+			if err != nil {
+				return nil, err
+			}
+			view := &appui.AlbumExtraView{}
+			if cat, ok := cats[strconv.FormatUint(albumID, 10)]; ok {
+				view.Category = strconv.FormatUint(uint64(cat), 10)
+				view.Audiobook = services.IsAudiobook(cat)
+			}
+			if audios, aerr := s.album.Audios(ctx, albumID, 1, 1); aerr == nil && audios != nil && audios.Detail != nil {
+				view.DurationMS = audios.Detail.DurationMS
+				view.Tags = audios.Detail.Tags
+				view.RatingCount = audios.Detail.RatingCount
+			}
+			return view, nil
+		},
+		// item8：有声书搜索（category=2 搜专辑）。
+		AudiobookSearch: func(ctx context.Context, keyword string, page, pageSize uint32) ([]appui.AlbumExtraCard, error) {
+			pageRes, err := s.audiobook.SearchAlbums(ctx, keyword, page, pageSize)
+			if err != nil || pageRes == nil {
+				return nil, err
+			}
+			out := make([]appui.AlbumExtraCard, 0, len(pageRes.Items))
+			for _, a := range pageRes.Items {
+				var id uint64
+				if a.ID != nil {
+					id = *a.ID
+				}
+				names := make([]string, 0, len(a.Artists))
+				for _, artist := range a.Artists {
+					if artist.Name != "" {
+						names = append(names, artist.Name)
+					}
+				}
+				var count *uint64
+				if a.SongCount != nil {
+					v := uint64(*a.SongCount)
+					count = &v
+				}
+				out = append(out, appui.AlbumExtraCard{
+					AlbumID: id, Title: a.Title, Creator: strings.Join(names, "、"),
+					CoverURL: a.CoverURL, SongCount: count,
+				})
+			}
+			return out, nil
+		},
 		// ---- B4：评论读一页 + 发 / 回复 / 删除 ----
 		Comments: func(ctx context.Context, resource, id string, page, pageSize uint32) ([]appui.CommentRow, string, uint64, error) {
 			entries, resID, total, err := commentWrite.Comments(ctx, commentResource(resource), id, page, pageSize)

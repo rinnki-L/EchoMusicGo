@@ -58,6 +58,13 @@ type shellExtra struct {
 	albumExtraGen   uint64
 	albumExtra      *AlbumExtraView
 	albumExtraFor   uint64
+
+	// item8 有声书搜索
+	abSearchState   searchState
+	abSearchErr     string
+	abSearchGen     uint64
+	abSearchFor     string
+	abSearchResults []AlbumExtraCard
 }
 
 // ---- item5 视图模型 ----
@@ -170,4 +177,13 @@ type AlbumExtraView struct {
 	DurationMS  *uint64
 	Tags        []string
 	RatingCount *uint64
+}
+
+// AlbumExtraCard 是有声书搜索的一张专辑卡。
+type AlbumExtraCard struct {
+	AlbumID   uint64
+	Title     string
+	Creator   string
+	CoverURL  string
+	SongCount *uint64
 }

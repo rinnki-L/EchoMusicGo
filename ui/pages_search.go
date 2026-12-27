@@ -196,6 +196,9 @@ func (s *Shell) searchPage(c *ui.Context) {
 		}
 		// 热搜 / 历史 / 联想三选一；三者都不碰曲目列表。
 		s.searchTopBlocks(c, t)
+		// item8：有声书搜索结果（独立于歌曲结果）。
+		s.ensureAudiobookSearch()
+		s.audiobookSearchSection(c, t)
 		if s.searchState == stateLoading {
 			// 加载中给 Cloudy 扫光骨架占位，避免结果区一片空白。
 			cloudySkeletonRows(c, pageShimmer(c), 6)

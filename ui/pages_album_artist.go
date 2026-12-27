@@ -357,6 +357,7 @@ func (s *Shell) loadMoreAlbumSongs() {
 
 func (s *Shell) albumPage(c *ui.Context) {
 	t := c.Theme()
+	s.ensureAlbumExtra()
 	info := s.albumInfo
 	title := s.albumTitle
 	if title == "" && info != nil {
@@ -396,6 +397,7 @@ func (s *Shell) albumPage(c *ui.Context) {
 					if extra := s.albumExtraMeta(); extra != "" {
 						ui.Text(c, extra).TextColor(t.TextMuted).FontSize(CaptionSize).MaxLines(1)
 					}
+					s.albumAudiobookTag(c, t)
 					s.albumInfoStateLine(c, t)
 				})
 			}

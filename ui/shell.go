@@ -456,6 +456,7 @@ type ShellDeps struct {
 	FreeListenSceneSongs func(ctx context.Context, tagID int64) ([]domain.SearchSong, error)
 	FavoriteClassify     func(ctx context.Context) (*FavoriteClassifyView, error)
 	AlbumAudios          func(ctx context.Context, albumID uint64) (*AlbumExtraView, error)
+	AudiobookSearch      func(ctx context.Context, keyword string, page, pageSize uint32) ([]AlbumExtraCard, error)
 
 	// Update 把状态变更送回 UI 线程（真实窗口传 win.Update）。
 	// nil 时直接执行，供无窗口 Tester 使用。
