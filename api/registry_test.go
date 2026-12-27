@@ -138,6 +138,13 @@ import (
 	_ "probe/api/video_detail"
 	_ "probe/api/video_privilege"
 	_ "probe/api/video_url"
+
+	// 音效广场与音效文件（2026-12-27：市场/音效师/耳机品牌与型号/耳机匹配）
+	_ "probe/api/effects_artist"
+	_ "probe/api/effects_brand"
+	_ "probe/api/effects_brand_detail"
+	_ "probe/api/effects_match"
+	_ "probe/api/get_model"
 )
 
 // TestRegistryInvariants 守住注册表的核心不变量：
@@ -224,6 +231,8 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpAlbumDycover, api.OpKtvBgVideo,
 		api.OpVideoDetail, api.OpVideoURL, api.OpVideoPrivilege, api.OpKmrAudioMv,
 		api.OpMvCollect, api.OpMvCollectDel, api.OpUserVideoCollect,
+		api.OpEffectsArtist, api.OpEffectsBrand, api.OpEffectsBrandDetail,
+		api.OpEffectsMatch, api.OpGetModel,
 	} {
 		if _, ok := api.Lookup(op); !ok {
 			t.Errorf("已实现端点 %s 未在注册表登记", op)
