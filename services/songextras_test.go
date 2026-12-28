@@ -77,6 +77,18 @@ func TestSongExtrasArtistImages(t *testing.T) {
 	}
 }
 
+func TestSongExtrasArtistImagesDefaultCount(t *testing.T) {
+	st := openStore(t)
+	c := &extrasClient{responses: [][]byte{[]byte(`{"status":1,"error_code":0,"data":[[]]}`)}}
+	if _, err := NewSongExtras(st, c).ArtistImages(context.Background(),
+		[]images_audio.Resource{{AudioID: 1, Hash: "0123456789abcdef0123456789abcdef"}}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.endpoints[0].Params["count"]; got != "5" {
+		t.Fatalf("count=0 应由服务层默认 5，端点收到 %q", got)
+	}
+}
+
 func TestSongExtrasClimax(t *testing.T) {
 	st := openStore(t)
 	c := &extrasClient{responses: [][]byte{[]byte(`{"status":1,"error_code":0,"data":[{"start_time":"1000","end_time":2000}]}`)}}
