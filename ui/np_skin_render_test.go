@@ -1,7 +1,7 @@
 package ui
 
-// 播放页皮肤渲染冒烟：四款皮肤各出一帧，保证经典之外的新皮肤（封面歌词/照片墙/
-// KTV）能构建、不 panic（静态回退路径；视频真机由 dev 手验）。
+// 播放页皮肤渲染冒烟：五款皮肤各出一帧，保证经典之外的新皮肤（封面歌词/照片墙/
+// KTV/米偌）能构建、不 panic（静态回退路径；视频真机由 dev 手验）。
 
 import (
 	"testing"
@@ -10,7 +10,7 @@ import (
 )
 
 func TestNowPlayingSkinsRender(t *testing.T) {
-	for _, skin := range []string{"classic", "cover", "photoWall", "ktv"} {
+	for _, skin := range []string{"classic", "cover", "photoWall", "ktv", "miro"} {
 		skin := skin
 		t.Run(skin, func(t *testing.T) {
 			s, _ := npTestShell(t, ShellDeps{})
