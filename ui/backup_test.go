@@ -6,6 +6,14 @@ import (
 	"testing"
 )
 
+func TestBackupImportFailureNoticeSaysRolledBack(t *testing.T) {
+	got := backupImportFailureNotice("插件重载失败")
+	want := "导入备份失败：插件重载失败（已回滚设置与插件目录到导入前）"
+	if got != want {
+		t.Fatalf("失败文案 = %q, want %q", got, want)
+	}
+}
+
 func TestReadBackupImportFileRejectsOversize(t *testing.T) {
 	old := maxBackupImportFileBytes
 	maxBackupImportFileBytes = 8
