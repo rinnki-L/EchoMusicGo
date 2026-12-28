@@ -376,10 +376,12 @@ type shellSongInfo struct {
 	// --- 评论（B4，挂在歌曲资料页 / MV 详情页）---
 	comments           []CommentRow
 	commentsResourceID string
-	// commentResource 是当前评论资源类型（music 等），commentTargetID 是资源 id。
+	// commentResource 是当前评论资源类型（music 等），commentTargetID 是资源 id，
+	// commentHash 是当前歌曲 hash（comment_music_main 的 extdata）。
 	// 歌曲资料页用当前曲目 MixSongID；MV 详情页用其关联歌曲的 album_audio_id。
 	commentResource    string
 	commentTargetID    uint64
+	commentHash        string
 	commentState       searchState
 	commentErr         string
 	commentGen         uint64
@@ -581,12 +583,15 @@ type shellSettings struct {
 	accentDraft ui.Color
 	accentDirty bool
 	// 主题中心：自定义背景路径与解码后的位图；加载失败只影响背景本身。
-	themeBgPath       string
-	themeBg           *ui.Bitmap
-	themeBgLoadedPath string
-	themeBgLoading    bool
-	themeBgErr        string
-	themeBgGen        uint64
+	// themeBgAttemptedPath 记录已经尝试过的坏路径，避免每帧重复解码刷日志；
+	// 只有显式「重试」或清除后才会再次尝试同一路径。
+	themeBgPath          string
+	themeBg              *ui.Bitmap
+	themeBgLoadedPath    string
+	themeBgAttemptedPath string
+	themeBgLoading       bool
+	themeBgErr           string
+	themeBgGen           uint64
 	// 界面语言 zh/en（空串按 zh）；languagePick 是设置页分段下标。
 	language     string
 	languagePick int

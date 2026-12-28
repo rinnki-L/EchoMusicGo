@@ -163,11 +163,11 @@ func (m *Manager) RunAction(ctx context.Context, pluginID, actionID string) (Res
 	if action.Kind != ActionCommand || action.Command == nil {
 		return Result{}, fmt.Errorf("plugin: 动作 %q 不是可运行的命令", actionID)
 	}
-	if !e.Granted[string(PermProcess)] {
+	if !e.HasPermission(string(PermProcess)) {
 		return Result{}, fmt.Errorf("plugin: 未授予 %s 权限", PermProcess)
 	}
 	var extraEnv map[string]string
-	if e.Granted[string(PermStorage)] {
+	if e.HasPermission(string(PermStorage)) {
 		dir := filepath.Join(m.root, dataDirName, pluginID)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return Result{}, fmt.Errorf("plugin: 创建插件数据目录失败: %w", err)

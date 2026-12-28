@@ -197,6 +197,45 @@ func TestDataStoreLimitsAndCorruption(t *testing.T) {
 	if _, _, err := corruptStore.Get("x"); err == nil || !strings.Contains(err.Error(), "损坏") {
 		t.Fatalf("损坏文件应报错且不静默清空: %v", err)
 	}
+	// 第一次失败后不能把 loaded 留在 true：第二次 Get 仍须报错，Set 必须
+	// 报错而不是用空 map 覆盖原文件。
+	if _, _, err := corruptStore.Get("x"); err == nil || !strings.Contains(err.Error(), "损坏") {
+		t.Fatalf("第二次 Get 仍应报错，实际: %v", err)
+	}
+	if err := corruptStore.Set("x", 1); err == nil || !strings.Contains(err.Error(), "损坏") {
+		t.Fatalf("损坏状态 Set 应报错，实际: %v", err)
+	}
+	if got, err := os.ReadFile(corrupt); err != nil || string(got) != "{not-json" {
+		t.Fatalf("损坏文件被覆盖: %q err=%v", got, err)
+	}
+}
+
+// TestDataStoreOversizeFileDoesNotOverwrite 钉住超过大小上限时同样保持未加载
+// 状态：重复读取报错，写入不覆盖原文件。
+func TestDataStoreOversizeFileDoesNotOverwrite(t *testing.T) {
+	mgr, root := enabledStorageManager(t, "com.example.oversize")
+	path := filepath.Join(root, dataDirName, "com.example.oversize", dataFileName)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatalf("建目录: %v", err)
+	}
+	if err := os.WriteFile(path, make([]byte, maxDataFileBytes+1), 0o600); err != nil {
+		t.Fatalf("写超限文件: %v", err)
+	}
+	store, err := mgr.Data("com.example.oversize")
+	if err != nil {
+		t.Fatalf("Data: %v", err)
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		if _, _, err := store.Get("x"); err == nil || !strings.Contains(err.Error(), "过大") {
+			t.Fatalf("第 %d 次 Get 应报文件过大，实际: %v", attempt+1, err)
+		}
+	}
+	if err := store.Set("x", 1); err == nil || !strings.Contains(err.Error(), "过大") {
+		t.Fatalf("超限状态 Set 应报错，实际: %v", err)
+	}
+	if info, err := os.Stat(path); err != nil || info.Size() != maxDataFileBytes+1 {
+		t.Fatalf("超限文件被覆盖: size=%v err=%v", info, err)
+	}
 }
 
 func TestUninstallRemovesPluginData(t *testing.T) {

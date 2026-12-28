@@ -479,8 +479,9 @@ type ShellDeps struct {
 	ArtistImages func(ctx context.Context, hash string, albumAudioID uint64, count uint32) ([]string, error)
 
 	// --- 评论（B4）：读一页 + 发/回复/删除（services.CommentWriteService 适配）---
-	// Comments 读一页评论，返回评论行 + 资源 childrenid + 总数。nil 时评论区显示未接入。
-	Comments func(ctx context.Context, resource, id string, page, pageSize uint32) ([]CommentRow, string, uint64, error)
+	// Comments 读一页评论，返回评论行 + 资源 childrenid + 总数。hash 是当前歌曲
+	// hash，歌曲评论主路径用作 extdata；其它资源可传空。nil 时评论区显示未接入。
+	Comments func(ctx context.Context, resource, id, hash string, page, pageSize uint32) ([]CommentRow, string, uint64, error)
 	// SendComment 发评论。resource 取 "music"/"album"/"playlist"；music 用 mixSongID。
 	// images 是已上传的评论配图（可空）。
 	SendComment func(ctx context.Context, resource, id string, mixSongID uint64, name, content string, images []CommentImage) error

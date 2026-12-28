@@ -27,6 +27,9 @@ type shellExtra struct {
 	artistHotwordErr    map[string]string
 	artistHotwordSongs  map[string][]domain.SearchSong
 	artistHotwordActive string
+	// 词云布局缓存：词条/权重/宽度不变时复用上一次的螺旋摆放。
+	wordCloudCacheKey string
+	wordCloudCache    []wordCloudPlacement
 
 	// item6 评论排序（热门/最新）与图片
 	commentSortNewest bool

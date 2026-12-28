@@ -138,7 +138,9 @@ W4 新增字段：
 
 `plugin.Manager` 管理一个根目录（默认 `<配置目录>/plugins/`），状态持久化到
 `<root>/state.json`（原子写；含每个插件的 enabled / 已授权权限 / 设置值）。**清单以各
-子目录的 `plugin.json` 为准**，改清单重开即生效。
+子目录的 `plugin.json` 为准**，改清单重开即生效。重载/更新时授权集合按当前清单重建：
+清单删掉的权限旧授权立即失效，`RunAction`/`Data` 只认当前清单声明且已授予的权限，
+避免插件更新删掉 `process.execute`/`storage` 后旧授权仍可用。
 
 - **安装** `InstallDir(srcDir)`：读源目录 `plugin.json` → 校验平台/依赖预检 →
   复制到 `<root>/.install-<id>-*` 暂存 → 计算源/副本内容摘要并严格重读副本清单 →
@@ -151,10 +153,10 @@ W4 新增字段：
   要求什么版本、和谁冲突。
 - **卸载** `Uninstall(id)`：若仍有已启用插件依赖它，返回 `*DependentsError` 并列出
   依赖者；否则校验目录确在 root 内后 `RemoveAll`，同时清理 `.data/<id>/`。
-- **启停** `SetEnabled(id, bool)`：**启用前要求全部声明权限已授权**，否则返回
-  `*AuthRequiredError`（列出缺失项），驱动 UI 打开授权区；随后做依赖图解析，缺依赖/
-  版本不符/冲突/循环返回 `*DependencyError`。停用被其他已启用插件依赖的插件会被
-  `*DependentsError` 拒绝。
+- **启停** `SetEnabled(id, bool)`：**启用前要求平台兼容**（`platforms` 不含当前
+  系统时返回明确错误）且**全部声明权限已授权**，否则返回 `*AuthRequiredError`（列出
+  缺失项），驱动 UI 打开授权区；随后做依赖图解析，缺依赖/版本不符/冲突/循环返回
+  `*DependencyError`。停用被其他已启用插件依赖的插件会被 `*DependentsError` 拒绝。
 - **授权** `SetPermissions(id, granted)`：只接受清单声明过的权限；撤销后若不再满足
   启用条件则**自动停用**（避免半授权运行），依赖它的插件也会随依赖图失效自动停用。
 - **设置** `SetSetting(id, key, value)`：只接受清单声明过的设置项。
@@ -174,7 +176,8 @@ W4 新增字段：
 | `storage` | 读写插件自己的私有数据目录 | 低 |
 | `process.execute` | 运行插件自带可执行文件 | 高 |
 
-`Entry.Active()`（= 已启用且全部权限已授权）是「插件扩展点与动作是否生效」的唯一判据。
+`Entry.Active()`（= 已启用、平台兼容且全部权限已授权）是「插件扩展点与动作是否
+生效」的唯一判据；`ActiveEntries()` 还会排除依赖图报错的插件。
 
 ### 4.1 插件私有数据 API（W4）
 
@@ -188,7 +191,8 @@ W4 新增字段：
   / `Delete(key)` / `Keys()` / `Clear()`；
 - 键 1–128 位字母/数字/`.`/`_`/`-`；单值 ≤64 KiB、全部值 ≤1 MiB、最多 512 键；
 - 写入走临时文件 + 原子 rename，文件 0600、目录 0700；
-- 损坏的 `values.json` 报错，不静默清空（用户数据优先）；
+- 损坏的 `values.json` 报错，不静默清空（用户数据优先）；读取/校验失败不会把空
+  缓存标记为已加载，后续 `Get` 仍报错、`Set` 拒绝覆盖原文件；
 - 授予 `storage` 的 `command` 动作子进程会拿到 `ECHO_PLUGIN_DATA=<数据目录>`，
   仍受环境变量白名单约束。
 

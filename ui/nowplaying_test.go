@@ -155,7 +155,7 @@ func TestNowPlayingCommentDrawer(t *testing.T) {
 	updates := make(chan func(), 8)
 	deps := ShellDeps{
 		Update: func(fn func()) { updates <- fn },
-		Comments: func(ctx context.Context, resource, id string, page, pageSize uint32) ([]CommentRow, string, uint64, error) {
+		Comments: func(ctx context.Context, resource, id, hash string, page, pageSize uint32) ([]CommentRow, string, uint64, error) {
 			return []CommentRow{{ID: "c1", UserID: "u1", UserName: "小明", Content: "好听的歌", Mine: false}}, "res1", 1, nil
 		},
 	}

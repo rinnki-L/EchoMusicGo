@@ -9,6 +9,8 @@ package ui
 import (
 	"math"
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -108,6 +110,37 @@ func layoutWordCloud(items []wordCloudItem, width, height float32) []wordCloudPl
 	return out
 }
 
+// wordCloudLayoutKey 生成布局缓存键：容器尺寸 + 每个词条的顺序/权重/文本。
+// 任意一项变化都重新布局，否则复用上一次结果。
+func wordCloudLayoutKey(items []wordCloudItem, width, height float32) string {
+	var b strings.Builder
+	b.WriteString(strconv.FormatFloat(float64(width), 'f', 0, 32))
+	b.WriteByte('x')
+	b.WriteString(strconv.FormatFloat(float64(height), 'f', 0, 32))
+	for _, item := range items {
+		b.WriteByte('|')
+		b.WriteString(strconv.Itoa(item.Index))
+		b.WriteByte(':')
+		b.WriteString(strconv.FormatUint(item.Weight, 10))
+		b.WriteByte(':')
+		b.WriteString(strconv.Itoa(len(item.Text)))
+		b.WriteByte(':')
+		b.WriteString(item.Text)
+	}
+	return b.String()
+}
+
+// cachedWordCloudLayout 按输入缓存布局结果；词云每帧重算螺旋摆放很贵，
+// 输入不变时直接复用。
+func (s *Shell) cachedWordCloudLayout(items []wordCloudItem, width, height float32) []wordCloudPlacement {
+	key := wordCloudLayoutKey(items, width, height)
+	if key != s.wordCloudCacheKey {
+		s.wordCloudCacheKey = key
+		s.wordCloudCache = layoutWordCloud(items, width, height)
+	}
+	return s.wordCloudCache
+}
+
 // estimateWordWidth 估算单行文本宽度：CJK 按 1 em，ASCII 按 0.56 em。
 func estimateWordWidth(text string, size float32) float32 {
 	var units float32
@@ -140,7 +173,7 @@ func (s *Shell) artistWordCloud(c *ui.Context, t *ui.Theme, words []ArtistHotwor
 		}
 		items = append(items, wordCloudItem{Text: w.Word, Weight: weight, Index: i})
 	}
-	placed := layoutWordCloud(items, contentW, height)
+	placed := s.cachedWordCloudLayout(items, contentW, height)
 	box := ui.Box(c).FillWidth().Height(height)
 	if len(placed) == 0 {
 		// 窗口极窄时退化为可点击的文字流，保证功能不丢。

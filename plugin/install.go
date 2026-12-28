@@ -49,6 +49,9 @@ func hashPluginTree(root string) (string, error) {
 		if err != nil {
 			return err
 		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("plugin: 文件 %q 不是普通文件", rel)
+		}
 		if info.Size() > maxPluginFileBytes {
 			return fmt.Errorf("plugin: 文件 %q 超过单文件上限", rel)
 		}

@@ -26,11 +26,11 @@ func (f *fakeCommentClient) RequestComment(_ context.Context, _ apiutil.Identity
 }
 
 func TestCommentWriteReady(t *testing.T) {
-	if _, _, _, err := NewCommentWrite(nil, &fakeCommentClient{}).Comments(context.Background(), comment.ResourceMusic, "1", 1, 20); err == nil {
+	if _, _, _, err := NewCommentWrite(nil, &fakeCommentClient{}).Comments(context.Background(), comment.ResourceMusic, "1", "HASH", 1, 20); err == nil {
 		t.Fatal("缺存储应报错")
 	}
 	st := loggedInStore(t)
-	if _, _, _, err := NewCommentWrite(st, nil).Comments(context.Background(), comment.ResourceMusic, "1", 1, 20); err == nil {
+	if _, _, _, err := NewCommentWrite(st, nil).Comments(context.Background(), comment.ResourceMusic, "1", "HASH", 1, 20); err == nil {
 		t.Fatal("缺客户端应报错")
 	}
 }
@@ -41,7 +41,7 @@ func TestCommentsMapsMine(t *testing.T) {
 		{"id":"c2","user_id":"42","user_name":"别人","content":"别人的评论","thread_id":"t2"}]}`)
 	c := &fakeCommentClient{endpointRaw: list}
 	s := NewCommentWrite(loggedInStore(t), c)
-	entries, resID, total, err := s.Comments(context.Background(), comment.ResourceMusic, "777", 1, 20)
+	entries, resID, total, err := s.Comments(context.Background(), comment.ResourceMusic, "777", "HASH", 1, 20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,9 +51,12 @@ func TestCommentsMapsMine(t *testing.T) {
 	if !entries[0].Mine || entries[1].Mine {
 		t.Fatalf("Mine 判定错误: %+v", entries)
 	}
-	// 歌曲评论 All 默认走上游 comment_music_main 主路径（GET）。
+	// 歌曲评论 All 默认走上游 comment_music_main 主路径（GET），hash 作为 extdata。
 	if c.endpointEp.Method != "GET" || c.endpointEp.Path != "/commentmain/v1/cmtlist" {
 		t.Fatalf("music 评论路径=%+v，期望 GET /commentmain/v1/cmtlist", c.endpointEp)
+	}
+	if got := c.endpointEp.Params["extdata"]; got != "HASH" {
+		t.Fatalf("音乐评论 extdata=%q，期望歌曲 hash", got)
 	}
 }
 
@@ -63,7 +66,7 @@ func TestCommentsAlbumKeepsLegacyPath(t *testing.T) {
 	list := []byte(`{"status":1,"err_code":0,"childrenid":"1","count":0,"list":[]}`)
 	c := &fakeCommentClient{endpointRaw: list}
 	s := NewCommentWrite(loggedInStore(t), c)
-	if _, _, _, err := s.Comments(context.Background(), comment.ResourceAlbum, "1", 1, 20); err != nil {
+	if _, _, _, err := s.Comments(context.Background(), comment.ResourceAlbum, "1", "", 1, 20); err != nil {
 		t.Fatal(err)
 	}
 	if c.endpointEp.Method != "POST" || c.endpointEp.Path != "/m.comment.service/v1/cmtlist" {
