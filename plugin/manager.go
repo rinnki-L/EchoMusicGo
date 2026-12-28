@@ -76,6 +76,34 @@ func (e Entry) MissingPermissions() []string {
 	return out
 }
 
+// HasPermission 报告插件是否有效持有权限 p：只有当前清单声明且授权集合包含时
+// 才成立。清单删掉权限后，持久化状态里的旧授权不能继续放行动作或数据访问。
+func (e Entry) HasPermission(p string) bool {
+	if !e.Granted[p] {
+		return false
+	}
+	for _, declared := range e.Manifest.Permissions {
+		if declared == p {
+			return true
+		}
+	}
+	return false
+}
+
+// retainDeclaredPermissions 从授权集合里删除当前清单未声明的权限（原地修改）。
+// 清单是唯一事实源：更新或重载后，旧清单留下的授权立即失效。
+func retainDeclaredPermissions(granted map[string]bool, manifest Manifest) {
+	declared := make(map[string]bool, len(manifest.Permissions))
+	for _, p := range manifest.Permissions {
+		declared[p] = true
+	}
+	for p := range granted {
+		if !declared[p] {
+			delete(granted, p)
+		}
+	}
+}
+
 // SettingValue 返回某个声明式设置的当前值（未显式设置时回落到默认值）。
 func (e Entry) SettingValue(id string) (value, ok bool) {
 	for _, s := range e.Manifest.Settings {
@@ -195,12 +223,8 @@ func (m *Manager) reload() error {
 			}
 			e.InstalledAt = pe.InstalledAt
 		}
-		// 只保留仍被声明为合法权限的授权（manifest 变更后旧授权自动失效）。
-		for p := range e.Granted {
-			if _, ok := LookupPermission(p); !ok {
-				delete(e.Granted, p)
-			}
-		}
+		// 按当前清单重建授权集合：清单删掉的权限不再保留授权（旧授权自动失效）。
+		retainDeclaredPermissions(e.Granted, manifest)
 		// 平台不兼容（例如配置目录从别的系统拷来）时禁止启用。
 		if !manifest.SupportsCurrentPlatform() {
 			e.Enabled = false
@@ -457,15 +481,7 @@ func (m *Manager) UpdateDir(srcDir string) (Entry, error) {
 	}
 	// 保留状态；只保留新清单仍声明的授权/设置。
 	oldEntry := cloneEntry(existing)
-	declaredPerms := map[string]bool{}
-	for _, p := range manifest.Permissions {
-		declaredPerms[p] = true
-	}
-	for p := range existing.Granted {
-		if !declaredPerms[p] {
-			delete(existing.Granted, p)
-		}
-	}
+	retainDeclaredPermissions(existing.Granted, manifest)
 	declaredSettings := map[string]bool{}
 	for _, s := range manifest.Settings {
 		declaredSettings[s.ID] = true

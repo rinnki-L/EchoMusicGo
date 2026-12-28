@@ -262,7 +262,7 @@ func (m *Manager) Data(id string) (*DataStore, error) {
 	if !ok {
 		return nil, ErrNotFound
 	}
-	if !e.Granted[string(PermStorage)] {
+	if !e.HasPermission(string(PermStorage)) {
 		return nil, &PermissionRequiredError{PluginID: id, Permission: string(PermStorage)}
 	}
 	if !e.Active() {

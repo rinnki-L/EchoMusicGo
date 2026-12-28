@@ -138,7 +138,9 @@ W4 新增字段：
 
 `plugin.Manager` 管理一个根目录（默认 `<配置目录>/plugins/`），状态持久化到
 `<root>/state.json`（原子写；含每个插件的 enabled / 已授权权限 / 设置值）。**清单以各
-子目录的 `plugin.json` 为准**，改清单重开即生效。
+子目录的 `plugin.json` 为准**，改清单重开即生效。重载/更新时授权集合按当前清单重建：
+清单删掉的权限旧授权立即失效，`RunAction`/`Data` 只认当前清单声明且已授予的权限，
+避免插件更新删掉 `process.execute`/`storage` 后旧授权仍可用。
 
 - **安装** `InstallDir(srcDir)`：读源目录 `plugin.json` → 校验平台/依赖预检 →
   复制到 `<root>/.install-<id>-*` 暂存 → 计算源/副本内容摘要并严格重读副本清单 →
