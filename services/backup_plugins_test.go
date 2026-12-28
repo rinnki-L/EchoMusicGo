@@ -314,6 +314,29 @@ func TestRecoverPluginRestoreMovedIsIdempotent(t *testing.T) {
 	}
 }
 
+// commit 成功、删 backup/journal 前崩溃：journal 为 committed，必须保留
+// 新 root，只清理旧 backup，不能把成功导入静默回滚。
+func TestRecoverPluginRestoreCommittedKeepsNewRoot(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "plugins")
+	backup := root + restoreBackupSuffix + "committed"
+	writePluginFile(t, root, "demo/plugin.json", "new")
+	writePluginFile(t, backup, "demo/plugin.json", "old")
+	j := restoreJournal{Root: root, Stage: filepath.Join(base, ".plugins.stage-gone"), Backup: backup, Phase: "committed"}
+	if err := writeRestoreJournal(root, j); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecoverPluginRestore(root); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFileString(t, filepath.Join(root, "demo", "plugin.json")); got != "new" {
+		t.Fatalf("committed 恢复应保留新内容，实际 %q", got)
+	}
+	if _, err := os.Stat(backup); !os.IsNotExist(err) {
+		t.Fatal("committed 后旧 backup 应清理")
+	}
+}
+
 // 提交失败回滚过程中崩溃：journal 可能是 installed/rollingback，root 可能
 // 已被删或只剩残目录；再次启动必须从 backup 还原旧插件根，不能删 backup。
 func TestRecoverPluginRestoreInstalledDuringRollback(t *testing.T) {

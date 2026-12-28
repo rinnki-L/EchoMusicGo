@@ -132,14 +132,15 @@ func safeRelPath(rel string) bool {
 //   - staged：journal 已落盘，root 可能尚未改名（正常）或已改名但 "moved"
 //     尚未落盘（崩溃窗口）；恢复时若 root 缺失且 backup 存在则先还原 backup。
 //   - moved：root 已改名到 backup，stage 尚未发布；恢复时删除残 root 并还原 backup。
-//   - installed：新 root 已发布、commit 尚未完成（或刚完成还没删 backup）；恢复
-//     时只要 backup 还在就视为未提交，删除新 root 并还原 backup。
+//   - installed：新 root 已发布但 commit 尚未确认；恢复时只要 backup 还在就
+//     视为未提交，删除新 root 并还原 backup。
+//   - committed：commit 已成功；恢复时新 root 保留，只清理 backup。
 //   - rollingback：提交失败正在回滚；恢复时同样还原 backup。
 type restoreJournal struct {
 	Root   string `json:"root"`
 	Stage  string `json:"stage"`
 	Backup string `json:"backup"`
-	Phase  string `json:"phase"` // staged | moved | installed | rollingback
+	Phase  string `json:"phase"` // staged | moved | installed | committed | rollingback
 }
 
 func restoreJournalPath(root string) string { return root + restoreJournalSuffix }
@@ -255,6 +256,18 @@ func restorePlugins(root string, files []backupFile, commit func() error) error 
 			return err
 		}
 	}
+	// commit 已成功：先把 journal 标成 committed，再删 backup/journal。
+	// 若在此后、清理 backup 前崩溃，下次启动看到 committed 会保留新 root，
+	// 不会把成功导入静默回滚成旧目录。
+	journal.Phase = "committed"
+	if err := writeRestoreJournalFunc(journal); err != nil {
+		// 无法持久化提交结果：按失败回滚并重载旧管理器，保持内存/磁盘一致。
+		rollbackPluginRestore(journal, movedExisting)
+		if commit != nil {
+			_ = commit()
+		}
+		return err
+	}
 	if movedExisting {
 		_ = os.RemoveAll(backup)
 	}
@@ -328,6 +341,11 @@ func RecoverPluginRestore(root string) error {
 				_ = os.RemoveAll(root)
 				_ = os.Rename(j.Backup, j.Root)
 			}
+		}
+	case "committed":
+		// commit 已确认：新 root 是成功导入的内容，只清理旧 backup。
+		if j.Backup != "" {
+			_ = os.RemoveAll(j.Backup)
 		}
 	}
 	_ = os.Remove(restoreJournalPath(root))
