@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -90,6 +91,38 @@ func assertUploadSignature(t *testing.T, call cloudUploadCall) {
 	}
 	if want := apiutil.SignatureAndroid(copyParams, nil); signature != want {
 		t.Fatalf("signature mismatch on %s", call.rawURL)
+	}
+}
+
+type blockingHashReader struct {
+	started chan struct{}
+	release chan struct{}
+	first   bool
+}
+
+func (r *blockingHashReader) Read(p []byte) (int, error) {
+	if !r.first {
+		r.first = true
+		return len(p), nil
+	}
+	close(r.started)
+	<-r.release
+	return 0, io.EOF
+}
+
+func TestCloudUploadHashCancelledMidway(t *testing.T) {
+	reader := &blockingHashReader{started: make(chan struct{}), release: make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	errCh := make(chan *apierr.ApiError, 1)
+	go func() {
+		_, err := md5Reader(ctx, reader, 2<<20)
+		errCh <- err
+	}()
+	<-reader.started
+	cancel()
+	close(reader.release)
+	if err := <-errCh; err == nil || err.Kind != apierr.KindCancelled {
+		t.Fatalf("大文件哈希中途取消应返回 cancelled: %v", err)
 	}
 }
 

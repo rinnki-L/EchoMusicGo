@@ -431,6 +431,12 @@ func md5File(ctx context.Context, path string, size uint64) (string, *apierr.Api
 		return "", apierr.New(apierr.KindInput, "读取音频文件失败")
 	}
 	defer input.Close()
+	return md5Reader(ctx, input, size)
+}
+
+// md5Reader 分块计算 MD5，并在每块前后响应 ctx 取消。独立成函数便于用
+// 阻塞 reader 精确测试大文件中途取消，而不依赖真实磁盘速度。
+func md5Reader(ctx context.Context, input io.Reader, size uint64) (string, *apierr.ApiError) {
 	digest := md5.New()
 	buf := make([]byte, 1<<20)
 	var total uint64
@@ -444,6 +450,9 @@ func md5File(ctx context.Context, path string, size uint64) (string, *apierr.Api
 			total += uint64(n)
 		}
 		if readErr != nil {
+			if ctx.Err() != nil {
+				return "", apierr.New(apierr.KindCancelled, "操作已取消")
+			}
 			return "", apierr.New(apierr.KindInput, "读取音频文件失败")
 		}
 	}
