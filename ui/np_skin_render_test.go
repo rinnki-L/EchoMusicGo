@@ -4,13 +4,14 @@ package ui
 // KTV）能构建、不 panic（静态回退路径；视频真机由 dev 手验）。
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
 
 func TestNowPlayingSkinsRender(t *testing.T) {
-	for _, skin := range []string{"classic", "cover", "photoWall", "ktv"} {
+	for _, skin := range []string{"classic", "cover", "photoWall", "ktv", "claddagh"} {
 		skin := skin
 		t.Run(skin, func(t *testing.T) {
 			s, _ := npTestShell(t, ShellDeps{})
@@ -28,6 +29,56 @@ func TestNowPlayingSkinsRender(t *testing.T) {
 			img := tt.Image()
 			if img.Bounds().Dx() <= 0 || img.Bounds().Dy() <= 0 {
 				t.Fatalf("%s 皮肤帧为空", skin)
+			}
+		})
+	}
+}
+
+// TestCladdaghRenderStates 覆盖回环皮肤的六种状态：正常、空歌词、长歌词、
+// 窄窗口、中英混排与翻译行。只钉「能构建、不 panic、该出现的元素出现」，
+// 环形字素的几何由 np_claddagh_test.go 的纯函数单测负责。
+func TestCladdaghRenderStates(t *testing.T) {
+	lines := func(mid string) *LyricDoc {
+		return &LyricDoc{Lines: []LyricLine{
+			{At: 28 * 1e9, Text: "故事的小黄花"},
+			{At: 32 * 1e9, Text: mid},
+			{At: 36 * 1e9, Text: "从出生那年就飘着"},
+		}}
+	}
+	cases := []struct {
+		name     string
+		w, h     int
+		doc      *LyricDoc
+		wantText string
+	}{
+		{"normal", 1100, 720, lines("童年的荡秋千"), ""},
+		{"empty", 1100, 720, nil, "暂无歌词"},
+		{"long", 1100, 720, lines(strings.Repeat("很长的歌词沿着轨道慢慢转", 6)), ""},
+		{"narrow", 560, 720, lines("窄窗里的歌词也要读得清"), "窄窗里的歌词也要读得清"},
+		{"mixed", 1100, 720, lines("We sing 晴天 together 到天亮"), ""},
+		{"translation", 1100, 720, &LyricDoc{Lines: []LyricLine{
+			{At: 28 * 1e9, Text: "今日の夕陽"},
+			{At: 32 * 1e9, Text: "今日所见夕阳", Translation: "今日的夕阳 漫天散落的星点"},
+			{At: 36 * 1e9, Text: "また明日"},
+		}}, "今日的夕阳 漫天散落的星点"},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := npTestShell(t, ShellDeps{})
+			s.lyricsSongID = s.nowPlaying.ID
+			s.lyricDoc = tc.doc
+			s.npSkin = "claddagh"
+			s.npSkinPick = npSkinIndex("claddagh")
+			s.npOpen = true
+			tt := ui.NewTester(ShellView(s), tc.w, tc.h)
+			tt.Frame()
+			img := tt.Image()
+			if img.Bounds().Dx() <= 0 || img.Bounds().Dy() <= 0 {
+				t.Fatalf("%s 帧为空", tc.name)
+			}
+			if tc.wantText != "" && !tt.HasText(tc.wantText) {
+				t.Fatalf("%s 未显示 %q：%q", tc.name, tc.wantText, tt.Texts())
 			}
 		})
 	}

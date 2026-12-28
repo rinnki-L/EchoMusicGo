@@ -9,6 +9,8 @@ package ui
 //   photoWall 照片墙：整页队列封面墙，可拖动/缩放/自动漂移，单击播放，右键漫游设置。
 //   cover     封面歌词：大封面配交互倾斜，歌词环绕；动态专辑视频可用时替换静态封面。
 //   ktv       KTV：整页 KTV 背景（动态视频或静态封面回退）+ 描边卡拉 OK 歌词。
+//   claddagh  回环：歌词沿倾斜椭圆轨道推进，当前句在前方放大，前后句旋转渐隐；
+//             窄窗降级为纵向堆叠（见 np_claddagh.go）。
 //
 // 皮肤选择落 store.Preferences.NpSkin，经 ShellDeps.LoadNpSkin/SaveNpSkin 读写。
 
@@ -30,6 +32,7 @@ var npSkins = []npSkinDef{
 	{key: "cover", label: "封面歌词"},
 	{key: "photoWall", label: "照片墙"},
 	{key: "ktv", label: "KTV"},
+	{key: "claddagh", label: "回环"},
 }
 
 // normalizeNpSkin 收敛到已知 key，空串与未知值回落到 classic。
@@ -107,6 +110,9 @@ func (s *Shell) npSkinPane(c *ui.Context, pos time.Duration, accent ui.Color, w,
 		return true
 	case "ktv":
 		s.npKtvPane(c, pos, accent, w, h, white)
+		return true
+	case "claddagh":
+		s.npCladdaghPane(c, pos, accent, w, h, white)
 		return true
 	}
 	return false
