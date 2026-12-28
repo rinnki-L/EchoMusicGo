@@ -9,7 +9,7 @@ package ui
 //   - 头像只复用当前封面缩略图（右侧）与确定性圆形渐变色块（左侧），
 //     不引入 Folia 的 avatar/emo 图片资源。
 //
-// 纯 Go + MyGo 绘制，配色取 Cloudy 主题 token（Accent/Surface/Text/Border），
+// 纯 Go + MyGo 绘制，配色取 Cloudy 主题 token（Accent/Background/Text/Border），
 // 不使用 React/CSS。布局在 np_cappella_layout.go，按 (lyricDoc, 宽度) 缓存。
 
 import (
@@ -37,19 +37,34 @@ type cappellaState struct {
 	focusAt    time.Time
 }
 
+// reset 清掉对旧歌词文档、布局计划与可见消息的引用，避免切歌/清空歌词后
+// 旧文档与旧计划仍被缓存持有。
+func (st *cappellaState) reset() {
+	st.doc = nil
+	st.layout = cappellaLayout{}
+	st.hasLayout = false
+	st.width = 0
+	clear(st.visible)
+	st.visible = st.visible[:0]
+}
+
 // cappellaLayoutFor 按 (lyricDoc 指针, 整数宽度) 缓存布局。同一首歌、
 // 同一宽度下每帧只做一次指针比较，不重建计划与尺寸。
 func (s *Shell) cappellaLayoutFor(width float32) *cappellaLayout {
 	st := &s.npCappella
+	if s.lyricDoc == nil {
+		if st.hasLayout || st.doc != nil || len(st.visible) > 0 {
+			st.reset()
+		}
+		return &st.layout
+	}
 	w := float32(int(width))
 	if w < 1 {
 		w = 1
 	}
-	var lines []LyricLine
-	if s.lyricDoc != nil {
-		lines = s.lyricDoc.Lines
-	}
+	lines := s.lyricDoc.Lines
 	if !st.hasLayout || st.doc != s.lyricDoc || st.width != w {
+		st.reset()
 		st.layout = buildCappellaLayout(lines, w)
 		st.doc = s.lyricDoc
 		st.width = w
@@ -76,15 +91,15 @@ func (s *Shell) npCappellaPane(c *ui.Context, pos time.Duration, accent ui.Color
 			}}, 0)
 			p.FillGradient(r, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 				{Color: ui.Transparent, At: 0.62},
-				{Color: ui.RGBA(0, 0, 0, 0.38), At: 1},
+				{Color: cappellaDarkBase(t).Alpha(0.55), At: 1},
 			}}, 0)
 		})
 
-		s.cappellaHeader(c, white, accent)
+		s.cappellaHeader(c, white, accent, w)
 		feedHeight := max(float32(0), h-96-cappellaFeedTop-cappellaFeedBottom)
 		ui.Box(c).Absolute().Left(0).Right(0).Top(cappellaFeedTop).Bottom(cappellaFeedBottom).Clip().
 			Children(func() {
-				s.cappellaFeed(c, pos, accent, w, feedHeight, t)
+				s.cappellaFeed(c, pos, accent, w, feedHeight, t, white)
 			})
 		// 底部进度 + 控件，与 KTV 皮肤一致。
 		ui.Column(c).Absolute().Left(0).Right(0).Bottom(0).Padding(0, 96, 16, 96).Gap(6).
@@ -95,10 +110,13 @@ func (s *Shell) npCappellaPane(c *ui.Context, pos time.Duration, accent ui.Color
 	})
 }
 
-// cappellaHeader 是顶部「群唱 · 歌曲名」条。
-func (s *Shell) cappellaHeader(c *ui.Context, white, accent ui.Color) {
+// cappellaHeader 是顶部「群唱 · 歌曲名」条，宽度与聊天列对齐。
+func (s *Shell) cappellaHeader(c *ui.Context, white, accent ui.Color, w float32) {
 	song := s.nowPlaying
-	ui.Row(c).Absolute().Left(0).Right(0).Top(14).Height(38).Padding(0, 28).Gap(9).
+	chatWidth := min(w, cappellaMaxChatWidth)
+	left := max(float32(0), (w-chatWidth)/2)
+	pad := cappellaSidePad(chatWidth)
+	ui.Row(c).Absolute().Left(left).Top(14).Width(chatWidth).Height(38).Padding(0, pad).Gap(9).
 		AlignItems(ui.Center).PassThrough().Children(func() {
 		ui.Box(c).Size(7, 7).Radius(3.5).Background(accent)
 		ui.Text(c, "群唱").FontSize(15).FontWeight(700).TextColor(white)
@@ -113,17 +131,23 @@ func (s *Shell) cappellaHeader(c *ui.Context, white, accent ui.Color) {
 
 // cappellaFeed 画消息列表。只把当前行及之前的历史句放进视口，
 // 从当前行向前累计高度，超出可用高度就丢弃更早的消息。
-func (s *Shell) cappellaFeed(c *ui.Context, pos time.Duration, accent ui.Color, w, feedHeight float32, t *ui.Theme) {
+func (s *Shell) cappellaFeed(c *ui.Context, pos time.Duration, accent ui.Color, w, feedHeight float32, t *ui.Theme, white ui.Color) {
 	if s.lyricDoc == nil || len(s.lyricDoc.Lines) == 0 {
+		// 没有歌词时清空布局/可见消息缓存，避免切歌或歌词失败后旧文档常驻。
+		if s.npCappella.hasLayout || s.npCappella.doc != s.lyricDoc || len(s.npCappella.visible) > 0 {
+			s.npCappella.reset()
+		}
 		msg := "暂无歌词"
 		switch s.lyricsState {
 		case stateLoading:
 			msg = "歌词加载中…"
 		case stateError:
 			msg = "歌词加载失败"
+		case stateUnavailable:
+			msg = "未接入歌词服务"
 		}
 		ui.Column(c).Fill().Center().Children(func() {
-			ui.Text(c, msg).FontSize(BodySize).TextColor(ui.RGBA(255, 255, 255, 0.45))
+			ui.Text(c, msg).FontSize(BodySize).TextColor(white.Alpha(0.45))
 		})
 		return
 	}
@@ -132,11 +156,12 @@ func (s *Shell) cappellaFeed(c *ui.Context, pos time.Duration, accent ui.Color, 
 	st.visible = appendCappellaVisible(st.visible, layout, s.lyricIndexAt(pos), feedHeight)
 	if len(st.visible) == 0 {
 		ui.Column(c).Fill().Center().Children(func() {
-			ui.Text(c, "…").FontSize(BodySize).TextColor(ui.RGBA(255, 255, 255, 0.38))
+			ui.Text(c, "…").FontSize(BodySize).TextColor(white.Alpha(0.38))
 		})
 		return
 	}
-	ui.Column(c).Fill().Justify(ui.End).Gap(cappellaRowGap).
+	left := max(float32(0), (w-layout.ChatWidth)/2)
+	ui.Column(c).Absolute().Left(left).Top(0).Width(layout.ChatWidth).Bottom(0).Justify(ui.End).Gap(cappellaRowGap).
 		Padding(4, layout.SidePad, 8, layout.SidePad).Children(func() {
 		for i := range st.visible {
 			v := &st.visible[i]
@@ -152,22 +177,30 @@ type cappellaBubbleColors struct {
 	text       ui.Color
 }
 
+// cappellaDarkBase 返回聊天区的深色基底：深色主题直接用 Background；
+// 浅色主题把 Background 压向 Text，避免深色播放页上出现浅灰/白色气泡。
+func cappellaDarkBase(t *ui.Theme) ui.Color {
+	if t.Dark {
+		return t.Background
+	}
+	return t.Background.Mix(t.Text, 0.82)
+}
+
 // cappellaBubblePalette 按 Cloudy 主题 token 派生气泡配色：
-// 右侧（「我」）用 Accent，左侧群友用 Surface 混 Accent，并按头像序号取不同色调。
+// 右侧（「我」）用 Accent，左侧群友用背景/文字压出的深色基底混 Accent。
 func cappellaBubblePalette(t *ui.Theme, plan *cappellaPlan, active bool) cappellaBubbleColors {
+	base := cappellaDarkBase(t)
 	if plan.Side == cappellaSideRight {
-		bg := t.Accent.Mix(t.Surface, 0.10)
-		border := t.Accent.Mix(ui.Hex("#ffffff"), 0.25).Alpha(0.55)
+		bg := t.Accent.Mix(base, 0.08)
+		border := t.Text.Mix(t.Accent, 0.25).Alpha(0.55)
 		if !active {
-			bg = t.Accent.Mix(ui.Hex("#17171c"), 0.55).Alpha(0.94)
-			border = t.Accent.Alpha(0.32)
+			bg = t.Accent.Mix(base, 0.55).Alpha(0.94)
+			border = t.Border.Alpha(0.55)
 		}
-		return cappellaBubbleColors{background: bg, border: border, text: cappellaInk(bg)}
+		return cappellaBubbleColors{background: bg, border: border, text: cappellaInk(bg, t)}
 	}
 	tone := float32(plan.Avatar%5) / 4
-	// Now Playing 底色始终是深色，左侧气泡以主题 Surface 为基底重压暗，
-	// 避免浅色主题下出现刺眼的浅灰气泡。
-	bg := t.Surface.Mix(ui.Hex("#15151b"), 0.82).Mix(t.Accent, 0.10+0.20*tone)
+	bg := base.Mix(t.Accent, 0.12+0.22*tone)
 	if active {
 		bg = bg.Mix(t.Accent, 0.10)
 	}
@@ -175,11 +208,11 @@ func cappellaBubblePalette(t *ui.Theme, plan *cappellaPlan, active bool) cappell
 	if active {
 		border = t.Accent.Alpha(0.62)
 	}
-	return cappellaBubbleColors{background: bg, border: border, text: cappellaInk(bg)}
+	return cappellaBubbleColors{background: bg, border: border, text: cappellaInk(bg, t)}
 }
 
-// cappellaInk 返回气泡底色上的可读文字色（深/浅底自动切换）。
-func cappellaInk(bg ui.Color) ui.Color {
+// cappellaLuminance 返回 sRGB 相对亮度。
+func cappellaLuminance(c ui.Color) float32 {
 	lin := func(v uint8) float32 {
 		x := float32(v) / 255
 		if x <= 0.03928 {
@@ -187,11 +220,28 @@ func cappellaInk(bg ui.Color) ui.Color {
 		}
 		return float32(math.Pow(float64((x+0.055)/1.055), 2.4))
 	}
-	lum := 0.2126*lin(bg.R) + 0.7152*lin(bg.G) + 0.0722*lin(bg.B)
-	if lum > 0.46 {
-		return ui.Hex("#17171b")
+	return 0.2126*lin(c.R) + 0.7152*lin(c.G) + 0.0722*lin(c.B)
+}
+
+// cappellaInk 从主题的 Text/Background 里选与气泡底色对比更强的一个，
+// 不再硬编码黑白。
+func cappellaInk(bg ui.Color, t *ui.Theme) ui.Color {
+	bgLum := cappellaLuminance(bg)
+	textLum := cappellaLuminance(t.Text)
+	backgroundLum := cappellaLuminance(t.Background)
+	if bgLum > 0.46 {
+		if textLum < bgLum {
+			return t.Text
+		}
+		return t.Background
 	}
-	return ui.Hex("#ffffff")
+	if textLum > bgLum {
+		return t.Text
+	}
+	if backgroundLum > bgLum {
+		return t.Background
+	}
+	return t.Text
 }
 
 // cappellaMessageRow 是一行消息：头像贴底，气泡在左/右。
@@ -208,52 +258,49 @@ func (s *Shell) cappellaMessageRow(c *ui.Context, v *cappellaVisible, pos time.D
 	}
 	row.Children(func() {
 		if !right {
-			s.cappellaAvatar(c, plan, false, avatarSize, accent)
+			s.cappellaAvatar(c, plan, false, avatarSize, accent, t)
 		}
 		s.cappellaBubble(c, plan, v.Active, pos, accent, t)
 		if right {
-			s.cappellaAvatar(c, plan, true, avatarSize, accent)
+			s.cappellaAvatar(c, plan, true, avatarSize, accent, t)
 		}
 	})
 }
 
 // cappellaAvatar 画圆形头像：右侧用当前封面缩略图，左侧用确定性渐变色块。
-func (s *Shell) cappellaAvatar(c *ui.Context, plan *cappellaPlan, right bool, size float32, accent ui.Color) {
+func (s *Shell) cappellaAvatar(c *ui.Context, plan *cappellaPlan, right bool, size float32, accent ui.Color, t *ui.Theme) {
 	box := ui.Box(c).Size(size, size).Radius(size/2).Clip().
-		Shadow(0, 4, 10, -3, ui.RGBA(0, 0, 0, 0.42)).Border(1, ui.RGBA(255, 255, 255, 0.20))
+		Shadow(0, 4, 10, -3, t.Accent.Alpha(0.22)).Border(1, t.Border.Alpha(0.65))
 	if right && s.nowPlaying.CoverURL != "" {
 		box.Children(func() {
 			s.coverElem(c, s.nowPlaying.CoverURL, size, size, CoverCircle)
 		})
 		return
 	}
-	c1, c2 := cappellaAvatarColors(plan.Avatar, accent)
+	c1, c2 := cappellaAvatarColors(plan.Avatar, accent, t)
 	box.Children(func() {
 		ui.Box(c).Size(size, size).Radius(size / 2).Draw(func(p *ui.Painter, r ui.Rect) {
 			p.FillGradient(r, ui.LinearGradient{Angle: 135, Stops: []ui.GradientStop{
 				{Color: c1, At: 0},
 				{Color: c2, At: 1},
 			}}, size/2)
-			p.Fill(ui.Rect{X: r.W * 0.18, Y: r.H * 0.14, W: r.W * 0.38, H: r.H * 0.38},
-				ui.RGBA(255, 255, 255, 0.12), r.W*0.19)
 		})
 	})
 }
 
-// cappellaAvatarColors 从封面色与固定角色色板派生出两个渐变色。
-// 色相按头像序号错开，保证同一首歌的群友头像稳定可区分。
-func cappellaAvatarColors(index int, accent ui.Color) (ui.Color, ui.Color) {
-	palette := [...]ui.Color{
-		ui.Hex("#6c8cff"), // 蓝
-		ui.Hex("#e07a5f"), // 珊瑚
-		ui.Hex("#4fb286"), // 绿
-		ui.Hex("#b07cff"), // 紫
-		ui.Hex("#f2b134"), // 琥珀
+// cappellaAvatarColors 从主题强调色的色相派生两个渐变色，按头像序号错开。
+func cappellaAvatarColors(index int, accent ui.Color, t *ui.Theme) (ui.Color, ui.Color) {
+	h, s, v := hsv(float64(accent.R)/255, float64(accent.G)/255, float64(accent.B)/255)
+	if s < 0.22 {
+		s = 0.55
 	}
-	base := palette[((index%len(palette))+len(palette))%len(palette)]
-	c1 := accent.Mix(base, 0.72).Mix(ui.Hex("#ffffff"), 0.10)
-	c2 := accent.Mix(base, 0.18).Mix(ui.Hex("#101014"), 0.45)
-	return c1, c2
+	if v < 0.35 {
+		v = 0.55
+	}
+	shift := float64(((index%5)+5)%5) * 36
+	c1 := hsvColor(h+shift, math.Min(math.Max(s*1.15, 0.48), 0.82), math.Min(math.Max(v+0.12, 0.62), 0.82))
+	c2 := hsvColor(h+shift+18, math.Min(math.Max(s*0.90, 0.38), 0.72), math.Max(0.22, v*0.55))
+	return c1.Mix(t.Text, 0.06), c2.Mix(cappellaDarkBase(t), 0.55)
 }
 
 // cappellaBubble 画一个气泡（含当前句逐字点亮）。

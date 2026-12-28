@@ -107,9 +107,15 @@ func TestCappellaLayoutTable(t *testing.T) {
 			if layout.BubbleMax < tc.minBubbleMax || layout.BubbleMax > tc.maxBubbleMax {
 				t.Fatalf("BubbleMax=%v，期望 [%v,%v]", layout.BubbleMax, tc.minBubbleMax, tc.maxBubbleMax)
 			}
-			// 一行消息 = 左右留白 + 头像 + 间距 + 气泡，必须装进宽度。
-			if row := layout.Avatar + cappellaAvatarGap + layout.BubbleMax; row > tc.width-2*layout.SidePad+0.01 {
-				t.Fatalf("消息行 %v 超出可用宽度 %v（窗宽 %v）", row, tc.width-2*layout.SidePad, tc.width)
+			if tc.width >= cappellaMaxChatWidth && layout.ChatWidth != cappellaMaxChatWidth {
+				t.Fatalf("宽窗聊天列应固定为 %v，得 %v", cappellaMaxChatWidth, layout.ChatWidth)
+			}
+			if tc.width < cappellaMaxChatWidth && layout.ChatWidth != tc.width {
+				t.Fatalf("窄窗聊天列应等于窗宽 %v，得 %v", tc.width, layout.ChatWidth)
+			}
+			// 一行消息 = 左右留白 + 头像 + 间距 + 气泡，必须装进聊天列。
+			if row := layout.Avatar + cappellaAvatarGap + layout.BubbleMax; row > layout.ChatWidth-2*layout.SidePad+0.01 {
+				t.Fatalf("消息行 %v 超出聊天列可用宽度 %v（聊天列 %v）", row, layout.ChatWidth-2*layout.SidePad, layout.ChatWidth)
 			}
 			sides := map[int]bool{}
 			for _, plan := range layout.Plans {
@@ -169,13 +175,13 @@ func TestCappellaNarrowShrinksBubble(t *testing.T) {
 }
 
 func TestCappellaInkContrast(t *testing.T) {
-	dark := ui.Hex("#1b1b21")
-	if got := cappellaInk(dark); got != ui.Hex("#ffffff") {
-		t.Fatalf("深色底应使用白字，得 %+v", got)
+	light := &ui.Theme{Dark: false, Text: ui.Hex("#1d1d1f"), Background: ui.Hex("#f5f5f7")}
+	if got := cappellaInk(ui.Hex("#f4f4f7"), light); got != light.Text {
+		t.Fatalf("浅色底应使用主题深色文字，得 %+v", got)
 	}
-	light := ui.Hex("#f4f4f7")
-	if got := cappellaInk(light); got != ui.Hex("#17171b") {
-		t.Fatalf("浅色底应使用深字，得 %+v", got)
+	dark := &ui.Theme{Dark: true, Text: ui.Hex("#ffffff"), Background: ui.Hex("#0b0b0d")}
+	if got := cappellaInk(ui.Hex("#1b1b21"), dark); got != dark.Text {
+		t.Fatalf("深色底应使用主题浅色文字，得 %+v", got)
 	}
 }
 
@@ -301,6 +307,25 @@ func TestCappellaLayoutCacheReuses(t *testing.T) {
 	if &rebuilt.Plans[0] == &firstPlans[0] {
 		t.Fatal("lyricDoc 变化后应重建计划切片")
 	}
+
+	// 文档指针变化时必须清空旧的可见消息/计划缓存。
+	s.npCappella.visible = []cappellaVisible{{Plan: &rebuilt.Plans[0]}}
+	s.lyricDoc = &LyricDoc{Lines: []LyricLine{{At: 0, Text: "第三份"}}}
+	_ = s.cappellaLayoutFor(900)
+	if len(s.npCappella.visible) != 0 {
+		t.Fatalf("lyricDoc 变化后 visible 未清空: %d", len(s.npCappella.visible))
+	}
+
+	// 歌词被清空时释放 doc/layout/visible，避免旧文档常驻。
+	s.npCappella.visible = []cappellaVisible{{Plan: &s.npCappella.layout.Plans[0]}}
+	s.lyricDoc = nil
+	empty := s.cappellaLayoutFor(900)
+	if s.npCappella.doc != nil || s.npCappella.hasLayout || s.npCappella.layout.Plans != nil {
+		t.Fatalf("lyricDoc=nil 后缓存未清空: doc=%p hasLayout=%v plans=%d", s.npCappella.doc, s.npCappella.hasLayout, len(s.npCappella.layout.Plans))
+	}
+	if len(s.npCappella.visible) != 0 || len(empty.Plans) != 0 {
+		t.Fatalf("lyricDoc=nil 后旧可见消息/计划仍在: visible=%d plans=%d", len(s.npCappella.visible), len(empty.Plans))
+	}
 }
 
 func TestCappellaSidesDeterministic(t *testing.T) {
@@ -357,15 +382,35 @@ func TestCappellaSkinNarrowWithTranslationRenders(t *testing.T) {
 	}
 }
 
-func TestCappellaSkinEmptyStateRenders(t *testing.T) {
-	s, _ := npTestShell(t, ShellDeps{})
-	s.lyricsState = stateEmpty
-	s.npSkin = "cappella"
-	s.npSkinPick = npSkinIndex("cappella")
-	s.npOpen = true
-	tt := ui.NewTester(ShellView(s), 900, 640)
-	tt.Frame()
-	if !tt.HasText("暂无歌词") {
-		t.Fatalf("空歌词提示未渲染：%q", tt.Texts())
+func TestCappellaSkinLyricStatesRender(t *testing.T) {
+	cases := []struct {
+		name  string
+		state searchState
+		want  string
+	}{
+		{name: "空", state: stateEmpty, want: "暂无歌词"},
+		{name: "加载中", state: stateLoading, want: "歌词加载中…"},
+		{name: "加载失败", state: stateError, want: "歌词加载失败"},
+		{name: "未接入", state: stateUnavailable, want: "未接入歌词服务"},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := npTestShell(t, ShellDeps{})
+			// 关键：先占住歌词曲目，否则 ensureLyrics 会把空态改写成 stateUnavailable。
+			s.lyricsSongID = s.nowPlaying.ID
+			s.lyricsState = tc.state
+			s.npSkin = "cappella"
+			s.npSkinPick = npSkinIndex("cappella")
+			s.npOpen = true
+			tt := ui.NewTester(ShellView(s), 900, 640)
+			tt.Frame()
+			if s.lyricsState != tc.state {
+				t.Fatalf("首帧不应改写歌词状态: got=%v want=%v", s.lyricsState, tc.state)
+			}
+			if !tt.HasText(tc.want) {
+				t.Fatalf("歌词状态 %v 的提示未渲染：%q", tc.state, tt.Texts())
+			}
+		})
 	}
 }

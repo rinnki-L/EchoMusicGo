@@ -32,6 +32,7 @@ const (
 	cappellaRowGap    = float32(10)
 
 	cappellaMaxBubbleWidth     float32 = 620
+	cappellaMaxChatWidth       float32 = 920
 	cappellaNarrowWidth        float32 = 640
 	cappellaSidePadMin         float32 = 16
 	cappellaSidePadMax         float32 = 48
@@ -73,6 +74,7 @@ type cappellaPlan struct {
 
 // cappellaLayout 是一份歌词文档在某个宽度下的完整排布。
 type cappellaLayout struct {
+	ChatWidth float32
 	SidePad   float32
 	Avatar    float32
 	BubbleMax float32
@@ -287,9 +289,12 @@ func buildCappellaLayout(lines []LyricLine, width float32) cappellaLayout {
 	if width <= 0 {
 		width = 640
 	}
-	bubbleMax, avatar := cappellaBubbleLimit(width)
+	// 宽窗把聊天列限制在 920 内居中，左右气泡不再贴屏幕两侧。
+	chatWidth := min(width, cappellaMaxChatWidth)
+	bubbleMax, avatar := cappellaBubbleLimit(chatWidth)
 	layout := cappellaLayout{
-		SidePad:   cappellaSidePad(width),
+		ChatWidth: chatWidth,
+		SidePad:   cappellaSidePad(chatWidth),
 		Avatar:    avatar,
 		BubbleMax: bubbleMax,
 		Plans:     make([]cappellaPlan, 0, len(lines)),
