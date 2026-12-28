@@ -21,6 +21,8 @@ const (
 	manifestFileName = "plugin.json"
 	stateFileName    = "state.json"
 	stagingPrefix    = ".install-"
+	// updateBackupPrefix 是 UpdateDir 原子替换时的旧目录备份前缀。
+	updateBackupPrefix = ".update-"
 )
 
 // 安装大小上限：总字节与单文件字节，防止把巨大/恶意目录灌进配置目录。
@@ -133,16 +135,46 @@ func OpenManager(root string) (*Manager, error) {
 	return m, nil
 }
 
-// cleanupStaging 清理上次崩溃遗留的安装暂存目录（best effort）。
+// cleanupStaging 清理上次崩溃遗留的安装暂存目录与更新备份（best effort）。
+// 更新备份只在「旧目录已移走、新目录尚未发布」的窗口存在：目标插件目录
+// 缺失时把它恢复回去，否则说明发布已完成，备份可直接删除。
 func (m *Manager) cleanupStaging() {
 	dirs, err := os.ReadDir(m.root)
 	if err != nil {
 		return
 	}
 	for _, d := range dirs {
-		if d.IsDir() && strings.HasPrefix(d.Name(), stagingPrefix) {
-			_ = os.RemoveAll(filepath.Join(m.root, d.Name()))
+		if !d.IsDir() {
+			continue
 		}
+		path := filepath.Join(m.root, d.Name())
+		switch {
+		case strings.HasPrefix(d.Name(), stagingPrefix):
+			_ = os.RemoveAll(path)
+		case strings.HasPrefix(d.Name(), updateBackupPrefix):
+			m.recoverUpdateBackup(path)
+		}
+	}
+}
+
+// recoverUpdateBackup 处理 UpdateDir 中断留下的旧插件备份。
+func (m *Manager) recoverUpdateBackup(path string) {
+	manifest, err := readManifest(path)
+	if err != nil || strings.TrimSpace(manifest.ID) == "" {
+		_ = os.RemoveAll(path)
+		return
+	}
+	dest := filepath.Join(m.root, manifest.ID)
+	if !isSubdir(m.root, dest) {
+		return
+	}
+	if _, err := os.Stat(dest); err == nil {
+		_ = os.RemoveAll(path) // 新目录已发布，旧备份过期
+		return
+	}
+	if err := os.Rename(path, dest); err != nil {
+		// 恢复失败时保留备份，下次启动再试。
+		return
 	}
 }
 
@@ -447,7 +479,7 @@ func (m *Manager) UpdateDir(srcDir string) (Entry, error) {
 	if _, err := verifyStagedPluginTree(staging, sourceDigest, manifest); err != nil {
 		return Entry{}, err
 	}
-	backup := filepath.Join(m.root, ".update-"+manifest.ID+"-"+strconv.FormatInt(time.Now().UnixNano(), 36))
+	backup := filepath.Join(m.root, updateBackupPrefix+manifest.ID+"-"+strconv.FormatInt(time.Now().UnixNano(), 36))
 	if err := os.Rename(dest, backup); err != nil {
 		return Entry{}, fmt.Errorf("plugin: 备份旧插件目录失败: %w", err)
 	}
