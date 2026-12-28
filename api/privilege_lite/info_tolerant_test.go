@@ -50,6 +50,29 @@ func TestConvertInfoObject(t *testing.T) {
 	}
 }
 
+func TestConvertInfoFieldOverflowKeepsOtherFields(t *testing.T) {
+	raw := []byte(`{"status":1,"error_code":0,"data":[{
+		"hash":"h","info":{
+			"duration":18446744073709551616,
+			"filesize":12345,
+			"bitrate":18446744073709551616,
+			"extname":"flac",
+			"image":"http://img.example/{size}.jpg"
+		}}]}`)
+	got, err := Convert(raw)
+	if err != nil {
+		t.Fatalf("单字段溢出不应让整条响应 decode 失败: %v", err)
+	}
+	p := got[0].Primary
+	if p.DurationMS != nil || p.BitRateBPS != nil {
+		t.Fatalf("溢出字段应仅为 None: duration=%v bitrate=%v", p.DurationMS, p.BitRateBPS)
+	}
+	if p.SizeBytes == nil || *p.SizeBytes != 12345 || p.Extension != "flac" ||
+		p.CoverURL != "http://img.example/240.jpg" {
+		t.Fatalf("同 Info 其它字段应保留: %+v", p)
+	}
+}
+
 // TestConvertRelateGoodsInfoTolerant 覆盖 relate_goods 内嵌 Variant 的 info
 // 容错；但 relate_goods 元素本身坏（非对象）仍应返回 decode 错误。
 func TestConvertRelateGoodsInfoTolerant(t *testing.T) {

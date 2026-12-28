@@ -102,17 +102,55 @@ func variantToDTO(v variant) domain.QualityVariant {
 	}
 }
 
-// decodeInfo 对齐 privilege_lite.rs:79-80 的 response::object：
-// from_value(...).unwrap_or_default()，任何 info 解码失败都退化为 Info::default()。
+// decodeInfo 对齐 privilege_lite.rs:79-87：info 是 response::object，字段各自
+// 走 response::optional/text。非对象整体退化；对象里单个字段溢出/类型错误只
+// 丢该字段，不能把整个 Info 置零（上游每个字段独立 optional）。
 func decodeInfo(raw json.RawMessage) info {
 	var out info
 	if len(raw) == 0 {
 		return out
 	}
-	if err := jsonutil.Decode(raw, &out); err != nil {
-		return info{}
+	ir, err := jsonutil.Parse(raw)
+	if err != nil {
+		return out
+	}
+	obj, ok := ir.(map[string]any)
+	if !ok {
+		return out
+	}
+	if v, ok := obj["duration"]; ok {
+		out.Duration = decodeOptionalU64(v)
+	}
+	if v, ok := obj["filesize"]; ok {
+		out.Filesize = decodeOptionalU64(v)
+	}
+	if v, ok := obj["bitrate"]; ok {
+		out.Bitrate = decodeOptionalU64(v)
+	}
+	if v, ok := obj["extname"]; ok {
+		out.Extname = decodeText(v)
+	}
+	if v, ok := obj["image"]; ok {
+		out.Image = decodeText(v)
 	}
 	return out
+}
+
+// decodeOptionalU64 对齐 response::optional<u64>：解析成功即 Some（含 0），
+// 失败（含数值溢出）只让当前字段为 None。
+func decodeOptionalU64(v any) *uint64 {
+	var n uint64
+	if err := jsonutil.FromValue(v, &n); err != nil {
+		return nil
+	}
+	return &n
+}
+
+// decodeText 对齐 response::text：不可解析的展示文本退化为空串。
+func decodeText(v any) string {
+	var s string
+	_ = jsonutil.FromValue(v, &s)
+	return s
 }
 
 // checkedMul1000 对齐 info.bitrate.and_then(|v| v.checked_mul(1000))：溢出则 nil。
