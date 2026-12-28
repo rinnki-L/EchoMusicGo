@@ -132,12 +132,14 @@ func safeRelPath(rel string) bool {
 //   - staged：journal 已落盘，root 可能尚未改名（正常）或已改名但 "moved"
 //     尚未落盘（崩溃窗口）；恢复时若 root 缺失且 backup 存在则先还原 backup。
 //   - moved：root 已改名到 backup，stage 尚未发布；恢复时删除残 root 并还原 backup。
-//   - installed：新 root 已发布；恢复时清理 backup。
+//   - installed：新 root 已发布、commit 尚未完成（或刚完成还没删 backup）；恢复
+//     时只要 backup 还在就视为未提交，删除新 root 并还原 backup。
+//   - rollingback：提交失败正在回滚；恢复时同样还原 backup。
 type restoreJournal struct {
 	Root   string `json:"root"`
 	Stage  string `json:"stage"`
 	Backup string `json:"backup"`
-	Phase  string `json:"phase"` // staged | moved | installed
+	Phase  string `json:"phase"` // staged | moved | installed | rollingback
 }
 
 func restoreJournalPath(root string) string { return root + restoreJournalSuffix }
@@ -241,22 +243,15 @@ func restorePlugins(root string, files []backupFile, commit func() error) error 
 	journal.Phase = "installed"
 	if err := writeRestoreJournalFunc(journal); err != nil {
 		// 新 root 已发布但 journal 没提交：按失败处理，立刻还原旧目录。
-		_ = os.RemoveAll(root)
-		if movedExisting {
-			_ = os.Rename(backup, root)
-		}
-		_ = os.Remove(restoreJournalPath(root))
+		rollbackPluginRestore(journal, movedExisting)
 		return err
 	}
 	if commit != nil {
 		if err := commit(); err != nil {
 			// 提交点（插件管理器重载）失败：插件目录也必须回滚，不能让 UI
-			// 收到「导入失败」却留下新插件根。
-			_ = os.RemoveAll(root)
-			if movedExisting {
-				_ = os.Rename(backup, root)
-			}
-			_ = os.Remove(restoreJournalPath(root))
+			// 收到「导入失败」却留下新插件根。先把 journal 改成 rollingback，
+			// 保证删 root 与还原 backup 之间崩溃时下次启动也能还原旧目录。
+			rollbackPluginRestore(journal, movedExisting)
 			return err
 		}
 	}
@@ -265,6 +260,21 @@ func restorePlugins(root string, files []backupFile, commit func() error) error 
 	}
 	_ = os.Remove(restoreJournalPath(root))
 	return nil
+}
+
+// rollbackPluginRestore 把已发布的新 root 回滚为 backup。调用前先写
+// rollingback phase；即使这次 journal 写失败，RecoverPluginRestore 的
+// installed 分支也会因 backup 尚存而还原旧目录。
+func rollbackPluginRestore(journal restoreJournal, movedExisting bool) {
+	if movedExisting {
+		journal.Phase = "rollingback"
+		_ = writeRestoreJournalFunc(journal)
+	}
+	_ = os.RemoveAll(journal.Root)
+	if movedExisting {
+		_ = os.Rename(journal.Backup, journal.Root)
+	}
+	_ = os.Remove(restoreJournalPath(journal.Root))
 }
 
 // RecoverPluginRestore 在启动/恢复前调用：若存在未完成的 journal，按 phase
@@ -301,7 +311,7 @@ func RecoverPluginRestore(root string) error {
 		}
 		_ = os.RemoveAll(j.Stage)
 		recoverOrphanPluginRestore(root)
-	case "moved":
+	case "moved", "rollingback":
 		// 可能上次恢复已经把 backup 改名回 root，只是删 journal 前崩溃；只有
 		// backup 真的还在时才允许动 root，否则会删掉刚恢复好的插件目录。
 		if _, e := os.Stat(j.Backup); e == nil {
@@ -310,8 +320,14 @@ func RecoverPluginRestore(root string) error {
 		}
 		_ = os.RemoveAll(j.Stage)
 	case "installed":
+		// installed 写在 commit 之前：backup 还在说明提交没有最终完成。即使
+		// root 存在也可能是回滚删除中途的残目录，必须整体还原旧 backup，
+		// 不能无条件删 backup（否则 root 缺失时会丢整份插件目录）。
 		if j.Backup != "" {
-			_ = os.RemoveAll(j.Backup)
+			if _, e := os.Stat(j.Backup); e == nil {
+				_ = os.RemoveAll(root)
+				_ = os.Rename(j.Backup, j.Root)
+			}
 		}
 	}
 	_ = os.Remove(restoreJournalPath(root))

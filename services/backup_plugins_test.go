@@ -314,6 +314,37 @@ func TestRecoverPluginRestoreMovedIsIdempotent(t *testing.T) {
 	}
 }
 
+// 提交失败回滚过程中崩溃：journal 可能是 installed/rollingback，root 可能
+// 已被删或只剩残目录；再次启动必须从 backup 还原旧插件根，不能删 backup。
+func TestRecoverPluginRestoreInstalledDuringRollback(t *testing.T) {
+	for _, phase := range []string{"installed", "rollingback"} {
+		t.Run(phase, func(t *testing.T) {
+			base := t.TempDir()
+			root := filepath.Join(base, "plugins")
+			backup := root + restoreBackupSuffix + "rollback"
+			writePluginFile(t, backup, "demo/plugin.json", "old")
+			// 模拟删 root 后、rename backup 前崩溃：root 只剩半截目录。
+			writePluginFile(t, root, "residual.txt", "partial")
+			j := restoreJournal{Root: root, Stage: filepath.Join(base, ".plugins.stage-gone"), Backup: backup, Phase: phase}
+			if err := writeRestoreJournal(root, j); err != nil {
+				t.Fatal(err)
+			}
+			if err := RecoverPluginRestore(root); err != nil {
+				t.Fatal(err)
+			}
+			if got := readFileString(t, filepath.Join(root, "demo", "plugin.json")); got != "old" {
+				t.Fatalf("未从 backup 还原旧插件根：%q", got)
+			}
+			if _, err := os.Stat(filepath.Join(root, "residual.txt")); !os.IsNotExist(err) {
+				t.Fatal("残目录应被清理")
+			}
+			if _, err := os.Stat(backup); !os.IsNotExist(err) {
+				t.Fatal("backup 应已改名")
+			}
+		})
+	}
+}
+
 // 插件管理器重载失败（事务提交点失败）时，插件根必须和偏好一起回滚。
 func TestRestorePluginsCommitFailureRollsBack(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "plugins")
