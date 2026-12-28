@@ -363,8 +363,10 @@ func audioFormatsFromProtocolInfo(info string) []string {
 		{"application/ogg", "ogg"},
 		{"audio/oga", "ogg"},
 		{"audio/vorbis", "ogg"},
-		{"audio/opus", "opus"},
-		{"audio/x-opus", "opus"},
+		// Opus 在 DLNA 常见以 Ogg 容器承载；映射为 ogg 以便 omit_ogg 判定
+		// 与「设备支持 ogg」一致。若设备只声明 opus，不应误省略 need_ogg。
+		{"audio/opus", "ogg"},
+		{"audio/x-opus", "ogg"},
 		{"audio/wav", "wav"},
 		{"audio/x-wav", "wav"},
 	}

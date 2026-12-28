@@ -151,7 +151,10 @@ func omitOggForFormats(formats []string) bool {
 		return false
 	}
 	for _, f := range formats {
-		if strings.EqualFold(strings.TrimSpace(f), "ogg") {
+		switch strings.ToLower(strings.TrimSpace(f)) {
+		case "ogg", "opus":
+			// Opus 通常封装在 Ogg 中；外部 provider 直接给 opus 时也按支持
+			// ogg 处理，避免把「仅 opus」误判为不支持而省略 need_ogg。
 			return false
 		}
 	}

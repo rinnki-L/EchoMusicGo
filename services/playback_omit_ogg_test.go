@@ -15,6 +15,7 @@ func TestOmitOggForFormats(t *testing.T) {
 		{"empty", []string{}, false},
 		{"has_ogg", []string{"mp3", "ogg"}, false},
 		{"has_ogg_case", []string{"OGG"}, false},
+		{"has_opus", []string{"opus"}, false},
 		{"no_ogg", []string{"mp3", "flac"}, true},
 	}
 	for _, tc := range cases {
@@ -57,6 +58,28 @@ func TestPlaybackResolveKeepsNeedOggWithEmptyOrOggFormats(t *testing.T) {
 		}
 		if got := c.endpoints[2].Params["need_ogg"]; got != "1" {
 			t.Fatalf("formats=%v 时 need_ogg=%q，应为 1", formats, got)
+		}
+	}
+}
+
+// TestPlaybackResolveOnlyOpusDeviceKeepsNeedOgg 边界：设备只声明 audio/opus
+// 或 audio/x-opus 时，格式解析应按支持 ogg 处理，端到端仍发送 need_ogg=1。
+func TestPlaybackResolveOnlyOpusDeviceKeepsNeedOgg(t *testing.T) {
+	for _, protocolInfo := range []string{
+		"http-get:*:audio/opus:*",
+		"http-get:*:audio/x-opus:*",
+	} {
+		st := loggedInStore(t)
+		lib := openLibrary(t)
+		c := &fakeClient{responses: playbackChain()}
+		s := NewPlayback(st, lib, c, nil)
+		info := protocolInfo
+		s.SetOutputFormatsProvider(func() []string { return audioFormatsFromProtocolInfo(info) })
+		if _, err := s.Resolve(context.Background(), testSong()); err != nil {
+			t.Fatal(err)
+		}
+		if got := c.endpoints[2].Params["need_ogg"]; got != "1" {
+			t.Fatalf("protocolInfo=%q 仅 opus 设备应保留 need_ogg=1，得 %q", protocolInfo, got)
 		}
 	}
 }
