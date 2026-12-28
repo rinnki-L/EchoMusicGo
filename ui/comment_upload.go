@@ -13,6 +13,13 @@ import (
 
 const commentMaxImages = 9
 
+// resetCommentAttach 清空已上传配图并作废在途上传（切评论目标时调用）。
+func (s *Shell) resetCommentAttach() {
+	s.commentAttach = nil
+	s.commentAttachBusy = false
+	s.commentAttachGen++
+}
+
 func (s *Shell) pickCommentImage() {
 	if s.commentAttachBusy || s.deps.PickCommentImageFile == nil || s.deps.UploadCommentImage == nil {
 		return
@@ -23,9 +30,13 @@ func (s *Shell) pickCommentImage() {
 		return
 	}
 	pick := s.deps.PickCommentImageFile
+	gen := s.commentAttachGen
 	go func() {
 		path, err := pick()
 		s.update(func() {
+			if gen != s.commentAttachGen {
+				return // 选图期间已切换评论目标
+			}
 			if err != nil {
 				s.notice = "选择评论图片失败：" + s.briefReason(err)
 				s.refresh()
@@ -44,12 +55,16 @@ func (s *Shell) uploadCommentImage(path string) {
 		return
 	}
 	upload := s.deps.UploadCommentImage
+	gen := s.commentAttachGen
 	s.commentAttachBusy = true
 	s.notice = ""
 	s.refresh()
 	go func() {
 		image, err := upload(context.Background(), path)
 		s.update(func() {
+			if gen != s.commentAttachGen {
+				return // 目标已切换：旧图片不属于当前评论
+			}
 			s.commentAttachBusy = false
 			if err != nil {
 				s.notice = "评论图片上传失败：" + s.briefReason(err)

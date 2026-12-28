@@ -183,6 +183,44 @@ func TestCommentsPagination(t *testing.T) {
 	}
 }
 
+func TestCommentAttachClearedWhenTargetChanges(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.commentAttach = []CommentImage{{URL: "https://cmtimgbssdl.kugou.com/old.png"}}
+	gen := s.commentAttachGen
+	s.loadComments(11)
+	if len(s.commentAttach) != 0 {
+		t.Fatalf("切换评论目标应清空旧配图: %+v", s.commentAttach)
+	}
+	if s.commentAttachGen == gen {
+		t.Fatal("切换评论目标应作废旧配图代际")
+	}
+
+	up := newUpdates()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	s2 := newTestShell(ShellDeps{
+		Update: up.send,
+		UploadCommentImage: func(context.Context, string) (*CommentImage, error) {
+			close(started)
+			<-release
+			return &CommentImage{URL: "https://cmtimgbssdl.kugou.com/late.png"}, nil
+		},
+	})
+	s2.commentResource = "music"
+	s2.commentTargetID = 1
+	s2.uploadCommentImage("/tmp/comment.png")
+	<-started
+	s2.setCommentTarget("music", 2)
+	close(release)
+	up.flush(t, 1)
+	if len(s2.commentAttach) != 0 {
+		t.Fatalf("旧目标的迟到上传不应落入新目标: %+v", s2.commentAttach)
+	}
+	if s2.commentAttachBusy {
+		t.Fatal("切换目标后不应残留上传中状态")
+	}
+}
+
 func TestCommentImageUploadAndSend(t *testing.T) {
 	updates := make(chan func(), 16)
 	var gotImages []CommentImage

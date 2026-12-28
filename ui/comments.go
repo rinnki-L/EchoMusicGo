@@ -52,18 +52,31 @@ func (s *Shell) commentResourceOrDefault() string {
 	return "music"
 }
 
+// setCommentTarget 切换当前评论目标；目标变化时清空已上传配图，避免把
+// 上一首歌/MV 的图片带进新目标。
+func (s *Shell) setCommentTarget(resource string, id uint64) {
+	resource = strings.TrimSpace(resource)
+	if resource == "" {
+		resource = "music"
+	}
+	if s.commentResource == resource && s.commentTargetID == id {
+		return
+	}
+	s.commentResource = resource
+	s.commentTargetID = id
+	s.resetCommentAttach()
+}
+
 // loadComments 读一页歌曲（music 资源）的评论。targetID 是当前曲目 MixSongID。
 func (s *Shell) loadComments(songID uint64) {
-	s.commentResource = "music"
-	s.commentTargetID = songID
+	s.setCommentTarget("music", songID)
 	s.loadCommentPage()
 }
 
 // loadVideoComments 读 MV 关联歌曲的评论：评论资源仍是 music，id 用视频详情的
 // 关联歌曲 album_audio_id（video_detail 的 SongID），因为酷狗无视频评论资源。
 func (s *Shell) loadVideoComments(id uint64) {
-	s.commentResource = "music"
-	s.commentTargetID = id
+	s.setCommentTarget("music", id)
 	s.loadCommentPage()
 }
 
