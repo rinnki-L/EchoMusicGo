@@ -393,7 +393,7 @@ func (s *Shell) saveAppearance() {
 
 // npSkinSection 是播放页皮肤：决定「歌词」页签的整体排版，选中即保存。
 func (s *Shell) npSkinSection(c *ui.Context, k *settingsKit) {
-	k.row(c, "播放页皮肤", "决定播放页歌词页签的整体排版", func() {
+	k.row(c, "播放页皮肤", "决定播放页歌词页签的整体排版；时计为高负载样式，小窗或减弱动效时自动降级", func() {
 		if k.pick(c, "播放页皮肤", &s.npSkinPick, npSkinLabels()...) {
 			s.chooseNpSkin(npSkinAt(s.npSkinPick).key)
 		}

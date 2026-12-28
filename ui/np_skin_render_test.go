@@ -1,7 +1,7 @@
 package ui
 
-// 播放页皮肤渲染冒烟：四款皮肤各出一帧，保证经典之外的新皮肤（封面歌词/照片墙/
-// KTV）能构建、不 panic（静态回退路径；视频真机由 dev 手验）。
+// 播放页皮肤渲染冒烟：五款皮肤各出一帧，保证经典之外的新皮肤（封面歌词/照片墙/
+// KTV/时计）能构建、不 panic（静态回退路径；视频真机由 dev 手验）。
 
 import (
 	"testing"
@@ -10,7 +10,7 @@ import (
 )
 
 func TestNowPlayingSkinsRender(t *testing.T) {
-	for _, skin := range []string{"classic", "cover", "photoWall", "ktv"} {
+	for _, skin := range []string{"classic", "cover", "photoWall", "ktv", "pendolo"} {
 		skin := skin
 		t.Run(skin, func(t *testing.T) {
 			s, _ := npTestShell(t, ShellDeps{})
@@ -30,6 +30,25 @@ func TestNowPlayingSkinsRender(t *testing.T) {
 				t.Fatalf("%s 皮肤帧为空", skin)
 			}
 		})
+	}
+}
+
+func TestPendoloSkinDegrades(t *testing.T) {
+	// 小窗 + 减弱动效：细节降到最小、刷新率降到 10fps，渲染仍不 panic。
+	s, _ := npTestShell(t, ShellDeps{})
+	s.lyricsSongID = s.nowPlaying.ID
+	s.lyricDoc = &LyricDoc{Lines: []LyricLine{
+		{At: 0, Text: "故事的小黄花", Translation: "The little yellow flowers"},
+		{At: 5 * 1e9, Text: "从出生那年就飘着"},
+	}}
+	s.npSkin = "pendolo"
+	s.npSkinPick = npSkinIndex("pendolo")
+	s.npOpen = true
+	tt := ui.NewTester(ShellView(s), 640, 420)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	if img := tt.Image(); img.Bounds().Dx() <= 0 || img.Bounds().Dy() <= 0 {
+		t.Fatal("时计降级路径帧为空")
 	}
 }
 

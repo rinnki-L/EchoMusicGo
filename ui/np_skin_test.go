@@ -11,6 +11,7 @@ func TestNpSkinNormalize(t *testing.T) {
 		"":          "classic",
 		"classic":   "classic",
 		"photoWall": "photoWall",
+		"pendolo":   "pendolo",
 		"bogus":     "classic",
 		"PhotoWall": "classic", // 大小写敏感，未知回落
 	}
@@ -25,14 +26,17 @@ func TestNpSkinIndexAt(t *testing.T) {
 	if npSkinIndex("photoWall") != 2 {
 		t.Fatalf("photoWall 应是下标 2")
 	}
-	if npSkinIndex("cover") != 1 || npSkinIndex("ktv") != 3 {
-		t.Fatalf("cover/ktv 下标应为 1/3")
+	if npSkinIndex("cover") != 1 || npSkinIndex("ktv") != 3 || npSkinIndex("pendolo") != 4 {
+		t.Fatalf("cover/ktv/pendolo 下标应为 1/3/4")
 	}
 	if npSkinAt(-1).key != "classic" || npSkinAt(99).key != "classic" {
 		t.Fatalf("越界应回落 classic")
 	}
 	if labels := npSkinLabels(); len(labels) != len(npSkins) {
 		t.Fatalf("标签数应等于皮肤数")
+	}
+	if npSkinLabel("pendolo") != "时计" {
+		t.Fatalf("pendolo 标签应为「时计」")
 	}
 }
 
