@@ -21,8 +21,16 @@ func Convert(raw []byte) ([]ClimaxSegment, error) {
 	if w.Status != 1 {
 		return nil, apierr.Business(w.ErrorCode)
 	}
-	segments := make([]ClimaxSegment, 0, len(w.Data))
-	for _, item := range w.Data {
+	// data 对齐 Option<Vec<Item>> 的 optional：非列表（对象/字符串/数字）或
+	// 解码失败一律退化为空列表，不能把可选字段的错误升级成整条 decode 失败。
+	var items []wireItem
+	if len(w.Data) > 0 && strings.TrimSpace(string(w.Data)) != "null" {
+		if err := jsonutil.Decode(w.Data, &items); err != nil {
+			items = nil
+		}
+	}
+	segments := make([]ClimaxSegment, 0, len(items))
+	for _, item := range items {
 		start := milliseconds(item.StartTime)
 		end := milliseconds(item.EndTime)
 		// 三段全空（如未知 hash 的 [{}]）时丢弃该条。
