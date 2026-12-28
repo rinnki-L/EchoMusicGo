@@ -1654,8 +1654,8 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			return err
 		},
 		// ---- B4：评论读一页 + 发 / 回复 / 删除 ----
-		Comments: func(ctx context.Context, resource, id string, page, pageSize uint32) ([]appui.CommentRow, string, uint64, error) {
-			entries, resID, total, err := commentWrite.Comments(ctx, commentResource(resource), id, page, pageSize)
+		Comments: func(ctx context.Context, resource, id, hash string, page, pageSize uint32) ([]appui.CommentRow, string, uint64, error) {
+			entries, resID, total, err := commentWrite.Comments(ctx, commentResource(resource), id, hash, page, pageSize)
 			if err != nil {
 				return nil, "", 0, err
 			}

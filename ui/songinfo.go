@@ -83,7 +83,7 @@ func (s *Shell) openSongInfo(song domain.SearchSong) {
 	s.commentInput = ""
 	s.commentReplyActive = false
 	s.commentDeleteID = ""
-	s.loadComments(songID)
+	s.loadComments(songID, song.Hash)
 }
 
 // loadSongInfo 拉一次资料；请求代号保证快速切歌时旧响应不覆盖新页面。
@@ -127,7 +127,7 @@ func (s *Shell) songInfoPage(c *ui.Context) {
 			if iconButton(c, iconRefresh, "刷新", "重新加载歌曲资料").Clicked() {
 				if s.songInfoSongID != 0 {
 					s.loadSongInfo(s.songInfoSongID)
-					s.loadComments(s.songInfoSongID)
+					s.loadComments(s.songInfoSongID, s.commentHash)
 				}
 			}
 			if s.deps.ShareCopy != nil {

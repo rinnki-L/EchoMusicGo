@@ -372,10 +372,12 @@ type shellSongInfo struct {
 	// --- 评论（B4，挂在歌曲资料页 / MV 详情页）---
 	comments           []CommentRow
 	commentsResourceID string
-	// commentResource 是当前评论资源类型（music 等），commentTargetID 是资源 id。
+	// commentResource 是当前评论资源类型（music 等），commentTargetID 是资源 id，
+	// commentHash 是当前歌曲 hash（comment_music_main 的 extdata）。
 	// 歌曲资料页用当前曲目 MixSongID；MV 详情页用其关联歌曲的 album_audio_id。
 	commentResource    string
 	commentTargetID    uint64
+	commentHash        string
 	commentState       searchState
 	commentErr         string
 	commentGen         uint64

@@ -51,7 +51,9 @@ func (s *CommentWriteService) ready() error {
 }
 
 // Comments 读一页评论，附带资源 childrenid（回复/删除时作为 id）与总数。
-func (s *CommentWriteService) Comments(ctx context.Context, resource comment.Resource, id string, page, pageSize uint32) ([]CommentEntry, string, uint64, error) {
+// 歌曲评论主路径（comment_music_main）需要歌曲 hash 作为 extdata，由调用方传入；
+// 其它资源忽略 hash。
+func (s *CommentWriteService) Comments(ctx context.Context, resource comment.Resource, id, hash string, page, pageSize uint32) ([]CommentEntry, string, uint64, error) {
 	if err := s.ready(); err != nil {
 		return nil, "", 0, err
 	}
@@ -66,7 +68,7 @@ func (s *CommentWriteService) Comments(ctx context.Context, resource comment.Res
 		mode = comment.ModeAll
 	}
 	pageResult, apiErr := comment.Fetch(ctx, s.client, identity, comment.Query{
-		ID: id, Page: page, PageSize: pageSize, Resource: &resource,
+		ID: id, Hash: hash, Page: page, PageSize: pageSize, Resource: &resource,
 	}, resource, mode)
 	if apiErr != nil {
 		return nil, "", 0, apiErr

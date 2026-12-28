@@ -52,10 +52,12 @@ func (s *Shell) commentResourceOrDefault() string {
 	return "music"
 }
 
-// loadComments 读一页歌曲（music 资源）的评论。targetID 是当前曲目 MixSongID。
-func (s *Shell) loadComments(songID uint64) {
+// loadComments 读一页歌曲（music 资源）的评论。targetID 是当前曲目 MixSongID，
+// hash 是歌曲 hash（comment_music_main 主路径的 extdata）。
+func (s *Shell) loadComments(songID uint64, hash string) {
 	s.commentResource = "music"
 	s.commentTargetID = songID
+	s.commentHash = strings.TrimSpace(hash)
 	s.loadCommentPage()
 }
 
@@ -64,6 +66,7 @@ func (s *Shell) loadComments(songID uint64) {
 func (s *Shell) loadVideoComments(id uint64) {
 	s.commentResource = "music"
 	s.commentTargetID = id
+	s.commentHash = ""
 	s.loadCommentPage()
 }
 
@@ -80,8 +83,9 @@ func (s *Shell) loadCommentPage() {
 	fetch := s.deps.Comments
 	resource := s.commentResourceOrDefault()
 	id := strconv.FormatUint(s.commentTargetOrDefault(), 10)
+	hash := s.commentHash
 	go func() {
-		rows, resourceID, total, err := fetch(context.Background(), resource, id, 1, commentPageSize)
+		rows, resourceID, total, err := fetch(context.Background(), resource, id, hash, 1, commentPageSize)
 		s.update(func() { s.applyComments(gen, rows, resourceID, total, err) })
 	}()
 }
@@ -119,11 +123,12 @@ func (s *Shell) loadMoreComments() {
 	fetch := s.deps.Comments
 	resource := s.commentResourceOrDefault()
 	id := strconv.FormatUint(s.commentTargetOrDefault(), 10)
+	hash := s.commentHash
 	next := s.commentPage + 1
 	s.commentLoadingMore = true
 	s.refresh()
 	go func() {
-		rows, resourceID, total, err := fetch(context.Background(), resource, id, next, commentPageSize)
+		rows, resourceID, total, err := fetch(context.Background(), resource, id, hash, next, commentPageSize)
 		s.update(func() { s.applyMoreComments(gen, next, rows, resourceID, total, err) })
 	}()
 }

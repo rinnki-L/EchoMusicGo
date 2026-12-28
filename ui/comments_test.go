@@ -27,7 +27,7 @@ func TestCommentsUnavailableAndEmpty(t *testing.T) {
 		t.Fatal("未接入文案未渲染")
 	}
 
-	empty := songInfoShell(ShellDeps{Comments: func(context.Context, string, string, uint32, uint32) ([]CommentRow, string, uint64, error) {
+	empty := songInfoShell(ShellDeps{Comments: func(context.Context, string, string, string, uint32, uint32) ([]CommentRow, string, uint64, error) {
 		return nil, "999", 0, nil
 	}})
 	empty.commentState = stateEmpty
@@ -155,7 +155,7 @@ func TestCommentsLikesAndQuote(t *testing.T) {
 func TestCommentsPagination(t *testing.T) {
 	updates := make(chan func(), 16)
 	s := songInfoShell(ShellDeps{
-		Comments: func(_ context.Context, _, _ string, page, _ uint32) ([]CommentRow, string, uint64, error) {
+		Comments: func(_ context.Context, _, _, _ string, page, _ uint32) ([]CommentRow, string, uint64, error) {
 			if page == 1 {
 				return []CommentRow{{ID: "c1", Content: "第一条"}, {ID: "c2", Content: "第二条"}}, "999", 3, nil
 			}
@@ -164,7 +164,7 @@ func TestCommentsPagination(t *testing.T) {
 		Update: func(fn func()) { updates <- fn },
 	})
 	s.commentState = stateLoading
-	s.loadComments(777)
+	s.loadComments(777, "HASH")
 	pumpUpdates(t, updates, func() bool { return s.commentState == stateLoaded && len(s.comments) == 2 })
 	if !s.commentHasMore {
 		t.Fatal("total=3、首批 2 条，应还有更多")

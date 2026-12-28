@@ -326,7 +326,7 @@ func (s *Shell) openNpComments() {
 	s.npComments = true
 	if s.songInfoSongID != mixID || len(s.comments) == 0 {
 		s.songInfoSongID = mixID
-		s.loadComments(mixID)
+		s.loadComments(mixID, s.nowPlaying.Hash)
 	}
 	s.refresh()
 }
