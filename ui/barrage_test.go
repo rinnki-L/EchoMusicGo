@@ -175,19 +175,26 @@ func TestBarrageErrorDoesNotRetryEveryFrame(t *testing.T) {
 func TestBarrageRecentTextDedup(t *testing.T) {
 	s := newTestShell(ShellDeps{})
 	s.barragePool = []BarrageItem{
-		{Content: "重复弹幕"}, {Content: "重复弹幕"}, {Content: "另一条"},
+		{Content: "重复弹幕", UserID: "u1"},
+		{Content: "重复弹幕", UserID: "u1"},
+		{Content: "重复弹幕", UserID: "u2"},
+		{Content: "另一条", UserID: "u1"},
 	}
 	now := time.Now()
 	if text, _, ok := s.barrageNextText(now); !ok || text != "重复弹幕" {
 		t.Fatalf("首条不符: %q ok=%v", text, ok)
 	}
-	if text, _, ok := s.barrageNextText(now.Add(time.Second)); !ok || text != "另一条" {
-		t.Fatalf("窗口内重复文本应跳过: %q ok=%v", text, ok)
+	// 同文本不同 user_id 是不同弹幕，应保留。
+	if text, _, ok := s.barrageNextText(now.Add(time.Second)); !ok || text != "重复弹幕" {
+		t.Fatalf("不同 user_id 不应被去重: %q ok=%v", text, ok)
 	}
-	if text, _, ok := s.barrageNextText(now.Add(2 * time.Second)); ok {
-		t.Fatalf("全池均在去重窗口内时应无新弹幕: %q", text)
+	if text, _, ok := s.barrageNextText(now.Add(2 * time.Second)); !ok || text != "另一条" {
+		t.Fatalf("第三条文本应上屏: %q ok=%v", text, ok)
 	}
-	// 窗口过期后允许再次出现。
+	if text, _, ok := s.barrageNextText(now.Add(3 * time.Second)); ok {
+		t.Fatalf("全池均在同一 user_id+text 去重窗口内时应无新弹幕: %q", text)
+	}
+	// 20 秒窗口过期后允许同一 user_id+text 再次出现。
 	if text, _, ok := s.barrageNextText(now.Add(barrageDedupWindow + time.Second)); !ok || text != "重复弹幕" {
 		t.Fatalf("窗口过期后应重新上屏: %q ok=%v", text, ok)
 	}

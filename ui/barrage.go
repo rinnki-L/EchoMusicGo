@@ -28,9 +28,9 @@ const (
 	barrageModeMV
 	barrageLanes    = 4
 	barrageMaxRunes = 100
-	// barrageDedupWindow 是同一文本的近期上屏抑制窗口：弹幕池翻页回绕后
-	// 同一条内容不会紧接着重复出现。
-	barrageDedupWindow = 10 * time.Minute
+	// barrageDedupWindow 是同一 user_id+文本的近期上屏抑制窗口（对齐上游
+	// BarrageController 的去重口径）：池翻页回绕后同一条内容不会紧接着重复出现。
+	barrageDedupWindow = 20 * time.Second
 )
 
 // BarragePrefs 是弹幕偏好的 UI 视图（与 store.Preferences 的 Barrage* 字段一一对应）。
@@ -88,7 +88,7 @@ type shellBarrage struct {
 	barragePendingOwn []string
 	barrageLane       int
 
-	// barrageRecent 记录近期已上屏的文本（含本人发送），用于池翻页去重。
+	// barrageRecent 记录近期已上屏的 user_id+文本键（含本人发送），用于池翻页去重。
 	barrageRecent map[string]time.Time
 }
 
@@ -465,29 +465,35 @@ func (s *Shell) barrageNextText(now time.Time) (text string, own bool, ok bool) 
 	if len(s.barragePendingOwn) > 0 {
 		text = s.barragePendingOwn[0]
 		s.barragePendingOwn = s.barragePendingOwn[1:]
-		s.noteBarrageRecent(text, now)
+		s.noteBarrageRecent("", text, now)
 		return text, true, true
 	}
 	if len(s.barragePool) == 0 {
 		return "", false, false
 	}
 	s.barragePruneRecent(now)
-	// 跳过空文本与近期已上屏文本；最多绕一圈，避免全池都被抑制时死循环。
+	// 跳过空文本与近期同一 user_id+text 已上屏的条目；最多绕一圈，避免
+	// 全池都被抑制时死循环。
 	for range s.barragePool {
 		item := s.barragePool[s.barrageCursor%len(s.barragePool)]
 		s.barrageCursor++
 		text = strings.TrimSpace(item.Content)
-		if text == "" || s.barrageRecentlySeen(text, now) {
+		if text == "" || s.barrageRecentlySeen(item.UserID, text, now) {
 			continue
 		}
-		s.noteBarrageRecent(text, now)
+		s.noteBarrageRecent(item.UserID, text, now)
 		return text, item.Mine, true
 	}
 	return "", false, false
 }
 
-// noteBarrageRecent 记录一条已上屏文本。
-func (s *Shell) noteBarrageRecent(text string, now time.Time) {
+// barrageDedupKey 返回上游口径的去重键：user_id + 文本。
+func barrageDedupKey(userID, text string) string {
+	return strings.TrimSpace(userID) + "\x00" + strings.TrimSpace(text)
+}
+
+// noteBarrageRecent 记录一条已上屏的 user_id+文本。
+func (s *Shell) noteBarrageRecent(userID, text string, now time.Time) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return
@@ -495,17 +501,18 @@ func (s *Shell) noteBarrageRecent(text string, now time.Time) {
 	if s.barrageRecent == nil {
 		s.barrageRecent = map[string]time.Time{}
 	}
-	s.barrageRecent[text] = now
+	s.barrageRecent[barrageDedupKey(userID, text)] = now
 }
 
-// barrageRecentlySeen 报告文本是否在去重窗口内上过屏。
-func (s *Shell) barrageRecentlySeen(text string, now time.Time) bool {
-	seen, ok := s.barrageRecent[text]
+// barrageRecentlySeen 报告同一 user_id+text 是否在去重窗口内上过屏。
+func (s *Shell) barrageRecentlySeen(userID, text string, now time.Time) bool {
+	key := barrageDedupKey(userID, text)
+	seen, ok := s.barrageRecent[key]
 	if !ok {
 		return false
 	}
 	if now.Sub(seen) > barrageDedupWindow {
-		delete(s.barrageRecent, text)
+		delete(s.barrageRecent, key)
 		return false
 	}
 	return true
