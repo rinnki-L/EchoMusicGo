@@ -319,11 +319,18 @@ func (s *PlaybackService) PlayEffect(ctx context.Context, song domain.SearchSong
 	gen := s.playSeq.Add(1)
 	wasPlaying := s.player.Playing()
 	pos := s.player.Position()
+	// 记录请求开始时的队列索引/当前曲：取址期间队列真正换曲才取消，不能
+	// 用「目标歌是否在队列任意位置」判断（歌词命中可能直接播放队列里的歌）。
+	queueIndex := s.Queue().Index()
+	queueCurrentID := ""
+	if cur, ok := s.Queue().Current(); ok {
+		queueCurrentID = cur.ID
+	}
 	src, err := s.ResolveEffect(ctx, song, effect)
 	if err != nil {
 		return err
 	}
-	if err := s.checkPlayRequest(ctx, gen, song); err != nil {
+	if err := s.checkEffectRequest(ctx, gen, queueIndex, queueCurrentID); err != nil {
 		return err
 	}
 	if err := s.player.Open(ctx, src); err != nil {
@@ -353,23 +360,33 @@ func (s *PlaybackService) InvalidatePendingPlay() {
 	s.playSeq.Add(1)
 }
 
-// checkPlayRequest 在真正 Open 前复核请求是否仍有效：取消的代际、已取消的
-// context、或队列当前曲目已换人都要放弃，否则旧取址结果会覆盖新播放。
-func (s *PlaybackService) checkPlayRequest(ctx context.Context, gen uint64, song domain.SearchSong) error {
+// checkPlayRequest 在真正 Open 前复核请求是否仍有效：取消的代际或已取消的
+// context 都要放弃，否则旧取址结果会覆盖新播放。PlayEffect 另用队列快照判断
+// 是否真的切了曲；Play 不做队列成员判断（歌词命中可直接播放队列里的歌）。
+func (s *PlaybackService) checkPlayRequest(ctx context.Context, gen uint64) error {
 	if ctx != nil && ctx.Err() != nil {
 		return apierr.New(apierr.KindCancelled, "操作已取消")
 	}
 	if s.playSeq.Load() != gen {
 		return apierr.New(apierr.KindCancelled, "操作已取消")
 	}
-	if cur, ok := s.Queue().Current(); ok && song.ID != "" && cur.ID != song.ID {
-		// 队列里本来就没有这首歌（例如歌词命中直接播放）不按队列判断；
-		// 只有「这首在两首之间切走」才用队列当前项兜底。
-		for _, item := range s.Queue().Items() {
-			if item.ID == song.ID {
-				return apierr.New(apierr.KindCancelled, "操作已取消")
-			}
-		}
+	return nil
+}
+
+// checkEffectRequest 检查队列索引/当前曲是否仍与请求开始时一致。
+func (s *PlaybackService) checkEffectRequest(ctx context.Context, gen uint64, queueIndex int, queueCurrentID string) error {
+	if err := s.checkPlayRequest(ctx, gen); err != nil {
+		return err
+	}
+	if s.Queue().Index() != queueIndex {
+		return apierr.New(apierr.KindCancelled, "操作已取消")
+	}
+	currentID := ""
+	if cur, ok := s.Queue().Current(); ok {
+		currentID = cur.ID
+	}
+	if currentID != queueCurrentID {
+		return apierr.New(apierr.KindCancelled, "操作已取消")
 	}
 	return nil
 }
@@ -387,7 +404,7 @@ func (s *PlaybackService) Play(ctx context.Context, song domain.SearchSong) erro
 	if err != nil {
 		return err
 	}
-	if err := s.checkPlayRequest(ctx, gen, song); err != nil {
+	if err := s.checkPlayRequest(ctx, gen); err != nil {
 		return err
 	}
 	if err := s.player.Open(ctx, src); err != nil {

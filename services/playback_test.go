@@ -423,6 +423,27 @@ func TestPlaybackInvalidSongDoesNotRequest(t *testing.T) {
 	}
 }
 
+func TestPlaybackPlayDirectSongNotQueueCurrent(t *testing.T) {
+	st := loggedInStore(t)
+	lib := openLibrary(t)
+	c := &fakeClient{responses: playbackChain()}
+	p := &fakePlayer{}
+	s := NewPlayback(st, lib, c, p)
+	first := testSong()
+	direct := testSong()
+	direct.ID = "222"
+	s.Queue().Replace([]domain.SearchSong{first, direct})
+	s.Queue().SetIndex(0)
+
+	// 歌词命中直接播放：目标歌在队列里但不是当前曲，不能按队列成员资格取消。
+	if err := s.Play(context.Background(), direct); err != nil {
+		t.Fatalf("歌词命中直接播放不应被取消: %v", err)
+	}
+	if len(p.opened) != 1 || p.playCalls != 1 {
+		t.Fatalf("应正常打开并播放: opened=%d play=%d", len(p.opened), p.playCalls)
+	}
+}
+
 func TestPlaybackPlayRecordsHistory(t *testing.T) {
 	st := loggedInStore(t)
 	lib := openLibrary(t)
