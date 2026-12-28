@@ -9,6 +9,36 @@ import (
 	"probe/domain"
 )
 
+// resetAccountScopedCaches 必须把每个账号数据页的行和状态都清掉，而不是只
+// 改状态让旧行被新一轮请求暂时盖住。
+func TestResetAccountScopedCachesClearsRows(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.favTracks = mapRows([]domain.SearchSong{purchasedSong("1", "旧收藏")})
+	s.favState = stateLoaded
+	s.favSingers = []FollowUserRow{{Nickname: "旧关注"}}
+	s.favFollowState = stateLoaded
+	s.favVideos = []FavoriteVideoRow{{Title: "旧视频"}}
+	s.favVideoState = stateLoaded
+	s.purchased.purSongRows = mapRows([]domain.SearchSong{purchasedSong("2", "旧已购")})
+	s.purchased.purSongState = stateLoaded
+	s.purchased.purAlbumRows = []domain.AlbumSummary{{Title: "旧专辑"}}
+	s.purchased.purAlbumState = stateLoaded
+
+	s.resetAccountScopedCaches()
+	if s.favState != stateIdle || s.favTracks != nil ||
+		s.favFollowState != stateIdle || s.favSingers != nil || s.favUsers != nil ||
+		s.favVideoState != stateIdle || s.favVideos != nil {
+		t.Fatalf("收藏类缓存未清空: fav=%v tracks=%d follow=%v singers=%d video=%v videos=%d",
+			s.favState, len(s.favTracks), s.favFollowState, len(s.favSingers), s.favVideoState, len(s.favVideos))
+	}
+	if s.purchased.purSongState != stateIdle || s.purchased.purSongRows != nil ||
+		s.purchased.purAlbumState != stateIdle || s.purchased.purAlbumRows != nil {
+		t.Fatalf("已购缓存未清空: song=%v songs=%d album=%v albums=%d",
+			s.purchased.purSongState, len(s.purchased.purSongRows),
+			s.purchased.purAlbumState, len(s.purchased.purAlbumRows))
+	}
+}
+
 // 切换账号后，上一个账号的关注/收藏视频/已购内容必须全部作废；当前停在
 // 已购页时要立刻按新身份重新拉取。
 func TestSwitchAccountClearsAccountScopedCaches(t *testing.T) {
