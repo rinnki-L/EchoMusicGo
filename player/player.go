@@ -140,11 +140,12 @@ type Player struct {
 	// fade 为切歌淡入淡出开关（等价 xfade.Enabled）；fadeGen 让在途的音量渐变
 	// 失效（改音量/再次切歌）。fadeDur/fadeCurve 是淡变时长与曲线（见
 	// transition.go）；xfade 保存完整设置以便切歌重应用。
-	fade      bool
-	fadeGen   uint64
-	fadeDur   time.Duration
-	fadeCurve FadeCurve
-	xfade     CrossfadeSettings
+	fade         bool
+	fadeGen      uint64
+	fadeDur      time.Duration
+	fadeCurve    FadeCurve
+	xfade        CrossfadeSettings
+	pausePending bool // Pause 的淡出仍在进行：与 fadeGen 解耦，SetVolume 不能取消暂停意图
 
 	// 双轨交叠：Preload 在淡变开启时把下一首解码成 pending；StartCrossfade
 	// 把它与当前曲同时播放，等功率/线性淡变结束后再关闭旧轨。
@@ -429,6 +430,7 @@ func (p *Player) adoptInnerKeep(inner *mygoaudio.Player, tap *tapDecoder, eqd *e
 	gen := p.gen
 	p.inner = inner
 	p.innerGen = gen
+	p.pausePending = false
 	p.source = src
 	p.tap = tap
 	p.eqd = eqd
@@ -976,6 +978,7 @@ func (p *Player) Play() {
 	dur := p.fadeDur
 	curve := p.fadeCurve
 	gd := p.gaind
+	p.pausePending = false
 	p.mu.Unlock()
 	setEffectiveVolume(inner, gd, 0)
 	inner.Play()
@@ -1005,15 +1008,21 @@ func (p *Player) Pause() {
 		dur = pauseFadeCap
 	}
 	curve := p.fadeCurve
+	p.pausePending = true
 	p.mu.Unlock()
 	// 用户已请求暂停：立刻释放防休眠（不必等淡出结束）。
 	p.setAwake(false)
 	go func() {
 		p.rampFade(inner, gen, target, dur, curve, false)
+		// 暂停意图独立于 fadeGen：淡出期间 SetVolume/SetCrossfade 会改 fadeGen，
+		// 但用户要的暂停仍必须落地；Play 会清 pausePending 来取消它。
 		p.mu.Lock()
-		still := p.fadeGen == gen && p.inner == inner
+		shouldPause := p.pausePending && p.inner == inner
+		if shouldPause {
+			p.pausePending = false
+		}
 		p.mu.Unlock()
-		if still {
+		if shouldPause {
 			inner.Pause()
 		}
 	}()
@@ -1137,6 +1146,7 @@ func (p *Player) Crossfade() CrossfadeSettings {
 func (p *Player) Stop() {
 	p.finishCrossfade()
 	p.mu.Lock()
+	p.pausePending = false
 	inner := p.inner
 	p.mu.Unlock()
 	if inner != nil {
@@ -1357,6 +1367,7 @@ func (p *Player) Close() {
 	p.gaind = nil
 	p.normd = nil
 	p.impd = nil
+	p.pausePending = false
 	p.gen++ // 让在途/过期的续播判定失效
 	p.fadeGen++
 	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
