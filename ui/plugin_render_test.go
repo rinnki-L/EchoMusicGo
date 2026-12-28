@@ -229,6 +229,67 @@ func TestPluginRenderImageControlled(t *testing.T) {
 	}
 }
 
+func TestPluginRenderRectWidthRadiusBorder(t *testing.T) {
+	page := PluginRenderPage{
+		PluginID: "a.b", PluginName: "示例", ID: "style", Title: "样式",
+		Root: PluginRenderNode{Type: "stack", Padding: 24, Children: []PluginRenderNode{
+			{Type: "rect", Width: 100, Height: 40, Color: "#2ACC44",
+				Radius: 16, BorderWidth: 4, BorderColor: "#FE0102"},
+		}},
+	}
+	s := newTestShell(ShellDeps{Plugin: pluginRenderDeps([]PluginRenderPage{page})})
+	s.ensurePluginContribs()
+	s.openPluginRenderPage(s.pluginRenderPages[0])
+	tt := ui.NewTester(ShellView(s), 1100, 720)
+	tt.Frame()
+	img := tt.Image()
+
+	green := color.RGBA{R: 0x2A, G: 0xCC, B: 0x44, A: 0xFF}
+	red := color.RGBA{R: 0xFE, G: 0x01, B: 0x02, A: 0xFF}
+	minX, minY, maxX, maxY := 1<<30, 1<<30, -1, -1
+	greenCount, redCount := 0, 0
+	for y := 0; y < img.Bounds().Dy(); y++ {
+		for x := 0; x < img.Bounds().Dx(); x++ {
+			got := img.RGBAAt(x, y)
+			if got == green {
+				greenCount++
+			} else if got == red {
+				redCount++
+			} else {
+				continue
+			}
+			if x < minX {
+				minX = x
+			}
+			if y < minY {
+				minY = y
+			}
+			if x > maxX {
+				maxX = x
+			}
+			if y > maxY {
+				maxY = y
+			}
+		}
+	}
+	if greenCount == 0 || redCount == 0 {
+		t.Fatalf("宽度/边框未渲染：green=%d red=%d", greenCount, redCount)
+	}
+	if width := maxX - minX + 1; width < 98 || width > 102 {
+		t.Fatalf("rect 渲染宽度=%d，期望约 100（bounds %d..%d）", width, minX, maxX)
+	}
+	if height := maxY - minY + 1; height < 38 || height > 42 {
+		t.Fatalf("rect 渲染高度=%d，期望约 40", height)
+	}
+	// 圆角：外接框左上角不应被填充/描边；上边中点仍应有边框色。
+	if got := img.RGBAAt(minX, minY); got == green || got == red {
+		t.Fatalf("左上角仍被绘制，圆角未生效: %v", got)
+	}
+	if got := img.RGBAAt((minX+maxX)/2, minY); got != red {
+		t.Fatalf("上边框中点=%v，边框未生效", got)
+	}
+}
+
 func TestPluginRenderPageDisappearsWhenRemoved(t *testing.T) {
 	pages := []PluginRenderPage{pluginRenderPageFixture()}
 	s := newTestShell(ShellDeps{Plugin: PluginDeps{

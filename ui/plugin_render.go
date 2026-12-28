@@ -148,7 +148,7 @@ func (s *Shell) pluginRenderText(c *ui.Context, t *ui.Theme, n PluginRenderNode)
 		el = el.TextAlign(ui.End)
 	}
 	if n.Width > 0 {
-		el = el.Width(float32(pluginClamp(n.Width, 1, 4096)))
+		el.Width(float32(pluginClamp(n.Width, 1, 4096)))
 	}
 }
 
@@ -177,7 +177,7 @@ func (s *Shell) pluginRenderImage(c *ui.Context, t *ui.Theme, ctx pluginRenderCo
 		el = el.Fit(ui.Cover)
 	}
 	if radius > 0 {
-		el = el.Radius(radius)
+		el.Radius(radius)
 	}
 }
 
@@ -187,10 +187,10 @@ func (s *Shell) pluginRenderRect(c *ui.Context, t *ui.Theme, n PluginRenderNode)
 	el := ui.Box(c).Width(w).Height(h).
 		Background(pluginRenderColor(t, n.Color, t.Surface))
 	if n.Radius > 0 {
-		el = el.Radius(float32(pluginClamp(n.Radius, 0, 256)))
+		el.Radius(float32(pluginClamp(n.Radius, 0, 256)))
 	}
 	if n.BorderWidth > 0 && n.BorderColor != "" {
-		el = el.Border(float32(pluginClamp(n.BorderWidth, 0, 8)),
+		el.Border(float32(pluginClamp(n.BorderWidth, 0, 8)),
 			pluginRenderColor(t, n.BorderColor, t.Border))
 	}
 }
