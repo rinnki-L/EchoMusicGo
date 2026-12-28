@@ -557,12 +557,13 @@ func (p *Player) SetImpulseEnabled(on bool) {
 func (p *Player) SetImpulseMix(mix float64) {
 	p.mu.Lock()
 	p.impulseMix = clamp01(mix)
+	current := p.impulseMix
 	ir := p.impulse
 	on := p.impulseOn
 	id := p.impd
 	p.mu.Unlock()
 	if id != nil {
-		id.setImpulse(ir, on, p.impulseMix)
+		id.setImpulse(ir, on, current)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -359,4 +360,29 @@ func TestPlayerSetImpulseMix(t *testing.T) {
 	if mix != 0.75 {
 		t.Fatalf("impulseMix=%v want 0.75", mix)
 	}
+}
+
+// SetImpulseMix 与 SetImpulse 并发调用不应有数据竞争（-race 覆盖）。
+func TestPlayerSetImpulseMixConcurrent(t *testing.T) {
+	p := New()
+	ir := &ImpulseResponse{Samples: []float32{1}, SampleRate: 8000, Frames: 1}
+	p.SetImpulse(ir, 0.2, true)
+	var wg sync.WaitGroup
+	for g := 0; g < 4; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 200; i++ {
+				p.SetImpulseMix(float64(i%10) / 10)
+			}
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 100; i++ {
+			p.SetImpulse(ir, 0.5, i%2 == 0)
+		}
+	}()
+	wg.Wait()
 }
