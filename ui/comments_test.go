@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"probe/domain"
 )
 
 func songInfoShell(deps ShellDeps) *Shell {
@@ -180,6 +182,117 @@ func TestCommentsPagination(t *testing.T) {
 	pumpUpdates(t, updates, func() bool { return len(s.comments) == 3 })
 	if s.commentHasMore {
 		t.Fatal("全部加载后不应再显示更多")
+	}
+}
+
+func TestCommentAttachClearedWhenTargetChanges(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.commentAttach = []CommentImage{{URL: "https://cmtimgbssdl.kugou.com/old.png"}}
+	gen := s.commentAttachGen
+	s.loadComments(11, "")
+	if len(s.commentAttach) != 0 {
+		t.Fatalf("切换评论目标应清空旧配图: %+v", s.commentAttach)
+	}
+	if s.commentAttachGen == gen {
+		t.Fatal("切换评论目标应作废旧配图代际")
+	}
+
+	up := newUpdates()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	s2 := newTestShell(ShellDeps{
+		Update: up.send,
+		UploadCommentImage: func(context.Context, string) (*CommentImage, error) {
+			close(started)
+			<-release
+			return &CommentImage{URL: "https://cmtimgbssdl.kugou.com/late.png"}, nil
+		},
+	})
+	s2.commentResource = "music"
+	s2.commentTargetID = 1
+	s2.uploadCommentImage("/tmp/comment.png")
+	<-started
+	s2.setCommentTarget("music", 2)
+	close(release)
+	up.flush(t, 1)
+	if len(s2.commentAttach) != 0 {
+		t.Fatalf("旧目标的迟到上传不应落入新目标: %+v", s2.commentAttach)
+	}
+	if s2.commentAttachBusy {
+		t.Fatal("切换目标后不应残留上传中状态")
+	}
+}
+
+func TestShowMVClearsCommentAttach(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.setCommentTarget("music", 1)
+	s.commentAttach = []CommentImage{{URL: "https://cmtimgbssdl.kugou.com/old.png"}}
+	s.showMV(domain.MvSummary{}, "1")
+	if len(s.commentAttach) != 0 {
+		t.Fatalf("进入 MV 页应清空旧评论配图: %+v", s.commentAttach)
+	}
+}
+
+func TestCommentSendSurvivesRefreshWhileBusy(t *testing.T) {
+	up := newUpdates()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	s := newTestShell(ShellDeps{
+		Update: up.send,
+		SendComment: func(context.Context, string, string, uint64, string, string, []CommentImage) error {
+			close(started)
+			<-release
+			return nil
+		},
+	})
+	s.nowPlaying = song("1", "晴天")
+	s.hasPlaying = true
+	s.commentResource = "music"
+	s.commentTargetID = 1
+	s.commentInput = "发送中的评论"
+	s.submitComment()
+	<-started
+	s.loadCommentPage() // 点击刷新/排序：只递增读代际，不应作废写请求
+	close(release)
+	pumpUpdates(t, up.ch, func() bool { return !s.commentBusy })
+	if s.commentBusy {
+		t.Fatal("刷新后发送回调应清理忙碌态")
+	}
+	if s.commentInput != "" {
+		t.Fatalf("发送成功后应清空输入: %q", s.commentInput)
+	}
+	if !strings.Contains(s.notice, "评论已提交") {
+		t.Fatalf("发送成功提示不符: %q", s.notice)
+	}
+}
+
+func TestCommentSendLateResultDroppedAfterTargetChange(t *testing.T) {
+	up := newUpdates()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	s := newTestShell(ShellDeps{
+		Update: up.send,
+		SendComment: func(context.Context, string, string, uint64, string, string, []CommentImage) error {
+			close(started)
+			<-release
+			return nil
+		},
+	})
+	s.nowPlaying = song("1", "晴天")
+	s.hasPlaying = true
+	s.commentResource = "music"
+	s.commentTargetID = 1
+	s.commentInput = "旧目标评论"
+	s.submitComment()
+	<-started
+	s.setCommentTarget("music", 2)
+	close(release)
+	up.flush(t, 1)
+	if s.commentInput != "旧目标评论" {
+		t.Fatalf("旧目标发送回调不应清空新目标输入: %q", s.commentInput)
+	}
+	if s.commentBusy {
+		t.Fatal("切换目标后不应残留旧发送忙碌态")
 	}
 }
 

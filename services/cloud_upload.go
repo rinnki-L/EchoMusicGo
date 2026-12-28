@@ -340,7 +340,7 @@ func (s *CloudUploadService) Upload(ctx context.Context, req CloudUploadRequest,
 	if apiErr != nil {
 		return nil, apiErr
 	}
-	file, apiErr := inspectCloudUploadFile(req)
+	file, apiErr := inspectCloudUploadFile(ctx, req)
 	if apiErr != nil {
 		return nil, apiErr
 	}
@@ -460,7 +460,10 @@ type cloudUploadFile struct {
 	modTime time.Time
 }
 
-func inspectCloudUploadFile(req CloudUploadRequest) (*cloudUploadFile, *apierr.ApiError) {
+func inspectCloudUploadFile(ctx context.Context, req CloudUploadRequest) (*cloudUploadFile, *apierr.ApiError) {
+	if err := ctx.Err(); err != nil {
+		return nil, apierr.New(apierr.KindCancelled, "操作已取消")
+	}
 	path := strings.TrimSpace(req.Path)
 	if path == "" {
 		return nil, apierr.New(apierr.KindInput, "请选择要上传的音频文件")
@@ -484,7 +487,7 @@ func inspectCloudUploadFile(req CloudUploadRequest) (*cloudUploadFile, *apierr.A
 	if _, ok := cloudUploadExtensions[ext]; !ok {
 		return nil, apierr.New(apierr.KindInput, "不支持的音频格式")
 	}
-	hash, apiErr := md5File(path, size)
+	hash, apiErr := md5File(ctx, path, size)
 	if apiErr != nil {
 		return nil, apiErr
 	}
@@ -495,15 +498,41 @@ func inspectCloudUploadFile(req CloudUploadRequest) (*cloudUploadFile, *apierr.A
 	return &cloudUploadFile{path: path, name: name, ext: ext, hash: hash, size: size, modTime: info.ModTime()}, nil
 }
 
-func md5File(path string, size uint64) (string, *apierr.ApiError) {
+func md5File(ctx context.Context, path string, size uint64) (string, *apierr.ApiError) {
 	input, err := os.Open(path)
 	if err != nil {
 		return "", apierr.New(apierr.KindInput, "读取音频文件失败")
 	}
 	defer input.Close()
+	return md5Reader(ctx, input, size)
+}
+
+// md5Reader 分块计算 MD5，并在每块前后响应 ctx 取消。独立成函数便于用
+// 阻塞 reader 精确测试大文件中途取消，而不依赖真实磁盘速度。
+func md5Reader(ctx context.Context, input io.Reader, size uint64) (string, *apierr.ApiError) {
 	digest := md5.New()
-	n, err := io.Copy(digest, input)
-	if err != nil || uint64(n) != size {
+	buf := make([]byte, 1<<20)
+	var total uint64
+	for total < size {
+		if err := ctx.Err(); err != nil {
+			return "", apierr.New(apierr.KindCancelled, "操作已取消")
+		}
+		n, readErr := input.Read(buf)
+		if n > 0 {
+			_, _ = digest.Write(buf[:n])
+			total += uint64(n)
+		}
+		if readErr != nil {
+			if ctx.Err() != nil {
+				return "", apierr.New(apierr.KindCancelled, "操作已取消")
+			}
+			return "", apierr.New(apierr.KindInput, "读取音频文件失败")
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return "", apierr.New(apierr.KindCancelled, "操作已取消")
+	}
+	if total != size {
 		return "", apierr.New(apierr.KindInput, "读取音频文件失败")
 	}
 	return hex.EncodeToString(digest.Sum(nil)), nil

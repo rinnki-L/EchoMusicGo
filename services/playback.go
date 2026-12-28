@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"probe/api/ktv_bg_video"
@@ -134,6 +135,9 @@ type PlaybackService struct {
 	// outputFormats 返回当前远端输出设备支持的音频格式；nil/空表示不限。
 	// 对齐上游 PlaybackService 的 m_cast->audioFormats，用于决定 omit_ogg。
 	outputFormats func() []string
+	// playSeq 是取址/打开代际：Play 与 PlayEffect 每次发起都递增，异步返回后
+	// 若已有更新的操作则放弃 Open，避免旧请求覆盖新曲。
+	playSeq atomic.Uint64
 }
 
 // SetOutputFormatsProvider 注入远端输出格式提供器（投屏设备能力）。nil 关闭。
@@ -337,14 +341,28 @@ func (s *PlaybackService) ResolveQualityEffect(ctx context.Context, song domain.
 
 // PlayEffect 用指定音效重新取址并接着当前进度播放；用于播放中的「伴奏/原唱」
 // 切换。保留播放位置与播放/暂停状态，不重复写播放历史。
+//
+// 异步取址可能持续数秒；返回后必须再次确认自己仍是当前请求（代际、ctx、队列
+// 当前曲目都没有变化）才允许 Open，否则旧请求会把新歌/自动续播的新曲覆盖掉。
 func (s *PlaybackService) PlayEffect(ctx context.Context, song domain.SearchSong, effect domain.SoundEffect) error {
 	if s == nil || s.player == nil {
 		return fmt.Errorf("services: 缺少播放器")
 	}
+	gen := s.playSeq.Add(1)
 	wasPlaying := s.player.Playing()
 	pos := s.player.Position()
+	// 记录请求开始时的队列索引/当前曲：取址期间队列真正换曲才取消，不能
+	// 用「目标歌是否在队列任意位置」判断（歌词命中可能直接播放队列里的歌）。
+	queueIndex := s.Queue().Index()
+	queueCurrentID := ""
+	if cur, ok := s.Queue().Current(); ok {
+		queueCurrentID = cur.ID
+	}
 	src, err := s.ResolveEffect(ctx, song, effect)
 	if err != nil {
+		return err
+	}
+	if err := s.checkEffectRequest(ctx, gen, queueIndex, queueCurrentID); err != nil {
 		return err
 	}
 	if err := s.player.Open(ctx, src); err != nil {
@@ -365,6 +383,46 @@ func (s *PlaybackService) PlayEffect(ctx context.Context, song domain.SearchSong
 	return nil
 }
 
+// InvalidatePendingPlay 作废所有在途的取址/打开结果。自动续播（player 的
+// SetNext 回调）在切点调用，保证自然播完换曲时旧效果请求不会覆盖新曲。
+func (s *PlaybackService) InvalidatePendingPlay() {
+	if s == nil {
+		return
+	}
+	s.playSeq.Add(1)
+}
+
+// checkPlayRequest 在真正 Open 前复核请求是否仍有效：取消的代际或已取消的
+// context 都要放弃，否则旧取址结果会覆盖新播放。PlayEffect 另用队列快照判断
+// 是否真的切了曲；Play 不做队列成员判断（歌词命中可直接播放队列里的歌）。
+func (s *PlaybackService) checkPlayRequest(ctx context.Context, gen uint64) error {
+	if ctx != nil && ctx.Err() != nil {
+		return apierr.New(apierr.KindCancelled, "操作已取消")
+	}
+	if s.playSeq.Load() != gen {
+		return apierr.New(apierr.KindCancelled, "操作已取消")
+	}
+	return nil
+}
+
+// checkEffectRequest 检查队列索引/当前曲是否仍与请求开始时一致。
+func (s *PlaybackService) checkEffectRequest(ctx context.Context, gen uint64, queueIndex int, queueCurrentID string) error {
+	if err := s.checkPlayRequest(ctx, gen); err != nil {
+		return err
+	}
+	if s.Queue().Index() != queueIndex {
+		return apierr.New(apierr.KindCancelled, "操作已取消")
+	}
+	currentID := ""
+	if cur, ok := s.Queue().Current(); ok {
+		currentID = cur.ID
+	}
+	if currentID != queueCurrentID {
+		return apierr.New(apierr.KindCancelled, "操作已取消")
+	}
+	return nil
+}
+
 // Play 取址 → 打开 → 播放 → 记录历史。
 //
 // TODO(S2/S3): 自动续播（OnEnd → PlayCurrent 或 queue.Next）不在本方法里接线，
@@ -373,8 +431,12 @@ func (s *PlaybackService) Play(ctx context.Context, song domain.SearchSong) erro
 	if s == nil || s.player == nil {
 		return fmt.Errorf("services: 缺少播放器")
 	}
+	gen := s.playSeq.Add(1)
 	src, err := s.Resolve(ctx, song)
 	if err != nil {
+		return err
+	}
+	if err := s.checkPlayRequest(ctx, gen); err != nil {
 		return err
 	}
 	if err := s.player.Open(ctx, src); err != nil {

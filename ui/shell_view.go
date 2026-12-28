@@ -176,8 +176,10 @@ func (s *Shell) switchPage(p page) {
 	prev := s.page
 	s.page = p
 	if prev == pageMV && p != pageMV {
-		// 离开 MV 页释放视频解码器与音频输出。
+		// 离开 MV 页释放视频解码器与音频输出，清掉飞过的弹幕。
 		s.closeMVPlayer()
+		s.barrageClearFlights()
+		s.barragePanel = false
 	}
 	s.resetCardEntrance()
 	s.notice = ""

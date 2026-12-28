@@ -261,6 +261,9 @@ func loadThemeBackgroundFile(path string) (*ui.Bitmap, error) {
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("不是普通文件")
 	}
+	if info.Size() <= 0 {
+		return nil, fmt.Errorf("背景图片为空")
+	}
 	if info.Size() > themeBackgroundMaxBytes {
 		return nil, fmt.Errorf("图片文件过大（上限 %d MiB）", themeBackgroundMaxBytes>>20)
 	}

@@ -88,6 +88,75 @@ func TestToggleAccompanimentCallsPlayEffect(t *testing.T) {
 	}
 }
 
+func TestToggleAccompanimentCancelledBySongChange(t *testing.T) {
+	up := newUpdates()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	ctxErr := make(chan error, 1)
+	s := newTestShell(ShellDeps{
+		Update: up.send,
+		PlayEffect: func(ctx context.Context, _ domain.SearchSong, _ bool) error {
+			close(started)
+			<-release
+			ctxErr <- ctx.Err()
+			return ctx.Err()
+		},
+	})
+	s.hasPlaying = true
+	s.nowPlaying = accompanimentSong(true)
+	s.playGen = 7
+
+	s.toggleAccompaniment()
+	<-started
+	s.beginPlay(accompanimentSong(true)) // 切歌：取消在途请求
+	close(release)
+	up.flush(t, 1)
+	if err := <-ctxErr; err == nil {
+		t.Fatal("切歌应取消在途伴奏请求")
+	}
+	if s.accompaniment || s.accompanimentBusy {
+		t.Fatalf("旧请求不应改变状态: accompaniment=%v busy=%v", s.accompaniment, s.accompanimentBusy)
+	}
+}
+
+func TestToggleAccompanimentCancelledByQueueAdvance(t *testing.T) {
+	up := newUpdates()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	ctxErr := make(chan error, 1)
+	s := newTestShell(ShellDeps{
+		Update: up.send,
+		PlayEffect: func(ctx context.Context, _ domain.SearchSong, _ bool) error {
+			close(started)
+			<-release
+			ctxErr <- ctx.Err()
+			return ctx.Err()
+		},
+	})
+	first := accompanimentSong(true)
+	second := accompanimentSong(true)
+	second.ID = "2"
+	second.Hash = "h2"
+	s.queue = newLocalQueue(first, second)
+	s.queue.SetIndex(0)
+	s.hasPlaying = true
+	s.nowPlaying = s.queue.Items()[0]
+	s.playGen = 3
+
+	s.toggleAccompaniment()
+	<-started
+	s.queue.SetIndex(1)
+	s.syncQueueCurrent() // 自动续播：队列当前项变化
+	close(release)
+	up.flush(t, 1)
+	if err := <-ctxErr; err == nil {
+		t.Fatal("自动续播应取消在途伴奏请求")
+	}
+	if s.accompaniment || s.accompanimentBusy {
+		t.Fatalf("旧请求不应改变状态: accompaniment=%v busy=%v", s.accompaniment, s.accompanimentBusy)
+	}
+}
+
 func TestAccompanimentButtonRendersInPlayerBar(t *testing.T) {
 	up := newUpdates()
 	s := newTestShell(ShellDeps{

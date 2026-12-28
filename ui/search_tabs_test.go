@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -453,5 +454,34 @@ func TestSearchArtistCardOpensArtist(t *testing.T) {
 	tt.Frame()
 	if s.page != pageArtist || s.artistID != 9 {
 		t.Fatalf("点歌手卡后 page=%v id=%d", s.page, s.artistID)
+	}
+}
+
+func TestOpenLyricHitPlaysTargetSongDirectly(t *testing.T) {
+	got := make(chan domain.SearchSong, 1)
+	s := newTestShell(ShellDeps{
+		Play: func(_ context.Context, song domain.SearchSong) error {
+			got <- song
+			return nil
+		},
+	})
+	s.queue = newLocalQueue(song("1", "队列里的歌"))
+	s.queue.SetIndex(0)
+	s.openLyricHit(domain.LyricHit{Song: domain.SongSummary{ID: "2", Title: "歌词命中", Hash: "h"}})
+	select {
+	case song := <-got:
+		if song.ID != "2" {
+			t.Fatalf("歌词命中应直接播放目标歌，实际 %+v", song)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("歌词命中未触发播放")
+	}
+	// 下一帧 syncQueueCurrent 不能把直接播放目标拉回旧队列曲。
+	s.syncQueueCurrent()
+	if s.nowPlaying.ID != "2" {
+		t.Fatalf("歌词命中 syncQueueCurrent 后 nowPlaying=%q want 2", s.nowPlaying.ID)
+	}
+	if cur, ok := s.queue.Current(); !ok || cur.ID != "2" {
+		t.Fatalf("歌词命中后队列当前曲应为目标歌: %+v ok=%v", cur, ok)
 	}
 }

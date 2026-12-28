@@ -470,7 +470,7 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.22.4 | 打开某 MV 播放页 → 弹幕 | 视频区域出现 MV 弹幕；面板与歌曲弹幕共用外观参数、独立开关（默认关） | 待真网（MV 弹幕读协议单测；真网视频弹幕池待验） |
 | 10.22.5 | 暂停 / 切歌 / 关闭播放页 / 关闭开关 | 暂停时弹幕冻结；切歌换池重新加载；关闭播放页或开关后清空飞行弹幕，不再请求 | 待真机（状态机单测覆盖清空与重载；真窗动画待验） |
 
-- 自动化已覆盖（非真机）：`api/song_barrage` / `api/video_barrage`（hash/分页校验、参数逐项、错误分支、注册）、`api/song_barrage_send`（解析池→单次 commentsv3/add、name 回退、空池业务错）、`api/video_barrage_send`（comments/addcomment 参数与无 key 证明）、`services/barrage_test.go`（1/100 分页、Mine、空文本过滤、发送编排）、`store/preferences_barrage_test.go`（默认关闭/往返/越界）、`ui/barrage_test.go`（默认关、面板开关保存、加载与起飞、关闭清空、发送成功/失败/校验）。以上只证明协议装配、状态机与软件渲染，不等于真网弹幕池/发送审核与真机观感。
+- 自动化已覆盖（非真机）：`api/song_barrage` / `api/video_barrage`（hash/分页校验、参数逐项、错误分支、注册）、`api/song_barrage_send`（解析池→单次 commentsv3/add、name 回退、空池业务错）、`api/video_barrage_send`（comments/addcomment 参数与无 key 证明）、`services/barrage_test.go`（1/100 分页、Mine、空文本过滤、发送编排）、`store/preferences_barrage_test.go`（默认关闭/往返/越界）、`ui/barrage_test.go`（默认关、面板开关保存、加载与起飞、错误态只请求一次+显式重试、按 user_id+文本 20s 去重（本人待飞含 user_id）、关闭播放页/MV 清空、发送成功/失败/校验）。以上只证明协议装配、状态机与软件渲染，不等于真网弹幕池/发送审核与真机观感。
 
 ### 10.23 W5 BSS 上传：云盘/评论配图/头像（fix/w5-upload；W7 补哈希匹配）
 
@@ -483,7 +483,7 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.23.3 | 头像上传 / 更新头像（API/service） | `user_avatar_upload` 走 imgphp multipart 返回 file_name；`user_update_avatar` 走 update_userinfo，34236 显示待审核；**设置页头像入口按用户要求未暴露** | 待真网（无界面入口，需接口手验） |
 | 10.23.4 | 云盘上传前按文件 MD5 哈希匹配（`user_cloud_match`） | 已知 hash 返回嵌套 groups 并展开为 matches；未知 hash 返回单个空对象（进入 extensions，不报错）；匹配到单条可用歌曲时补全 add 的 `hash_std`/`audio_id`/`album_audio_id`；匹配**不跳过上传**，云端已有同 hash 文件才由 initiate 秒传 | 待真网（需登录态与真实云盘文件；单测覆盖匹配/未匹配/鉴权/解码失败） |
 
-- 自动化已覆盖（非真机）：`apiutil/bssupload_test.go`（BSS 头/空 POST Content-Length/Content-Type/错误不泄凭证）、`apiutil/avatarupload_test.go`（固定 imgphp 地址与 multipart）、`api/user_cloud_match`（嵌套 groups/空对象/扩展字段/20017/解码失败/请求装配）、`api/user_cloud_upload`（五阶段装配/签名/错误/秒传字段）、`services/cloud_upload_test.go`（整文件 MD5/1 MiB 分片/五阶段顺序/秒传/取消前错误/匹配结果合并与匹配失败中止）、`api/comment_image_upload`（auth+upload 两步/签名/bucket 校验/错误文案/尺寸）、`services/comment_image_test.go`、`ui/cloud_upload_test.go`、`ui/comments_test.go`（发图）。以上只证明协议装配与状态机，不等于真网 BSS 回包、真机文件选择与上传成功。
+- 自动化已覆盖（非真机）：`apiutil/bssupload_test.go`（BSS 头/空 POST Content-Length/Content-Type/错误不泄凭证）、`apiutil/avatarupload_test.go`（固定 imgphp 地址与 multipart）、`api/user_cloud_match`（嵌套 groups/空对象/扩展字段/20017/解码失败/请求装配）、`api/user_cloud_upload`（五阶段装配/签名/错误/秒传字段）、`services/cloud_upload_test.go`（整文件 MD5/1 MiB 分片/五阶段顺序/秒传/取消前错误/大文件哈希中途取消/匹配结果合并与匹配失败中止）、`api/comment_image_upload`（auth+upload 两步/签名/bucket 校验/错误文案/尺寸）、`services/comment_image_test.go`（含读入前 10MB 上限）、`services/account_security_test.go`（含读入前 8MB 上限）、`services/playlist_write_test.go`（含读入前 8MB 上限）、`ui/cloud_upload_test.go`（含秒传只计一次/当前文件进度）、`ui/comments_test.go`（发图/跨目标清空、迟到上传丢弃、发送中刷新不丢忙碌态、目标切换后迟到写回落）。以上只证明协议装配与状态机，不等于真网 BSS 回包、真机文件选择与上传成功。
 
 ### 10.24 W5 密码 / 手机验证码登录（fix/w5-login）
 
@@ -513,7 +513,7 @@ W6 起接完整 SSA 挑战：登录返回 challenge 时先 `get_verify_info` 取
   `services/login_forms_test.go`（保存凭证+账号表/发码/多账号/验证配置）、
   `services/verification_browser_test.go`（回环页/AppId、同源+能力校验、取消/超时、
   非法配置、提交失败保持会话）、`ui/login_forms_test.go`（五方式渲染、密码/验证码
-  表单、倒计时、候选选择）、`ui/login_verify_test.go`（loading/ready/error 三态、
+  表单、倒计时、候选选择、返回后迟到成功结果丢弃）、`ui/login_verify_test.go`（loading/ready/error 三态、
   取消清空、腾讯重试、短信提交后重试、provider 映射与未登录原因）。
   以上只证明请求装配、状态机与渲染，**真网登录（需用户手机号/密码/短信验证码）与
   真实 SSA 事件/真浏览器未验，不冒充通过**。
@@ -529,7 +529,7 @@ W6 起接完整 SSA 挑战：登录返回 challenge 时先 `get_verify_info` 取
 | 10.25.3 | 插件管理页「市场」页签浏览/安装/更新 | 显示官方索引条目与热度；只有含本应用 `plugin.json`（schema 1）的条目可安装；EchoMusicNext `.echomod`/QML 插件标「不兼容」并说明；安装/更新走暂存校验事务并保留启停/授权；无网络显示可重试错误 | 待真网（fake HTTP 目录/详情/统计/tar 安装/更新事务与 UI 状态单测；真实 GitHub raw/codeload 与统计服务待验） |
 | 10.25.4 | 市场安装中途断网/包损坏/版本升级 | 不留下半装目录；更新失败保留旧插件；校验不通过的包拒绝 | 待真网（暂存校验/原子替换/回滚单测；真实网络中断待验） |
 
-- 自动化已覆盖（非真机）：`services/playback_test.go`（PlayEffect 的 `magic_acappella`/进度/暂停/历史）、`ui/accompaniment_test.go`（入口可见性与播放栏渲染）、`cast/ssdp_notify_test.go`（alive/update/byebye/畸形包/响应兼容）、`audiooutput/*_test.go`（pactl/wpctl 解析/切换命令/无后端）、`player/crossfade_test.go`（混音边界/预解码/交叠接管/队列预测）、`plugin/market_test.go`（假 HTTP 目录/详情/统计/tar 安装/不兼容/无网络）与 `plugin/manager_test.go`（UpdateDir 保留状态）。以上只证明协议装配、混音数值与文件事务，不等于真机听感、真网设备/市场服务或声卡切换成功。
+- 自动化已覆盖（非真机）：`services/playback_test.go`（PlayEffect 的 `magic_acappella`/进度/暂停/历史，以及队列/ctx 变化时迟到结果不再 Open；Play 直接播放队列内非当前曲的歌词命中回归）、`ui/accompaniment_test.go`（入口可见性、播放栏渲染、切歌/自动续播取消在途切换）、`ui/search_tabs_test.go`（歌词命中直接播放同步队列）、`player/player_test.go`（阻塞 Open 被新请求取代后不 adopt）、`cast/ssdp_notify_test.go`（alive/update/byebye/畸形包/响应兼容）、`audiooutput/*_test.go`（pactl/wpctl 解析/切换命令、`--` 参数与精确串流匹配、无后端）、`player/crossfade_test.go`（混音边界/预解码/交叠接管/Play 前收束/队列预测）、`plugin/market_test.go`（假 HTTP 目录/详情/统计/tar 安装/不兼容/无网络）与 `plugin/manager_test.go`（UpdateDir 保留状态）、`plugin/install_test.go`（启动恢复/清理 `.update-*` 备份）。以上只证明协议装配、混音数值与文件事务，不等于真机听感、真网设备/市场服务或声卡切换成功。
 
 ### 10.26 W6 AirPlay Phase 1（fix/w6-airplay）
 

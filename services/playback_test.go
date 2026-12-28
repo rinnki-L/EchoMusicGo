@@ -6,9 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"probe/apierr"
+	"probe/apiutil"
 	"probe/domain"
 	"probe/player"
 	"probe/store"
@@ -180,6 +183,29 @@ type effectPlayer struct {
 func (p *effectPlayer) Playing() bool           { return p.playing }
 func (p *effectPlayer) Position() time.Duration { return p.pos }
 
+// blockingPlaybackClient 在第 blockAt 次端点请求上阻塞，模拟取址延迟；用于
+// 锁定 PlayEffect 返回后是否还会 Open 的竞态。
+type blockingPlaybackClient struct {
+	base    *fakeClient
+	blockAt int
+	mu      sync.Mutex
+	calls   int
+	started chan struct{}
+	release chan struct{}
+}
+
+func (c *blockingPlaybackClient) RequestEndpoint(ctx context.Context, id apiutil.Identity, ep apiutil.Endpoint) ([]byte, error) {
+	c.mu.Lock()
+	c.calls++
+	n := c.calls
+	c.mu.Unlock()
+	if n == c.blockAt {
+		close(c.started)
+		<-c.release
+	}
+	return c.base.RequestEndpoint(ctx, id, ep)
+}
+
 func TestPlaybackPlayEffectKeepsPositionAndUsesAccompaniment(t *testing.T) {
 	st := loggedInStore(t)
 	lib := openLibrary(t)
@@ -230,6 +256,92 @@ func TestPlaybackPlayEffectPausedStaysPaused(t *testing.T) {
 	}
 	if q := c.endpoints[2].Params["quality"]; q != "128" {
 		t.Fatalf("原唱（EffectNone）应保留普通音质，实际 %q", q)
+	}
+}
+
+func TestPlaybackPlayEffectDropsWhenQueueMoved(t *testing.T) {
+	st := loggedInStore(t)
+	lib := openLibrary(t)
+	client := &blockingPlaybackClient{
+		base: &fakeClient{responses: playbackChain()}, blockAt: 3,
+		started: make(chan struct{}), release: make(chan struct{}),
+	}
+	p := &effectPlayer{pos: 42 * time.Second, playing: true}
+	s := NewPlayback(st, lib, client, p)
+	other := testSong()
+	other.ID = "222"
+	s.Queue().Replace([]domain.SearchSong{testSong(), other})
+	s.Queue().SetIndex(0)
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- s.PlayEffect(context.Background(), testSong(), domain.EffectAccompaniment)
+	}()
+	<-client.started
+	s.Queue().SetIndex(1) // 自动续播/切歌：队列已换到下一首
+	close(client.release)
+	err := <-errCh
+	var apiErr *apierr.ApiError
+	if !errors.As(err, &apiErr) || apiErr.Kind != apierr.KindCancelled {
+		t.Fatalf("队列已换人时应取消，实际 %v", err)
+	}
+	if len(p.opened) != 0 || p.playCalls != 0 {
+		t.Fatalf("迟到结果不应产生播放副作用: opened=%d play=%d", len(p.opened), p.playCalls)
+	}
+}
+
+func TestPlaybackPlayEffectDropsAfterContextCancel(t *testing.T) {
+	st := loggedInStore(t)
+	lib := openLibrary(t)
+	client := &blockingPlaybackClient{
+		base: &fakeClient{responses: playbackChain()}, blockAt: 3,
+		started: make(chan struct{}), release: make(chan struct{}),
+	}
+	p := &effectPlayer{pos: 10 * time.Second, playing: true}
+	s := NewPlayback(st, lib, client, p)
+	ctx, cancel := context.WithCancel(context.Background())
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- s.PlayEffect(ctx, testSong(), domain.EffectAccompaniment)
+	}()
+	<-client.started
+	cancel()
+	close(client.release)
+	err := <-errCh
+	var apiErr *apierr.ApiError
+	if !errors.As(err, &apiErr) || apiErr.Kind != apierr.KindCancelled {
+		t.Fatalf("ctx 已取消时应返回 cancelled，实际 %v", err)
+	}
+	if len(p.opened) != 0 {
+		t.Fatalf("取消后不应 Open: %d", len(p.opened))
+	}
+}
+
+func TestPlaybackInvalidatePendingPlayDropsEffect(t *testing.T) {
+	st := loggedInStore(t)
+	lib := openLibrary(t)
+	client := &blockingPlaybackClient{
+		base: &fakeClient{responses: playbackChain()}, blockAt: 3,
+		started: make(chan struct{}), release: make(chan struct{}),
+	}
+	p := &effectPlayer{pos: 10 * time.Second, playing: true}
+	s := NewPlayback(st, lib, client, p)
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- s.PlayEffect(context.Background(), testSong(), domain.EffectAccompaniment)
+	}()
+	<-client.started
+	s.InvalidatePendingPlay() // 自动续播切点
+	close(client.release)
+	err := <-errCh
+	var apiErr *apierr.ApiError
+	if !errors.As(err, &apiErr) || apiErr.Kind != apierr.KindCancelled {
+		t.Fatalf("自动续播切点应作废旧效果请求，实际 %v", err)
+	}
+	if len(p.opened) != 0 {
+		t.Fatalf("作废后不应 Open: %d", len(p.opened))
 	}
 }
 
@@ -308,6 +420,27 @@ func TestPlaybackInvalidSongDoesNotRequest(t *testing.T) {
 	}
 	if len(c.endpoints) != 0 {
 		t.Fatalf("入参校验失败不应发请求，实际 %d", len(c.endpoints))
+	}
+}
+
+func TestPlaybackPlayDirectSongNotQueueCurrent(t *testing.T) {
+	st := loggedInStore(t)
+	lib := openLibrary(t)
+	c := &fakeClient{responses: playbackChain()}
+	p := &fakePlayer{}
+	s := NewPlayback(st, lib, c, p)
+	first := testSong()
+	direct := testSong()
+	direct.ID = "222"
+	s.Queue().Replace([]domain.SearchSong{first, direct})
+	s.Queue().SetIndex(0)
+
+	// 歌词命中直接播放：目标歌在队列里但不是当前曲，不能按队列成员资格取消。
+	if err := s.Play(context.Background(), direct); err != nil {
+		t.Fatalf("歌词命中直接播放不应被取消: %v", err)
+	}
+	if len(p.opened) != 1 || p.playCalls != 1 {
+		t.Fatalf("应正常打开并播放: opened=%d play=%d", len(p.opened), p.playCalls)
 	}
 }
 

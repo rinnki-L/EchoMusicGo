@@ -30,8 +30,13 @@ func (s *Shell) accompanimentAvailable() bool {
 	return true
 }
 
-// resetAccompaniment 在切歌时回到原唱。
+// resetAccompaniment 在切歌时回到原唱，并取消在途的音效切换请求。
 func (s *Shell) resetAccompaniment() {
+	s.accompanimentReq++
+	if s.accompanimentCancel != nil {
+		s.accompanimentCancel()
+		s.accompanimentCancel = nil
+	}
 	s.accompaniment = false
 	s.accompanimentBusy = false
 }
@@ -45,12 +50,25 @@ func (s *Shell) toggleAccompaniment() {
 	want := !s.accompaniment
 	song := s.nowPlaying
 	gen := s.playGen
+	s.accompanimentReq++
+	req := s.accompanimentReq
+	ctx, cancel := context.WithCancel(context.Background())
+	s.accompanimentCancel = cancel
 	s.accompanimentBusy = true
 	s.playErr = ""
 	s.refresh()
 	go func() {
-		err := s.deps.PlayEffect(context.Background(), song, want)
+		err := s.deps.PlayEffect(ctx, song, want)
 		s.update(func() {
+			cancel()
+			if s.accompanimentReq == req {
+				s.accompanimentCancel = nil
+			}
+			if s.accompanimentReq != req {
+				// 已被切歌或新的切换请求取代：旧结果只丢弃。
+				s.refresh()
+				return
+			}
 			s.accompanimentBusy = false
 			if gen != s.playGen {
 				// 取址期间已经切歌：结果属于旧曲，丢弃。

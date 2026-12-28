@@ -27,6 +27,8 @@ func (s *Shell) syncQueueCurrent() {
 	if !ok || song.ID == "" || song.ID == s.nowPlaying.ID {
 		return
 	}
+	// 自动续播/外部切歌也是一个新的播放代际：作废在途的播放结果与伴奏切换。
+	s.playGen++
 	s.nowPlaying = song
 	s.hasPlaying = true
 	s.playErr = ""

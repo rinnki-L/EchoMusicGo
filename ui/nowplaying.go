@@ -76,6 +76,7 @@ func (s *Shell) closeNowPlaying() {
 		return
 	}
 	s.barragePanel = false
+	s.barrageClearFlights()
 	// 收起播放页即释放动态封面/KTV 背景视频，避免后台继续解码循环。
 	s.closeNpVideos()
 	if motionEnabled {

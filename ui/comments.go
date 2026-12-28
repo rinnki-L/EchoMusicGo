@@ -52,11 +52,31 @@ func (s *Shell) commentResourceOrDefault() string {
 	return "music"
 }
 
+// setCommentTarget 切换当前评论目标；目标变化时清空已上传配图，避免把
+// 上一首歌/MV 的图片带进新目标。
+func (s *Shell) setCommentTarget(resource string, id uint64) {
+	resource = strings.TrimSpace(resource)
+	if resource == "" {
+		resource = "music"
+	}
+	if s.commentResource == resource && s.commentTargetID == id {
+		return
+	}
+	s.commentResource = resource
+	s.commentTargetID = id
+	// 新目标作废旧目标的评论写结果；旧回调不能清空新目标的输入/忙碌态。
+	s.commentGen++
+	s.commentWriteGen++
+	s.commentBusy = false
+	s.commentReplyActive = false
+	s.commentDeleteID = ""
+	s.resetCommentAttach()
+}
+
 // loadComments 读一页歌曲（music 资源）的评论。targetID 是当前曲目 MixSongID，
 // hash 是歌曲 hash（comment_music_main 主路径的 extdata）。
 func (s *Shell) loadComments(songID uint64, hash string) {
-	s.commentResource = "music"
-	s.commentTargetID = songID
+	s.setCommentTarget("music", songID)
 	s.commentHash = strings.TrimSpace(hash)
 	s.loadCommentPage()
 }
@@ -64,8 +84,7 @@ func (s *Shell) loadComments(songID uint64, hash string) {
 // loadVideoComments 读 MV 关联歌曲的评论：评论资源仍是 music，id 用视频详情的
 // 关联歌曲 album_audio_id（video_detail 的 SongID），因为酷狗无视频评论资源。
 func (s *Shell) loadVideoComments(id uint64) {
-	s.commentResource = "music"
-	s.commentTargetID = id
+	s.setCommentTarget("music", id)
 	s.commentHash = ""
 	s.loadCommentPage()
 }
@@ -179,12 +198,13 @@ func (s *Shell) submitComment() {
 	send := s.deps.SendComment
 	songID := s.commentTargetOrDefault()
 	name := songTitle(s.nowPlaying)
+	writeGen := s.commentWriteGen
 	s.commentBusy = true
 	s.notice = ""
 	s.refresh()
 	go func() {
 		err := send(context.Background(), s.commentResourceOrDefault(), "", songID, name, content, images)
-		s.update(func() { s.applyCommentWrite("评论已提交，等待审核", err) })
+		s.update(func() { s.applyCommentWrite(writeGen, "评论已提交，等待审核", err) })
 	}()
 }
 
@@ -228,12 +248,13 @@ func (s *Shell) submitReply() {
 	resID := s.commentsResourceID
 	name := songTitle(s.nowPlaying)
 	reply := s.deps.ReplyComment
+	writeGen := s.commentWriteGen
 	s.commentBusy = true
 	s.notice = ""
 	s.refresh()
 	go func() {
 		err := reply(context.Background(), s.commentResourceOrDefault(), resID, target.ThreadID, target.ID, target.UserName, target.Content, name, content)
-		s.update(func() { s.applyCommentWrite("回复已提交，等待审核", err) })
+		s.update(func() { s.applyCommentWrite(writeGen, "回复已提交，等待审核", err) })
 	}()
 }
 
@@ -275,17 +296,21 @@ func (s *Shell) confirmDelete() {
 	}
 	resID := s.commentsResourceID
 	del := s.deps.DeleteComment
+	writeGen := s.commentWriteGen
 	s.commentBusy = true
 	s.commentDeleteID = ""
 	s.notice = ""
 	s.refresh()
 	go func() {
 		err := del(context.Background(), s.commentResourceOrDefault(), resID, commentID, threadID)
-		s.update(func() { s.applyCommentWrite("已删除评论", err) })
+		s.update(func() { s.applyCommentWrite(writeGen, "已删除评论", err) })
 	}()
 }
 
-func (s *Shell) applyCommentWrite(okMessage string, err error) {
+func (s *Shell) applyCommentWrite(writeGen uint64, okMessage string, err error) {
+	if writeGen != s.commentWriteGen {
+		return // 评论目标已切换：旧目标的结果不落到新目标
+	}
 	s.commentBusy = false
 	s.commentReplyActive = false
 	s.commentReplyInput = ""

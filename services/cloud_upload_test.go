@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -90,6 +91,58 @@ func assertUploadSignature(t *testing.T, call cloudUploadCall) {
 	}
 	if want := apiutil.SignatureAndroid(copyParams, nil); signature != want {
 		t.Fatalf("signature mismatch on %s", call.rawURL)
+	}
+}
+
+type blockingHashReader struct {
+	started chan struct{}
+	release chan struct{}
+	first   bool
+}
+
+func (r *blockingHashReader) Read(p []byte) (int, error) {
+	if !r.first {
+		r.first = true
+		return len(p), nil
+	}
+	close(r.started)
+	<-r.release
+	return 0, io.EOF
+}
+
+func TestCloudUploadHashCancelledMidway(t *testing.T) {
+	reader := &blockingHashReader{started: make(chan struct{}), release: make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	errCh := make(chan *apierr.ApiError, 1)
+	go func() {
+		_, err := md5Reader(ctx, reader, 2<<20)
+		errCh <- err
+	}()
+	<-reader.started
+	cancel()
+	close(reader.release)
+	if err := <-errCh; err == nil || err.Kind != apierr.KindCancelled {
+		t.Fatalf("大文件哈希中途取消应返回 cancelled: %v", err)
+	}
+}
+
+func TestCloudUploadCancelledDuringHash(t *testing.T) {
+	st := loginStore(t)
+	path := filepath.Join(t.TempDir(), "cancel.mp3")
+	if err := os.WriteFile(path, []byte("0123456789abcdef"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &fakeCloudUploadClient{}
+	svc := NewCloudUpload(st, c)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := svc.Upload(ctx, CloudUploadRequest{Path: path}, nil)
+	apiErr, ok := err.(*apierr.ApiError)
+	if !ok || apiErr.Kind != apierr.KindCancelled {
+		t.Fatalf("哈希阶段取消应返回 cancelled: %v", err)
+	}
+	if len(c.uploadCalls) != 0 || len(c.modeCalls) != 0 {
+		t.Fatal("取消后不应发上传/匹配请求")
 	}
 }
 

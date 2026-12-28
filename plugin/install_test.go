@@ -86,6 +86,49 @@ func TestOpenManagerCleansStaleStaging(t *testing.T) {
 	}
 }
 
+func TestOpenManagerRecoversInterruptedUpdate(t *testing.T) {
+	root := t.TempDir()
+	m := validManifest()
+	src := filepath.Join(root, m.ID)
+	writePlugin(t, src, m, "asset.txt")
+	backup := filepath.Join(root, updateBackupPrefix+m.ID+"-dead")
+	if err := os.Rename(src, backup); err != nil {
+		t.Fatalf("模拟更新中断: %v", err)
+	}
+	mgr, err := OpenManager(root)
+	if err != nil {
+		t.Fatalf("OpenManager: %v", err)
+	}
+	if len(mgr.List()) != 1 {
+		t.Fatalf("应恢复插件条目: %+v", mgr.List())
+	}
+	if _, err := os.Stat(filepath.Join(root, m.ID, "asset.txt")); err != nil {
+		t.Fatalf("旧插件目录应恢复到原位置: %v", err)
+	}
+	if _, err := os.Stat(backup); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("恢复后备份目录应删除: %v", err)
+	}
+}
+
+func TestOpenManagerDropsStaleUpdateBackup(t *testing.T) {
+	root := t.TempDir()
+	m := validManifest()
+	writePlugin(t, filepath.Join(root, m.ID), m, "asset.txt")
+	stale := filepath.Join(root, updateBackupPrefix+m.ID+"-dead")
+	if err := os.MkdirAll(stale, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenManager(root); err != nil {
+		t.Fatalf("OpenManager: %v", err)
+	}
+	if _, err := os.Stat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("新目录已存在时应删除旧备份: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, m.ID, "asset.txt")); err != nil {
+		t.Fatalf("现有插件不应受影响: %v", err)
+	}
+}
+
 func TestHashPluginTreeDetectsMutation(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "src")
 	writePlugin(t, src, validManifest(), "asset.txt")

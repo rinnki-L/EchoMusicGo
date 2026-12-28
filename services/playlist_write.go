@@ -454,6 +454,13 @@ func (s *PlaylistWriteService) UploadCoverFromFile(ctx context.Context, path str
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
+	info, statErr := os.Stat(path)
+	if statErr != nil || !info.Mode().IsRegular() {
+		return nil, apierr.New(apierr.KindInput, "读取封面图片失败")
+	}
+	if info.Size() <= 0 || info.Size() > playlist_pic_upload.MAXPngBytes {
+		return nil, apierr.New(apierr.KindInput, "封面 PNG 不能超过 8 MB")
+	}
 	png, err := os.ReadFile(path)
 	if err != nil {
 		return nil, apierr.New(apierr.KindInput, "读取封面图片失败")

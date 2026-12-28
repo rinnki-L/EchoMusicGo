@@ -237,6 +237,9 @@ type ShellDeps struct {
 	BarrageVideo     func(ctx context.Context, hash string) (*BarrageData, error)
 	SendBarrageSong  func(ctx context.Context, hash, name, content string) error
 	SendBarrageVideo func(ctx context.Context, hash, name, content string) error
+	// BarrageSelfUserID 返回当前登录用户 ID 字符串；nil/未登录返回空。本人
+	// 待飞弹幕也按 user_id+text 去重，与弹幕池使用同一口径。
+	BarrageSelfUserID func() string
 	// LoadBarrage / SaveBarrage 读写弹幕开关与外观参数；nil 时只在本次运行生效。
 	LoadBarrage func() (BarragePrefs, error)
 	SaveBarrage func(BarragePrefs) error

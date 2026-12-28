@@ -106,6 +106,19 @@ func TestLoadThemeBackgroundFile(t *testing.T) {
 	if _, err := loadThemeBackgroundFile(bad); err == nil {
 		t.Fatal("坏图片应报错")
 	}
+
+	huge := filepath.Join(t.TempDir(), "huge.png")
+	file, err := os.Create(huge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(64<<20 + 1); err != nil {
+		t.Fatal(err)
+	}
+	_ = file.Close()
+	if _, err := loadThemeBackgroundFile(huge); err == nil {
+		t.Fatal("超大背景应在读取前拒绝")
+	}
 }
 
 func TestThemeSurfaceOnlyTranslucentWithBackground(t *testing.T) {

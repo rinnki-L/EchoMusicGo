@@ -55,7 +55,10 @@ type shellCloudUpload struct {
 	success int
 	failed  int
 	instant int
-	errText string
+	// instantCurrent 表示当前文件是秒传（服务端已有同 hash），只影响本文件
+	// 进度条；批次累计用 instant，避免历史文件把当前普通文件显示成 100%。
+	instantCurrent bool
+	errText        string
 
 	cancel context.CancelFunc
 }
@@ -157,6 +160,7 @@ func (s *Shell) beginCloudUpload(paths []string) {
 				s.cloudUpload.stage = ""
 				s.cloudUpload.part, s.cloudUpload.parts = 0, 0
 				s.cloudUpload.sent, s.cloudUpload.total = 0, 0
+				s.cloudUpload.instantCurrent = false
 				s.refresh()
 			})
 			res, err := upload(ctx, path, CloudUploadFileInfo{Artist: artist}, func(p CloudUploadProgress) {
@@ -167,7 +171,7 @@ func (s *Shell) beginCloudUpload(paths []string) {
 					s.cloudUpload.stage = p.Stage
 					s.cloudUpload.part, s.cloudUpload.parts = p.Part, p.Parts
 					s.cloudUpload.sent, s.cloudUpload.total = p.Sent, p.Total
-					s.cloudUpload.instant += boolInt(p.Instant)
+					s.cloudUpload.instantCurrent = p.Instant
 					s.refresh()
 				})
 			})
@@ -182,6 +186,7 @@ func (s *Shell) beginCloudUpload(paths []string) {
 					s.cloudUpload.success++
 					if res != nil && res.Instant {
 						s.cloudUpload.instant++
+						s.cloudUpload.instantCurrent = true
 					}
 				}
 				s.refresh()
@@ -215,13 +220,6 @@ func (s *Shell) cancelCloudUpload() {
 	if s.cloudUpload.cancel != nil {
 		s.cloudUpload.cancel()
 	}
-}
-
-func boolInt(v bool) int {
-	if v {
-		return 1
-	}
-	return 0
 }
 
 // cloudUploadArtistFromName 从「歌手 - 歌名」文件名提取歌手；不解析音频标签。
@@ -337,7 +335,7 @@ func (s *Shell) cloudUploadDialogBody(c *ui.Context, t *ui.Theme) {
 		if state.stage != "" {
 			percent = cloudUploadPercent(CloudUploadProgress{
 				Stage: state.stage, Part: state.part, Parts: state.parts,
-				Sent: state.sent, Total: state.total, Instant: state.instant > 0,
+				Sent: state.sent, Total: state.total, Instant: state.instantCurrent,
 			})
 		}
 		bar.Draw(func(p *ui.Painter, r ui.Rect) {

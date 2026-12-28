@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -212,6 +213,51 @@ func TestPasswordLoginErrorState(t *testing.T) {
 	pumpUpdates(t, updates, func() bool { return !s.loginBusy })
 	if !strings.Contains(s.loginError, "登录失败") || s.loggedIn {
 		t.Fatalf("错误态不符: err=%q loggedIn=%v", s.loginError, s.loggedIn)
+	}
+}
+
+func TestSMSLoginLateSuccessAfterBackDropped(t *testing.T) {
+	updates := make(chan func()) // 无缓冲：精确控制迟到回调的落地时机
+	started := make(chan struct{})
+	release := make(chan struct{})
+	calls := 0
+	s := newTestShell(ShellDeps{
+		LoginMethods: LoginMethodDeps{
+			SMSLogin: func(_ context.Context, _, _ string, userID *uint64) (*LoginSMSResult, error) {
+				calls++
+				if calls == 1 {
+					return &LoginSMSResult{Candidates: []LoginSMSCandidate{{UserID: 11, Nickname: "小明"}}}, nil
+				}
+				close(started)
+				<-release
+				return &LoginSMSResult{UserID: 11, Token: "tok", Nickname: "小明"}, nil
+			},
+		},
+		Update: func(fn func()) { updates <- fn },
+	})
+	s.loginOpen = true
+	s.loginMethod = methodSMS
+	s.loginMethodIndex = methodSMS
+	s.smsMobile = "13800138000"
+	s.smsCode = "123456"
+	s.submitSMSLogin(nil)
+	pumpUpdates(t, updates, func() bool { return len(s.smsCandidates) == 1 })
+
+	s.selectSMSAccount(0)
+	<-started
+	s.resetSMSCandidates() // 用户点「返回」重填
+	close(release)
+	select {
+	case fn := <-updates:
+		fn()
+	case <-time.After(3 * time.Second):
+		t.Fatal("迟到回调未落地")
+	}
+	if s.loggedIn || s.login == loginAuthorized {
+		t.Fatalf("返回后迟到的成功结果不应登录: loggedIn=%v state=%v", s.loggedIn, s.login)
+	}
+	if s.smsBusy {
+		t.Fatal("返回后应复位 busy")
 	}
 }
 

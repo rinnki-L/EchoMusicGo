@@ -136,6 +136,31 @@ func TestStartCrossfadeWithoutPendingStillOverlaps(t *testing.T) {
 	}
 }
 
+// Play 在已有双轨淡变时必须先收束淡变：用户按播放/继续时不能把仍在
+// 淡出的旧轨留在后台继续发声。
+func TestPlayFinishesCrossfade(t *testing.T) {
+	oldSrv, _ := newRangeServer(t, wavBytes(8000))
+	newSrv, _ := newRangeServer(t, wavBytes(4000))
+	p := New()
+	p.startPlayback = func() {}
+	defer p.Close()
+	if err := p.Open(context.Background(), Source{URL: oldSrv.URL + "/old"}); err != nil {
+		t.Fatal(err)
+	}
+	p.SetCrossfade(CrossfadeSettings{Enabled: true, Duration: 500 * time.Millisecond, Curve: FadeLinear})
+	p.Play()
+	if err := p.StartCrossfade(context.Background(), Source{URL: newSrv.URL + "/new"}); err != nil {
+		t.Fatalf("StartCrossfade: %v", err)
+	}
+	if !p.Crossfading() {
+		t.Fatal("刚开始交叠时应处于 crossfade 中")
+	}
+	p.Play()
+	if p.Crossfading() {
+		t.Fatal("Play 前应收束在途双轨淡变")
+	}
+}
+
 func TestStartCrossfadeRejectsWithoutPlayback(t *testing.T) {
 	p := New()
 	p.SetCrossfade(CrossfadeSettings{Enabled: true, Duration: 100 * time.Millisecond})

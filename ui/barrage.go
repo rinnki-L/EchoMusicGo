@@ -28,6 +28,9 @@ const (
 	barrageModeMV
 	barrageLanes    = 4
 	barrageMaxRunes = 100
+	// barrageDedupWindow 是同一 user_id+文本的近期上屏抑制窗口（对齐上游
+	// BarrageController 的去重口径）：池翻页回绕后同一条内容不会紧接着重复出现。
+	barrageDedupWindow = 20 * time.Second
 )
 
 // BarragePrefs 是弹幕偏好的 UI 视图（与 store.Preferences 的 Barrage* 字段一一对应）。
@@ -82,8 +85,11 @@ type shellBarrage struct {
 	barrageNext   time.Time
 
 	barrageFlights    []barrageFlight
-	barragePendingOwn []string
+	barragePendingOwn []BarrageItem
 	barrageLane       int
+
+	// barrageRecent 记录近期已上屏的 user_id+文本键（含本人发送），用于池翻页去重。
+	barrageRecent map[string]time.Time
 }
 
 // barrageFlight 是一条正在飞过的弹幕。
@@ -283,7 +289,28 @@ func (s *Shell) barrageReset() {
 	s.barragePendingOwn = nil
 	s.barrageNext = time.Time{}
 	s.barrageLane = 0
+	s.barrageRecent = nil
 	s.barrageGen++
+}
+
+// barrageClearFlights 只清空飞行中的弹幕与待飞队列，保留已加载的池子，
+// 用于离开播放页/MV 页：回来时同一资源不必重新请求。
+func (s *Shell) barrageClearFlights() {
+	s.barrageFlights = nil
+	s.barragePendingOwn = nil
+	s.barrageNext = time.Time{}
+}
+
+// barrageRetry 用户显式重新拉取当前资源弹幕；失败态不会在每帧自动重试。
+func (s *Shell) barrageRetry(mode int) {
+	hash := s.barrageHashFor(mode)
+	if hash == "" || !s.barrageEnabledFor(mode) {
+		return
+	}
+	s.barrageState = stateIdle
+	s.barrageErr = ""
+	s.barrageEnsureLoaded(mode, hash)
+	s.refresh()
 }
 
 // barrageEnsureLoaded 按资源 hash 加载弹幕池（同一资源只请求一次）。
@@ -299,7 +326,10 @@ func (s *Shell) barrageEnsureLoaded(mode int, hash string) {
 		s.barrageReset()
 		s.barrageScope = scope
 	}
-	if s.barrageState == stateLoading || s.barrageState == stateLoaded || s.barrageState == stateEmpty {
+	switch s.barrageState {
+	case stateLoading, stateLoaded, stateEmpty, stateError, stateUnavailable:
+		// 失败/未接入也只在切资源（scope 变化）或用户显式重试时再请求，
+		// 否则每次重绘都会重新发请求并刷日志。
 		return
 	}
 	var load func(context.Context, string) (*BarrageData, error)
@@ -428,31 +458,84 @@ func (s *Shell) barragePaint(c *ui.Context, p *ui.Painter, r ui.Rect, mode int, 
 	}
 }
 
+// barrageNextText 从本人待飞队列或弹幕池取一条可上屏文本。相同文本在
+// barrageDedupWindow 内只上屏一次（池翻页回绕、本人发送后又出现在池里都会
+// 被抑制）；本人待飞队列本身不受去重影响，重复发送仍按次上屏。
+func (s *Shell) barrageNextText(now time.Time) (text string, own bool, ok bool) {
+	if len(s.barragePendingOwn) > 0 {
+		item := s.barragePendingOwn[0]
+		s.barragePendingOwn = s.barragePendingOwn[1:]
+		text = strings.TrimSpace(item.Content)
+		s.noteBarrageRecent(item.UserID, text, now)
+		return text, true, true
+	}
+	if len(s.barragePool) == 0 {
+		return "", false, false
+	}
+	s.barragePruneRecent(now)
+	// 跳过空文本与近期同一 user_id+text 已上屏的条目；最多绕一圈，避免
+	// 全池都被抑制时死循环。
+	for range s.barragePool {
+		item := s.barragePool[s.barrageCursor%len(s.barragePool)]
+		s.barrageCursor++
+		text = strings.TrimSpace(item.Content)
+		if text == "" || s.barrageRecentlySeen(item.UserID, text, now) {
+			continue
+		}
+		s.noteBarrageRecent(item.UserID, text, now)
+		return text, item.Mine, true
+	}
+	return "", false, false
+}
+
+// barrageDedupKey 返回上游口径的去重键：user_id + 文本。
+func barrageDedupKey(userID, text string) string {
+	return strings.TrimSpace(userID) + "\x00" + strings.TrimSpace(text)
+}
+
+// noteBarrageRecent 记录一条已上屏的 user_id+文本。
+func (s *Shell) noteBarrageRecent(userID, text string, now time.Time) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return
+	}
+	if s.barrageRecent == nil {
+		s.barrageRecent = map[string]time.Time{}
+	}
+	s.barrageRecent[barrageDedupKey(userID, text)] = now
+}
+
+// barrageRecentlySeen 报告同一 user_id+text 是否在去重窗口内上过屏。
+func (s *Shell) barrageRecentlySeen(userID, text string, now time.Time) bool {
+	key := barrageDedupKey(userID, text)
+	seen, ok := s.barrageRecent[key]
+	if !ok {
+		return false
+	}
+	if now.Sub(seen) > barrageDedupWindow {
+		delete(s.barrageRecent, key)
+		return false
+	}
+	return true
+}
+
+// barragePruneRecent 顺手清掉过期条目，避免池子长时间播放后 map 无限增长。
+func (s *Shell) barragePruneRecent(now time.Time) {
+	for text, seen := range s.barrageRecent {
+		if now.Sub(seen) > barrageDedupWindow {
+			delete(s.barrageRecent, text)
+		}
+	}
+}
+
 // barrageSpawnNext 尝试从本人待飞队列或弹幕池取一条放进空轨道。
 func (s *Shell) barrageSpawnNext(c *ui.Context, r ui.Rect, cfg BarragePrefs, now time.Time) bool {
 	lane := s.barrageFreeLane(now, r.W)
 	if lane < 0 {
 		return false
 	}
-	text := ""
-	own := false
-	if len(s.barragePendingOwn) > 0 {
-		text = s.barragePendingOwn[0]
-		s.barragePendingOwn = s.barragePendingOwn[1:]
-		own = true
-	} else if len(s.barragePool) > 0 {
-		// 跳过空文本；最多绕一圈，避免全空池死循环。
-		for range s.barragePool {
-			item := s.barragePool[s.barrageCursor%len(s.barragePool)]
-			s.barrageCursor++
-			text = strings.TrimSpace(item.Content)
-			own = item.Mine
-			if text != "" {
-				break
-			}
-		}
-	}
-	if strings.TrimSpace(text) == "" {
+	text, own, ok := s.barrageNextText(now)
+	if !ok {
 		return false
 	}
 	w, _ := c.MeasureText(0, ui.Span{Text: text, Size: float32(cfg.FontSize)})
@@ -542,7 +625,11 @@ func (s *Shell) barrageSend(mode int) {
 			s.barrageStatus = "已提交，展示结果以平台审核为准"
 			s.barrageStatusErr = false
 			if s.barrageEnabledFor(mode) {
-				s.barragePendingOwn = append(s.barragePendingOwn, text)
+				selfID := ""
+				if s.deps.BarrageSelfUserID != nil {
+					selfID = strings.TrimSpace(s.deps.BarrageSelfUserID())
+				}
+				s.barragePendingOwn = append(s.barragePendingOwn, BarrageItem{Content: text, UserID: selfID, Mine: true})
 			}
 			// 对齐 BarragePanel.qml：提交后关闭面板，用 toast 告知受理。
 			s.barragePanel = false
@@ -658,6 +745,14 @@ func (s *Shell) barragePanelBody(c *ui.Context, mode int) {
 			s.barrageSend(mode)
 		}
 	})
+	if s.barrageState == stateError {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "弹幕加载失败："+s.barrageErr).TextColor(t.Danger).FontSize(CaptionSize).Wrap().Grow(1)
+			if pillButton(c, nil, "重新加载", t.SurfaceHover, labelColor).Clicked() {
+				s.barrageRetry(mode)
+			}
+		})
+	}
 	if s.barrageStatus != "" {
 		col := ui.Hex("#8ad48a")
 		if s.barrageStatusErr {
