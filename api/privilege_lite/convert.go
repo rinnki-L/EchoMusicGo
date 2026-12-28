@@ -33,9 +33,15 @@ func Convert(raw []byte) ([]domain.ResourcePrivileges, error) {
 			return nil, apierr.Decode()
 		}
 		var outer resource
-		_ = jsonutil.FromValue(obj, &outer)
+		if err := jsonutil.FromValue(obj, &outer); err != nil {
+			// resource 字段里包含 relate_goods: Vec<Variant>；上游 list 解码
+			// 遇到坏元素会让整条 Resource 失败，不能静默留下零值。
+			return nil, apierr.Decode()
+		}
 		var flat variant
-		_ = jsonutil.FromValue(obj, &flat)
+		if err := jsonutil.FromValue(obj, &flat); err != nil {
+			return nil, apierr.Decode()
+		}
 		out = append(out, convertResource(outer, flat))
 	}
 	return out, nil
@@ -122,8 +128,10 @@ type decodedTrans struct {
 }
 
 // decodeTrans 用 object 语义解码 trans_param：非对象按默认零值；未建模键保留。
+// PresentationExtension 对齐上游 BTreeMap：没有未建模键时是空 map（序列化 {}），
+// 不是 nil（序列化 null）。
 func decodeTrans(raw json.RawMessage) decodedTrans {
-	var d decodedTrans
+	d := decodedTrans{extension: make(map[string]json.RawMessage)}
 	if len(raw) == 0 {
 		return d
 	}
@@ -136,19 +144,14 @@ func decodeTrans(raw json.RawMessage) decodedTrans {
 		return d
 	}
 	_ = jsonutil.FromValue(obj, &d.trans)
-	ext := make(map[string]json.RawMessage)
 	for key, val := range obj {
 		if knownTransKey(key) {
 			continue
 		}
 		if b, err := json.Marshal(val); err == nil {
-			ext[key] = b
+			d.extension[key] = b
 		}
 	}
-	if len(ext) == 0 {
-		ext = nil
-	}
-	d.extension = ext
 	return d
 }
 
