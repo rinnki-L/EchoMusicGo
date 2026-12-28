@@ -96,9 +96,12 @@ type Player struct {
 
 	// 自动续播：next 由 SetNext 注入；advancing 防 OnEnd 重入；
 	// gen 每次成功切歌递增，用于丢弃过期的结束回调与在途续播。
-	next          NextFunc
-	advancing     bool
-	gen           uint64
+	next      NextFunc
+	advancing bool
+	gen       uint64
+	// openSeq 是 Open/StartCrossfade 的请求代际：异步打开完成后只有最新请求
+	// 可以 adoptInner，避免旧请求在阻塞返回后覆盖新音源。
+	openSeq       uint64
 	innerGen      uint64
 	endInner      *mygoaudio.Player // 已挂过内部 OnEnd 的 inner
 	advanceCancel context.CancelFunc
@@ -181,6 +184,8 @@ type fadeOutTrack struct {
 
 var errCrossfadeUnavailable = errors.New("player: 当前无法双轨交叠淡变")
 
+var errOpenSuperseded = errors.New("player: 打开请求已被更新的请求取代")
+
 // New 返回一个未打开音源的 Player。
 func New() *Player {
 	p := &Player{volume: 1, speed: 1, fadeDur: defaultFadeDuration, fadeCurve: FadeEqualPower}
@@ -214,11 +219,15 @@ func (p *Player) Open(ctx context.Context, src Source) error {
 	ir := p.impulse
 	impOn := p.impulseOn
 	impMix := p.impulseMix
+	p.openSeq++
+	openGen := p.openSeq
 	p.mu.Unlock()
 	if pl := p.takePreload(src); pl != nil {
 		inner, tap, eqd, gd, nd, impd, err := openSourceStream(pl.open(ctx, src.Headers, p.diskCache), eq, norm, ir, impOn, impMix)
 		if err == nil {
-			p.adoptInner(inner, tap, eqd, gd, nd, impd, src)
+			if !p.adoptInner(inner, tap, eqd, gd, nd, impd, src, openGen) {
+				return errOpenSuperseded
+			}
 			return nil
 		}
 		lastErr = err
@@ -241,7 +250,9 @@ func (p *Player) Open(ctx context.Context, src Source) error {
 			lastErr = err
 			continue
 		}
-		p.adoptInner(inner, tap, eqd, gd, nd, impd, src)
+		if !p.adoptInner(inner, tap, eqd, gd, nd, impd, src, openGen) {
+			return errOpenSuperseded
+		}
 		return nil
 	}
 	if lastErr == nil {
@@ -413,17 +424,28 @@ func (t *tapDecoder) feed(stereo []float32) {
 // adoptInner 换上新播放器：先换指针再关旧的（避免持锁做重活），
 // 并视 next 是否已注入决定挂不挂内部 OnEnd。正常手动/自动 Open 走这里，
 // 会顺手丢弃预载的下首（双轨交叠由 adoptInnerKeep 单独处理）。
-func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDecoder, gd *gainDecoder, nd *normDecoder, impd *impulseDecoder, src Source) {
-	old := p.adoptInnerKeep(inner, tap, eqd, gd, nd, impd, src)
+// 返回 false 表示 openGen 已过期，新 inner 会被关闭、不改变当前音源。
+func (p *Player) adoptInner(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDecoder, gd *gainDecoder, nd *normDecoder, impd *impulseDecoder, src Source, openGen uint64) bool {
+	old, ok := p.adoptInnerKeep(inner, tap, eqd, gd, nd, impd, src, openGen)
+	if !ok {
+		inner.Close()
+		return false
+	}
 	p.dropPrepared()
 	if old != nil {
 		old.Close()
 	}
+	return true
 }
 
 // adoptInnerKeep 是 adoptInner 的不关旧轨版本，返回旧 inner 供双轨淡出。
-func (p *Player) adoptInnerKeep(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDecoder, gd *gainDecoder, nd *normDecoder, impd *impulseDecoder, src Source) *mygoaudio.Player {
+// 第二个返回值为 false 表示请求代际已过期，未做任何切换。
+func (p *Player) adoptInnerKeep(inner *mygoaudio.Player, tap *tapDecoder, eqd *eqDecoder, gd *gainDecoder, nd *normDecoder, impd *impulseDecoder, src Source, openGen uint64) (*mygoaudio.Player, bool) {
 	p.mu.Lock()
+	if p.openSeq != openGen {
+		p.mu.Unlock()
+		return nil, false
+	}
 	old := p.inner
 	p.gen++
 	gen := p.gen
@@ -484,7 +506,7 @@ func (p *Player) adoptInnerKeep(inner *mygoaudio.Player, tap *tapDecoder, eqd *e
 	if attach {
 		p.attachEnd(inner, gen)
 	}
-	return old
+	return old, true
 }
 
 // naturalEnd 是曲目自然播完（非循环、非手动切歌）时的内部收尾：清 A-B 循环。
@@ -665,6 +687,8 @@ func (p *Player) StartCrossfade(ctx context.Context, src Source) error {
 		return errCrossfadeUnavailable
 	}
 	p.crossfadeBusy = true
+	p.openSeq++
+	openGen := p.openSeq
 	p.mu.Unlock()
 
 	pt := p.takePrepared(src)
@@ -689,11 +713,22 @@ func (p *Player) StartCrossfade(ctx context.Context, src Source) error {
 	}
 	p.fadeGen++
 	gen := p.fadeGen
-	p.crossfadeOut = &fadeOutTrack{inner: old, gd: oldGd}
+	out := &fadeOutTrack{inner: old, gd: oldGd}
+	p.crossfadeOut = out
 	p.crossfadeBusy = false
 	p.mu.Unlock()
 
-	returned := p.adoptInnerKeep(pt.inner, pt.tap, pt.eqd, pt.gd, pt.nd, pt.impd, pt.src)
+	returned, ok := p.adoptInnerKeep(pt.inner, pt.tap, pt.eqd, pt.gd, pt.nd, pt.impd, pt.src, openGen)
+	if !ok {
+		// 现开期间已有更新的 Open/StartCrossfade：放弃本次交叠，恢复旧轨状态。
+		p.mu.Lock()
+		if p.crossfadeOut == out {
+			p.crossfadeOut = nil
+		}
+		p.mu.Unlock()
+		pt.close()
+		return errOpenSuperseded
+	}
 	if returned != nil && returned != old {
 		// 正常不应发生；保守关掉返回的旧轨避免泄漏。
 		returned.Close()
@@ -1358,7 +1393,8 @@ func (p *Player) Close() {
 	p.gaind = nil
 	p.normd = nil
 	p.impd = nil
-	p.gen++ // 让在途/过期的续播判定失效
+	p.gen++     // 让在途/过期的续播判定失效
+	p.openSeq++ // 让在途 Open 不能在本对象关闭后再 adopt
 	p.fadeGen++
 	p.loopStart, p.loopEnd, p.loopOn = 0, 0, false
 	if p.advanceCancel != nil {

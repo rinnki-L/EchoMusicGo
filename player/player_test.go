@@ -53,6 +53,43 @@ func TestPlayerOpenEmptySource(t *testing.T) {
 	}
 }
 
+func TestPlayerOpenSupersededWhileBlocked(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	oldSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		once.Do(func() { close(started) })
+		<-release
+		http.ServeContent(w, r, "old.wav", time.Time{}, bytes.NewReader(wavBytes(4000)))
+	}))
+	defer oldSrv.Close()
+	newSrv, _ := newRangeServer(t, wavBytes(4000))
+
+	p := New()
+	p.startPlayback = func() {}
+	defer p.Close()
+
+	oldErr := make(chan error, 1)
+	go func() {
+		oldErr <- p.Open(context.Background(), Source{URL: oldSrv.URL + "/old"})
+	}()
+	<-started
+	if err := p.Open(context.Background(), Source{URL: newSrv.URL + "/new"}); err != nil {
+		t.Fatalf("新请求 Open: %v", err)
+	}
+	want := newSrv.URL + "/new"
+	if got := p.Source().URL; got != want {
+		t.Fatalf("新请求后 Source=%q want %q", got, want)
+	}
+	close(release)
+	if err := <-oldErr; !errors.Is(err, errOpenSuperseded) {
+		t.Fatalf("旧 Open 应被取代，实际 %v", err)
+	}
+	if got := p.Source().URL; got != want {
+		t.Fatalf("旧 Open 迟到后不应覆盖新源: %q want %q", got, want)
+	}
+}
+
 func TestPlayerOpenFallsBackToBackup(t *testing.T) {
 	good, log := newRangeServer(t, wavBytes(4000))
 	bad := httptest.NewServer(http.NotFoundHandler())
