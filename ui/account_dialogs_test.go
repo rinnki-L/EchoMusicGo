@@ -68,6 +68,24 @@ func TestStartupNeedsAttentionForAgreement(t *testing.T) {
 	}
 }
 
+// 登录过期可能异步发生在自启动已隐藏主窗之后，必须请求把主窗显示回来；
+// 重复错误只弹一次，不反复抢焦点。
+func TestAuthExpiredShowsMainWindow(t *testing.T) {
+	shown := 0
+	s := newTestShell(ShellDeps{ShowMain: func() { shown++ }})
+	s.loggedIn = true
+	s.briefReason(apierr.New(apierr.KindAuthentication, "账号认证无效，请重新登录"))
+	s.updateGate.frame()()
+	if shown != 1 {
+		t.Fatalf("登录过期应显示主窗一次，实际 %d", shown)
+	}
+	s.briefReason(apierr.New(apierr.KindAuthentication, "账号认证无效，请重新登录"))
+	s.updateGate.frame()()
+	if shown != 1 {
+		t.Fatalf("重复错误不应重复显示主窗，实际 %d", shown)
+	}
+}
+
 // 鉴权失效（已登录 + kind=authentication）经 briefReason 触发「登录已过期」。
 func TestAuthExpiredDialogFromAuthError(t *testing.T) {
 	s := newTestShell(ShellDeps{})

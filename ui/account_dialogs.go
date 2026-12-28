@@ -40,6 +40,13 @@ func (s *Shell) noteAuthError(err error) bool {
 	}
 	if !s.authExpiredOpen {
 		s.authExpiredOpen = true
+		// 开机自启动可能已把主窗藏进托盘；登录过期是必须让用户看到的异步
+		// 遮罩，这里请求主窗重新显示。状态更新走 update，避免后台错误处理的
+		// goroutine 直接操作窗口。
+		if s.deps.ShowMain != nil {
+			show := s.deps.ShowMain
+			s.update(func() { show() })
+		}
 	}
 	return true
 }
