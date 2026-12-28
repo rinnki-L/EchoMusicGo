@@ -9,7 +9,7 @@ import (
 func TestBuildSDPPlain(t *testing.T) {
 	sdp := string(buildSDP(sdpConfig{
 		StreamID: 123, LocalIP: "192.168.1.10", RemoteIP: "192.168.1.20",
-		FrameSize: 352, BitDepth: 16, SampleRate: 44100, Channels: 2, LatencySamples: 11025,
+		FrameSize: 352, BitDepth: 16, SampleRate: 44100, Channels: 2, LatencySamples: 22050,
 	}))
 	for _, want := range []string{
 		"v=0\r\n",
@@ -18,7 +18,7 @@ func TestBuildSDPPlain(t *testing.T) {
 		"m=audio 0 RTP/AVP 96\r\n",
 		"a=rtpmap:96 AppleLossless\r\n",
 		"a=fmtp:96 352 0 16 40 10 14 2 255 0 0 44100\r\n",
-		"a=min-latency:11025\r\n",
+		"a=min-latency:22050\r\n",
 	} {
 		if !strings.Contains(sdp, want) {
 			t.Fatalf("missing %q in\n%s", want, sdp)
@@ -40,7 +40,7 @@ func TestBuildSDPEncrypted(t *testing.T) {
 	}
 	sdp := string(buildSDP(sdpConfig{
 		StreamID: 1, LocalIP: "10.0.0.1", RemoteIP: "10.0.0.2",
-		FrameSize: 352, BitDepth: 16, SampleRate: 44100, Channels: 2, LatencySamples: 11025,
+		FrameSize: 352, BitDepth: 16, SampleRate: 44100, Channels: 2, LatencySamples: 22050,
 		RSAKey: key, AESIV: iv,
 	}))
 	lines := strings.Split(sdp, "\r\n")

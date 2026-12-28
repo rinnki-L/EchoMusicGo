@@ -413,7 +413,8 @@ func (m *Manager) RenderPages() []RenderPageContribution {
 }
 
 // ResolveAsset 把插件清单里的相对图片路径解析成插件目录内的真实文件路径。
-// 要求插件处于活动态；拒绝越界、符号链接、非普通文件与超大文件。
+// 要求插件处于活动态；拒绝越界路径、非普通文件与超大文件（符号链接经
+// EvalSymlinks 后仍须落在插件目录内）。
 func (m *Manager) ResolveAsset(pluginID, rel string) (string, error) {
 	e, ok := m.Get(pluginID)
 	if !ok {

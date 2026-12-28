@@ -114,9 +114,10 @@ type CastService struct {
 
 	// AirPlay 是「本机解码 → 远端放声」的输出路由：本机播放继续解码供
 	// PCM tap，localMute 把本机扬声器静音；localPlay 用于连接时起播当前曲。
-	localPlay   func(context.Context, domain.SearchSong) error
-	localStatus func() (playing, hasSource bool, pos, dur time.Duration)
-	localMute   func(bool)
+	localPlay     func(context.Context, domain.SearchSong) error
+	localStatus   func() (playing, hasSource bool, pos, dur time.Duration)
+	localMute     func(bool)
+	initialVolume func() float64
 
 	onEnded func()
 
@@ -179,6 +180,17 @@ func (c *CastService) SetLocalMute(fn func(bool)) {
 	}
 	c.mu.Lock()
 	c.localMute = fn
+	c.mu.Unlock()
+}
+
+// SetInitialVolume installs the volume source sent to AirPlay receivers on
+// connect (Preferences.Volume, 0..1.5; AirPlay is clamped to 0..1).
+func (c *CastService) SetInitialVolume(fn func() float64) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.initialVolume = fn
 	c.mu.Unlock()
 }
 
@@ -654,6 +666,7 @@ func (c *CastService) airplayPause() error {
 		return err
 	}
 	if streamer != nil {
+		streamer.ResetSync()
 		streamer.SetPaused(true)
 	}
 	return nil
@@ -818,6 +831,8 @@ func (c *CastService) doConnectAirPlay(k *knownDevice, cmd castCmd) (err error) 
 	c.mu.Lock()
 	mute := c.localMute
 	play := c.localPlay
+	status := c.localStatus
+	volumeFn := c.initialVolume
 	c.mu.Unlock()
 	if mute != nil {
 		mute(true)
@@ -832,17 +847,40 @@ func (c *CastService) doConnectAirPlay(k *knownDevice, cmd castCmd) (err error) 
 			mute(false)
 		}
 	}
-	if cmd.song != nil && play != nil {
+	playing, hasSource := false, cmd.song != nil
+	position, duration := time.Duration(0), time.Duration(0)
+	if status != nil {
+		playing, hasSource, position, duration = status()
+	}
+	// 本机已有播放源时只建立 PCM tap/静音，不重新起播当前曲（否则 AirPlay
+	// 连接会把正在播放的歌曲从 0 开始）。只有队列有当前曲但播放器没有源时
+	// 才按 cmd.song 起播。
+	if cmd.song != nil && play != nil && !hasSource {
 		if err := play(ctx, *cmd.song); err != nil {
 			cleanup()
 			return err
 		}
+		if status != nil {
+			playing, hasSource, position, duration = status()
+		}
 	}
 
-	playing, hasSource := false, cmd.song != nil
-	position, duration := time.Duration(0), time.Duration(0)
-	if c.localStatus != nil {
-		playing, hasSource, position, duration = c.localStatus()
+	initialVolume := 1.0
+	if volumeFn != nil {
+		initialVolume = volumeFn()
+	}
+	if !(initialVolume >= 0) { // 同时处理 NaN
+		initialVolume = 0
+	}
+	if initialVolume > 1 {
+		initialVolume = 1
+	}
+	volumeKnown := true
+	if err := sess.SetVolume(ctx, initialVolume); err != nil {
+		volumeKnown = false
+	}
+	if !volumeKnown {
+		initialVolume = -1
 	}
 	c.mu.Lock()
 	c.cur = nil
@@ -852,7 +890,7 @@ func (c *CastService) doConnectAirPlay(k *knownDevice, cmd castCmd) (err error) 
 	c.active = true
 	c.protocol = "AirPlay"
 	c.deviceName = dev.Name
-	c.volume = 1
+	c.volume = initialVolume
 	c.playing = playing
 	c.position = position
 	c.duration = duration

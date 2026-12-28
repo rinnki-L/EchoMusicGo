@@ -16,7 +16,6 @@
 package airplay
 
 import (
-	"encoding/hex"
 	"fmt"
 	"net"
 	"strconv"
@@ -66,6 +65,18 @@ type Device struct {
 func (d Device) SupportsPhase1() (bool, string) {
 	if d.RAOPPort <= 0 {
 		return false, "仅 AirPlay 2（Phase1 不支持配对/FairPlay）"
+	}
+	if len(d.Addresses) > 0 {
+		hasIPv4 := false
+		for _, ip := range d.Addresses {
+			if ip.To4() != nil {
+				hasIPv4 = true
+				break
+			}
+		}
+		if !hasIPv4 {
+			return false, "Phase1 仅支持 IPv4（设备只提供 IPv6 地址）"
+		}
 	}
 	if len(d.EncryptionTypes) == 0 {
 		// Legacy RAOP receivers often omit `et`; treat as plaintext-capable.
@@ -254,18 +265,4 @@ func parseIntList(s string) []int {
 		}
 	}
 	return out
-}
-
-// parsePublicKey decodes a 32-byte Ed25519 public key from hex, when needed
-// for future pairing phases. Phase 1 only records discovery-level presence.
-func parsePublicKey(s string) ([]byte, bool) {
-	s = strings.TrimSpace(s)
-	if len(s) != 64 {
-		return nil, false
-	}
-	b, err := hex.DecodeString(s)
-	if err != nil || len(b) != 32 {
-		return nil, false
-	}
-	return b, true
 }

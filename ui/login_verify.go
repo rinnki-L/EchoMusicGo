@@ -262,6 +262,8 @@ func (s *Shell) openVerificationPage() {
 		s.verifyCancel()
 		s.verifyCancel = nil
 	}
+	s.verifyRun++
+	run := s.verifyRun
 	ctx, cancel := context.WithCancel(context.Background())
 	s.verifyCancel = cancel
 	gen := s.verifyGen
@@ -277,10 +279,15 @@ func (s *Shell) openVerificationPage() {
 			return open(url)
 		})
 		s.update(func() {
-			if gen != s.verifyGen || !s.verifyOpen {
+			// 每次打开浏览器有独立 run id：旧页面晚到的回调不能清掉新页面的
+			// cancel，也不能改写新页面的状态（B2）。
+			if run != s.verifyRun {
 				return
 			}
 			s.verifyCancel = nil
+			if gen != s.verifyGen || !s.verifyOpen {
+				return
+			}
 			if errors.Is(err, context.Canceled) {
 				return
 			}
@@ -375,6 +382,7 @@ func (s *Shell) retryVerificationLogin() {
 // closeVerification 撤销浏览器会话并清空验证浮层。
 func (s *Shell) closeVerification() {
 	s.verifyGen++
+	s.verifyRun++
 	if s.verifyCancel != nil {
 		s.verifyCancel()
 		s.verifyCancel = nil

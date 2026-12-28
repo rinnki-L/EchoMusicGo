@@ -103,6 +103,25 @@ func TestStreamerSendsRTPAndSync(t *testing.T) {
 	}
 }
 
+func TestStreamerResetSyncAfterFlush(t *testing.T) {
+	st, err := NewStreamer(StreamConfig{ServerAddr: &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 6000}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.mu.Lock()
+	st.firstSync = true
+	st.lastSyncTS = 12345
+	st.firstPacket = false
+	st.mu.Unlock()
+	st.ResetSync()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.firstSync || st.lastSyncTS != 0 || !st.firstPacket {
+		t.Fatalf("ResetSync 状态未清空: firstSync=%v lastSyncTS=%d firstPacket=%v",
+			st.firstSync, st.lastSyncTS, st.firstPacket)
+	}
+}
+
 func TestBuildRTPPacket(t *testing.T) {
 	payload := []byte{1, 2, 3}
 	p := buildRTPPacket(96, 7, 1234, 0xDEADBEEF, true, payload)

@@ -294,7 +294,7 @@ func (s *Session) announce(ctx context.Context) error {
 		BitDepth:       16,
 		SampleRate:     ALACSampleRate,
 		Channels:       2,
-		LatencySamples: 11025,
+		LatencySamples: 22050,
 		RSAKey:         rsaKey,
 		AESIV:          aesIV[:],
 	})

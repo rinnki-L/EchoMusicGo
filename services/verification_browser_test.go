@@ -232,3 +232,109 @@ func TestBrowserVerificationSubmitFailureKeepsSessionOpen(t *testing.T) {
 	case <-time.After(20 * time.Millisecond):
 	}
 }
+
+func TestBrowserVerificationCloseCancelsInflightSubmit(t *testing.T) {
+	submitted := make(chan struct{})
+	cancelled := make(chan error, 1)
+	b := newTestBrowser(t, func(ctx context.Context, _ string, _ uint32, _ string) error {
+		close(submitted)
+		<-ctx.Done()
+		cancelled <- ctx.Err()
+		return ctx.Err()
+	})
+	raw, err := b.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, nonce := splitVerificationURL(t, raw)
+	body := `{"ret":0,"ticket":"t","randstr":"r"}`
+	request, _ := http.NewRequest(http.MethodPost, origin+"/result", strings.NewReader(body))
+	request.Header.Set("Origin", origin)
+	request.Header.Set("X-Echo-Verification", nonce)
+	request.Header.Set("Content-Type", "application/json")
+
+	type responseResult struct {
+		status  int
+		payload map[string]any
+		err     error
+	}
+	responseCh := make(chan responseResult, 1)
+	go func() {
+		response, err := (&http.Client{Timeout: 5 * time.Second}).Do(request)
+		if err != nil {
+			responseCh <- responseResult{err: err}
+			return
+		}
+		defer response.Body.Close()
+		var payload map[string]any
+		_ = json.NewDecoder(response.Body).Decode(&payload)
+		responseCh <- responseResult{status: response.StatusCode, payload: payload}
+	}()
+
+	select {
+	case <-submitted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("提交回调未被调用")
+	}
+	b.Close()
+	if err := b.Wait(context.Background()); !errors.Is(err, ErrVerificationCancelled) {
+		t.Fatalf("Wait=%v", err)
+	}
+	select {
+	case err := <-cancelled:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("回调 context=%v，期望取消", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Close 后提交回调没有收到取消")
+	}
+	select {
+	case got := <-responseCh:
+		if got.err != nil {
+			t.Fatalf("回执请求失败: %v", got.err)
+		}
+		if got.status != http.StatusOK {
+			t.Fatalf("回执状态=%d", got.status)
+		}
+		if got.payload["accepted"] == true {
+			t.Fatalf("取消后不应写成功回执: %v", got.payload)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("等待回执响应超时")
+	}
+}
+
+func TestBrowserVerificationSDKErrorEndsSession(t *testing.T) {
+	submitted := false
+	b := newTestBrowser(t, func(context.Context, string, uint32, string) error {
+		submitted = true
+		return errors.New("不应提交")
+	})
+	raw, err := b.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	origin, nonce := splitVerificationURL(t, raw)
+	request, _ := http.NewRequest(http.MethodPost, origin+"/result",
+		strings.NewReader(`{"ret":0,"errorCode":1}`))
+	request.Header.Set("Origin", origin)
+	request.Header.Set("X-Echo-Verification", nonce)
+	request.Header.Set("Content-Type", "application/json")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload map[string]any
+	_ = json.NewDecoder(response.Body).Decode(&payload)
+	response.Body.Close()
+	if payload["sdkError"] != true {
+		t.Fatalf("SDK 错误回包=%v", payload)
+	}
+	if err := b.Wait(context.Background()); !errors.Is(err, ErrVerificationSDKFailed) {
+		t.Fatalf("Wait=%v，期望 SDK 错误终态", err)
+	}
+	if submitted {
+		t.Fatal("SDK 错误不应调用提交")
+	}
+}

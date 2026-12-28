@@ -175,6 +175,13 @@ func newAppServices() (*appServices, func()) {
 		return p.Playing(), p.HasSource(), p.Position(), p.Duration()
 	})
 	s.cast.SetLocalMute(p.SetOutputMute)
+	s.cast.SetInitialVolume(func() float64 {
+		prefs, err := store.LoadPreferences(s.st)
+		if err != nil {
+			return 1
+		}
+		return prefs.Volume
+	})
 	s.cast.SetOnEnded(func() {
 		if s.queue == nil {
 			return

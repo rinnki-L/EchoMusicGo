@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -239,6 +240,96 @@ func TestVerificationPresentationAndAuthReason(t *testing.T) {
 			t.Errorf("provider=%s -> %q/%v/%q", tc.info.Provider, title, mode, desc)
 		}
 	}
+}
+
+func TestVerificationPageReopenUsesIndependentRun(t *testing.T) {
+	updates := make(chan func(), 16)
+	type browserRun struct {
+		ctx     context.Context
+		release chan struct{}
+		result  error
+	}
+	runs := make(chan *browserRun, 4)
+	s := newTestShell(ShellDeps{
+		LoginMethods: LoginMethodDeps{
+			PasswordLogin: func(context.Context, string, string) (*domain.LoginAuthorization, error) {
+				return nil, challengeError("evt-reopen")
+			},
+		},
+		LoginVerification: LoginVerificationDeps{
+			Info: func(context.Context, string) (*domain.VerificationConfiguration, error) {
+				return &domain.VerificationConfiguration{
+					Provider: "tencent", Vendor: "TX", AppID: "197787253", VerificationType: 23,
+				}, nil
+			},
+			Browser: func(ctx context.Context, _ string, _ string, _ func(string) error) error {
+				r := &browserRun{ctx: ctx, release: make(chan struct{})}
+				runs <- r
+				<-r.release
+				return r.result
+			},
+		},
+		Update: func(fn func()) { updates <- fn },
+	})
+	s.loginOpen = true
+	s.loginMethod = methodPassword
+	s.loginUser = "user"
+	s.loginPassword = "pw"
+	s.submitPasswordLogin()
+	pumpUpdates(t, updates, func() bool { return s.verifyState == verifyReady })
+
+	s.openVerificationPage()
+	var first *browserRun
+	select {
+	case first = <-runs:
+	case <-time.After(2 * time.Second):
+		t.Fatal("第一次打开验证页未启动")
+	}
+	s.openVerificationPage()
+	var second *browserRun
+	select {
+	case second = <-runs:
+	case <-time.After(2 * time.Second):
+		t.Fatal("第二次打开验证页未启动")
+	}
+	select {
+	case <-first.ctx.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("重新打开时应取消旧浏览器会话")
+	}
+
+	// 旧会话忽略取消并晚到成功；它的回调不能改写新会话状态或清空新 cancel。
+	first.result = nil
+	close(first.release)
+	select {
+	case fn := <-updates:
+		fn()
+	case <-time.After(2 * time.Second):
+		t.Fatal("旧浏览器回调未投递")
+	}
+	if s.verifyState != verifyWaiting {
+		t.Fatalf("旧回调不应改写新状态，实际 %v", s.verifyState)
+	}
+	if s.verifyCancel == nil {
+		t.Fatal("旧回调不应清空新会话的 cancel")
+	}
+	select {
+	case <-second.ctx.Done():
+		t.Fatal("旧回调不应取消新浏览器会话")
+	default:
+	}
+
+	// 关闭验证浮层必须能撤销第二次打开的会话。
+	s.closeVerification()
+	select {
+	case <-second.ctx.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("关闭验证浮层未取消新浏览器会话")
+	}
+	if s.verifyCancel != nil {
+		t.Fatal("关闭后 verifyCancel 应为空")
+	}
+	close(second.release)
 }
 
 func TestVerificationBrowserTimeoutState(t *testing.T) {

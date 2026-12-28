@@ -831,5 +831,6 @@ type shellLogin struct {
 	verifyOrigin  loginVerifyOrigin
 	verifySMSUser uint64
 	verifyGen     uint64
+	verifyRun     uint64
 	verifyCancel  context.CancelFunc
 }
