@@ -47,6 +47,34 @@ func TestCloudUploadDialogStartsRealUpload(t *testing.T) {
 	}
 }
 
+func TestCloudUploadInstantNotDoubleCounted(t *testing.T) {
+	up := newUpdates()
+	s := newTestShell(ShellDeps{
+		Update:               up.send,
+		Login:                LoginDeps{CurrentUser: func() (string, bool) { return "tester", true }},
+		CloudUploadSupported: func() bool { return true },
+		CloudUpload: func(_ context.Context, path string, _ CloudUploadFileInfo, progress func(CloudUploadProgress)) (*CloudUploadOutcome, error) {
+			if path == "/tmp/instant.mp3" {
+				progress(CloudUploadProgress{Stage: "add", Total: 1024, Instant: true})
+				return &CloudUploadOutcome{Instant: true}, nil
+			}
+			progress(CloudUploadProgress{Stage: "part", Part: 1, Parts: 2, Sent: 512, Total: 1024})
+			return &CloudUploadOutcome{}, nil
+		},
+	})
+	s.beginCloudUpload([]string{"/tmp/instant.mp3", "/tmp/normal.mp3"})
+	flushUntil(t, up, func() bool { return !s.cloudUpload.busy && s.cloudUpload.finished })
+	if s.cloudUpload.success != 2 || s.cloudUpload.instant != 1 {
+		t.Fatalf("秒传应只计一次: %+v", s.cloudUpload)
+	}
+	if s.cloudUpload.instantCurrent {
+		t.Fatal("最后一个文件是普通上传，当前文件进度不应沿用秒传标记")
+	}
+	if p := cloudUploadPercent(CloudUploadProgress{Stage: "part", Sent: 512, Total: 1024}); p != 0.5 {
+		t.Fatalf("普通文件进度=%v want 0.5", p)
+	}
+}
+
 func TestCloudUploadDialogReportsFailure(t *testing.T) {
 	up := newUpdates()
 	s := newTestShell(ShellDeps{
