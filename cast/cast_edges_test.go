@@ -236,3 +236,114 @@ func TestRelayExpiredOneShotPerToken(t *testing.T) {
 		t.Fatalf("同一 token 过期应只通知一次，实际 %d", got)
 	}
 }
+
+// N1：旧 token 的迟到过期回调不能污染新 token 的 sourceExpired。
+func TestSessionOldTokenExpiryDoesNotPolluteNewToken(t *testing.T) {
+	renderer := &fakeRenderer{duration: 100 * time.Second}
+	srv := httptest.NewServer(renderer)
+	defer srv.Close()
+	dev := newTestDevice(t, srv.URL)
+	relay := NewRelay()
+	sess, err := NewSession(dev, relay)
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	defer sess.Close()
+	ctx := context.Background()
+	if err := sess.Load(ctx, Media{Title: "old", Duration: 100 * time.Second}, Source{URL: "http://cdn/old"}); err != nil {
+		t.Fatalf("Load old: %v", err)
+	}
+	sess.mu.Lock()
+	oldToken := sess.token
+	sess.mu.Unlock()
+	relay.mu.RLock()
+	oldCallback := relay.onExpired
+	relay.mu.RUnlock()
+	if oldCallback == nil {
+		t.Fatal("old Load 应已注册过期回调")
+	}
+	if err := sess.Load(ctx, Media{Title: "new", Duration: 100 * time.Second}, Source{URL: "http://cdn/new"}); err != nil {
+		t.Fatalf("Load new: %v", err)
+	}
+	sess.mu.Lock()
+	newToken := sess.token
+	sess.mu.Unlock()
+	// 直接调用旧 token 的旧回调（模拟旧 HTTP 请求在新 Load 之后才收到 401）。
+	oldCallback(oldToken)
+	sess.mu.Lock()
+	expired := sess.sourceExpired
+	sess.mu.Unlock()
+	if expired {
+		t.Fatal("旧 token 迟到回调不应把新 token 标为已过期")
+	}
+	var calls int
+	var mu sync.Mutex
+	sess.SetOnSourceExpired(func() { mu.Lock(); calls++; mu.Unlock() })
+	relay.notifyExpired(newToken)
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		got := calls
+		mu.Unlock()
+		if got == 1 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("新 token 真实过期未触发 onExpired")
+}
+
+// N2：没有订阅者时过期通知不能消费 one-shot。
+func TestRelayExpiredNotConsumedWithoutCallback(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer upstream.Close()
+	r := newTestRelay(map[string]*relayEntry{"tok": {source: Source{URL: upstream.URL}}})
+	r.notifyExpired("tok") // 无回调：不应记录 expired
+	got := make(chan string, 1)
+	r.SetOnExpired(func(token string) { got <- token })
+	r.notifyExpired("tok")
+	select {
+	case tok := <-got:
+		if tok != "tok" {
+			t.Fatalf("token=%q", tok)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("无回调时消费了 one-shot，注册后真实过期被吞")
+	}
+}
+
+// N2：设备在 SetAVTransportURI 内部就拉流收到 401，此时回调必须已注册并触发。
+func TestSessionExpiryDuringSetAVTransportURIFires(t *testing.T) {
+	renderer := &fakeRenderer{duration: 100 * time.Second}
+	relay := NewRelay()
+	renderer.onSetURI = func(uri string) {
+		relay.notifyExpired(lastPathSegment(uri))
+	}
+	srv := httptest.NewServer(renderer)
+	defer srv.Close()
+	dev := newTestDevice(t, srv.URL)
+	sess, err := NewSession(dev, relay)
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	defer sess.Close()
+	var calls int
+	var mu sync.Mutex
+	sess.SetOnSourceExpired(func() { mu.Lock(); calls++; mu.Unlock() })
+	if err := sess.Load(context.Background(), Media{Title: "S", Duration: 100 * time.Second}, Source{URL: "http://cdn/a.mp3"}); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		got := calls
+		mu.Unlock()
+		if got == 1 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("SetAVTransportURI 窗口内的首次 401 未触发 onExpired")
+}

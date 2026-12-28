@@ -198,6 +198,40 @@ func (s *Session) Load(ctx context.Context, m Media, src Source) error {
 	}
 
 	mediaURL, release := s.relay.Register(src)
+	tok := lastPathSegment(mediaURL)
+	// 先把当前 token 与过期处理器装好，再让设备去拉流：设备可能在
+	// SetAVTransportURI 返回前就发首个 Range 请求并收到 401/403/410。
+	s.mu.Lock()
+	s.token = tok
+	s.sourceExpired = false
+	s.mu.Unlock()
+	if s.relay != nil {
+		s.relay.SetOnExpired(func(t string) {
+			s.mu.Lock()
+			// 先在锁内确认真的是当前 token，再消费 one-shot；旧 token 的迟到
+			// 回调不能把新 token 的 sourceExpired 置脏。
+			if s.token != t || s.sourceExpired {
+				s.mu.Unlock()
+				return
+			}
+			s.sourceExpired = true
+			cb := s.onExpired
+			s.mu.Unlock()
+			if cb != nil {
+				cb()
+			}
+		})
+	}
+	fail := func() {
+		release()
+		s.mu.Lock()
+		if s.token == tok {
+			s.token = ""
+			s.sourceExpired = false
+			s.status.Loaded = false
+		}
+		s.mu.Unlock()
+	}
 	mime := m.MIME
 	if mime == "" {
 		mime = mimeForURL(src.URL)
@@ -211,21 +245,21 @@ func (s *Session) Load(ctx context.Context, m Media, src Source) error {
 		{Name: "CurrentURI", Value: mediaURL},
 		{Name: "CurrentURIMetaData", Value: didl},
 	}); err != nil {
-		release()
+		fail()
 		return err
 	}
 	if _, err := s.dev.Action(ctx, s.av, "SetPlayMode", []Arg{
 		{Name: "InstanceID", Value: "0"},
 		{Name: "NewPlayMode", Value: "NORMAL"},
 	}); err != nil {
-		release()
+		fail()
 		return err
 	}
 
 	now := s.clock()
 	s.mu.Lock()
 	s.uri = mediaURL
-	s.token = lastPathSegment(mediaURL)
+	s.token = tok
 	s.release = release
 	s.status = Status{Loaded: true, Duration: m.Duration, Volume: s.status.Volume}
 	s.endedFired = false
@@ -233,33 +267,9 @@ func (s *Session) Load(ctx context.Context, m Media, src Source) error {
 	s.lastPos = -1
 	s.loopGuard = now // SetPlayMode 成功即开始稳定计时（DlnaSession.cpp:278）
 	s.commandAt = time.Time{}
-	s.sourceExpired = false
 	s.offline = 0
 	start := s.pollStop == nil
 	s.mu.Unlock()
-
-	// 源过期（401/403/410）时，仅当命中的是当前 token 才通知上层重载，避免
-	// 旧 token 的迟到回调误触发；同一 token 只通知一次（上游 m_sourceExpired）。
-	tok := lastPathSegment(mediaURL)
-	if s.relay != nil {
-		s.relay.SetOnExpired(func(t string) {
-			if t != tok {
-				return
-			}
-			s.mu.Lock()
-			if s.sourceExpired {
-				s.mu.Unlock()
-				return
-			}
-			s.sourceExpired = true
-			cb := s.onExpired
-			cur := s.token
-			s.mu.Unlock()
-			if t == cur && cb != nil {
-				cb()
-			}
-		})
-	}
 
 	if start {
 		s.startPoll()

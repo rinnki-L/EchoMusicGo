@@ -128,16 +128,20 @@ func (r *Relay) SetOnExpired(fn func(token string)) {
 // a single expired URL must not cause a reload storm.
 func (r *Relay) notifyExpired(token string) {
 	r.mu.Lock()
+	fn := r.onExpired
+	// 没有订阅者时不消费 one-shot：Session 可能在 SetAVTransportURI 之后才
+	// 注册回调，窗口内的首次 401/403/410 必须留给注册后的下一次请求。
+	if fn == nil {
+		r.mu.Unlock()
+		return
+	}
 	if r.expired[token] {
 		r.mu.Unlock()
 		return
 	}
 	r.expired[token] = true
-	fn := r.onExpired
 	r.mu.Unlock()
-	if fn != nil {
-		go fn(token)
-	}
+	go fn(token)
 }
 
 // Close stops serving and drops all entries.

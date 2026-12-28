@@ -304,6 +304,7 @@ type fakeRenderer struct {
 	duration time.Duration
 	volume   int
 	actions  []string
+	onSetURI func(string)
 }
 
 func actionOf(h string) string {
@@ -326,6 +327,9 @@ func (f *fakeRenderer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		f.uri = extractTag(string(body), "CurrentURI")
 		f.playing = false
 		f.position = 0
+		if f.onSetURI != nil {
+			f.onSetURI(f.uri)
+		}
 	case "SetPlayMode":
 	case "Play":
 		f.playing = true
