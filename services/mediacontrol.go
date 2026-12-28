@@ -52,11 +52,15 @@ var _ NowPlayingBackend = mygo.NowPlaying
 type MediaControlService struct {
 	backend NowPlayingBackend
 
-	// mu 保护 info；info 是最近一次 Set 的元数据模板，SetPlayback 会更新其中的
-	// State/Position，SetArtwork 会更新 Artwork 后重发整份 info。
+	// mu 保护 info/trackToken，并串行化所有 backend 提交：backend.Set /
+	// SetPlayback / Clear 都在持锁期间调用，避免旧调用在释放锁后被新调用超车、
+	// 晚到覆盖新曲元数据或状态。
 	mu      sync.Mutex
 	info    mygo.NowPlayingInfo
 	hasInfo bool
+	// trackToken 是最近一次 SetTrack 的曲目标令牌；异步封面必须带同一个令牌
+	// 才能落地，切歌（含切到无封面的新曲）后旧下载结果一律丢弃。
+	trackToken uint64
 }
 
 // NewMediaControl 使用平台默认后端（mygo.NowPlaying）。
@@ -74,11 +78,15 @@ func (s *MediaControlService) Available() bool { return s != nil && s.backend !=
 
 // SetTrack 更新系统媒体面板显示的曲目元数据：标题/歌手/专辑/时长/封面位图。
 // 新曲默认按「从头播放」呈现；调用方随后用 SetPlaying/SetPlayback 校正真实状态。
-func (s *MediaControlService) SetTrack(title, artist, album string, duration time.Duration, artwork []byte) {
+// 返回本曲的令牌，异步封面下载完成后必须原样传给 SetArtwork 才能落地。
+func (s *MediaControlService) SetTrack(title, artist, album string, duration time.Duration, artwork []byte) uint64 {
 	if !s.Available() {
-		return
+		return 0
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.trackToken++
+	token := s.trackToken
 	s.info = mygo.NowPlayingInfo{
 		Title: title, Artist: artist, Album: album,
 		Duration: duration, Artwork: artwork,
@@ -86,26 +94,25 @@ func (s *MediaControlService) SetTrack(title, artist, album string, duration tim
 		Commands: mediaCommands,
 	}
 	s.hasInfo = true
-	info := s.info
-	s.mu.Unlock()
-	s.backend.Set(info)
+	s.backend.Set(s.info)
+	return token
 }
 
-// SetArtwork 更新当前曲目的封面位图（封面异步下载完成后调用），保留其余元数据
-// 与最新状态/进度。没有曲目信息时忽略。
-func (s *MediaControlService) SetArtwork(artwork []byte) {
+// SetArtwork 更新指定曲目的封面位图（封面异步下载完成后调用），保留其余元数据
+// 与最新状态/进度。token 必须是 SetTrack 的返回值；曲目已切换、被 Clear 或
+// token 为 0 时忽略并返回 false。
+func (s *MediaControlService) SetArtwork(token uint64, artwork []byte) bool {
 	if !s.Available() {
-		return
+		return false
 	}
 	s.mu.Lock()
-	if !s.hasInfo {
-		s.mu.Unlock()
-		return
+	defer s.mu.Unlock()
+	if !s.hasInfo || token == 0 || token != s.trackToken {
+		return false
 	}
 	s.info.Artwork = artwork
-	info := s.info
-	s.mu.Unlock()
-	s.backend.Set(info)
+	s.backend.Set(s.info)
+	return true
 }
 
 // SetPlayback 同步播放状态与当前位置。这是修复「暂停后媒体键无法恢复」的关键：
@@ -115,29 +122,46 @@ func (s *MediaControlService) SetPlayback(state mygo.PlaybackState, position tim
 		return
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.info.State, s.info.Position = state, position
-	s.mu.Unlock()
 	s.backend.SetPlayback(state, position)
 }
 
-// SetPlaying 是 SetPlayback 的布尔便捷入口：playing 为真 -> PlaybackPlaying，
-// 否则 -> PlaybackPaused（暂停态允许媒体键重新播放）。
+// SetPlaying 是 SetPlayback 的布尔便捷入口：playing 为真 -> PlaybackPlaying；
+// 否则按 MyGo syncLocked 的同一规则区分暂停与停止（位置 0 或到曲末为 Stopped，
+// 其余为 Paused），避免 p.Stop() 后的面板显示成暂停。
 func (s *MediaControlService) SetPlaying(playing bool, position time.Duration) {
-	state := mygo.PlaybackPaused
-	if playing {
-		state = mygo.PlaybackPlaying
+	if !s.Available() {
+		return
 	}
-	s.SetPlayback(state, position)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	state := playbackStateFor(playing, position, s.info.Duration)
+	s.info.State, s.info.Position = state, position
+	s.backend.SetPlayback(state, position)
 }
 
-// Clear 移除系统媒体面板内容。
+// playbackStateFor 对齐 mygo NowPlayingModule.syncLocked 的状态映射。
+func playbackStateFor(playing bool, position, duration time.Duration) mygo.PlaybackState {
+	if playing {
+		return mygo.PlaybackPlaying
+	}
+	if position == 0 || (duration > 0 && position >= duration) {
+		return mygo.PlaybackStopped
+	}
+	return mygo.PlaybackPaused
+}
+
+// Clear 移除系统媒体面板内容，并让所有尚未落地的封面令牌失效。
 func (s *MediaControlService) Clear() {
 	if !s.Available() {
 		return
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.hasInfo = false
-	s.mu.Unlock()
+	s.trackToken++
+	s.info = mygo.NowPlayingInfo{}
 	s.backend.Clear()
 }
 

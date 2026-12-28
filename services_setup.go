@@ -94,12 +94,14 @@ func newAppServices() (*appServices, func()) {
 	})
 	p.SetTrackEndHook(func() { s.sleepTimer.OnTrackEnded() })
 	// mediaArtGen 递增标记「最近一次请求封面的曲目」；异步下载回来只在仍是
-	// 当前曲目时才贴到媒体面板，避免切歌后旧封面晚到覆盖新曲。
+	// 当前曲目时才贴到媒体面板，避免切歌后旧封面晚到覆盖新曲。每次
+	// updateNowPlaying 都先无条件递增，切到无封面的新曲也会让旧请求失效。
 	var mediaArtGen atomic.Uint64
 	s.updateNowPlaying = func(song domain.SearchSong) {
 		if mediaCtl == nil {
 			return
 		}
+		gen := mediaArtGen.Add(1)
 		names := make([]string, 0, len(song.Artists))
 		for _, a := range song.Artists {
 			if a.Name != "" {
@@ -114,19 +116,18 @@ func newAppServices() (*appServices, func()) {
 		if song.DurationMS != nil {
 			dur = time.Duration(*song.DurationMS) * time.Millisecond
 		}
-		mediaCtl.SetTrack(song.Title, strings.Join(names, "、"), album, dur, nil)
+		token := mediaCtl.SetTrack(song.Title, strings.Join(names, "、"), album, dur, nil)
 		// 封面位图异步补上：先在面板显示元数据，封面下载完再贴，不阻塞切歌。
 		coverURL := song.CoverURL
 		if coverURL == "" {
 			return
 		}
-		gen := mediaArtGen.Add(1)
 		go func() {
 			data, ok := fetchArtworkBytes(coverURL)
 			if !ok || mediaArtGen.Load() != gen {
 				return
 			}
-			mediaCtl.SetArtwork(data)
+			mediaCtl.SetArtwork(token, data)
 		}()
 	}
 
