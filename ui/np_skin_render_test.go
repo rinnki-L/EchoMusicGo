@@ -34,11 +34,11 @@ func TestNowPlayingSkinsRender(t *testing.T) {
 }
 
 func TestPendoloSkinDegrades(t *testing.T) {
-	// 小窗 + 减弱动效：细节降到最小、刷新率降到 10fps，渲染仍不 panic。
+	// 小窗 + 减弱动效：细节降到最小、相位冻结且刷新率降到 4fps，渲染仍不 panic。
 	s, _ := npTestShell(t, ShellDeps{})
 	s.lyricsSongID = s.nowPlaying.ID
 	s.lyricDoc = &LyricDoc{Lines: []LyricLine{
-		{At: 0, Text: "故事的小黄花", Translation: "The little yellow flowers"},
+		{At: 0, Text: "故事的小黄花", Translation: "The little yellow flowers", Romanization: "Gu Shi De Xiao Huang Hua"},
 		{At: 5 * 1e9, Text: "从出生那年就飘着"},
 	}}
 	s.npSkin = "pendolo"

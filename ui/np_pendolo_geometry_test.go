@@ -89,8 +89,26 @@ func TestPendoloDetailFor(t *testing.T) {
 	if pendoloFrameInterval(2, false) != 33*time.Millisecond || pendoloFrameInterval(0, false) != 66*time.Millisecond {
 		t.Fatal("帧间隔档位不符")
 	}
-	if pendoloFrameInterval(2, true) != 100*time.Millisecond {
-		t.Fatal("减弱动效应降到 10fps")
+	if pendoloFrameInterval(2, true) != 250*time.Millisecond {
+		t.Fatal("减弱动效应降到 4fps 并冻结相位")
+	}
+}
+
+func TestPendoloGearAnglesUseDegrees(t *testing.T) {
+	if got := pendoloDegrees(math.Pi); math.Abs(float64(got-180)) > 1e-4 {
+		t.Fatalf("pendoloDegrees(pi)=%v，期望 180", got)
+	}
+	g := pendoloGearAnglesFor(1, 0)
+	wantMain := float32(0.10 * 180 / math.Pi)
+	if math.Abs(float64(g.Main-wantMain)) > 1e-4 {
+		t.Fatalf("主齿轮角度=%v，期望 %v 度（若是 0.1 则仍把弧度当度数）", g.Main, wantMain)
+	}
+	wantSecond := float32(2 * math.Pi / 15 * 180 / math.Pi)
+	if math.Abs(float64(g.Second-wantSecond)) > 1e-4 {
+		t.Fatalf("秒轮角度=%v，期望 %v 度", g.Second, wantSecond)
+	}
+	if g.Main < 5 || g.Main > 6 {
+		t.Fatalf("主齿轮 1 秒应转约 5.7°，得 %v", g.Main)
 	}
 }
 
@@ -108,6 +126,21 @@ func TestPendoloMeasureBlock(t *testing.T) {
 	plain := pendoloMeasureBlock(pendoloLineSpec{Text: "晴天"}, true, 400, 1, pendoloFakeMeasure)
 	if withSub.SubH <= 0 || withSub.Height <= plain.Height {
 		t.Fatalf("译文应增加块高：withSub=%+v plain=%+v", withSub, plain)
+	}
+	plainSub := pendoloMeasureBlock(pendoloLineSpec{Text: "晴天", Translation: "Sunny day"}, false, 400, 1, pendoloFakeMeasure)
+	withRom := pendoloMeasureBlock(pendoloLineSpec{Text: "晴天", Romanization: "Qing Tian", Translation: "Sunny day"}, false, 400, 1, pendoloFakeMeasure)
+	if withRom.RomH <= 0 || withRom.Height <= plainSub.Height {
+		t.Fatalf("音译应增加块高：withRom=%+v plainSub=%+v", withRom, plainSub)
+	}
+	huge := pendoloMeasureBlock(pendoloLineSpec{
+		Text:        "很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长",
+		Translation: "a very long translation that keeps wrapping far beyond the allowed two lines and should be clipped",
+	}, true, 60, 1, pendoloFakeMeasure)
+	if huge.MainH > huge.MainSize*1.2*3+0.01 {
+		t.Fatalf("正文高度未封顶：%+v", huge)
+	}
+	if huge.SubH > huge.SubSize*1.2*2+0.01 {
+		t.Fatalf("译文高度未封顶：%+v", huge)
 	}
 }
 
@@ -135,6 +168,9 @@ func TestPendoloArcSlotsTable(t *testing.T) {
 	}
 	if math.Abs(float64(active.X-(lay.CX+lay.RingR))) > 0.5 {
 		t.Fatalf("焦点句应在 0° 环点：X=%v want %v", active.X, lay.CX+lay.RingR)
+	}
+	if active.TextX != active.X+active.TextGap {
+		t.Fatalf("文本左缘与命中边距不一致：TextX=%v X=%v gap=%v", active.TextX, active.X, active.TextGap)
 	}
 	if active.Alpha < 0.99 {
 		t.Fatalf("焦点句 alpha=%v，应接近 1", active.Alpha)
