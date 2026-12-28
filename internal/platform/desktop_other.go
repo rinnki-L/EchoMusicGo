@@ -24,6 +24,17 @@ func SchemeDesktopPath() (string, error) { return "", errUnsupported }
 // RegisterURLScheme 在非 Linux 平台返回未实现错误。
 func RegisterURLScheme(executable string) error { return errUnsupported }
 
+// HasAutostartFlag 报告命令行是否带 --autostart。非 Linux 暂无自启动注册，
+// 但参数识别保持跨平台一致，不把该标记当未知参数。
+func HasAutostartFlag(args []string) bool {
+	for _, arg := range args {
+		if arg == "--autostart" {
+			return true
+		}
+	}
+	return false
+}
+
 // ExtractOpenURL 仍可用于识别参数里的 echomusic:// 链接。
 func ExtractOpenURL(args []string) string {
 	for _, arg := range args {

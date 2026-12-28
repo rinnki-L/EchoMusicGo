@@ -69,6 +69,15 @@ func TestSetAutostartRoundTrip(t *testing.T) {
 	}
 }
 
+func TestHasAutostartFlag(t *testing.T) {
+	if !HasAutostartFlag([]string{"--foo", "--autostart"}) {
+		t.Fatal("应识别 --autostart")
+	}
+	if HasAutostartFlag([]string{"--foo", "autostart"}) {
+		t.Fatal("不应把普通参数当自启动标记")
+	}
+}
+
 func TestExtractOpenURL(t *testing.T) {
 	args := []string{"--foo", "echomusic://song/42", "bar"}
 	if got := ExtractOpenURL(args); got != "echomusic://song/42" {
