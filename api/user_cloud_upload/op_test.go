@@ -206,6 +206,51 @@ func TestBuildStageErrors(t *testing.T) {
 	}
 }
 
+// TestExecuteAddWritesMetadataToEnvelope 固定 seed 解开 add 信封，确认
+// hash_std / audio_id / album_audio_id / author_name 都进入请求体。
+func TestExecuteAddWritesMetadataToEnvelope(t *testing.T) {
+	old := newEnvelope
+	var captured any
+	newEnvelope = func(value any, userID uint64, token string) (*apiutil.PlaylistEnvelope, error) {
+		captured = value
+		return apiutil.PlaylistEnvelopeWithSeed(value, userID, token, "Ab12Cd")
+	}
+	t.Cleanup(func() { newEnvelope = old })
+
+	id := apiutil.Identity{UserID: 1, Token: "t"}
+	file := CloudFile{
+		Name: "n.mp3", Ext: "mp3", AuthorName: "Singer",
+		Hash: "0123456789abcdef0123456789abcdef", HashStd: "fedcba9876543210fedcba9876543210",
+		AudioID: 11, AlbumAudioID: 22, Size: 33, Timelen: 44,
+	}
+	raw := []byte(`{"status":1,"error_code":0,"data":{"list":[]}}`)
+	if _, aerr := ExecuteAdd(context.Background(), &modeClientRaw{raw: raw}, id, file); aerr != nil {
+		t.Fatal(aerr)
+	}
+	body, ok := captured.(map[string]any)
+	if !ok {
+		t.Fatalf("envelope value=%T", captured)
+	}
+	rows, ok := body["data"].([]any)
+	if !ok || len(rows) != 1 {
+		t.Fatalf("data=%#v", body["data"])
+	}
+	row, ok := rows[0].(map[string]any)
+	if !ok {
+		t.Fatalf("row=%T", rows[0])
+	}
+	for key, want := range map[string]any{
+		"name": "n.mp3", "ext": "mp3", "author_name": "Singer",
+		"hash": file.Hash, "hash_std": file.HashStd,
+		"audio_id": uint64(11), "album_audio_id": uint64(22),
+		"size": uint64(33), "timelen": uint64(44),
+	} {
+		if row[key] != want {
+			t.Fatalf("%s=%#v want %#v (row=%#v)", key, row[key], want, row)
+		}
+	}
+}
+
 // TestExecuteAdd 覆盖 add 阶段：鉴权 / 指纹校验 / 成功 / 传输错误 / 解码错误。
 func TestExecuteAdd(t *testing.T) {
 	id := apiutil.Identity{UserID: 1, Token: "t"}

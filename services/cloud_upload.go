@@ -8,6 +8,10 @@ package services
 // 1 MiB 分片、计算整文件 MD5、按阶段推进并给出进度；写操作不自动重试。
 // 文件路径与错误细节不写日志/ApiError（错误只保留固定文案）。
 //
+// 测试缝说明：add 走 mcloud 加密信封（随机 seed），单测拿不到固定 seed、无法
+// 解密请求体；因此 add 阶段做成可注入的执行函数字段（addFile），生产恒指向
+// s.Add，单测可替换以断言匹配元数据确实进入 add 入参（见 playlist_write.go 同款）。
+
 import (
 	"context"
 	"crypto/md5"
@@ -55,6 +59,9 @@ var cloudUploadExtensions = map[string]struct{}{
 type CloudUploadService struct {
 	st     *store.Store
 	client uploadModeClient
+
+	// addFile 是 add 阶段执行缝，生产恒指向 s.Add（见文件头测试缝说明）。
+	addFile func(ctx context.Context, file user_cloud_upload.CloudFile) (*user_cloud_upload.AddData, error)
 
 	// lookupMu 保护匹配缓存与最近一次匹配时间；持有期间串行发匹配请求，
 	// 对齐上游一次只允许一个 lookup 在途。
@@ -114,6 +121,7 @@ func NewCloudUpload(st *store.Store, client uploadModeClient) *CloudUploadServic
 		client:         client,
 		lookupInterval: 2 * time.Second, // 对齐 CloudUploadService.cpp:545-557 的 2 秒 lookup 间隔。
 	}
+	s.addFile = s.Add
 	return s
 }
 
@@ -431,7 +439,7 @@ func (s *CloudUploadService) Upload(ctx context.Context, req CloudUploadRequest,
 	}
 
 	result.StoredHash = storedHash
-	_, err = s.Add(ctx, user_cloud_upload.CloudFile{
+	_, err = s.addFile(ctx, user_cloud_upload.CloudFile{
 		Name: file.name, Ext: file.ext, AuthorName: meta.AuthorName,
 		Hash: storedHash, HashStd: meta.StandardHash,
 		AudioID: meta.AudioID, AlbumAudioID: meta.AlbumAudioID,
