@@ -2400,9 +2400,11 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			if err != nil {
 				return 2000, "equalPower", err
 			}
-			ms := prefs.PlaybackFadeDurationMS
-			if ms <= 0 {
-				ms = 2000
+			// nil 表示偏好文件里从未写过时长：用默认 2s。显式 0ms 必须
+			// 原样返回，不能被当作缺省覆盖。
+			ms := 2000
+			if prefs.PlaybackFadeDurationMS != nil {
+				ms = *prefs.PlaybackFadeDurationMS
 			}
 			curve := prefs.PlaybackFadeCurve
 			if curve == "" {
@@ -2412,7 +2414,8 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		},
 		SaveCrossfade: func(durationMS int, curve string) error {
 			return st.UpdatePreferences(func(prefs *store.Preferences) error {
-				prefs.PlaybackFadeDurationMS = durationMS
+				ms := durationMS
+				prefs.PlaybackFadeDurationMS = &ms
 				prefs.PlaybackFadeCurve = curve
 				return nil
 			})

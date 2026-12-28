@@ -116,8 +116,9 @@ type Preferences struct {
 	PlaybackResume bool `json:"playback_resume"`
 	PlaybackFade   bool `json:"playback_fade,omitempty"`
 	// 淡变时长（毫秒）与曲线（"equalPower" 等功率 / "linear" 线性）。
-	// 缺键时按默认 2000ms、等功率处理（见 ui/shell.go 的初始化）。
-	PlaybackFadeDurationMS int    `json:"playback_fade_duration_ms,omitempty"`
+	// PlaybackFadeDurationMS 用指针区分「未设置」（nil → UI 默认 2000ms）与
+	// 用户显式选择的 0ms（关闭淡变效果但保留开关）。
+	PlaybackFadeDurationMS *int   `json:"playback_fade_duration_ms,omitempty"`
 	PlaybackFadeCurve      string `json:"playback_fade_curve,omitempty"`
 	// 音量归一化（LUFS）：开关、基准响度、最大增益上限（dB）。
 	NormalizeEnabled    bool    `json:"normalize_enabled,omitempty"`
@@ -218,6 +219,8 @@ type preferencesWire struct {
 	LyricSnap               *bool              `json:"lyric_snap,omitempty"`
 	PlaybackResume          *bool              `json:"playback_resume,omitempty"`
 	PlaybackFade            *bool              `json:"playback_fade,omitempty"`
+	PlaybackFadeDurationMS  *int               `json:"playback_fade_duration_ms,omitempty"`
+	PlaybackFadeCurve       *string            `json:"playback_fade_curve,omitempty"`
 	AudioOutputDevice       *string            `json:"audio_output_device,omitempty"`
 	EQEnabled               *bool              `json:"eq_enabled,omitempty"`
 	EQBypass                *bool              `json:"eq_bypass,omitempty"`
@@ -408,6 +411,13 @@ func loadPreferences(st *Store) (Preferences, error) {
 	}
 	if wire.PlaybackFade != nil {
 		prefs.PlaybackFade = *wire.PlaybackFade
+	}
+	if wire.PlaybackFadeDurationMS != nil {
+		ms := *wire.PlaybackFadeDurationMS
+		prefs.PlaybackFadeDurationMS = &ms
+	}
+	if wire.PlaybackFadeCurve != nil {
+		prefs.PlaybackFadeCurve = *wire.PlaybackFadeCurve
 	}
 	if wire.AudioOutputDevice != nil {
 		prefs.AudioOutputDevice = strings.TrimSpace(*wire.AudioOutputDevice)

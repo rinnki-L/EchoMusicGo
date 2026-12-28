@@ -67,8 +67,8 @@ func TestCrossfadeSettingsNormalized(t *testing.T) {
 	}{
 		// 未开启：不动时长（0 保持 0），曲线归到等功率。
 		{CrossfadeSettings{Enabled: false, Duration: 0, Curve: FadeLinear}, CrossfadeSettings{Enabled: false, Duration: 0, Curve: FadeLinear}},
-		// 开启但时长 0：补默认值。
-		{CrossfadeSettings{Enabled: true, Duration: 0, Curve: FadeEqualPower}, CrossfadeSettings{Enabled: true, Duration: defaultFadeDuration, Curve: FadeEqualPower}},
+		// 开启且显式时长 0：保留 0（不做淡变），不再补默认值。
+		{CrossfadeSettings{Enabled: true, Duration: 0, Curve: FadeEqualPower}, CrossfadeSettings{Enabled: true, Duration: 0, Curve: FadeEqualPower}},
 		// 超上限：钳到 12s。
 		{CrossfadeSettings{Enabled: true, Duration: time.Minute, Curve: FadeLinear}, CrossfadeSettings{Enabled: true, Duration: maxFadeDuration, Curve: FadeLinear}},
 		// 负时长：钳到 0；未知曲线归等功率。
@@ -132,5 +132,15 @@ func TestFadeInReachesTarget(t *testing.T) {
 	}
 	if v := inner.Volume(); math.Abs(v-0.4) > 1e-6 {
 		t.Fatalf("淡入结束后原生音量=%v want 0.4", v)
+	}
+}
+
+// 显式 0 秒淡变是合法设置：SetCrossfade 必须原样记忆，不能被补成默认 2s。
+func TestSetCrossfadeExplicitZeroDuration(t *testing.T) {
+	p := New()
+	p.SetCrossfade(CrossfadeSettings{Enabled: true, Duration: 0, Curve: FadeLinear})
+	got := p.Crossfade()
+	if got != (CrossfadeSettings{Enabled: true, Duration: 0, Curve: FadeLinear}) {
+		t.Fatalf("Crossfade()=%+v want enabled with 0ms", got)
 	}
 }

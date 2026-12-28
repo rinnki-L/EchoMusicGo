@@ -28,10 +28,12 @@ const (
 )
 
 const (
-	// 淡变时长可调范围：0 表示不做淡变；上限 12s，够长到近似「缓入」。
+	// 淡变时长可调范围：0 表示不做淡变（显式值，不补默认）；上限 12s，
+	// 够长到近似「缓入」。
 	minFadeDuration = time.Duration(0)
 	maxFadeDuration = 12 * time.Second
-	// defaultFadeDuration 是开启淡变且未指定时长时的默认值。
+	// defaultFadeDuration 是设置页在偏好未保存时的默认值；player.New 也
+	// 用它初始化淡变时长。显式的 0 不会被 normalized 覆盖。
 	defaultFadeDuration = 2 * time.Second
 	// pauseFadeCap 限制暂停淡出的最长时长，避免用户把交叠时长调得很大时
 	// 暂停要等好几秒才真正停下（暂停是交互动作，反馈要及时）。
@@ -47,17 +49,15 @@ type CrossfadeSettings struct {
 	Curve    FadeCurve
 }
 
-// normalized 收敛到合法范围：时长钳到 [0,12s]，开启但时长 <=0 时补默认值，
-// 未知曲线回落到等功率。
+// normalized 收敛到合法范围：时长钳到 [0,12s]，未知曲线回落到等功率。
+// 显式 0 是合法值（不做淡变），不在这里补默认值；默认值由 UI/Player 初始化
+// 决定，避免「用户选 0 秒却被静默改成 2 秒」。
 func (s CrossfadeSettings) normalized() CrossfadeSettings {
 	if s.Duration < minFadeDuration {
 		s.Duration = minFadeDuration
 	}
 	if s.Duration > maxFadeDuration {
 		s.Duration = maxFadeDuration
-	}
-	if s.Enabled && s.Duration <= 0 {
-		s.Duration = defaultFadeDuration
 	}
 	if s.Curve != FadeLinear {
 		s.Curve = FadeEqualPower
