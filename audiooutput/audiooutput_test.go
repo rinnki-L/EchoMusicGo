@@ -151,19 +151,19 @@ Sink Input #42
 		"pactl list sinks":                            []byte(pactlLong),
 		"pactl get-default-sink":                      []byte("alsa_output.pci\n"),
 		"pactl list sink-inputs":                      []byte(sinkInputs),
-		"pactl set-default-sink -- alsa_output.usb":   []byte{},
-		"pactl move-sink-input -- 41 alsa_output.usb": []byte{},
+		"pactl -- set-default-sink alsa_output.usb":   []byte{},
+		"pactl -- move-sink-input 41 alsa_output.usb": []byte{},
 	}}
 	if err := NewWithRunner(r, "echomusic").Switch(context.Background(), "alsa_output.usb"); err != nil {
 		t.Fatal(err)
 	}
-	if !r.called("pactl set-default-sink -- alsa_output.usb") {
+	if !r.called("pactl -- set-default-sink alsa_output.usb") {
 		t.Fatalf("未切换默认 sink: %v", r.calls)
 	}
-	if !r.called("pactl move-sink-input -- 41 alsa_output.usb") {
+	if !r.called("pactl -- move-sink-input 41 alsa_output.usb") {
 		t.Fatalf("未迁移本进程串流: %v", r.calls)
 	}
-	if r.called("pactl move-sink-input -- 42 alsa_output.usb") {
+	if r.called("pactl -- move-sink-input 42 alsa_output.usb") {
 		t.Fatalf("不应迁移其他应用串流: %v", r.calls)
 	}
 }

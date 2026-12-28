@@ -42,8 +42,9 @@ func pactlMessage(devices []Device) string {
 // switchPactl 切换默认 sink，并把本进程的 sink-input 迁到新设备。迁移是
 // 尽力而为：部分 PulseAudio 版本在默认 sink 变更后不会自动迁移已存在串流。
 func (m *Manager) switchPactl(ctx context.Context, id string) error {
-	// `--` 终止选项解析：pactl 的 sink 名/索引即使以 '-' 开头也按位置参数处理。
-	if _, err := m.runner.Output(ctx, "pactl", "set-default-sink", "--", id); err != nil {
+	// `--` 必须放在子命令前（pactl 17 不接受在 set-default-sink 之后）；
+	// 这样 sink 名即使以 '-' 开头也不会被当成选项。
+	if _, err := m.runner.Output(ctx, "pactl", "--", "set-default-sink", id); err != nil {
 		return fmt.Errorf("audiooutput: 切换默认输出失败: %s", trimCommandError(err))
 	}
 	inputs, err := m.runner.Output(ctx, "pactl", "list", "sink-inputs")
@@ -51,7 +52,7 @@ func (m *Manager) switchPactl(ctx context.Context, id string) error {
 		return nil // 默认输出已切换；没有迁移能力也不影响下一次播放。
 	}
 	for _, index := range parsePactlOwnSinkInputs(inputs, m.appName) {
-		_, _ = m.runner.Output(ctx, "pactl", "move-sink-input", "--", index, id)
+		_, _ = m.runner.Output(ctx, "pactl", "--", "move-sink-input", index, id)
 	}
 	return nil
 }
