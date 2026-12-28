@@ -233,6 +233,39 @@ func TestShowMVClearsCommentAttach(t *testing.T) {
 	}
 }
 
+func TestCommentSendSurvivesRefreshWhileBusy(t *testing.T) {
+	up := newUpdates()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	s := newTestShell(ShellDeps{
+		Update: up.send,
+		SendComment: func(context.Context, string, string, uint64, string, string, []CommentImage) error {
+			close(started)
+			<-release
+			return nil
+		},
+	})
+	s.nowPlaying = song("1", "晴天")
+	s.hasPlaying = true
+	s.commentResource = "music"
+	s.commentTargetID = 1
+	s.commentInput = "发送中的评论"
+	s.submitComment()
+	<-started
+	s.loadCommentPage() // 点击刷新/排序：只递增读代际，不应作废写请求
+	close(release)
+	pumpUpdates(t, up.ch, func() bool { return !s.commentBusy })
+	if s.commentBusy {
+		t.Fatal("刷新后发送回调应清理忙碌态")
+	}
+	if s.commentInput != "" {
+		t.Fatalf("发送成功后应清空输入: %q", s.commentInput)
+	}
+	if !strings.Contains(s.notice, "评论已提交") {
+		t.Fatalf("发送成功提示不符: %q", s.notice)
+	}
+}
+
 func TestCommentSendLateResultDroppedAfterTargetChange(t *testing.T) {
 	up := newUpdates()
 	started := make(chan struct{})

@@ -379,6 +379,7 @@ type shellSongInfo struct {
 	commentState       searchState
 	commentErr         string
 	commentGen         uint64
+	commentWriteGen    uint64
 	commentTotal       uint64
 	commentPage        uint32
 	commentHasMore     bool
