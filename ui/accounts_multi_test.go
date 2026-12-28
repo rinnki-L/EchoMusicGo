@@ -23,6 +23,13 @@ func TestResetAccountScopedCachesClearsRows(t *testing.T) {
 	s.purchased.purSongState = stateLoaded
 	s.purchased.purAlbumRows = []domain.AlbumSummary{{Title: "旧专辑"}}
 	s.purchased.purAlbumState = stateLoaded
+	s.socialState[socialTabFollowing] = stateLoaded
+	s.socialPages[socialTabFollowing] = &SocialListPage{Users: []SocialUserView{{Nickname: "旧社交"}}}
+	s.socialBlacklist = &SocialBlacklistPage{Items: []SocialBlacklistItem{{Name: "旧黑名单"}}}
+	s.socialChatOpen = true
+	s.fmTracks = []FMTrack{{Song: purchasedSong("3", "旧FM")}}
+	s.fmIndex = 1
+	s.fmState = stateLoaded
 
 	s.resetAccountScopedCaches()
 	if s.favState != stateIdle || s.favTracks != nil ||
@@ -36,6 +43,14 @@ func TestResetAccountScopedCachesClearsRows(t *testing.T) {
 		t.Fatalf("已购缓存未清空: song=%v songs=%d album=%v albums=%d",
 			s.purchased.purSongState, len(s.purchased.purSongRows),
 			s.purchased.purAlbumState, len(s.purchased.purAlbumRows))
+	}
+	if s.socialState[socialTabFollowing] != stateIdle || s.socialPages[socialTabFollowing] != nil ||
+		s.socialBlacklist != nil || s.socialChatOpen {
+		t.Fatalf("社交缓存未清空: state=%v page=%v blacklist=%v chat=%v",
+			s.socialState[socialTabFollowing], s.socialPages[socialTabFollowing], s.socialBlacklist, s.socialChatOpen)
+	}
+	if s.fmState != stateIdle || s.fmTracks != nil || s.fmIndex != 0 {
+		t.Fatalf("私人 FM 缓存未清空: state=%v tracks=%d index=%d", s.fmState, len(s.fmTracks), s.fmIndex)
 	}
 }
 
@@ -82,6 +97,10 @@ func TestSwitchAccountClearsAccountScopedCaches(t *testing.T) {
 	s.purchased.purSongState = stateLoaded
 	s.purchased.purAlbumRows = []domain.AlbumSummary{{Title: "旧专辑"}}
 	s.purchased.purAlbumState = stateLoaded
+	s.socialState[socialTabFans] = stateLoaded
+	s.socialPages[socialTabFans] = &SocialListPage{Users: []SocialUserView{{Nickname: "旧粉丝"}}}
+	s.fmTracks = []FMTrack{{Song: purchasedSong("3", "旧FM")}}
+	s.fmState = stateLoaded
 
 	s.switchAccount(2)
 	deadline := time.Now().Add(2 * time.Second)
@@ -112,6 +131,12 @@ func TestSwitchAccountClearsAccountScopedCaches(t *testing.T) {
 	}
 	if s.purchased.purAlbumState == stateIdle && s.purchased.purAlbumRows != nil {
 		t.Fatal("已购专辑旧行未清空")
+	}
+	if s.socialState[socialTabFans] != stateIdle || s.socialPages[socialTabFans] != nil {
+		t.Fatalf("切换账号后社交缓存未清空：state=%v page=%v", s.socialState[socialTabFans], s.socialPages[socialTabFans])
+	}
+	if s.fmState != stateIdle || s.fmTracks != nil {
+		t.Fatalf("切换账号后 FM 缓存未清空：state=%v tracks=%d", s.fmState, len(s.fmTracks))
 	}
 	if songFetches.Load() == 0 || albumFetches.Load() == 0 {
 		t.Fatalf("切换后应重新拉取已购内容：songs=%d albums=%d", songFetches.Load(), albumFetches.Load())

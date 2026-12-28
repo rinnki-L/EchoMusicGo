@@ -167,6 +167,32 @@ func (s *Shell) resetAccountScopedCaches() {
 	s.purchased.purAlbumTotal = nil
 	s.purchased.purAlbumMore = false
 	s.purchased.purAlbumMoreErr = ""
+	// 社交关系（关注/粉丝/好友/访客/黑名单/私信）同样按账号隔离。
+	for tab := 0; tab < socialTabCount; tab++ {
+		s.socialGen[tab]++
+		s.socialState[tab] = stateIdle
+		s.socialErr[tab] = ""
+		s.socialPages[tab] = nil
+	}
+	s.socialBlacklist = nil
+	s.socialBlacklistLabel = 0
+	s.socialUser = nil
+	s.socialActionBusy = false
+	s.socialActionErr = ""
+	s.socialChatGen++
+	s.socialChatOpen = false
+	s.socialChatTarget = 0
+	s.socialChatTag = nil
+	s.socialChatState = stateIdle
+	s.socialChatErr = ""
+	s.socialHistory = nil
+	s.socialChatText = ""
+	// 私人 FM 的推荐列表也是账号数据，不能跨账号复用。
+	s.fmGen++
+	s.fmTracks = nil
+	s.fmIndex = 0
+	s.fmState = stateIdle
+	s.fmErr = ""
 	s.sel = shellSelection{}
 }
 
