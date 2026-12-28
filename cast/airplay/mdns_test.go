@@ -60,6 +60,8 @@ func TestDeviceSupportsPhase1(t *testing.T) {
 		{"rsa", Device{RAOPPort: 5000, EncryptionTypes: []int{0, 1}}, true},
 		{"unknown-et", Device{RAOPPort: 5000}, true},
 		{"fairplay-only", Device{RAOPPort: 5000, EncryptionTypes: []int{3, 5}}, false},
+		{"ipv6-only", Device{RAOPPort: 5000, Addresses: []net.IP{net.ParseIP("fe80::1")}}, false},
+		{"dual-stack", Device{RAOPPort: 5000, Addresses: []net.IP{net.ParseIP("fe80::1"), net.ParseIP("192.168.1.20")}}, true},
 	}
 	for _, c := range cases {
 		ok, reason := c.dev.SupportsPhase1()
@@ -195,6 +197,70 @@ func TestParseDNSPacketAndMerge(t *testing.T) {
 	}
 	if ok, reason := d.SupportsPhase1(); !ok {
 		t.Fatalf("supports: %s", reason)
+	}
+}
+
+func TestMDNSDisplayNamePreservesCase(t *testing.T) {
+	const (
+		apInst = "Living Room._airplay._tcp.local"
+		host   = "living-room.local"
+	)
+	records := [][]byte{
+		dnsRR("_airplay._tcp.local", dnsTypePTR, 120, dnsNameWire(apInst)),
+		dnsRR(apInst, dnsTypeSRV, 120, srvRData(7000, host)),
+		dnsRR(apInst, dnsTypeTXT, 120, txtRData("deviceid=AA:BB:CC:DD:EE:FF")),
+		dnsRR(host, dnsTypeA, 120, []byte{192, 168, 1, 23}),
+	}
+	parsed, err := parseDNSPacket(dnsPacket(records...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := newMDNSCache()
+	now := time.Now()
+	if !cache.apply(parsed, now) {
+		t.Fatal("apply reported no change")
+	}
+	devs := cache.buildDevices(now)
+	if len(devs) != 1 || devs[0].Name != "Living Room" {
+		t.Fatalf("显示名大小写丢失: %+v", devs)
+	}
+}
+
+func TestMDNSTTLZeroDeletesRecords(t *testing.T) {
+	const (
+		apInst = "客厅音箱._airplay._tcp.local"
+		host   = "living-room.local"
+	)
+	add := func(ttl uint32) [][]byte {
+		return [][]byte{
+			dnsRR("_airplay._tcp.local", dnsTypePTR, ttl, dnsNameWire(apInst)),
+			dnsRR(apInst, dnsTypeSRV, ttl, srvRData(7000, host)),
+			dnsRR(apInst, dnsTypeTXT, ttl, txtRData("deviceid=AA:BB:CC:DD:EE:FF")),
+			dnsRR(host, dnsTypeA, ttl, []byte{192, 168, 1, 23}),
+		}
+	}
+	now := time.Now()
+	cache := newMDNSCache()
+	addRecords, err := parseDNSPacket(dnsPacket(add(120)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cache.apply(addRecords, now) {
+		t.Fatal("apply add reported no change")
+	}
+	if devs := cache.buildDevices(now); len(devs) != 1 {
+		t.Fatalf("devices=%d want 1", len(devs))
+	}
+
+	goodbye, err := parseDNSPacket(dnsPacket(add(0)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cache.apply(goodbye, now) {
+		t.Fatal("TTL=0 goodbye should report a change")
+	}
+	if devs := cache.buildDevices(now); len(devs) != 0 {
+		t.Fatalf("TTL=0 后设备仍在: %+v", devs)
 	}
 }
 

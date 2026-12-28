@@ -20,7 +20,6 @@ const (
 	mdnsMaxPacket   = 9000
 	mdnsQueryPeriod = 4 * time.Second
 	mdnsExpireTick  = 5 * time.Second
-	mdnsDefaultTTL  = 120 * time.Second
 	mdnsMaxTTL      = 1800 * time.Second
 )
 
@@ -228,6 +227,17 @@ func normalizeDNSName(s string) string {
 	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s), "."))
 }
 
+// instancePrefix strips the service suffix from a DNS-SD instance name while
+// preserving the original display spelling (DNS names are case-insensitive,
+// but device names shown to the user are not lowercased).
+func instancePrefix(instance, service string) string {
+	name := strings.TrimSuffix(strings.TrimSpace(instance), ".")
+	if len(name) > len(service) && strings.EqualFold(name[len(name)-len(service):], service) {
+		name = strings.TrimSuffix(name[:len(name)-len(service)], ".")
+	}
+	return name
+}
+
 // buildDNSQuery encodes one question. The QU bit requests a unicast response
 // so discovery does not depend on being able to bind :5353 (avahi often owns it).
 func buildDNSQuery(name string, qtype uint16) []byte {
@@ -269,25 +279,27 @@ type addrEntry struct {
 }
 
 type mdnsCache struct {
-	ptr  map[string]map[string]time.Time // service -> instance -> expires
-	srv  map[string]srvEntry
-	txt  map[string]txtEntry
-	addr map[string]addrEntry
+	ptr     map[string]map[string]time.Time // service -> instance -> expires
+	srv     map[string]srvEntry
+	txt     map[string]txtEntry
+	addr    map[string]addrEntry
+	display map[string]string // normalized instance -> original DNS-SD instance name
 }
 
 func newMDNSCache() *mdnsCache {
 	return &mdnsCache{
-		ptr:  make(map[string]map[string]time.Time),
-		srv:  make(map[string]srvEntry),
-		txt:  make(map[string]txtEntry),
-		addr: make(map[string]addrEntry),
+		ptr:     make(map[string]map[string]time.Time),
+		srv:     make(map[string]srvEntry),
+		txt:     make(map[string]txtEntry),
+		addr:    make(map[string]addrEntry),
+		display: make(map[string]string),
 	}
 }
 
 func expiry(now time.Time, ttl uint32) time.Time {
 	d := time.Duration(ttl) * time.Second
 	if d <= 0 {
-		d = mdnsDefaultTTL
+		return now
 	}
 	if d > mdnsMaxTTL {
 		d = mdnsMaxTTL
@@ -296,11 +308,18 @@ func expiry(now time.Time, ttl uint32) time.Time {
 }
 
 // apply folds parsed records into the cache. It only reports true when a
-// record relevant to AirPlay was stored.
+// record relevant to AirPlay was stored or deleted. DNS-SD TTL=0 is a
+// goodbye/delete record, not "use the default TTL".
 func (c *mdnsCache) apply(records []dnsRecord, now time.Time) bool {
 	changed := false
 	for _, rec := range records {
 		name := normalizeDNSName(rec.Name)
+		if rec.TTL == 0 {
+			if c.deleteRecord(rec, name) {
+				changed = true
+			}
+			continue
+		}
 		exp := expiry(now, rec.TTL)
 		switch rec.Type {
 		case dnsTypePTR:
@@ -318,6 +337,7 @@ func (c *mdnsCache) apply(records []dnsRecord, now time.Time) bool {
 				c.ptr[svc] = m
 			}
 			m[inst] = exp
+			c.display[inst] = strings.TrimSuffix(strings.TrimSpace(rec.PTR), ".")
 			changed = true
 		case dnsTypeSRV:
 			if !belongsToAirplay(name) || rec.SRV.Port == 0 {
@@ -343,6 +363,81 @@ func (c *mdnsCache) apply(records []dnsRecord, now time.Time) bool {
 		}
 	}
 	return changed
+}
+
+// deleteRecord removes one TTL=0 goodbye record. Only records that were
+// actually present count as a change, so duplicate goodbyes stay idempotent.
+func (c *mdnsCache) deleteRecord(rec dnsRecord, name string) bool {
+	switch rec.Type {
+	case dnsTypePTR:
+		if !isAirplayService(name) {
+			return false
+		}
+		inst := normalizeDNSName(rec.PTR)
+		if inst == "" {
+			return false
+		}
+		m := c.ptr[name]
+		if m == nil {
+			return false
+		}
+		if _, ok := m[inst]; !ok {
+			return false
+		}
+		delete(m, inst)
+		if len(m) == 0 {
+			delete(c.ptr, name)
+		}
+		delete(c.display, inst)
+		return true
+	case dnsTypeSRV:
+		if !belongsToAirplay(name) {
+			return false
+		}
+		if _, ok := c.srv[name]; !ok {
+			return false
+		}
+		delete(c.srv, name)
+		return true
+	case dnsTypeTXT:
+		if !belongsToAirplay(name) {
+			return false
+		}
+		if _, ok := c.txt[name]; !ok {
+			return false
+		}
+		delete(c.txt, name)
+		return true
+	case dnsTypeA, dnsTypeAAAA:
+		ent, ok := c.addr[name]
+		if !ok {
+			return false
+		}
+		if rec.IP == nil {
+			delete(c.addr, name)
+			return true
+		}
+		kept := ent.ips[:0]
+		removed := false
+		for _, ip := range ent.ips {
+			if ip.Equal(rec.IP) {
+				removed = true
+				continue
+			}
+			kept = append(kept, ip)
+		}
+		if !removed {
+			return false
+		}
+		if len(kept) == 0 {
+			delete(c.addr, name)
+		} else {
+			ent.ips = kept
+			c.addr[name] = ent
+		}
+		return true
+	}
+	return false
 }
 
 func isAirplayService(name string) bool {
@@ -405,7 +500,11 @@ func (c *mdnsCache) buildDevices(now time.Time) []Device {
 			if !ok || now.After(txtEnt.expires) {
 				continue
 			}
-			prefix := strings.TrimSuffix(instance, "."+service)
+			rawInstance := c.display[instance]
+			if rawInstance == "" {
+				rawInstance = instance
+			}
+			prefix := instancePrefix(rawInstance, service)
 			name := prefix
 			idPart := ""
 			if strings.HasPrefix(service, "_raop") {
