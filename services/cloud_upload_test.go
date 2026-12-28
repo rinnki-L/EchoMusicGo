@@ -335,8 +335,15 @@ func TestMergeCloudUploadMatch(t *testing.T) {
 		{AudioID: &audioID, AlbumAudioID: &albumID, AuthorName: "Singer", AudioInfo: &user_cloud_match.Audio{Hash: "AABBCCDDEEFF00112233445566778899"}},
 	})
 	if meta.AuthorName != "Own" || meta.AudioID != 7 || meta.AlbumAudioID != 8 ||
-		meta.StandardHash != "cccccccccccccccccccccccccccccccc" {
-		t.Fatalf("existing values must win: %+v", meta)
+		meta.StandardHash != "aabbccddeeff00112233445566778899" {
+		t.Fatalf("matched hash must override explicit hash, other existing values win: %+v", meta)
+	}
+
+	meta = mergeCloudUploadMatch(CloudUploadRequest{HashStd: "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"}, fileHash, []user_cloud_match.Match{
+		{AudioID: &audioID, AlbumAudioID: &albumID},
+	})
+	if meta.StandardHash != fileHash {
+		t.Fatalf("match without audio_info.hash must keep file hash: %+v", meta)
 	}
 
 	meta = mergeCloudUploadMatch(CloudUploadRequest{}, fileHash, []user_cloud_match.Match{

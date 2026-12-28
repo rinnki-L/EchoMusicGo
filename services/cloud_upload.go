@@ -211,19 +211,21 @@ type cloudUploadMetadata struct {
 	AlbumAudioID uint64
 }
 
-// mergeCloudUploadMatch 对齐 CloudUploadService.cpp:589-608 的 applyLookup(Hash)：
+// mergeCloudUploadMatch 对齐 CloudUploadService.cpp:589-609 的 applyLookup(Hash)：
 // 首条可用匹配（audio_info.hash、audio_id、album_audio_id 至少有一个）生效；
-// 已有值不覆盖；无匹配时 hash_std 回退到文件 MD5（C++ f.standardHash = f.hash）。
+// author/audio_id/album_audio_id 已有值不覆盖；匹配到的 audio_info.hash 总是
+// 覆盖 hash_std（上游在循环前 f.standardHash = f.hash，命中时无条件改写），
+// 无匹配时 hash_std 回退到文件 MD5（C++ f.standardHash = f.hash）。
 func mergeCloudUploadMatch(req CloudUploadRequest, fileHash string, matches []user_cloud_match.Match) cloudUploadMetadata {
 	meta := cloudUploadMetadata{
 		AuthorName:   req.AuthorName,
-		StandardHash: strings.ToLower(strings.TrimSpace(req.HashStd)),
+		StandardHash: fileHash, // 上游 applyLookup(Hash) 先 f.standardHash = f.hash。
 		AudioID:      req.AudioID,
 		AlbumAudioID: req.AlbumAudioID,
 	}
-	explicitHash := meta.StandardHash != ""
 	if meta.StandardHash == "" {
-		meta.StandardHash = fileHash
+		// 正常上传 fileHash 恒非空；仅保留 API 兜底，不改变上游语义。
+		meta.StandardHash = strings.ToLower(strings.TrimSpace(req.HashStd))
 	}
 	for _, m := range matches {
 		hash := ""
@@ -240,7 +242,7 @@ func mergeCloudUploadMatch(req CloudUploadRequest, fileHash string, matches []us
 		if hash == "" && audioID == 0 && albumAudioID == 0 {
 			continue
 		}
-		if hash != "" && !explicitHash {
+		if hash != "" {
 			meta.StandardHash = hash
 		}
 		if meta.AuthorName == "" {
