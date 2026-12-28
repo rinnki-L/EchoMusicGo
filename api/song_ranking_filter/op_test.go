@@ -18,9 +18,20 @@ func (f *fakeClient) RequestEndpoint(_ context.Context, _ apiutil.Identity, ep a
 	return f.raw, nil
 }
 
-func TestExecuteBuildsRequestDefaults(t *testing.T) {
+func TestNewQueryDefaults(t *testing.T) {
+	entry, ok := api.Lookup(api.OpSongRankingFilter)
+	if !ok {
+		t.Fatal("song_ranking_filter 未注册")
+	}
+	q := entry.NewQuery().(*Query)
+	if q.Page != 1 || q.PageSize != 30 {
+		t.Fatalf("NewQuery 默认值不符: page=%d pagesize=%d", q.Page, q.PageSize)
+	}
+}
+
+func TestExecuteBuildsRequest(t *testing.T) {
 	c := &fakeClient{raw: []byte(`{"status":1,"errcode":0,"data":{"list":[]}}`)}
-	if _, err := Execute(context.Background(), c, apiutil.Identity{}, Query{AlbumAudioID: 123}); err != nil {
+	if _, err := Execute(context.Background(), c, apiutil.Identity{}, Query{AlbumAudioID: 123, Page: 1, PageSize: 30}); err != nil {
 		t.Fatal(err)
 	}
 	ep := c.endpoints[0]
@@ -29,6 +40,18 @@ func TestExecuteBuildsRequestDefaults(t *testing.T) {
 	}
 	if ep.Params["album_audio_id"] != "123" || ep.Params["page"] != "1" || ep.Params["pagesize"] != "30" {
 		t.Fatalf("默认参数不符: %+v", ep.Params)
+	}
+}
+
+// TestExecuteExplicitZeroPaging 对齐上游：显式 0 原样发送，不归一成 1/30。
+func TestExecuteExplicitZeroPaging(t *testing.T) {
+	c := &fakeClient{raw: []byte(`{"status":1,"errcode":0,"data":{"list":[]}}`)}
+	if _, err := Execute(context.Background(), c, apiutil.Identity{}, Query{AlbumAudioID: 9, Page: 0, PageSize: 0}); err != nil {
+		t.Fatal(err)
+	}
+	ep := c.endpoints[0]
+	if ep.Params["page"] != "0" || ep.Params["pagesize"] != "0" {
+		t.Fatalf("显式 0 应原样发送: %+v", ep.Params)
 	}
 }
 

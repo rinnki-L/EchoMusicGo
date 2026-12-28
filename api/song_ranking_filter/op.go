@@ -50,24 +50,18 @@ type Client interface {
 }
 
 // Execute 对齐 song_ranking_filter.rs:59-78：组装参数 → 请求 → Convert。
-// 注意：上游不做入参校验，page/page_size 缺省按 default 归一。
+// 注意：上游不做入参校验，page/page_size 的 default 只在字段缺失时生效。
+// Go 的缺省值由注册表 NewQuery 提供；这里必须原样发送显式 0，不能再归一为
+// 1/30，否则与上游可区分的「显式 0」语义不一致。
 func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (*Ranking, error) {
-	page := q.Page
-	if page == 0 {
-		page = 1
-	}
-	pageSize := q.PageSize
-	if pageSize == 0 {
-		pageSize = 30
-	}
 	ep := apiutil.Endpoint{
 		Origin: apiutil.OriginGateway,
 		Path:   "/grow/v1/song_ranking/unlock/v2/ranking_filter",
 		Method: http.MethodGet,
 		Params: map[string]string{
 			"album_audio_id": strconv.FormatUint(q.AlbumAudioID, 10),
-			"page":           strconv.FormatUint(uint64(page), 10),
-			"pagesize":       strconv.FormatUint(uint64(pageSize), 10),
+			"page":           strconv.FormatUint(uint64(q.Page), 10),
+			"pagesize":       strconv.FormatUint(uint64(q.PageSize), 10),
 		},
 	}
 	raw, err := client.RequestEndpoint(ctx, id, ep)
