@@ -266,8 +266,8 @@ func TestFumeLineProgress(t *testing.T) {
 func TestFumeCameraStepSettles(t *testing.T) {
 	st := fumeCameraState{}
 	target := fumeCameraTarget{X: 100, Y: 200, Scale: 1.5}
-	if !fumeStepCamera(&st, target, 1.0/60, true) {
-		// still 首帧只落位；返回 false 也合法，但必须已经到目标。
+	if fumeStepCamera(&st, target, 1.0/60, true) {
+		t.Fatal("still 首帧只落位，不应继续动画")
 	}
 	if st.X != 100 || st.Y != 200 || st.Scale != 1.5 {
 		t.Fatalf("still 未直接落位：%+v", st)
@@ -305,11 +305,95 @@ func TestFumeBackdropDeterministic(t *testing.T) {
 func TestFumeHitTest(t *testing.T) {
 	a := fumeBuildArticle(fumeTestLines(8), 1200, 700, fumeTestMeasure, "hit")
 	target := fumeCameraTargetFor(&a, 3, 15*time.Second, 1200, 700)
-	hit := fumeHitTest(&a, target, 1200, 700, 600, 350)
+	hit := fumeHitTest(&a, target, 3, 1200, 700, 600, 350)
 	if hit != 3 {
 		t.Fatalf("视口中心命中 source=%d，期望 3", hit)
 	}
-	if got := fumeHitTest(&a, target, 1200, 700, -50, -50); got != -1 {
+	if got := fumeHitTest(&a, target, 3, 1200, 700, -50, -50); got != -1 {
 		t.Fatalf("视口外应未命中，得 %d", got)
+	}
+}
+
+func TestFumeActiveExtraFitsViewport(t *testing.T) {
+	cases := []struct {
+		name string
+		w, h float32
+	}{
+		{"wide", 1100, 624},
+		{"narrow", 520, 624},
+	}
+	for _, c := range cases {
+		c := c
+		t.Run(c.name, func(t *testing.T) {
+			a := fumeBuildArticle(fumeTestLines(16), c.w, c.h, fumeTestMeasure, "fit")
+			for _, source := range []int{0, 3, 7, 11, 15} {
+				cam := fumeCameraTargetFor(&a, source, 0, c.w, c.h)
+				bi := fumeNearestBlock(&a, source)
+				b := &a.Blocks[bi]
+				extra := fumeActiveBlockExtra(b, cam, c.w, c.h)
+				if extra < 1 {
+					t.Fatalf("source=%d extra=%.2f 小于 1", source, extra)
+				}
+				cx := c.w/2 + (b.X+b.W/2-cam.X)*cam.Scale
+				cy := c.h/2 + (b.Y+b.H/2-cam.Y)*cam.Scale
+				halfW := b.W * cam.Scale * extra / 2
+				halfH := b.H * cam.Scale * extra / 2
+				if cx-halfW < -0.5 || cx+halfW > c.w+0.5 {
+					t.Fatalf("source=%d 当前卡片横向越界：cx=%.1f half=%.1f view=%.1f", source, cx, halfW, c.w)
+				}
+				if cy-halfH < -0.5 || cy+halfH > c.h+0.5 {
+					t.Fatalf("source=%d 当前卡片纵向越界：cy=%.1f half=%.1f view=%.1f", source, cy, halfH, c.h)
+				}
+				// 镜头本身也要保证未放大的当前块完整可见。
+				bw := b.W * cam.Scale / 2
+				bh := b.H * cam.Scale / 2
+				if cx-bw < -0.5 || cx+bw > c.w+0.5 || cy-bh < -0.5 || cy+bh > c.h+0.5 {
+					t.Fatalf("source=%d 当前块本体越界：cx=%.1f bw=%.1f cy=%.1f bh=%.1f", source, cx, bw, cy, bh)
+				}
+			}
+		})
+	}
+}
+
+func TestFumeHitTestActiveExtra(t *testing.T) {
+	a := fumeBuildArticle(fumeTestLines(16), 1100, 624, fumeTestMeasure, "active-hit")
+	source := 5
+	cam := fumeCameraTargetFor(&a, source, 0, 1100, 624)
+	b := &a.Blocks[a.BySource[source]]
+	extra := fumeActiveBlockExtra(b, cam, 1100, 624)
+	if extra <= 1.05 {
+		t.Skipf("该源块没有放大空间：extra=%.2f", extra)
+	}
+	// 正常块右边缘外、抽卡放大后的右边缘内。
+	wx := b.X + b.W/2 + b.W*0.52
+	wy := b.Y + b.H/2
+	sx := float32(550) + (wx-cam.X)*cam.Scale
+	sy := float32(312) + (wy-cam.Y)*cam.Scale
+	if got := fumeHitTest(&a, cam, source, 1100, 624, sx, sy); got != source {
+		t.Fatalf("点击当前卡片放大区域命中=%d，期望 %d", got, source)
+	}
+}
+
+func TestFumeArticleLineCap(t *testing.T) {
+	lines := make([]LyricLine, 0, 700)
+	for i := 0; i < 700; i++ {
+		lines = append(lines, LyricLine{At: time.Duration(i) * time.Second, Text: "一句用来测试文章最大行数的歌词"})
+	}
+	a := fumeBuildArticle(lines, 1200, 700, fumeTestMeasure, "cap")
+	if len(a.Blocks) != fumeMaxArticleLines {
+		t.Fatalf("文章块数 = %d，期望上限 %d", len(a.Blocks), fumeMaxArticleLines)
+	}
+}
+
+func TestFumeRomanizationReservesHeight(t *testing.T) {
+	plain := []LyricLine{{At: 0, Text: "夜空中最亮的星"}}
+	withRoman := []LyricLine{{At: 0, Text: "夜空中最亮的星", Romanization: "Ye kong zhong zui liang de xing"}}
+	a1 := fumeBuildArticle(plain, 900, 700, fumeTestMeasure, "roman")
+	a2 := fumeBuildArticle(withRoman, 900, 700, fumeTestMeasure, "roman")
+	if a2.Blocks[0].RomanH <= 0 || a2.Blocks[0].RomanFont < CaptionSize {
+		t.Fatalf("音译测量未保留：%+v", a2.Blocks[0])
+	}
+	if a2.Blocks[0].H <= a1.Blocks[0].H {
+		t.Fatalf("有音译块应更高：%.1f vs %.1f", a2.Blocks[0].H, a1.Blocks[0].H)
 	}
 }

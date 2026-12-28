@@ -14,6 +14,7 @@ package ui
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -53,7 +54,7 @@ type fumePalette struct {
 // 来自封面主色，只做低对比的底与几何线。
 func fumePaletteFor(t *ui.Theme, accent ui.Color) fumePalette {
 	base := t.Background
-	paper := t.Surface.Mix(base, 0.28)
+	var paper ui.Color
 	if t.Dark {
 		base = base.Mix(accent, 0.16)
 		paper = t.Surface.Mix(accent, 0.05).Mix(base, 0.25)
@@ -89,7 +90,7 @@ func (s *Shell) npFumePane(c *ui.Context, pos time.Duration, accent ui.Color, w,
 	t := c.Theme()
 	pal := fumePaletteFor(t, accent)
 	bodyH := max(float32(320), h-96)
-	still := c.Preferences().ReduceMotion || s.motionLevel == motionOff
+	still := c.Preferences().ReduceMotion || s.motionLevel != motionFull
 	playing := s.npPlaying()
 
 	root := ui.Box(c).Fill().Clip()
@@ -99,7 +100,7 @@ func (s *Shell) npFumePane(c *ui.Context, pos time.Duration, accent ui.Color, w,
 		})
 		root.Children(func() {
 			s.fumeHeader(c, pos, 0, pal, accent, w)
-			fumeEmptyState(c, pal, s.lyricsState)
+			fumeEmptyState(c, pal, s.lyricsState, s.lyricsErr)
 		})
 		return
 	}
@@ -112,13 +113,29 @@ func (s *Shell) npFumePane(c *ui.Context, pos time.Duration, accent ui.Color, w,
 		offset: s.lyricOffset, gen: s.lyricsGen,
 	}
 	if !st.ok || st.key != key {
+		songChanged := st.ok && st.key.song != key.song
 		measure := func(text string, size, width float32, weight int) float32 {
 			_, th := c.MeasureText(width, ui.Span{Text: text, Size: size, Weight: weight, Font: appFontFamily})
 			return th
 		}
 		st.article = fumeBuildArticle(s.lyricDoc.Lines, key.w, key.h, measure, s.nowPlaying.ID)
 		st.backdrop = fumeBuildBackdrop(st.article.Width, st.article.Height, st.article.Paper, s.nowPlaying.ID)
+		if songChanged {
+			// 换歌时镜头从新文章中间重新出发，不沿用上一首的位置。
+			st.cam = fumeCameraState{}
+		}
 		st.key, st.ok = key, true
+	}
+	if len(st.article.Blocks) == 0 {
+		// 文档存在但全是空行：与没有歌词一样显示空态，而不是一张空白纸。
+		root.Draw(func(p *ui.Painter, r ui.Rect) {
+			fumePaintBase(p, r, pal, accent)
+		})
+		root.Children(func() {
+			s.fumeHeader(c, pos, 0, pal, accent, w)
+			fumeEmptyState(c, pal, stateEmpty, s.lyricsErr)
+		})
+		return
 	}
 
 	cur := s.lyricIndexAt(pos)
@@ -147,20 +164,28 @@ func (s *Shell) npFumePane(c *ui.Context, pos time.Duration, accent ui.Color, w,
 		s.fumePaintArticle(p, r, &st.article, &drawCam, cur, pos, pal, accent)
 	})
 	root.HandleInput(func(ev ui.InputEvent) bool {
-		if ev.Kind != ui.InputPointerUp || ev.Button != 1 {
-			return false
-		}
-		bd := root.Bounds()
-		if ev.Y < 52 || ev.Y > bd.H-90 {
-			return false
-		}
-		src := fumeHitTest(&st.article, st.cam.target(), bd.W, bd.H, ev.X, ev.Y)
-		if src < 0 || s.player == nil {
-			return false
-		}
-		if bi, ok := st.article.BySource[src]; ok {
-			s.player.Seek(st.article.Blocks[bi].Line.At)
-			s.npLyricHold = time.Time{}
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			// 主键（Button==0）按下后接管，才会收到随后的 Up；副键不抢。
+			return ev.Button == 0
+		case ui.InputPointerUp:
+			if ev.Button != 0 {
+				return false
+			}
+			if ev.Canceled {
+				return true
+			}
+			if ev.Y < 52 || ev.Y > bodyH-90 {
+				return true
+			}
+			src := fumeHitTest(&st.article, drawCam.target(), cur, w, bodyH, ev.X, ev.Y)
+			if src < 0 || s.player == nil {
+				return true
+			}
+			if bi, ok := st.article.BySource[src]; ok {
+				s.player.Seek(st.article.Blocks[bi].Line.At)
+				s.npLyricHold = time.Time{}
+			}
 			return true
 		}
 		return false
@@ -199,7 +224,7 @@ func (s *Shell) fumeHeader(c *ui.Context, pos time.Duration, total int, pal fume
 				ui.Box(c).Width(20).Height(1).Background(pal.line.Alpha(0.8)).PassThrough()
 			}
 		}
-		ui.Text(c, "浮名").FontSize(11).FontWeight(700).LetterSpacing(1).
+		ui.Text(c, s.tr(npSkinLabel("fume"))).FontSize(11).FontWeight(700).LetterSpacing(1).
 			TextColor(pal.ink.Alpha(0.55)).SingleLine()
 		ui.Text(c, "FUME").FontSize(9.5).FontWeight(600).LetterSpacing(1.6).
 			TextColor(accent.Alpha(0.55)).SingleLine()
@@ -216,20 +241,24 @@ func (s *Shell) fumeFooter(c *ui.Context, pos time.Duration, accent ui.Color, pa
 	})
 }
 
-// fumeEmptyState 是空歌词/加载三态。
-func fumeEmptyState(c *ui.Context, pal fumePalette, state searchState) {
+// fumeEmptyState 是空歌词/加载/错误三态；错误态优先显示上层给出的简要原因。
+func fumeEmptyState(c *ui.Context, pal fumePalette, state searchState, errText string) {
 	msg, hint := "暂无歌词", "播放一首带歌词的歌曲，歌词会排成一篇文章"
 	switch state {
 	case stateLoading:
 		msg, hint = "歌词加载中…", "稍等，正在取回这一首的歌词"
 	case stateError:
 		msg = "歌词加载失败"
+		if strings.TrimSpace(errText) != "" {
+			msg = strings.TrimSpace(errText)
+		}
 	case stateUnavailable:
 		msg = "未接入歌词服务"
 	}
 	ui.Column(c).Fill().Center().Gap(8).Children(func() {
 		ui.Text(c, "浮名").FontSize(86).FontWeight(800).TextColor(pal.ink.Alpha(0.055)).SingleLine()
-		ui.Text(c, msg).FontSize(BodySize).TextColor(pal.ink.Alpha(0.45))
+		ui.Text(c, msg).FontSize(BodySize).TextColor(pal.ink.Alpha(0.45)).
+			TextAlign(ui.Center).Wrap().MaxWidth(520)
 		if hint != "" {
 			ui.Text(c, hint).FontSize(CaptionSize).TextColor(pal.muted.Alpha(0.72)).
 				TextAlign(ui.Center).Wrap().MaxWidth(420)
@@ -376,22 +405,9 @@ func (s *Shell) fumePaintArticle(p *ui.Painter, r ui.Rect, article *fumeArticle,
 		if hasActive {
 			b := &article.Blocks[active]
 			if fumeBlockVisible(b, cam.target(), r.W, r.H) {
-				// 当前块再放大一点，像从文章里抽出来的一张卡片；按视口
-				// 上限收住，避免窄窗里被裁掉。
-				extra := float32(1.45)
-				if b.Hero {
-					extra = 1.16
-				}
-				screenW := b.W * cam.Scale
-				if screenW > 0 {
-					extra = min(extra, r.W*0.96/screenW)
-				}
-				if b.H > 0 {
-					extra = min(extra, r.H*0.94/(b.H*cam.Scale))
-				}
-				if extra < 1.02 {
-					extra = 1
-				}
+				// 当前块再放大一点，像从文章里抽出来的一张卡片；上限按
+				// 视口四边到块中心的距离计算，保证卡片完整可见。
+				extra := fumeActiveBlockExtra(b, cam.target(), r.W, r.H)
 				cx, cy := b.X+b.W/2, b.Y+b.H/2
 				p.Transform(ui.Scaling(extra, extra), cx, cy, func() {
 					s.fumePaintBlock(p, b, cur, pos, pal, accent, cam.target(), r.W, r.H)
@@ -402,7 +418,7 @@ func (s *Shell) fumePaintArticle(p *ui.Painter, r ui.Rect, article *fumeArticle,
 }
 
 // fumePaintBlock 画一块歌词：hero/当前块有纸卡与描边，正文块直接落在纸上；
-// 当前句按逐字进度着色，译文始终作为次要行保留。
+// 当前句按逐字进度着色，译文/音译始终作为次要行保留。
 func (s *Shell) fumePaintBlock(p *ui.Painter, b *fumeBlock, cur int, pos time.Duration, pal fumePalette, accent ui.Color,
 	cam fumeCameraTarget, viewW, viewH float32) {
 	alpha := fumeBlockAlpha(b.Source, cur)
@@ -430,8 +446,9 @@ func (s *Shell) fumePaintBlock(p *ui.Painter, b *fumeBlock, cur int, pos time.Du
 	}
 	innerW := max(b.W-2*b.PadX, 1)
 	p.RichText(b.X+b.PadX, b.Y+b.PadY, innerW, s.fumeSpansFor(b, cur, pos, pal, accent, alpha)...)
+	y := b.Y + b.PadY + b.TextH
 	if b.TransH > 0 {
-		y := b.Y + b.PadY + b.TextH + max(float32(4), b.Font*0.16)
+		y += max(float32(4), b.Font*0.16)
 		col := pal.muted.Alpha(alpha * 0.95)
 		if b.Source == cur {
 			col = pal.accentSoft.Mix(pal.ink, 0.35).Alpha(max(alpha*0.90, 0.55))
@@ -439,6 +456,15 @@ func (s *Shell) fumePaintBlock(p *ui.Painter, b *fumeBlock, cur int, pos time.Du
 		p.RichText(b.X+b.PadX, y, innerW, ui.Span{
 			Text: b.Line.Translation, Font: appFontFamily,
 			Size: b.TransFont, Weight: 500, Color: col,
+		})
+		y += b.TransH
+	}
+	if b.RomanH > 0 {
+		y += 3
+		col := pal.muted.Alpha(alpha * 0.72)
+		p.RichText(b.X+b.PadX, y, innerW, ui.Span{
+			Text: b.Line.Romanization, Font: appFontFamily,
+			Size: b.RomanFont, Weight: 500, Color: col,
 		})
 	}
 }
@@ -488,8 +514,12 @@ func fumeEdgeFade(b *fumeBlock, cam fumeCameraTarget, w, h float32) float32 {
 	return fade
 }
 
-// fumeActiveAlpha 让当前句在刚开唱时从半透明浮现，避免硬切。
+// fumeActiveAlpha 让当前句在刚开唱时从半透明浮现，避免硬切；减少动态
+// 时直接全亮，避免没有逐帧刷新却停在半透明。
 func fumeActiveAlpha(b *fumeBlock, pos time.Duration) float32 {
+	if !motionEnabled {
+		return 1
+	}
 	since := pos - b.Line.At
 	if since < 0 {
 		return 0.5

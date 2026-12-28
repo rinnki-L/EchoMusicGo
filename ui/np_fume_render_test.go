@@ -13,14 +13,16 @@ import (
 // 表，所以只对页眉/空态文案做文本断言，画面用帧尺寸兜底。
 func TestFumeSkinRendersStates(t *testing.T) {
 	cases := []struct {
-		name string
-		w, h int
-		doc  *LyricDoc
-		pos  time.Duration
-		want string
+		name  string
+		w, h  int
+		doc   *LyricDoc
+		pos   time.Duration
+		state searchState
+		err   string
+		want  string
 	}{
 		{
-			name: "normal", w: 1100, h: 720, pos: 32 * time.Second, want: "浮名",
+			name: "normal", w: 1100, h: 720, pos: 32 * time.Second, state: stateLoaded, want: "浮名",
 			doc: &LyricDoc{Lines: []LyricLine{
 				{At: 0, Text: "故事的小黄花"},
 				{At: 5 * time.Second, Text: "从出生那年就飘着"},
@@ -28,23 +30,32 @@ func TestFumeSkinRendersStates(t *testing.T) {
 			}},
 		},
 		{
-			name: "empty", w: 1100, h: 720, pos: 0, want: "暂无歌词",
+			name: "empty", w: 1100, h: 720, pos: 0, state: stateEmpty, want: "暂无歌词",
 			doc: &LyricDoc{},
 		},
 		{
-			name: "long", w: 1100, h: 720, pos: 2 * time.Second, want: "浮名",
+			name: "blankLines", w: 1100, h: 720, pos: 0, state: stateLoaded, want: "暂无歌词",
+			doc: &LyricDoc{Lines: []LyricLine{{At: 0, Text: "   "}, {At: time.Second, Text: ""}}},
+		},
+		{
+			name: "error", w: 1100, h: 720, pos: 0, state: stateError,
+			err: "歌词加载失败：测试原因", want: "歌词加载失败：测试原因",
+			doc: nil,
+		},
+		{
+			name: "long", w: 1100, h: 720, pos: 2 * time.Second, state: stateLoaded, want: "浮名",
 			doc: &LyricDoc{Lines: []LyricLine{
 				{At: 0, Text: strings.Repeat("这是一句很长的歌词用来验证文章自动换行和字号收缩", 5)},
 			}},
 		},
 		{
-			name: "narrowMixed", w: 520, h: 720, pos: 2 * time.Second, want: "浮名",
+			name: "narrowMixed", w: 520, h: 720, pos: 2 * time.Second, state: stateLoaded, want: "浮名",
 			doc: &LyricDoc{Lines: []LyricLine{
 				{At: 0, Text: "We are the champions 我们一起唱到天亮"},
 			}},
 		},
 		{
-			name: "translation", w: 1100, h: 720, pos: 2 * time.Second, want: "浮名",
+			name: "translation", w: 1100, h: 720, pos: 2 * time.Second, state: stateLoaded, want: "浮名",
 			doc: &LyricDoc{Lines: []LyricLine{
 				{At: 0, Text: "夜空中最亮的星", Translation: "The brightest star in the night sky", Romanization: "Ye kong zhong zui liang de xing"},
 				{At: 8 * time.Second, Text: "请指引我靠近你"},
@@ -56,7 +67,8 @@ func TestFumeSkinRendersStates(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s, _ := npTestShell(t, ShellDeps{})
 			s.lyricsSongID = s.nowPlaying.ID
-			s.lyricsState = stateLoaded
+			s.lyricsState = c.state
+			s.lyricsErr = c.err
 			s.lyricDoc = c.doc
 			s.npSkin = "fume"
 			s.npSkinPick = npSkinIndex("fume")
@@ -95,5 +107,85 @@ func TestFumeLayoutCacheReused(t *testing.T) {
 	tt.Frame()
 	if s.npFume.key != first {
 		t.Fatalf("同一句/尺寸不应重排：%+v -> %+v", first, s.npFume.key)
+	}
+}
+
+// TestFumeClickSeeksToBlock 验证主键按下被接管、松开后按命中块 seek；
+// 副键不触发跳转。
+func TestFumeClickSeeksToBlock(t *testing.T) {
+	s, p := npTestShell(t, ShellDeps{})
+	s.lyricsSongID = s.nowPlaying.ID
+	s.lyricsState = stateLoaded
+	s.lyricDoc = &LyricDoc{Lines: fumeTestLines(16)}
+	s.npSkin = "fume"
+	s.npSkinPick = npSkinIndex("fume")
+	s.npOpen = true
+	tt := ui.NewTester(ShellView(s), 1100, 720)
+	tt.Frame()
+	cam := s.npFume.cam
+	cur := s.lyricIndexAt(s.player.Position())
+	var screenX, screenY float32
+	var want time.Duration
+	found := false
+	for i := range s.npFume.article.Blocks {
+		b := &s.npFume.article.Blocks[i]
+		if b.Source == cur {
+			continue
+		}
+		x := 550 + (b.X+b.W/2-cam.X)*cam.Scale
+		y := 96 + 312 + (b.Y+b.H/2-cam.Y)*cam.Scale
+		if x > 40 && x < 1060 && y > 170 && y < 610 {
+			screenX, screenY, want, found = x, y, b.Line.At, true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("找不到可点击的可见块")
+	}
+	tt.ClickAt(screenX, screenY)
+	tt.Frame()
+	if p.seeks != 1 || p.pos != want {
+		t.Fatalf("主键点击后 seeks=%d pos=%v，期望 1/%v", p.seeks, p.pos, want)
+	}
+	before := p.seeks
+	tt.RightClickAt(screenX, screenY)
+	tt.Frame()
+	if p.seeks != before {
+		t.Fatalf("副键不应 seek：%d -> %d", before, p.seeks)
+	}
+}
+
+// TestFumeSongChangeResetsCamera 换歌后镜头应从新文章重新落位，而不是从
+// 上一首的位置滑过去。
+func TestFumeSongChangeResetsCamera(t *testing.T) {
+	s, _ := npTestShell(t, ShellDeps{})
+	s.lyricsSongID = s.nowPlaying.ID
+	s.lyricsState = stateLoaded
+	s.lyricDoc = &LyricDoc{Lines: fumeTestLines(12)}
+	s.npSkin = "fume"
+	s.npSkinPick = npSkinIndex("fume")
+	s.npOpen = true
+	tt := ui.NewTester(ShellView(s), 900, 600)
+	tt.Frame()
+	old := s.npFume.cam
+	if s.queue != nil {
+		s.queue.SetIndex(1)
+	}
+	s.nowPlaying = song("2", "下雨")
+	s.lyricsSongID = s.nowPlaying.ID
+	s.lyricDoc = &LyricDoc{Lines: []LyricLine{
+		{At: 0, Text: "换歌之后的新歌词"},
+		{At: 6 * time.Second, Text: "镜头应该重新开始"},
+	}}
+	tt.Frame()
+	if s.npFume.key.song != "2" {
+		t.Fatalf("布局未换到新歌：%+v", s.npFume.key)
+	}
+	if s.npFume.cam == old {
+		t.Fatal("换歌后镜头没有重置")
+	}
+	target := fumeCameraTargetFor(&s.npFume.article, s.lyricIndexAt(s.player.Position()), s.player.Position(), 900, 504)
+	if s.npFume.cam.X != target.X || s.npFume.cam.Y != target.Y || s.npFume.cam.Scale != target.Scale {
+		t.Fatalf("换歌首帧镜头应直接落到新目标：%+v vs %+v", s.npFume.cam, target)
 	}
 }

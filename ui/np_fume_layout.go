@@ -18,11 +18,12 @@ import (
 
 // 浮名的排版常量：字号与文章纸张按 Folia 的密度公式缩放后限幅。
 const (
-	fumeBodyMinFont   = 13
-	fumeBodyMaxFont   = 27
-	fumeHeroMinFont   = 24
-	fumeHeroMaxFont   = 38
-	fumePaperMaxWidth = 2400
+	fumeBodyMinFont     = 13
+	fumeBodyMaxFont     = 27
+	fumeHeroMinFont     = 24
+	fumeHeroMaxFont     = 38
+	fumePaperMaxWidth   = 2400
+	fumeMaxArticleLines = 512
 )
 
 // fumeMeasure 返回 text 在给定字号/宽度/字重下的排版高度（DIP）。
@@ -46,8 +47,9 @@ type fumeBlock struct {
 	TextH      float32
 	TransFont  float32
 	TransH     float32
+	RomanFont  float32
+	RomanH     float32
 	Depth      float32
-	Rotate     float32
 }
 
 // fumeArticle 是一首歌的整篇排版。
@@ -55,7 +57,6 @@ type fumeArticle struct {
 	Width, Height float32
 	Paper         fumePaper
 	Columns       int
-	Gap           float32
 	Blocks        []fumeBlock
 	Order         []int // 按 Depth 从远到近的绘制顺序
 	BySource      map[int]int
@@ -249,6 +250,25 @@ func fumeBuildArticle(lines []LyricLine, w, h float32, measure fumeMeasure, seed
 	if len(entries) == 0 {
 		return fumeArticle{Width: max(w, 1), Height: max(h, 1)}
 	}
+	// 极端长歌词（整轨朗读、串烧）不把整篇无限铺开：保留前 512 行，
+	// 避免一次布局生成上千块与失控的纸张高度。
+	if len(entries) > fumeMaxArticleLines {
+		entries = entries[:fumeMaxArticleLines]
+	}
+	// 每行到下一非空行的间隔只从后往前扫一遍，避免逐块向前查找的 O(n²)。
+	nextAt := make([]time.Duration, len(lines))
+	next := time.Duration(-1)
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.TrimSpace(lines[i].Text) == "" {
+			continue
+		}
+		if next < 0 {
+			nextAt[i] = lines[i].At + 4*time.Second
+		} else {
+			nextAt[i] = next
+		}
+		next = lines[i].At
+	}
 
 	narrow := w < 720
 	var paperW, gap, margin float32
@@ -335,13 +355,17 @@ func fumeBuildArticle(lines []LyricLine, w, h float32, measure fumeMeasure, seed
 		if strings.TrimSpace(line.Translation) != "" {
 			transH = measure(line.Translation, transFont, innerW, 500)
 		}
+		romanFont := max(CaptionSize, transFont-1)
+		romanH := float32(0)
+		if strings.TrimSpace(line.Romanization) != "" {
+			romanH = measure(line.Romanization, romanFont, innerW, 500)
+		}
 		blockH := 2*padY + textH
 		if transH > 0 {
 			blockH += max(float32(4), font*0.16) + transH
 		}
-		rotate := (fumeSeeded(seed+":rot:"+strconv.Itoa(entry.source)) - 0.5) * 1.6
-		if hero {
-			rotate *= 0.5
+		if romanH > 0 {
+			blockH += 3 + romanH
 		}
 		depth := 0.15 + 0.85*fumeSeeded(seed+":depth:"+strconv.Itoa(entry.source))
 
@@ -395,18 +419,11 @@ func fumeBuildArticle(lines []LyricLine, w, h float32, measure fumeMeasure, seed
 			heights[target] = y + blockH + fumeBlockGap(font, hero)
 		}
 
-		nextAt := line.At + 4*time.Second
-		for j := entry.source + 1; j < len(lines); j++ {
-			if strings.TrimSpace(lines[j].Text) != "" {
-				nextAt = lines[j].At
-				break
-			}
-		}
 		blocks = append(blocks, fumeBlock{
-			Source: entry.source, Line: line, Next: nextAt, Hero: hero,
+			Source: entry.source, Line: line, Next: nextAt[entry.source], Hero: hero,
 			X: x, Y: y, W: blockW, H: blockH, PadX: padX, PadY: padY,
 			Font: font, TextW: textW, TextH: textH,
-			TransFont: transFont, TransH: transH, Depth: depth, Rotate: rotate,
+			TransFont: transFont, TransH: transH, RomanFont: romanFont, RomanH: romanH, Depth: depth,
 		})
 	}
 
@@ -431,7 +448,7 @@ func fumeBuildArticle(lines []LyricLine, w, h float32, measure fumeMeasure, seed
 	})
 	return fumeArticle{
 		Width: paperW + 2*margin, Height: articleH,
-		Paper: paper, Columns: columns, Gap: gap,
+		Paper: paper, Columns: columns,
 		Blocks: blocks, Order: order, BySource: bySource,
 	}
 }
@@ -508,7 +525,48 @@ func fumeCameraTargetFor(a *fumeArticle, source int, pos time.Duration, w, h flo
 		scale = min(scale, h*0.84/b.H)
 	}
 	scale = max(scale, 0.5)
+	// 镜头目标通常落在当前句的阅读位置上；块本身必须完整留在视口内，
+	// 否则当前句的放大卡片会从一侧被裁掉。先把镜头夹到能让整块放下的
+	// 范围，再按文章边界收一次。
+	margin := min(float32(20), w*0.03)
+	if b.W*scale < w-2*margin {
+		halfWorld := (w/2 - margin) / scale
+		x = clampF32(x, b.X+b.W-halfWorld, b.X+halfWorld)
+	}
+	if b.H*scale < h-2*margin {
+		halfWorld := (h/2 - margin) / scale
+		y = clampF32(y, b.Y+b.H-halfWorld, b.Y+halfWorld)
+	}
 	return fumeClampCamera(a, fumeCameraTarget{X: x, Y: y, Scale: scale}, w, h)
+}
+
+// fumeActiveBlockExtra 返回当前块作为「抽出的卡片」额外放大的倍数。上限
+// 同时受视口四边到块中心的距离约束，保证放大后的卡片不会被裁掉；空间
+// 不够时退回 1（不放大）。
+func fumeActiveBlockExtra(b *fumeBlock, cam fumeCameraTarget, viewW, viewH float32) float32 {
+	if b == nil || b.W <= 0 || b.H <= 0 || cam.Scale <= 0 || viewW <= 0 || viewH <= 0 {
+		return 1
+	}
+	extra := float32(1.45)
+	if b.Hero {
+		extra = 1.16
+	}
+	screenW := b.W * cam.Scale
+	screenH := b.H * cam.Scale
+	cx := viewW/2 + (b.X+b.W/2-cam.X)*cam.Scale
+	cy := viewH/2 + (b.Y+b.H/2-cam.Y)*cam.Scale
+	roomX := min(max(cx, 0), max(viewW-cx, 0))
+	roomY := min(max(cy, 0), max(viewH-cy, 0))
+	if screenW > 0 {
+		extra = min(extra, 2*roomX/screenW)
+	}
+	if screenH > 0 {
+		extra = min(extra, 2*roomY/screenH)
+	}
+	if extra < 1.02 {
+		return 1
+	}
+	return extra
 }
 
 // fumeClampCamera 把镜头收在文章内，避免文章外的空白进入画面。
@@ -558,8 +616,9 @@ func fumeBlockVisible(b *fumeBlock, cam fumeCameraTarget, w, h float32) bool {
 }
 
 // fumeHitTest 把视口坐标反算到文章世界坐标，返回命中的歌词行号（-1 未命中）。
-// 命中多块时取视觉上更靠前（Depth 更大）的一块。
-func fumeHitTest(a *fumeArticle, cam fumeCameraTarget, w, h, x, y float32) int {
+// 命中多块时取视觉上更靠前（Depth 更大）的一块；当前块按抽卡放大后的
+// 实际绘制矩形判断，点到卡片边缘也能命中。
+func fumeHitTest(a *fumeArticle, cam fumeCameraTarget, cur int, w, h, x, y float32) int {
 	if a == nil || cam.Scale <= 0 || len(a.Blocks) == 0 {
 		return -1
 	}
@@ -568,7 +627,15 @@ func fumeHitTest(a *fumeArticle, cam fumeCameraTarget, w, h, x, y float32) int {
 	best, bestDepth := -1, float32(-1)
 	for i := range a.Blocks {
 		b := &a.Blocks[i]
-		if wx >= b.X && wx <= b.X+b.W && wy >= b.Y && wy <= b.Y+b.H {
+		left, top := b.X, b.Y
+		right, bottom := b.X+b.W, b.Y+b.H
+		if b.Source == cur {
+			extra := fumeActiveBlockExtra(b, cam, w, h)
+			cx, cy := b.X+b.W/2, b.Y+b.H/2
+			left, right = cx-b.W*extra/2, cx+b.W*extra/2
+			top, bottom = cy-b.H*extra/2, cy+b.H*extra/2
+		}
+		if wx >= left && wx <= right && wy >= top && wy <= bottom {
 			if b.Depth > bestDepth {
 				bestDepth, best = b.Depth, b.Source
 			}

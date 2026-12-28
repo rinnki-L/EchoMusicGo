@@ -22,6 +22,11 @@ Third-party notices
   Copyright nya-owo and contributors, licensed under AGPL-3.0. See the file
   headers and the upstream repository for the full notices.
 
+- The 「浮名」(fume) now-playing skin is visually derived from Folia 0.8.6
+  (https://github.com/chthollyphile/folia-major), Copyright chthollyphile and
+  contributors, licensed under AGPL-3.0. The Go implementation is rewritten for
+  Cloudy's design tokens and MyGo primitives; it remains under AGPL-3.0.
+
 - ui/pinyin_table.bin is derived from the Unicode Unihan database
   (https://www.unicode.org/charts/unihan.html), Copyright © Unicode, Inc.,
   used under the Unicode License V3 (full text: LICENSES/UNICODE.txt).

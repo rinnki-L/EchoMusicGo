@@ -37,6 +37,17 @@ func TestNpSkinIndexAt(t *testing.T) {
 	}
 }
 
+func TestNpSkinLabelsTranslate(t *testing.T) {
+	for zh, en := range map[string]string{
+		"经典": "Classic", "封面歌词": "Cover Lyrics", "照片墙": "Photo Wall",
+		"KTV": "KTV", "浮名": "Fume",
+	} {
+		if got := translate("en", zh); got != en {
+			t.Fatalf("translate(%q) = %q，期望 %q", zh, got, en)
+		}
+	}
+}
+
 func TestNpVideoReset(t *testing.T) {
 	st := npVideoState{key: "a", urls: []string{"u"}, fetched: true, fetching: true, openTried: true, gen: 5}
 	st.reset("b")
