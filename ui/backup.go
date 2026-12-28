@@ -7,11 +7,34 @@ package ui
 // 把失败原因（apierr 不含 URL/token）显示出来。
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
+
+// maxBackupImportFileBytes 是导入对话框读入内存前的文件大小上限。服务层
+// Import 还有同样的 768 MiB 信封校验；这里先按文件尺寸挡住超大文件，避免
+// os.ReadFile 直接把内存打爆。变量仅为单测注入小上限。
+var maxBackupImportFileBytes int64 = 768 << 20
+
+func readBackupImportFile(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > maxBackupImportFileBytes {
+		return nil, fmt.Errorf("备份文件过大（上限 %d MiB）", maxBackupImportFileBytes>>20)
+	}
+	return os.ReadFile(path)
+}
+
+// backupImportFailureNotice 统一导入失败文案：服务层（含插件事务）失败时已经
+// 回滚设置、搜索历史、播放现场与插件目录，界面不能再说“未改动现有数据”。
+func backupImportFailureNotice(reason string) string {
+	return "导入备份失败：" + reason + "（已回滚设置与插件目录到导入前）"
+}
 
 func (s *Shell) backupSection(c *ui.Context, k *settingsKit) {
 	if s.deps.ExportBackup == nil && s.deps.ImportBackup == nil {
@@ -109,7 +132,7 @@ func (s *Shell) importBackup() {
 			cancelled = true
 		} else {
 			var data []byte
-			data, err = os.ReadFile(path[0])
+			data, err = readBackupImportFile(path[0])
 			if err == nil {
 				err = imp(data, pass)
 			}
@@ -120,8 +143,14 @@ func (s *Shell) importBackup() {
 			case cancelled:
 				s.notice = "已取消导入备份"
 			case err != nil:
-				s.notice = "导入备份失败：" + s.briefReason(err) + "（未改动现有数据）"
+				s.notice = backupImportFailureNotice(s.briefReason(err))
 			default:
+				// 插件根可能被整体替换：作废插件列表与首帧扩展点缓存，按新
+				// 管理器重新聚合设置区/播放栏/声明式页面，无需重启。
+				s.pluginState = stateIdle
+				s.pluginMarketLoaded = false
+				s.pluginMarketState = stateIdle
+				s.refreshPluginContribs()
 				s.notice = "备份已导入；偏好等设置下次启动完整生效"
 			}
 			s.refresh()

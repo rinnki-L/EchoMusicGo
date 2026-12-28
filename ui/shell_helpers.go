@@ -10,8 +10,8 @@ import (
 
 func clampUnit(v float64) float64 {
 	switch {
-	case v != v: // NaN
-		return volumeMax
+	case v != v: // NaN：回默认音量，绝不能放大到 150% 上限
+		return 1.0
 	case v < 0:
 		return 0
 	case v > volumeMax:

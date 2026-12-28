@@ -130,6 +130,97 @@ func (s *Shell) confirmDeleteAccount(userID uint64) {
 	}()
 }
 
+// resetAccountScopedCaches 作废所有按账号分化的列表/收藏缓存。身份变化后必须
+// 调用：这些页面的 ensure 只在 stateIdle 时加载，不重置就会把上一个账号的
+// 关注/收藏视频/已购内容继续显示给新账号。
+func (s *Shell) resetAccountScopedCaches() {
+	s.favTracks = nil
+	s.favState = stateIdle
+	s.favErr = ""
+	s.favGen++
+	s.favList = ui.ListState{}
+	s.favSingers, s.favUsers = nil, nil
+	s.favFollowState = stateIdle
+	s.favFollowErr = ""
+	s.favFollowGen++
+	s.favVideos = nil
+	s.favVideoState = stateIdle
+	s.favVideoErr = ""
+	s.favVideoGen++
+	s.favVideoPage = 0
+	s.favVideoTotal = nil
+	s.favVideoMore = false
+	s.purchased.purSongRows = nil
+	s.purchased.purSongState = stateIdle
+	s.purchased.purSongErr = ""
+	s.purchased.purSongGen++
+	s.purchased.purSongPage = 0
+	s.purchased.purSongTotal = nil
+	s.purchased.purSongMore = false
+	s.purchased.purSongMoreErr = ""
+	s.purchased.purSongList = ui.ListState{}
+	s.purchased.purAlbumRows = nil
+	s.purchased.purAlbumState = stateIdle
+	s.purchased.purAlbumErr = ""
+	s.purchased.purAlbumGen++
+	s.purchased.purAlbumPage = 0
+	s.purchased.purAlbumTotal = nil
+	s.purchased.purAlbumMore = false
+	s.purchased.purAlbumMoreErr = ""
+	// 社交关系（关注/粉丝/好友/访客/黑名单/私信）同样按账号隔离。
+	for tab := 0; tab < socialTabCount; tab++ {
+		s.socialGen[tab]++
+		s.socialState[tab] = stateIdle
+		s.socialErr[tab] = ""
+		s.socialPages[tab] = nil
+	}
+	s.socialBlacklist = nil
+	s.socialBlacklistLabel = 0
+	s.socialUser = nil
+	s.socialActionBusy = false
+	s.socialActionErr = ""
+	s.socialChatGen++
+	s.socialChatOpen = false
+	s.socialChatTarget = 0
+	s.socialChatTag = nil
+	s.socialChatState = stateIdle
+	s.socialChatErr = ""
+	s.socialHistory = nil
+	s.socialChatText = ""
+	// 私人 FM 的推荐列表也是账号数据，不能跨账号复用。
+	s.fmGen++
+	s.fmTracks = nil
+	s.fmIndex = 0
+	s.fmState = stateIdle
+	s.fmErr = ""
+	// 每日推荐/发现页同样按账号偏好生成；作废首帧标记让下一次进首页重拉，
+	// 并清掉旧账号的每日推荐与历史日期。
+	s.discoveryStarted = false
+	s.daily = nil
+	s.dailyState = stateEmpty
+	s.dailyErr = ""
+	s.dailyGen++
+	s.dailyDays = nil
+	s.dailyDayLabel = ""
+	s.dailyHistoryGen++
+	s.dailyMoreState = stateIdle
+	s.dailyMoreErr = ""
+	s.dailyMoreGen++
+	s.sel = shellSelection{}
+}
+
+// reloadAccountScopedPage 重新拉取当前正停留的账号数据页（切换账号或登录成功
+// 时调用；其它页面下次进入会按 stateIdle 自动加载）。
+func (s *Shell) reloadAccountScopedPage() {
+	switch s.page {
+	case pageFavorites:
+		s.reloadFavoritesTab()
+	case pagePurchased:
+		s.loadPurchasedSongs(1)
+		s.loadPurchasedAlbums(1)
+	}
+}
+
 // refreshIdentityAfterAccountChange 重读当前身份，作废按账号分化的缓存并重载。
 func (s *Shell) refreshIdentityAfterAccountChange() {
 	if s.deps.Login.CurrentUser != nil {
@@ -150,10 +241,12 @@ func (s *Shell) refreshIdentityAfterAccountChange() {
 	s.youthHistoryState = stateIdle
 	s.pref = nil
 	s.prefState = stateIdle
+	s.resetAccountScopedCaches()
 	if s.loggedIn {
 		s.ensureAccount()
 		s.ensureLibrary()
 	}
+	s.reloadAccountScopedPage()
 	s.refresh()
 }
 

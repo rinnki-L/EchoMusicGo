@@ -20,6 +20,9 @@ const (
 	shareBase = "https://hoowhoami.github.io/EchoMusicNext/share/"
 	// legacyShareBase 是旧版落地页前缀，解析时同样接受。
 	legacyShareBase = "https://hoowhoami.github.io/EchoMusic/share/"
+	// shareAppScheme 是本应用注册的 URL scheme（见 internal/platform/desktop_linux.go）。
+	// 解析仍兼容旧上游的 echomusicnext://。
+	shareAppScheme = "echomusic"
 )
 
 // ShareResource 是分享目标类型（对齐上游 ShareResource，去掉本仓库未实现的 plugin）。
@@ -123,14 +126,16 @@ func encodedShareQuery(values map[string]string) string {
 	return strings.Join(parts, "&")
 }
 
-// ShareAppURL 生成 echomusicnext://<type>/<id>?<query> 深链；非法目标返回空串。
+// ShareAppURL 生成 echomusic://<type>/<id>?<query> 深链；非法目标返回空串。
+// 解析端仍兼容旧上游的 echomusicnext://。
 func ShareAppURL(t ShareTarget) string {
 	if !ValidShareTarget(t) {
 		return ""
 	}
 	id := strings.TrimSpace(t.ID)
 	var b strings.Builder
-	b.WriteString("echomusicnext://")
+	b.WriteString(shareAppScheme)
+	b.WriteString("://")
 	b.WriteString(string(t.Type))
 	b.WriteString("/")
 	b.WriteString(percentEncode(id))
@@ -261,25 +266,38 @@ func stripTrailingPunct(s string) string {
 	return s
 }
 
-// readShareQuery 解析 rawQuery；formEncoded 为真时把 + 还原成空格。重复键判非法。
+// readShareQuery 解析 rawQuery。formEncoded 为真时按 application/x-www-form-
+// urlencoded 语义把 + 解成空格（web 落地页）；app 深链按普通百分号编码解析，
+// + 保持字面量。坏转义、空键、重复键判非法，交给调用方拒绝整条链接。
 func readShareQuery(rawQuery string, formEncoded bool) (map[string]string, bool) {
-	values, err := url.ParseQuery(rawQuery)
-	if err != nil {
-		// url.ParseQuery 对坏转义会报错；退回手工切分，避免整链判死。
-		values = map[string][]string{}
+	out := make(map[string]string)
+	if rawQuery == "" {
+		return out, true
 	}
-	out := make(map[string]string, len(values))
-	for k, vs := range values {
-		if len(vs) != 1 {
+	unescape := url.PathUnescape
+	if formEncoded {
+		unescape = url.QueryUnescape
+	}
+	for _, pair := range strings.Split(rawQuery, "&") {
+		if pair == "" {
+			continue
+		}
+		rawKey, rawValue, hasValue := strings.Cut(pair, "=")
+		key, err := unescape(rawKey)
+		if err != nil || key == "" {
 			return nil, false
 		}
-		key := k
-		val := vs[0]
-		if !formEncoded {
-			// url.ParseQuery 已把 + 当空格；非 form 语义下再还原没必要，保持原样。
-			_ = val
+		value := ""
+		if hasValue {
+			value, err = unescape(rawValue)
+			if err != nil {
+				return nil, false
+			}
 		}
-		out[key] = val
+		if _, dup := out[key]; dup {
+			return nil, false
+		}
+		out[key] = value
 	}
 	return cleanShareQuery(out), true
 }
@@ -315,12 +333,14 @@ func splitSharePath(p string) []string {
 }
 
 func parseAppShareURL(u *url.URL) (*ShareTarget, bool) {
-	kind := ShareResource(u.Host)
+	kind := ShareResource(strings.ToLower(u.Host))
 	segs := splitSharePath(u.Path)
 	if !kind.valid() || len(segs) > 1 {
 		return nil, false
 	}
-	q, ok := readShareQuery(u.RawQuery, len(segs) > 0 || u.Scheme == "echomusic")
+	// echomusic:// 的旧式链接曾用 query 的 id；按 form 语义兼容。新的
+	// echomusicnext:// 路径式深链按百分号编码解析，+ 不当空格。
+	q, ok := readShareQuery(u.RawQuery, u.Scheme == "echomusic" && len(segs) == 0)
 	if !ok {
 		return nil, false
 	}
@@ -363,10 +383,12 @@ func parseWebShareURL(u *url.URL) (*ShareTarget, bool) {
 		return nil, false
 	}
 	if nested := q["target"]; nested != "" {
-		if nu, err := url.Parse(nested); err == nil {
-			return parseAppShareURL(nu)
+		nu, err := url.Parse(nested)
+		if err != nil || len(nested) > 8192 || nu.User != nil || nu.Port() != "" || nu.Fragment != "" ||
+			(nu.Scheme != "echomusic" && nu.Scheme != "echomusicnext") {
+			return nil, false
 		}
-		return nil, false
+		return parseAppShareURL(nu)
 	}
 	kind := ShareResource(q["type"])
 	id := strings.TrimSpace(q["id"])

@@ -40,6 +40,13 @@ func (s *Shell) noteAuthError(err error) bool {
 	}
 	if !s.authExpiredOpen {
 		s.authExpiredOpen = true
+		// 开机自启动可能已把主窗藏进托盘；登录过期是必须让用户看到的异步
+		// 遮罩，这里请求主窗重新显示。状态更新走 update，避免后台错误处理的
+		// goroutine 直接操作窗口。
+		if s.deps.ShowMain != nil {
+			show := s.deps.ShowMain
+			s.update(func() { show() })
+		}
 	}
 	return true
 }
@@ -89,6 +96,12 @@ func (s *Shell) authExpiredLogin() {
 	s.authExpiredOpen = false
 	s.authExpiredDismissed = true
 	s.openLogin()
+}
+
+// StartupNeedsAttention 报告启动阶段是否有必须让用户看到的主窗遮罩（首次
+// 用户协议 / 登录过期）。开机自启动不能把这类窗口直接藏进托盘。
+func (s *Shell) StartupNeedsAttention() bool {
+	return s != nil && (s.agreementOpen || s.authExpiredOpen)
 }
 
 // userAgreementDialog 画用户协议对话框；未打开时是空操作。

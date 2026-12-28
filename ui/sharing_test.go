@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -116,20 +117,20 @@ func TestAddSongToPlaylistMenuNoPlaylists(t *testing.T) {
 }
 
 func TestAddSongToPlaylistNotice(t *testing.T) {
-	var gotID uint64
+	var gotID atomic.Uint64
 	s := newTestShell(ShellDeps{
 		AddPlaylistTracks: func(_ context.Context, id uint64, _ []domain.SearchSong) error {
-			gotID = id
+			gotID.Store(id)
 			return nil
 		},
 	})
 	s.addSongToPlaylist(99, "目标", domain.SearchSong{})
 	deadline := time.Now().Add(2 * time.Second)
-	for gotID == 0 && time.Now().Before(deadline) {
+	for gotID.Load() == 0 && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	s.updateGate.frame()()
-	if gotID != 99 || !strings.Contains(s.notice, "已加入") {
-		t.Fatalf("加歌失败 id=%d notice=%q", gotID, s.notice)
+	if gotID.Load() != 99 || !strings.Contains(s.notice, "已加入") {
+		t.Fatalf("加歌失败 id=%d notice=%q", gotID.Load(), s.notice)
 	}
 }

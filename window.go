@@ -40,6 +40,8 @@ type desktop struct {
 	lyricPendingW int
 	lyricPendingH int
 	newMainWindow func()
+	// startHidden 表示本次由开机自启动拉起：托盘就绪后隐藏主窗。
+	startHidden bool
 	// closePrompting 防止首次关窗提示被重复点出。
 	closePrompting atomic.Bool
 }
@@ -715,6 +717,18 @@ func (d *desktop) whenReady() {
 	trayPtr.Store(tray)
 	tray.OnClick(d.showMain)
 	tray.SetMenu(mygo.NewMenu(d.trayMenu()))
+
+	// 开机自启动：托盘已就绪，隐藏主窗在后台运行；托盘「显示主窗口」可召回。
+	// 首次协议/登录过期等启动遮罩必须先让用户看到，不能被藏进托盘。
+	// 托盘创建失败时也保持窗口可见，避免藏进一个不存在的地方。
+	if d.startHidden {
+		if d.app.StartupNeedsAttention() {
+			log.Printf("开机自启动：启动遮罩待处理，保持主窗口可见")
+		} else if w := mainWin.Load(); w != nil && !w.IsDestroyed() {
+			w.Hide()
+			log.Printf("开机自启动：主窗口已隐藏到托盘")
+		}
+	}
 }
 
 // trayMenu 是托盘菜单；桌面歌词锁定项随状态改文案，装配点只此一处。

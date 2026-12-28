@@ -217,6 +217,26 @@ func TestManagerInstallSkipsSymlinkEscape(t *testing.T) {
 	}
 }
 
+func TestManagerReloadPicksUpDiskChanges(t *testing.T) {
+	root := t.TempDir()
+	mgr, err := OpenManager(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mgr.List()) != 0 {
+		t.Fatal("新目录应为空")
+	}
+	m := validManifest()
+	writePlugin(t, filepath.Join(root, m.ID), m)
+	if err := mgr.Reload(); err != nil {
+		t.Fatalf("Reload: %v", err)
+	}
+	list := mgr.List()
+	if len(list) != 1 || list[0].Manifest.ID != m.ID {
+		t.Fatalf("Reload 后应看到磁盘上的插件: %+v", list)
+	}
+}
+
 func TestManagerUninstallMissing(t *testing.T) {
 	mgr, _ := OpenManager(t.TempDir())
 	if err := mgr.Uninstall("nope"); !errors.Is(err, ErrNotFound) {

@@ -379,12 +379,12 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | --- | --- | --- | --- |
 | 10.16.1 | 内嵌歌词 + 逐字歌词（需本地文件播放落地） | YRC 逐字高亮、内嵌 LRC 同时间戳双行显示为译文/罗马音；TTML 内嵌优先；无时间轴退回逐行纯文本 | 待真机（解析器已单测；本地播放未接入，无法整曲验） |
 | 10.16.2 | 本地音频内嵌封面兜底 | 本地文件无远端封面时用 ID3 APIC / FLAC PICTURE；缓存有界淘汰；封面正确显示 | 待真机（`embeddedcover` 单测覆盖抽取/缓存；与播放链未接线） |
-| 10.16.3 | 备份含插件 / 恢复 | 导出含插件目录 + state；导入后插件恢复、旧插件目录被整体替换；恢复中断可自愈 | 待真机（`services` 单测覆盖往返/替换/journal；需先停插件作用域） |
+| 10.16.3 | 备份含插件 / 恢复 | 导出含插件目录 + state；导入后插件恢复、旧插件目录被整体替换，插件管理器立即按新目录重载；恢复中断可自愈 | 待真机（`services` 单测覆盖往返/替换/权限/journal/失败注入；启动时在 `plugin.OpenManager` 前 `RecoverPluginRestore`，导入成功后 `Manager.Reload`；真机需登录态与含插件备份） |
 | 10.16.4 | 我的主页「实验性 · 粘贴导入账号」 | 粘贴 `userid=…;token=…` 或 JSON 后以该账号登录；错误不泄漏 token | 待真机（解析/落盘单测；真机点击与身份刷新待验） |
 | 10.16.5 | 外部投递致命信号（如 `kill -ABRT <pid>`） | 在 `crashes/` 落一条 `kind=signal` 记录（信号名 + goroutine 摘要，无凭证），进程按信号终止 | 待真机（子进程 SIGABRT 单测已覆盖） |
 | 10.16.6 | 重复启动 / `echomusic://` 打开 | 第二实例聚焦已有主窗并退出；注册 scheme 后桌面能唤起并聚焦 | 待真机（单实例转发单测覆盖；桌面 scheme 打开待验） |
 | 10.16.7 | 设置 → 系统 → 开机自启 | 开启写 `~/.config/autostart/echo-music-go.desktop`、关闭删除；登录桌面后后台启动 | 待真机（文件往返单测覆盖；真实登录拉起待验） |
-| 10.16.8 | 设置 → 网络 → DoH / 使用系统代理 | 开启 DoH 后正常解析域名；开启系统代理后走环境变量/gsettings 代理；读不到代理则直连 | 待真网（单测用 httptest 假 DoH 与注入 gsettings；真实端点/代理待验） |
+| 10.16.8 | 设置 → 网络 → DoH / 使用系统代理 | 开启 DoH 后正常解析域名；开启系统代理后走环境变量/gsettings 代理；读不到代理则直连。两个开关仅本次运行生效，重启恢复默认关闭（未持久化到 Preferences） | 待真网（单测用 httptest 假 DoH 与注入 gsettings；真实端点/代理待验；持久化未做，属文档化边界） |
 
 - 自动化已覆盖（非真机）：`services/lyrics_yrc_test.go` / `services/lyrics_embedded_test.go`（用上游 parser-conformance 用例）、`embeddedcover/*_test.go`、`services/backup_plugins_test.go`、`services/account_import_test.go`、`internal/diag/signal_test.go`（含子进程 SIGABRT）、`internal/platform/*_test.go`、`apiutil/network_test.go`。以上只证明解析/状态机/文件操作，不等于真机出声、真网连通或桌面集成成功。
 

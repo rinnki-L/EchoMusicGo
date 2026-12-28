@@ -53,8 +53,13 @@ func newAppServices() (*appServices, func()) {
 
 	// 插件管理器：本地插件根目录在配置目录下的 plugins/。初始化失败只告警，
 	// 不阻断启动（插件是可选能力，界面会显示「未接入」）。
+	// 打开管理器前先完成上次中断的插件恢复（备份导入崩溃/断电留下的 journal）。
+	pluginRoot := filepath.Join(st.Dir(), "plugins")
+	if rerr := services.RecoverPluginRestore(pluginRoot); rerr != nil {
+		log.Printf("plugin: 恢复上次未完成的插件恢复失败: %v", rerr)
+	}
 	var plg *plugin.Manager
-	if mgr, perr := plugin.OpenManager(filepath.Join(st.Dir(), "plugins")); perr != nil {
+	if mgr, perr := plugin.OpenManager(pluginRoot); perr != nil {
 		log.Printf("plugin: 初始化插件管理器失败: %v", perr)
 	} else {
 		plg = mgr
@@ -75,7 +80,8 @@ func newAppServices() (*appServices, func()) {
 
 	// 系统媒体控制（MPRIS/SMTC/MPNowPlaying）：更新系统媒体面板并接收媒体键。
 	mediaCtl := services.NewMediaControl()
-	s := &appServices{st: st, lib: lib, p: p, mediaCtl: mediaCtl, plugin: plg, libraryNotice: libNotice, client: client, audioOutput: audiooutput.New()}
+	s := &appServices{st: st, lib: lib, p: p, mediaCtl: mediaCtl, libraryNotice: libNotice, client: client, audioOutput: audiooutput.New()}
+	s.plugin.Store(plg)
 	// 恢复上次选择的音频输出设备（PulseAudio/PipeWire）。异步执行：pactl
 	// 可能因声卡服务启动慢而阻塞，绝不挡启动。
 	go s.restoreAudioOutput()
@@ -229,6 +235,19 @@ func newAppServices() (*appServices, func()) {
 	s.youthHistory = services.NewYouthHistory(st, client)
 	s.preference = services.NewPreference(st, client)
 	s.backup = services.NewBackup(st)
+	s.backup.SetPluginRoot(pluginRoot)
+	s.backup.SetPluginReload(func() error {
+		if mgr := s.plugin.Load(); mgr != nil {
+			return mgr.Reload()
+		}
+		// 启动时目录不存在/状态损坏导致管理器没建起来：恢复后重新尝试打开。
+		mgr, err := plugin.OpenManager(pluginRoot)
+		if err != nil {
+			return err
+		}
+		s.plugin.Store(mgr)
+		return nil
+	})
 	s.cloudUpload = services.NewCloudUpload(st, client)
 	// t7 音效广场：目录浏览 + 音效文件下载/管理（下载函数用 HTTP GET）。
 	s.effects = services.NewEffects(st, client, services.HTTPEffectFetcher(nil))

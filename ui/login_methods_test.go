@@ -12,6 +12,33 @@ import (
 	"probe/domain"
 )
 
+// 登录成功前已打开发现页时，reset 清掉 discoveryStarted 后仍要重拉发现数据。
+func TestApplyAuthorizedLoginReloadsDiscoveryAfterReset(t *testing.T) {
+	up := newUpdates()
+	called := make(chan struct{}, 1)
+	s := newTestShell(ShellDeps{
+		Update: up.send,
+		DailyRecommend: func(context.Context) ([]domain.SearchSong, error) {
+			select {
+			case called <- struct{}{}:
+			default:
+			}
+			return nil, nil
+		},
+	})
+	s.discoveryStarted = true
+	s.applyAuthorizedLogin(&domain.QrAuthorization{Nickname: "用户"})
+	if !s.discoveryStarted {
+		t.Fatal("登录成功后发现页应保持已启动状态")
+	}
+	up.flush(t, 1)
+	select {
+	case <-called:
+	default:
+		t.Fatal("登录成功后应重拉每日推荐")
+	}
+}
+
 func TestLoginOverlayShowsMethodSwitch(t *testing.T) {
 	s := newTestShell(ShellDeps{})
 	s.loginOpen = true

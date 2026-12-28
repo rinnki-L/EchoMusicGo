@@ -97,11 +97,12 @@ type shellDiscovery struct {
 	dailyErr   string
 	dailyGen   uint64
 	// 每日推荐历史日期目录与「追加 30」的状态（everyday_history / everyday_more）。
-	dailyDays      []DailyHistoryDay
-	dailyDayLabel  string // 当前查看的日期文案；空串=今天
-	dailyMoreState searchState
-	dailyMoreErr   string
-	dailyMoreGen   uint64
+	dailyDays       []DailyHistoryDay
+	dailyDayLabel   string // 当前查看的日期文案；空串=今天
+	dailyHistoryGen uint64
+	dailyMoreState  searchState
+	dailyMoreErr    string
+	dailyMoreGen    uint64
 
 	topCards []playlistcard.PlaylistCard
 	topState searchState
@@ -368,6 +369,9 @@ type shellSongInfo struct {
 	songInfoErr    string
 	songInfoGen    uint64
 	songInfoSongID uint64
+	// songInfoSong 是资料页当前目标歌曲（openSongInfo 写入）；资料/长尾/分享/标题
+	// 回退都跟着它，而不是 nowPlaying（详情可以从任意歌曲行打开）。
+	songInfoSong domain.SearchSong
 
 	// --- 评论（B4，挂在歌曲资料页 / MV 详情页）---
 	comments           []CommentRow

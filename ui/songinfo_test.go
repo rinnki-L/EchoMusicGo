@@ -5,6 +5,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -47,7 +48,7 @@ func TestSongInfoPageRenders(t *testing.T) {
 
 	tt := ui.NewTester(ShellView(s), 900, 650)
 	tt.Frame()
-	for _, want := range []string{"歌曲资料", "叶惠美", "2003-07-31", "国语", "徐若瑄", "周杰伦", "72", "慢速", "上榜记录：2 / 10 个平台", "占榜 · 第 3 名 · 上榜 10 次 · 最近 2024-01-01"} {
+	for _, want := range []string{"歌曲资料", "当前查看歌曲的资料", "叶惠美", "2003-07-31", "国语", "徐若瑄", "周杰伦", "72", "慢速", "上榜记录：2 / 10 个平台", "占榜 · 第 3 名 · 上榜 10 次 · 最近 2024-01-01"} {
 		if !tt.HasText(want) {
 			t.Fatalf("资料页缺少 %q：%q", want, tt.Texts())
 		}
@@ -137,6 +138,74 @@ func TestSongInfoWithoutPlayingAndBadID(t *testing.T) {
 	tt.Frame()
 	if s.page == pageSongInfo || s.notice == "" {
 		t.Fatalf("ID 无效时应给提示且不切页：page=%v notice=%q", s.page, s.notice)
+	}
+}
+
+// 从列表打开任意歌曲详情时，资料/长尾/分享/标题回退都必须跟目标歌曲走，
+// 不能拿当前正在播放的别的歌。
+func TestSongInfoUsesTargetSongNotNowPlaying(t *testing.T) {
+	up := newUpdates()
+	var qualityHash, climaxHash, imagesHash string
+	var qualityAlbum, rankingID uint64
+	var shared ShareTarget
+	targetHash := strings.Repeat("a", 32)
+	s := newTestShell(ShellDeps{
+		Update: up.send,
+		SongInfo: func(ctx context.Context, id uint64) (*SongInfo, error) {
+			return &SongInfo{}, nil
+		},
+		SongQuality: func(ctx context.Context, hash string, albumID uint64) (*SongQualityView, error) {
+			qualityHash, qualityAlbum = hash, albumID
+			return nil, nil
+		},
+		SongClimax: func(ctx context.Context, hash string) (*SongClimaxView, error) {
+			climaxHash = hash
+			return nil, nil
+		},
+		SongRankingDetail: func(ctx context.Context, id uint64) (*SongRankingDetailView, error) {
+			rankingID = id
+			return nil, nil
+		},
+		ArtistImages: func(ctx context.Context, hash string, id uint64, count uint32) ([]string, error) {
+			imagesHash = hash
+			return nil, nil
+		},
+		ShareCopy: func(target ShareTarget, title string) error {
+			shared = target
+			return nil
+		},
+	})
+	s.nowPlaying = song("111", "当前歌曲")
+	target := song("222", "目标歌曲")
+	target.Hash = targetHash
+	target.AlbumID = "333"
+	s.openSongInfo(target)
+	up.flush(t, 1) // SongInfo 请求
+	tt := ui.NewTester(ShellView(s), 900, 650)
+	tt.Frame()     // 帧内触发 4 个长尾请求
+	up.flush(t, 4) // quality / climax / ranking / images
+	tt.Frame()
+
+	if qualityHash != targetHash || qualityAlbum != 333 {
+		t.Fatalf("音质请求 = hash %q album %d, want %q/333", qualityHash, qualityAlbum, targetHash)
+	}
+	if climaxHash != targetHash || imagesHash != targetHash {
+		t.Fatalf("高潮/歌手图请求 hash = %q/%q, want %q", climaxHash, imagesHash, targetHash)
+	}
+	if rankingID != 222 {
+		t.Fatalf("上榜详情请求 id = %d, want 222", rankingID)
+	}
+	if !tt.HasText("目标歌曲") {
+		t.Fatalf("标题回退应显示目标歌曲：%q", tt.Texts())
+	}
+	if tt.HasText("当前歌曲") {
+		t.Fatalf("资料页不应显示当前播放的别的歌：%q", tt.Texts())
+	}
+	if err := tt.Click("分享"); err != nil {
+		t.Fatalf("点击分享失败: %v", err)
+	}
+	if shared.ID != targetHash || shared.Kind != "song" {
+		t.Fatalf("分享目标 = %+v, want song/%s", shared, targetHash)
 	}
 }
 

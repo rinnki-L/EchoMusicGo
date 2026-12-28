@@ -115,6 +115,21 @@ func TestMvCommentsUseRelatedSong(t *testing.T) {
 	}
 }
 
+// 切到另一支 MV 必须作废旧评论请求，迟到响应不能污染新页面。
+func TestShowMVInvalidatesCommentGeneration(t *testing.T) {
+	s := newMvShell()
+	s.commentGen = 7
+	old := s.commentGen
+	s.showMV(domain.MvSummary{ID: mvU64(3), Hash: "h"}, "3")
+	if s.commentGen == old {
+		t.Fatal("showMV 应递增评论代数")
+	}
+	s.applyComments(old, []CommentRow{{Content: "旧评论"}}, "old", 1, nil)
+	if len(s.comments) != 0 {
+		t.Fatalf("旧代数评论不应写入新页面: %+v", s.comments)
+	}
+}
+
 // 无关联歌曲时 mvPage 如实提示暂不支持评论。
 func TestMvCommentsNoRelatedSong(t *testing.T) {
 	s := newMvShell()

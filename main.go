@@ -130,6 +130,7 @@ func main() {
 	// 单实例：以数据目录内的 flock 保证每用户仅一个进程；第二个进程把激活/链接
 	// 转发给主进程后退出。必须在打开 store / SQLite / 日志之前取得。
 	openURL := platform.ExtractOpenURL(os.Args[1:])
+	startHidden := platform.HasAutostartFlag(os.Args[1:])
 	dataDir, dirErr := platform.DataDir()
 	var instance *platform.Instance
 	if dirErr == nil {
@@ -167,6 +168,7 @@ func main() {
 	svc, cleanup := newAppServices()
 	defer cleanup()
 	d := newDesktop(svc)
+	d.startHidden = startHidden
 	svc.requestQuit = d.quit // 睡眠定时的「退出应用」动作接真正的退出路径
 	d.setupPlaybackCallbacks()
 	d.buildShell()

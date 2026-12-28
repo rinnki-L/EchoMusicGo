@@ -42,10 +42,12 @@ type shellPurchased struct {
 }
 
 // openPurchased 进入已购音乐页并从第一页开始加载（未登录仍进入，页面给登录引导）。
+// 先标回 idle 再 navigate：由 switchPage 的 ensurePurchased 统一拉取一次，避免
+// 与这里的显式调用重复发两轮请求。
 func (s *Shell) openPurchased() {
+	s.purchased.purSongState = stateIdle
+	s.purchased.purAlbumState = stateIdle
 	s.navigate(pagePurchased)
-	s.loadPurchasedSongs(1)
-	s.loadPurchasedAlbums(1)
 }
 
 func (s *Shell) ensurePurchased() {

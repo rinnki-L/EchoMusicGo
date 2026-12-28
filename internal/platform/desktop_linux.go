@@ -161,6 +161,17 @@ func RegisterURLScheme(executable string) error {
 	return nil
 }
 
+// HasAutostartFlag 报告命令行是否带 --autostart（自启动 .desktop 写入的标记）。
+// 主程序据此在托盘建好后隐藏主窗，实现「开机后台启动」。
+func HasAutostartFlag(args []string) bool {
+	for _, arg := range args {
+		if arg == "--autostart" {
+			return true
+		}
+	}
+	return false
+}
+
 // ExtractOpenURL 从命令行参数里挑出 echomusic:// 链接（scheme 处理器以 %u 传入）。
 func ExtractOpenURL(args []string) string {
 	for _, arg := range args {
