@@ -76,7 +76,9 @@ type wireAudio struct {
 func Convert(raw []byte) (*Matches, *apierr.ApiError) {
 	var env jsonutil.Envelope[json.RawMessage]
 	if err := apiutil.Decode(raw, &env); err != nil {
-		return nil, apierr.Decode()
+		// apiutil.Decode 的登录过期拦截会返回 *apierr.ApiError（20018）；
+		// 只有普通解析失败才归为 decode（对齐 request::decode）。
+		return nil, apierr.CoerceDecode(err)
 	}
 	if env.ErrorCode == 20017 {
 		return nil, apierr.Authentication(20017)

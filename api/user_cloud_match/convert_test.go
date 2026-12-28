@@ -95,6 +95,13 @@ func TestConvertErrors(t *testing.T) {
 	if _, apiErr := Convert([]byte(`{"status":0,"error_code":20017}`)); apiErr == nil || apiErr.Kind != apierr.KindAuthentication {
 		t.Fatalf("20017 should be authentication: %+v", apiErr)
 	}
+	if _, apiErr := Convert([]byte(`{"status":0,"error_code":20018}`)); apiErr == nil ||
+		apiErr.Kind != apierr.KindAuthentication || apiErr.Code == nil || *apiErr.Code != 20018 {
+		t.Fatalf("20018 should keep authentication: %+v", apiErr)
+	}
+	if _, apiErr := Convert([]byte(`{"msg":"用户登录已过期，请重新登录"}`)); apiErr == nil || apiErr.Kind != apierr.KindAuthentication {
+		t.Fatalf("expired message should be authentication: %+v", apiErr)
+	}
 	if _, apiErr := Convert([]byte(`{"status":0,"error_code":20010}`)); apiErr == nil || apiErr.Kind != apierr.KindBusiness {
 		t.Fatalf("business error: %+v", apiErr)
 	}
