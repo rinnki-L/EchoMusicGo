@@ -403,6 +403,13 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			_, err := barrage.SendVideo(ctx, hash, name, content)
 			return err
 		},
+		BarrageSelfUserID: func() string {
+			id, err := services.Identity(st)
+			if err != nil || id.UserID == 0 {
+				return ""
+			}
+			return strconv.FormatUint(id.UserID, 10)
+		},
 		LoadBarrage: func() (appui.BarragePrefs, error) {
 			prefs, err := store.LoadPreferences(st)
 			if err != nil {

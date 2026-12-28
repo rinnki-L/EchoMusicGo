@@ -200,11 +200,29 @@ func TestBarrageRecentTextDedup(t *testing.T) {
 	}
 }
 
+func TestBarrageOwnPendingUsesUserIDForDedup(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.barragePendingOwn = []BarrageItem{{Content: "自己发的", UserID: "42", Mine: true}}
+	now := time.Now()
+	if text, own, ok := s.barrageNextText(now); !ok || text != "自己发的" || !own {
+		t.Fatalf("本人待飞应上屏: %q own=%v ok=%v", text, own, ok)
+	}
+	s.barragePool = []BarrageItem{
+		{Content: "自己发的", UserID: "42"},
+		{Content: "自己发的", UserID: "43"},
+	}
+	s.barrageCursor = 0
+	text, own, ok := s.barrageNextText(now.Add(time.Second))
+	if !ok || text != "自己发的" || own {
+		t.Fatalf("同文本不同 user_id 应可上屏: %q own=%v ok=%v", text, own, ok)
+	}
+}
+
 func TestBarrageClosePagesClearFlights(t *testing.T) {
 	s := newTestShell(ShellDeps{})
 	s.npOpen = true
 	s.barrageFlights = []barrageFlight{{Text: "飞行中"}}
-	s.barragePendingOwn = []string{"待飞"}
+	s.barragePendingOwn = []BarrageItem{{Content: "待飞", UserID: "42", Mine: true}}
 	s.closeNowPlaying()
 	if len(s.barrageFlights) != 0 || len(s.barragePendingOwn) != 0 {
 		t.Fatalf("关闭播放页应清空飞行弹幕: flights=%d pending=%d", len(s.barrageFlights), len(s.barragePendingOwn))

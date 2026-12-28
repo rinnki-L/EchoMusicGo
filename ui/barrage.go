@@ -85,7 +85,7 @@ type shellBarrage struct {
 	barrageNext   time.Time
 
 	barrageFlights    []barrageFlight
-	barragePendingOwn []string
+	barragePendingOwn []BarrageItem
 	barrageLane       int
 
 	// barrageRecent 记录近期已上屏的 user_id+文本键（含本人发送），用于池翻页去重。
@@ -463,9 +463,10 @@ func (s *Shell) barragePaint(c *ui.Context, p *ui.Painter, r ui.Rect, mode int, 
 // 被抑制）；本人待飞队列本身不受去重影响，重复发送仍按次上屏。
 func (s *Shell) barrageNextText(now time.Time) (text string, own bool, ok bool) {
 	if len(s.barragePendingOwn) > 0 {
-		text = s.barragePendingOwn[0]
+		item := s.barragePendingOwn[0]
 		s.barragePendingOwn = s.barragePendingOwn[1:]
-		s.noteBarrageRecent("", text, now)
+		text = strings.TrimSpace(item.Content)
+		s.noteBarrageRecent(item.UserID, text, now)
 		return text, true, true
 	}
 	if len(s.barragePool) == 0 {
@@ -624,7 +625,11 @@ func (s *Shell) barrageSend(mode int) {
 			s.barrageStatus = "已提交，展示结果以平台审核为准"
 			s.barrageStatusErr = false
 			if s.barrageEnabledFor(mode) {
-				s.barragePendingOwn = append(s.barragePendingOwn, text)
+				selfID := ""
+				if s.deps.BarrageSelfUserID != nil {
+					selfID = strings.TrimSpace(s.deps.BarrageSelfUserID())
+				}
+				s.barragePendingOwn = append(s.barragePendingOwn, BarrageItem{Content: text, UserID: selfID, Mine: true})
 			}
 			// 对齐 BarragePanel.qml：提交后关闭面板，用 toast 告知受理。
 			s.barragePanel = false
