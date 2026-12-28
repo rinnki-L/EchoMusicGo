@@ -13,7 +13,7 @@ func TestShareAppAndWebURL(t *testing.T) {
 	hash := "0123456789abcdef0123456789abcdef"
 	target := NewSongShareTarget(strings.ToUpper(hash), 42, 99)
 	app := ShareAppURL(target)
-	if !strings.HasPrefix(app, "echomusicnext://song/"+hash) {
+	if !strings.HasPrefix(app, "echomusic://song/"+hash) {
 		t.Fatalf("app url = %q", app)
 	}
 	if !strings.Contains(app, "albumId=42") || !strings.Contains(app, "albumAudioId=99") {
@@ -102,6 +102,36 @@ func TestParseShareRejectsGarbage(t *testing.T) {
 	}
 	if _, ok := ParseShareTarget("https://evil.example.com/share/?type=album&id=1"); ok {
 		t.Fatal("未知 host 不应解析成功")
+	}
+	// nested target 只接受本应用 scheme，不能借 web 链接塞任意 URL。
+	for _, nested := range []string{
+		"https://hoowhoami.github.io/EchoMusicNext/share/?target=https://evil.example.com/song/abc",
+		"https://hoowhoami.github.io/EchoMusicNext/share/?target=javascript:alert(1)",
+		"https://hoowhoami.github.io/EchoMusicNext/share/?target=ftp://evil.example.com/album/1",
+	} {
+		if _, ok := ParseShareTarget(nested); ok {
+			t.Fatalf("非法 nested target 不应解析成功: %s", nested)
+		}
+	}
+}
+
+// app 深链的 query 按百分号编码解析：+ 保持字面量；web 落地页才按表单把 + 当空格。
+func TestParseShareQueryPlusSemantics(t *testing.T) {
+	plusURL := "echomusic://listen-together/room-1?roomName=a+b"
+	got, ok := ParseShareTarget(plusURL)
+	if !ok || got.Query["roomName"] != "a+b" {
+		t.Fatalf("app 深链 + 应保持字面量: %+v ok=%v", got, ok)
+	}
+	web := shareBase + "?target=" + percentEncode(plusURL)
+	got, ok = ParseShareTarget(web)
+	if !ok || got.Query["roomName"] != "a+b" {
+		t.Fatalf("web 嵌套深链解析结果: %+v ok=%v", got, ok)
+	}
+	// 兼容旧 echomusicnext 深链。
+	legacy := "echomusicnext://album/123?albumId=9"
+	got, ok = ParseShareTarget(legacy)
+	if !ok || got.Type != ShareResourceAlbum || got.ID != "123" {
+		t.Fatalf("旧 echomusicnext 深链应兼容: %+v ok=%v", got, ok)
 	}
 }
 
