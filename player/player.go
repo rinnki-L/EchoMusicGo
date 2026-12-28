@@ -958,6 +958,7 @@ func download(ctx context.Context, rawURL string, headers map[string]string) ([]
 // 方法静默无操作，查询类返回零值——不伪造成功。
 
 func (p *Player) Play() {
+	p.finishCrossfade()
 	p.mu.Lock()
 	inner := p.inner
 	if inner == nil {
