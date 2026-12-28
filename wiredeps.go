@@ -2105,11 +2105,15 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		},
 		EffectsApplyImpulse: func() func(soundPath string, mix float64) error {
 			// 同一 IR 的滑杆拖动只更新 mix，不重复读文件/重建 FFT 分区。
+			// lastPath 可能被 UI 线程之外的调用并发访问，用互斥锁保护。
+			var lastPathMu sync.Mutex
 			lastPath := ""
 			return func(soundPath string, mix float64) error {
 				if p == nil {
 					return errors.New("播放器未就绪")
 				}
+				lastPathMu.Lock()
+				defer lastPathMu.Unlock()
 				if lastPath == soundPath {
 					p.SetImpulseMix(mix)
 					p.SetImpulseEnabled(true)
