@@ -166,6 +166,27 @@ func TestCloudUploadFiveStages(t *testing.T) {
 	}
 }
 
+func TestCloudUploadMatchCacheReusesResult(t *testing.T) {
+	st := loginStore(t)
+	c := &modeFake{responses: [][]byte{[]byte(`{"status":1,"error_code":0,"data":[[{"audio_id":1}]]}`)}}
+	svc := NewCloudUpload(st, c)
+	hash := "0123456789abcdef0123456789abcdef"
+	first, err := svc.Match(context.Background(), hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.Match(context.Background(), hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.endpoints) != 1 {
+		t.Fatalf("lookup calls=%d want 1 (cache)", len(c.endpoints))
+	}
+	if first != second {
+		t.Fatal("cached result should be the same value")
+	}
+}
+
 func TestCloudUploadInstant(t *testing.T) {
 	st := loginStore(t)
 	path := filepath.Join(t.TempDir(), "instant.mp3")
@@ -262,6 +283,7 @@ func TestCloudUploadMatchOutcomes(t *testing.T) {
 		},
 		{name: "unknown", raw: []byte(`{"status":1,"error_code":0,"data":{}}`)},
 		{name: "auth", raw: []byte(`{"status":0,"error_code":20017}`), kind: apierr.KindAuthentication},
+		{name: "expired", raw: []byte(`{"status":0,"error_code":20018}`), kind: apierr.KindAuthentication},
 		{name: "decode", raw: []byte(`not json`), kind: apierr.KindDecode},
 	}
 	for _, tc := range cases {

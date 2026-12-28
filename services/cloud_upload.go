@@ -1,12 +1,13 @@
 package services
 
-// 云盘上传编排（user_cloud_upload 五阶段）。
+// 云盘上传编排：上传前 user_cloud_match 指纹匹配 + user_cloud_upload 五阶段
+// （auth/initiate/part/complete/add）。
 //
 // 传输：auth/initiate/part/complete 走 apiutil 的 BSS 直传
 // （RequestCloudUpload），add 走 mcloud 加密信封。服务层负责把本地文件切成
 // 1 MiB 分片、计算整文件 MD5、按阶段推进并给出进度；写操作不自动重试。
 // 文件路径与错误细节不写日志/ApiError（错误只保留固定文案）。
-
+//
 import (
 	"context"
 	"crypto/md5"
@@ -17,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"probe/api/user_cloud_match"
@@ -32,8 +34,14 @@ const (
 	// cloudUploadMaxBytes 对齐 CloudUploadService.cpp:368：单文件 100 MB 上限。
 	cloudUploadMaxBytes = 100 * 1024 * 1024
 	// CloudUploadStageMatch 是上传前的指纹匹配阶段（不属于 user_cloud_upload
-	// 五阶段；对齐 CloudUploadService.cpp:672-681 的 Hash lookup）。
+	// 的 auth/initiate/part/complete/add；对齐 CloudUploadService.cpp:650-681
+	// 的 uploadNext → startLookup(Hash)）。
 	CloudUploadStageMatch = "match"
+
+	// cloudUploadLookupCacheLimit / TTL 对齐上游 m_cache：按 hash 复用匹配结果，
+	// 但不像上游那样只在会话切换时清空，额外加 10 分钟上限避免陈旧数据。
+	cloudUploadLookupCacheLimit = 32
+	cloudUploadLookupCacheTTL   = 10 * time.Minute
 )
 
 // cloudUploadExtensions 对齐 CloudUploadService.cpp:23-24 的允许扩展名。
@@ -47,6 +55,19 @@ var cloudUploadExtensions = map[string]struct{}{
 type CloudUploadService struct {
 	st     *store.Store
 	client uploadModeClient
+
+	// lookupMu 保护匹配缓存与最近一次匹配时间；持有期间串行发匹配请求，
+	// 对齐上游一次只允许一个 lookup 在途。
+	lookupMu       sync.Mutex
+	lookupLast     time.Time
+	lookupInterval time.Duration
+	lookupCache    map[string]cloudUploadLookupEntry
+	lookupOrder    []string
+}
+
+type cloudUploadLookupEntry struct {
+	matches *user_cloud_match.Matches
+	at      time.Time
 }
 
 // uploadModeClient 是模式化传输（apiutil.Client 天然满足）。
@@ -55,8 +76,9 @@ type uploadModeClient interface {
 }
 
 // CloudUploadRequest 是一次单文件上传的入参。Path 必填；Name/Ext 留空时从
-// 文件名推导。AuthorName/DurationMS/AudioID/AlbumAudioID/HashStd 用于 add 阶段
-// 的曲目信息（未知时留空/0，由云端自动匹配；不伪造匹配结果）。
+// 文件名推导。AuthorName/DurationMS/AudioID/AlbumAudioID 用于 add 阶段的曲目
+// 信息（未知时留空/0，由云端自动匹配；不伪造匹配结果）。HashStd 仅作为文件
+// MD5 缺失时的兜底；正常上传的 hash_std 由文件 MD5 或匹配结果决定。
 type CloudUploadRequest struct {
 	Path         string
 	Name         string
@@ -87,7 +109,12 @@ type CloudUploadResult struct {
 
 // NewCloudUpload 构造服务。
 func NewCloudUpload(st *store.Store, client uploadModeClient) *CloudUploadService {
-	return &CloudUploadService{st: st, client: client}
+	s := &CloudUploadService{
+		st:             st,
+		client:         client,
+		lookupInterval: 2 * time.Second, // 对齐 CloudUploadService.cpp:545-557 的 2 秒 lookup 间隔。
+	}
+	return s
 }
 
 // CloudUploadSupported 报告当前版本是否具备 BSS 直传能力。真实 *apiutil.Client
@@ -196,10 +223,43 @@ func (s *CloudUploadService) Match(ctx context.Context, hash string) (*user_clou
 }
 
 func (s *CloudUploadService) match(ctx context.Context, id apiutil.Identity, hash string) (*user_cloud_match.Matches, error) {
+	key := fmt.Sprintf("%d:%s", id.UserID, strings.ToLower(hash))
+	s.lookupMu.Lock()
+	defer s.lookupMu.Unlock()
+	if entry, ok := s.lookupCache[key]; ok && time.Since(entry.at) < cloudUploadLookupCacheTTL {
+		return entry.matches, nil
+	}
+	// 对齐上游 m_lastLookup：两次 lookup 之间至少隔 2 秒；首次 lookup 不等待。
+	if s.lookupInterval > 0 {
+		if wait := s.lookupInterval - time.Since(s.lookupLast); wait > 0 {
+			timer := time.NewTimer(wait)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return nil, apierr.New(apierr.KindCancelled, "操作已取消")
+			case <-timer.C:
+			}
+		}
+	}
+	s.lookupLast = time.Now()
 	matches, apiErr := user_cloud_match.Execute(ctx, s.client, id, user_cloud_match.Query{Hash: hash})
 	if apiErr != nil {
 		return nil, apiErr
 	}
+	if s.lookupCache == nil {
+		s.lookupCache = make(map[string]cloudUploadLookupEntry, cloudUploadLookupCacheLimit)
+	}
+	if _, exists := s.lookupCache[key]; exists {
+		s.lookupCache[key] = cloudUploadLookupEntry{matches: matches, at: time.Now()}
+		return matches, nil
+	}
+	if len(s.lookupOrder) >= cloudUploadLookupCacheLimit {
+		oldest := s.lookupOrder[0]
+		s.lookupOrder = s.lookupOrder[1:]
+		delete(s.lookupCache, oldest)
+	}
+	s.lookupCache[key] = cloudUploadLookupEntry{matches: matches, at: time.Now()}
+	s.lookupOrder = append(s.lookupOrder, key)
 	return matches, nil
 }
 
@@ -259,7 +319,7 @@ func mergeCloudUploadMatch(req CloudUploadRequest, fileHash string, matches []us
 	return meta
 }
 
-// Upload 执行完整的五阶段上传。progress 可为 nil；回调在调用 goroutine 内执行。
+// Upload 执行匹配 + 五阶段上传。progress 可为 nil；回调在调用 goroutine 内执行。
 func (s *CloudUploadService) Upload(ctx context.Context, req CloudUploadRequest, progress func(CloudUploadProgress)) (*CloudUploadResult, error) {
 	if err := s.ready(); err != nil {
 		return nil, err
@@ -288,6 +348,9 @@ func (s *CloudUploadService) Upload(ctx context.Context, req CloudUploadRequest,
 	notify(CloudUploadProgress{Stage: CloudUploadStageMatch, Total: file.size})
 	matches, err := s.match(ctx, id, file.hash)
 	if err != nil {
+		// 上游 lookup 失败会暂停整批、等待用户继续；本服务是无状态单次调用，
+		// 没有 pause/resume 状态机，因此在任何 BSS 写之前直接返回错误（重试即重传，
+		// 不会留下半截云端对象）。
 		return nil, err
 	}
 	meta := mergeCloudUploadMatch(req, file.hash, matches.Matches)
