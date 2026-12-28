@@ -2103,12 +2103,25 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		EffectsDelete: func(id uint64) error {
 			return effects.Delete(id)
 		},
-		EffectsApplyImpulse: func(soundPath string, mix float64) error {
-			if p == nil {
-				return errors.New("播放器未就绪")
+		EffectsApplyImpulse: func() func(soundPath string, mix float64) error {
+			// 同一 IR 的滑杆拖动只更新 mix，不重复读文件/重建 FFT 分区。
+			lastPath := ""
+			return func(soundPath string, mix float64) error {
+				if p == nil {
+					return errors.New("播放器未就绪")
+				}
+				if lastPath == soundPath {
+					p.SetImpulseMix(mix)
+					p.SetImpulseEnabled(true)
+					return nil
+				}
+				if err := p.LoadImpulse(soundPath, mix); err != nil {
+					return err
+				}
+				lastPath = soundPath
+				return nil
 			}
-			return p.LoadImpulse(soundPath, mix)
-		},
+		}(),
 		EffectsClearImpulse: func() {
 			if p != nil {
 				p.SetImpulseEnabled(false)

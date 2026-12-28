@@ -552,6 +552,20 @@ func (p *Player) SetImpulseEnabled(on bool) {
 	}
 }
 
+// SetImpulseMix 只更新干湿比，不重新读取 IR 文件/重建卷积器（供试听滑杆
+// 连续拖动使用）。未加载 IR 时只记忆设置。
+func (p *Player) SetImpulseMix(mix float64) {
+	p.mu.Lock()
+	p.impulseMix = clamp01(mix)
+	ir := p.impulse
+	on := p.impulseOn
+	id := p.impd
+	p.mu.Unlock()
+	if id != nil {
+		id.setImpulse(ir, on, p.impulseMix)
+	}
+}
+
 // LoadImpulse 读取本地 IR 文件并应用（mix 0..1，enabled 由调用方决定）。
 func (p *Player) LoadImpulse(path string, mix float64) error {
 	ir, err := LoadImpulseResponseFile(path)

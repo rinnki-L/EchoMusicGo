@@ -344,3 +344,19 @@ func TestImpulseDecoderPropagatesUpstreamError(t *testing.T) {
 		t.Fatalf("错误前应返回已解码样本，实际 %d < %d", read, len(data))
 	}
 }
+
+// SetImpulseMix 仅更新干湿比，保留已加载 IR 与启用状态。
+func TestPlayerSetImpulseMix(t *testing.T) {
+	p := New()
+	p.SetImpulse(&ImpulseResponse{Samples: []float32{1}, SampleRate: 8000, Frames: 1}, 0.2, true)
+	p.SetImpulseMix(0.75)
+	if !p.ImpulseEnabled() {
+		t.Fatal("SetImpulseMix 不应关闭卷积")
+	}
+	p.mu.Lock()
+	mix := p.impulseMix
+	p.mu.Unlock()
+	if mix != 0.75 {
+		t.Fatalf("impulseMix=%v want 0.75", mix)
+	}
+}
