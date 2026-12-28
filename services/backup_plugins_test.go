@@ -2,18 +2,29 @@ package services
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
 func writePluginFile(t *testing.T, root, rel, content string) {
 	t.Helper()
+	writePluginFileMode(t, root, rel, content, 0o600)
+}
+
+func writePluginFileMode(t *testing.T, root, rel, content string, mode os.FileMode) {
+	t.Helper()
 	path := filepath.Join(root, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(content), mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, mode); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -212,5 +223,153 @@ func TestBackupWithoutPluginRootHasNoPluginsField(t *testing.T) {
 	}
 	if _, ok := payload["plugins"]; ok {
 		t.Fatal("未配置插件根时不应出现 plugins 字段")
+	}
+}
+
+// journal 在 root→backup 之后、phase=moved 落盘失败时，必须立刻把旧目录
+// 还原回 root，不能留下 root 缺失 + backup 孤儿。
+func TestRestorePluginsJournalFailureRollsBack(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "plugins")
+	writePluginFile(t, root, "demo/plugin.json", "old")
+
+	orig := writeRestoreJournalFunc
+	t.Cleanup(func() { writeRestoreJournalFunc = orig })
+	writeRestoreJournalFunc = func(j restoreJournal) error {
+		if j.Phase == "moved" {
+			return errors.New("inject journal failure")
+		}
+		return writeRestoreJournal(j.Root, j)
+	}
+
+	err := restorePlugins(root, []backupFile{{Path: "demo/plugin.json", Data: []byte("new"), Mode: 0o600}})
+	if err == nil {
+		t.Fatal("注入 journal 失败后 restorePlugins 应返回错误")
+	}
+	if got := readFileString(t, filepath.Join(root, "demo", "plugin.json")); got != "old" {
+		t.Fatalf("失败后旧目录未还原：%q", got)
+	}
+	if _, statErr := os.Stat(restoreJournalPath(root)); !os.IsNotExist(statErr) {
+		t.Fatal("失败后 journal 应被清理")
+	}
+	if backups, _ := filepath.Glob(root + restoreBackupSuffix + "*"); len(backups) != 0 {
+		t.Fatalf("失败后不应留下 backup 孤儿：%v", backups)
+	}
+	if stages, _ := filepath.Glob(filepath.Join(filepath.Dir(root), "."+filepath.Base(root)+".stage-*")); len(stages) != 0 {
+		t.Fatalf("失败后不应留下 stage：%v", stages)
+	}
+}
+
+// 模拟在 root→backup 之后、phase=moved 落盘前崩溃：journal 仍是 staged，
+// 恢复必须把 backup 还原回 root，而不是只删 stage 后留空。
+func TestRecoverPluginRestoreStagedAfterRename(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "plugins")
+	backup := root + restoreBackupSuffix + "crash"
+	stage := filepath.Join(base, ".plugins.stage-crash")
+	writePluginFile(t, backup, "demo/plugin.json", "old")
+	writePluginFile(t, stage, "demo/plugin.json", "new")
+
+	j := restoreJournal{Root: root, Stage: stage, Backup: backup, Phase: "staged"}
+	if err := writeRestoreJournal(root, j); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecoverPluginRestore(root); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFileString(t, filepath.Join(root, "demo", "plugin.json")); got != "old" {
+		t.Fatalf("staged 恢复应为旧内容，实际 %q", got)
+	}
+	if _, err := os.Stat(stage); !os.IsNotExist(err) {
+		t.Fatal("stage 应被清理")
+	}
+	if _, err := os.Stat(backup); !os.IsNotExist(err) {
+		t.Fatal("backup 应已还原")
+	}
+	if _, err := os.Stat(restoreJournalPath(root)); !os.IsNotExist(err) {
+		t.Fatal("journal 应被清理")
+	}
+}
+
+// journal 丢失但 root 缺失、只剩 .restore-prev-* 时也要能自愈。
+func TestRecoverPluginRestoreOrphanBackupWithoutJournal(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "plugins")
+	backup := root + restoreBackupSuffix + "orphan"
+	writePluginFile(t, backup, "demo/plugin.json", "old")
+	if err := RecoverPluginRestore(root); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFileString(t, filepath.Join(root, "demo", "plugin.json")); got != "old" {
+		t.Fatalf("孤儿 backup 未还原：%q", got)
+	}
+	if _, err := os.Stat(backup); !os.IsNotExist(err) {
+		t.Fatal("backup 应已改名")
+	}
+}
+
+// 可执行插件文件的权限要随备份保留，导入后还能直接执行。
+func TestBackupPluginsPreservesExecutableMode(t *testing.T) {
+	srcStore := seedStore(t)
+	srcPlugins := filepath.Join(t.TempDir(), "plugins")
+	script := "#!/bin/sh\necho plugin-ok\n"
+	writePluginFileMode(t, srcPlugins, "demo/plugin.json", `{"id":"demo"}`, 0o600)
+	writePluginFileMode(t, srcPlugins, "demo/run.sh", script, 0o755)
+
+	exporter := NewBackup(srcStore)
+	exporter.SetPluginRoot(srcPlugins)
+	data, err := exporter.Export("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dstPlugins := filepath.Join(t.TempDir(), "plugins")
+	importer := NewBackup(openStore(t))
+	importer.SetPluginRoot(dstPlugins)
+	if err := importer.Import(data, ""); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(dstPlugins, "demo", "run.sh")
+	info, err := os.Stat(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0o111 == 0 {
+		t.Fatalf("可执行位丢失：mode=%v", info.Mode().Perm())
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	out, err := exec.Command(dest).CombinedOutput()
+	if err != nil {
+		t.Fatalf("恢复后的插件脚本无法运行: %v (%s)", err, out)
+	}
+	if string(out) != "plugin-ok\n" {
+		t.Fatalf("脚本输出 = %q", out)
+	}
+}
+
+// 导入含插件的备份后要触发插件管理器重载回调。
+func TestBackupImportReloadsPluginManager(t *testing.T) {
+	srcStore := seedStore(t)
+	srcPlugins := filepath.Join(t.TempDir(), "plugins")
+	writePluginFile(t, srcPlugins, "demo/plugin.json", `{"id":"demo"}`)
+	exporter := NewBackup(srcStore)
+	exporter.SetPluginRoot(srcPlugins)
+	data, err := exporter.Export("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dstPlugins := filepath.Join(t.TempDir(), "plugins")
+	importer := NewBackup(openStore(t))
+	importer.SetPluginRoot(dstPlugins)
+	reloaded := 0
+	importer.SetPluginReload(func() error {
+		reloaded++
+		return nil
+	})
+	if err := importer.Import(data, ""); err != nil {
+		t.Fatal(err)
+	}
+	if reloaded != 1 {
+		t.Fatalf("插件重载回调次数 = %d, want 1", reloaded)
 	}
 }

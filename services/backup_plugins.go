@@ -24,12 +24,15 @@ const (
 	pluginBackupFileLimit = 4096
 	pluginBackupByteLimit = 512 << 20
 	restoreJournalSuffix  = ".restore-journal.json"
+	restoreBackupSuffix   = ".restore-prev-"
 )
 
-// backupFile 是备份里的一个插件文件（Path 相对插件根、posix 分隔）。
+// backupFile 是备份里的一个插件文件（Path 相对插件根、posix 分隔）。Mode
+// 只保存安全权限位：可执行文件 0755，其余 0600；旧备份缺省按 0600 恢复。
 type backupFile struct {
 	Path string `json:"path"`
 	Data []byte `json:"data"`
+	Mode uint32 `json:"mode,omitempty"`
 }
 
 // pluginsBackup 是插件目录 + state 的完整快照。
@@ -90,7 +93,7 @@ func capturePlugins(root string) (*pluginsBackup, error) {
 		if rerr != nil {
 			return rerr
 		}
-		out.Files = append(out.Files, backupFile{Path: rel, Data: data})
+		out.Files = append(out.Files, backupFile{Path: rel, Data: data, Mode: safePluginFileMode(fi.Mode())})
 		return nil
 	})
 	if walkErr != nil {
@@ -98,6 +101,15 @@ func capturePlugins(root string) (*pluginsBackup, error) {
 	}
 	sort.Slice(out.Files, func(i, j int) bool { return out.Files[i].Path < out.Files[j].Path })
 	return out, nil
+}
+
+// safePluginFileMode 把文件权限收敛成两种安全值：可执行 0755，否则 0600。
+// 去掉 setuid/setgid/other-write 等位，恢复端也按同一规则归一。
+func safePluginFileMode(mode os.FileMode) uint32 {
+	if mode.Perm()&0o111 != 0 {
+		return 0o755
+	}
+	return 0o600
 }
 
 // safeRelPath 校验相对路径不含越界/绝对/反斜杠/空段。
@@ -115,6 +127,12 @@ func safeRelPath(rel string) bool {
 }
 
 // restoreJournal 记录一次插件恢复的进度，供崩溃后恢复。
+//
+// Phase 语义：
+//   - staged：journal 已落盘，root 可能尚未改名（正常）或已改名但 "moved"
+//     尚未落盘（崩溃窗口）；恢复时若 root 缺失且 backup 存在则先还原 backup。
+//   - moved：root 已改名到 backup，stage 尚未发布；恢复时删除残 root 并还原 backup。
+//   - installed：新 root 已发布；恢复时清理 backup。
 type restoreJournal struct {
 	Root   string `json:"root"`
 	Stage  string `json:"stage"`
@@ -123,6 +141,9 @@ type restoreJournal struct {
 }
 
 func restoreJournalPath(root string) string { return root + restoreJournalSuffix }
+
+// writeRestoreJournalFunc 是测试注入点：失败注入测试替换它模拟 journal 写失败。
+var writeRestoreJournalFunc = func(j restoreJournal) error { return writeRestoreJournal(j.Root, j) }
 
 func randomSuffix() string {
 	var b [6]byte
@@ -168,14 +189,27 @@ func restorePlugins(root string, files []backupFile) error {
 		if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
 			return err
 		}
-		if err := os.WriteFile(dest, f.Data, 0o600); err != nil {
+		mode := os.FileMode(0o600)
+		switch f.Mode & 0o777 {
+		case 0:
+			mode = 0o600 // 旧备份没有 mode 字段
+		case 0o755:
+			mode = 0o755
+		default:
+			// 备份文件被手工改过：只按可执行位收敛，不接受任意权限。
+			mode = os.FileMode(safePluginFileMode(os.FileMode(f.Mode)))
+		}
+		if err := os.WriteFile(dest, f.Data, mode); err != nil {
+			return err
+		}
+		if err := os.Chmod(dest, mode); err != nil {
 			return err
 		}
 	}
 
-	backup := root + ".restore-prev-" + randomSuffix()
+	backup := root + restoreBackupSuffix + randomSuffix()
 	journal := restoreJournal{Root: root, Stage: stage, Backup: backup, Phase: "staged"}
-	if err := writeRestoreJournal(root, journal); err != nil {
+	if err := writeRestoreJournalFunc(journal); err != nil {
 		return err
 	}
 	movedExisting := false
@@ -187,7 +221,12 @@ func restorePlugins(root string, files []backupFile) error {
 		movedExisting = true
 	}
 	journal.Phase = "moved"
-	if err := writeRestoreJournal(root, journal); err != nil {
+	if err := writeRestoreJournalFunc(journal); err != nil {
+		// journal 没记下已改名：立刻回滚，避免留下「root 缺失、backup 孤儿」。
+		if movedExisting {
+			_ = os.Rename(backup, root)
+		}
+		_ = os.Remove(restoreJournalPath(root))
 		return err
 	}
 	if err := os.Rename(stage, root); err != nil {
@@ -199,7 +238,13 @@ func restorePlugins(root string, files []backupFile) error {
 	}
 	stageLive = false // stage 已改名为 root
 	journal.Phase = "installed"
-	if err := writeRestoreJournal(root, journal); err != nil {
+	if err := writeRestoreJournalFunc(journal); err != nil {
+		// 新 root 已发布但 journal 没提交：按失败处理，立刻还原旧目录。
+		_ = os.RemoveAll(root)
+		if movedExisting {
+			_ = os.Rename(backup, root)
+		}
+		_ = os.Remove(restoreJournalPath(root))
 		return err
 	}
 	if movedExisting {
@@ -210,7 +255,8 @@ func restorePlugins(root string, files []backupFile) error {
 }
 
 // RecoverPluginRestore 在启动/恢复前调用：若存在未完成的 journal，按 phase
-// 把插件目录恢复到一致状态。无 journal 返回 nil。
+// 把插件目录恢复到一致状态。无 journal 时也会清理上次崩溃留下的 stage 目录，
+// 并在 root 缺失时还原残留的 .restore-prev-* 备份。
 func RecoverPluginRestore(root string) error {
 	if root == "" {
 		return nil
@@ -218,6 +264,7 @@ func RecoverPluginRestore(root string) error {
 	b, err := os.ReadFile(restoreJournalPath(root))
 	if err != nil {
 		if os.IsNotExist(err) {
+			recoverOrphanPluginRestore(root)
 			return nil
 		}
 		return err
@@ -225,11 +272,22 @@ func RecoverPluginRestore(root string) error {
 	var j restoreJournal
 	if json.Unmarshal(b, &j) != nil {
 		_ = os.Remove(restoreJournalPath(root))
+		recoverOrphanPluginRestore(root)
 		return nil
 	}
 	switch j.Phase {
 	case "staged":
+		// journal 先于 rename 落盘；若进程在 rename 后、phase=moved 落盘前崩溃，
+		// root 已缺失而 backup 已在位，必须先还原旧目录，不能只删 stage。
+		if _, statErr := os.Stat(root); os.IsNotExist(statErr) {
+			if j.Backup != "" {
+				if _, backupErr := os.Stat(j.Backup); backupErr == nil {
+					_ = os.Rename(j.Backup, j.Root)
+				}
+			}
+		}
 		_ = os.RemoveAll(j.Stage)
+		recoverOrphanPluginRestore(root)
 	case "moved":
 		_ = os.RemoveAll(root)
 		if _, e := os.Stat(j.Backup); e == nil {
@@ -242,7 +300,40 @@ func RecoverPluginRestore(root string) error {
 		}
 	}
 	_ = os.Remove(restoreJournalPath(root))
+	recoverOrphanPluginRestore(root)
 	return nil
+}
+
+// recoverOrphanPluginRestore 清理没有 journal 的崩溃遗留：删除 stage 目录；若
+// root 缺失而存在 .restore-prev-* 备份，把最新的一份还原为 root，其余清理。
+func recoverOrphanPluginRestore(root string) {
+	parent := filepath.Dir(root)
+	stagePattern := filepath.Join(parent, "."+filepath.Base(root)+".stage-*")
+	if stages, err := filepath.Glob(stagePattern); err == nil {
+		for _, stage := range stages {
+			_ = os.RemoveAll(stage)
+		}
+	}
+	backups, err := filepath.Glob(root + restoreBackupSuffix + "*")
+	if err != nil || len(backups) == 0 {
+		return
+	}
+	if _, statErr := os.Stat(root); os.IsNotExist(statErr) {
+		// 按修改时间取最新备份；恢复一份后其余视为过期快照清理。
+		sort.Slice(backups, func(i, j int) bool {
+			si, ei := os.Stat(backups[i])
+			sj, ej := os.Stat(backups[j])
+			if ei != nil || ej != nil {
+				return backups[i] > backups[j]
+			}
+			return si.ModTime().After(sj.ModTime())
+		})
+		_ = os.Rename(backups[0], root)
+		backups = backups[1:]
+	}
+	for _, backup := range backups {
+		_ = os.RemoveAll(backup)
+	}
 }
 
 // writeFileAtomic0600 原子写文件（temp + rename，0600）。

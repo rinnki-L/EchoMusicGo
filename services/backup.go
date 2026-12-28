@@ -29,6 +29,11 @@ const (
 	backupVersion = 1
 )
 
+// backupImportByteLimit 是导入信封的最大字节数：插件原始文件上限 512 MiB，
+// JSON+base64 膨胀后约 683 MiB，留出偏好/播放现场余量后取 768 MiB。
+// 变量仅为测试可注入小上限；生产构建不改。
+var backupImportByteLimit int64 = 768 << 20
+
 // backupPayload 是真正要备份的数据（不含任何凭证）。
 type backupPayload struct {
 	CreatedAtUnix int64                `json:"created_at_unix"`
@@ -51,9 +56,10 @@ type backupEnvelope struct {
 
 // BackupService 导出/导入本地设置与缓存。
 type BackupService struct {
-	st         *store.Store
-	now        func() time.Time
-	pluginRoot string
+	st           *store.Store
+	now          func() time.Time
+	pluginRoot   string
+	pluginReload func() error
 }
 
 // NewBackup 构造备份服务。
@@ -73,6 +79,12 @@ func (s *BackupService) SetClock(now func() time.Time) {
 // 替换该目录。传空串则备份不含插件。
 func (s *BackupService) SetPluginRoot(root string) {
 	s.pluginRoot = root
+}
+
+// SetPluginReload 设置插件恢复后的重载回调（生产接 plugin.Manager.Reload）。
+// 恢复替换插件根目录后调用，避免内存里的旧插件表继续对外服务。
+func (s *BackupService) SetPluginReload(reload func() error) {
+	s.pluginReload = reload
 }
 
 // Export 生成备份字节。passphrase 非空则加密。
@@ -129,6 +141,9 @@ func (s *BackupService) Export(passphrase string) ([]byte, error) {
 func (s *BackupService) Import(data []byte, passphrase string) error {
 	if s == nil || s.st == nil {
 		return fmt.Errorf("services: 缺少存储")
+	}
+	if int64(len(data)) > backupImportByteLimit {
+		return apierr.New(apierr.KindInput, "备份文件过大")
 	}
 	var env backupEnvelope
 	if err := json.Unmarshal(data, &env); err != nil {
@@ -197,6 +212,13 @@ func (s *BackupService) apply(payload backupPayload) error {
 		if err := restorePlugins(s.pluginRoot, payload.Plugins.Files); err != nil {
 			rollback()
 			return err
+		}
+		// 插件目录已被整体替换，让插件管理器按新目录重建内存表。
+		if s.pluginReload != nil {
+			if err := s.pluginReload(); err != nil {
+				rollback()
+				return err
+			}
 		}
 	}
 	return nil

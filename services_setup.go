@@ -53,8 +53,13 @@ func newAppServices() (*appServices, func()) {
 
 	// 插件管理器：本地插件根目录在配置目录下的 plugins/。初始化失败只告警，
 	// 不阻断启动（插件是可选能力，界面会显示「未接入」）。
+	// 打开管理器前先完成上次中断的插件恢复（备份导入崩溃/断电留下的 journal）。
+	pluginRoot := filepath.Join(st.Dir(), "plugins")
+	if rerr := services.RecoverPluginRestore(pluginRoot); rerr != nil {
+		log.Printf("plugin: 恢复上次未完成的插件恢复失败: %v", rerr)
+	}
 	var plg *plugin.Manager
-	if mgr, perr := plugin.OpenManager(filepath.Join(st.Dir(), "plugins")); perr != nil {
+	if mgr, perr := plugin.OpenManager(pluginRoot); perr != nil {
 		log.Printf("plugin: 初始化插件管理器失败: %v", perr)
 	} else {
 		plg = mgr
@@ -225,6 +230,13 @@ func newAppServices() (*appServices, func()) {
 	s.youthHistory = services.NewYouthHistory(st, client)
 	s.preference = services.NewPreference(st, client)
 	s.backup = services.NewBackup(st)
+	s.backup.SetPluginRoot(pluginRoot)
+	s.backup.SetPluginReload(func() error {
+		if s.plugin == nil {
+			return nil
+		}
+		return s.plugin.Reload()
+	})
 	s.cloudUpload = services.NewCloudUpload(st, client)
 	// t7 音效广场：目录浏览 + 音效文件下载/管理（下载函数用 HTTP GET）。
 	s.effects = services.NewEffects(st, client, services.HTTPEffectFetcher(nil))

@@ -149,6 +149,19 @@ func (m *Manager) cleanupStaging() {
 // Root 返回插件根目录。
 func (m *Manager) Root() string { return m.root }
 
+// Reload 按当前磁盘内容重建内存表（插件恢复/外部替换目录后调用）。会重新
+// 读取 state.json 与各插件清单，并丢弃已缓存的私有数据存储，避免旧值残留。
+func (m *Manager) Reload() error {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.cleanupStaging()
+	m.dataStores = make(map[string]*DataStore)
+	return m.reload()
+}
+
 // reload 扫描磁盘重建内存表：读 state.json + 各子目录的 plugin.json。
 func (m *Manager) reload() error {
 	state, err := m.readState()

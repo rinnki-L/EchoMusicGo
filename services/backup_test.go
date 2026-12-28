@@ -98,6 +98,16 @@ func TestBackupRejectsUnknownVersion(t *testing.T) {
 	}
 }
 
+func TestBackupImportRejectsOversizeInput(t *testing.T) {
+	old := backupImportByteLimit
+	backupImportByteLimit = 64
+	t.Cleanup(func() { backupImportByteLimit = old })
+	err := NewBackup(openStore(t)).Import(make([]byte, 128), "")
+	if err == nil {
+		t.Fatal("超过大小上限的备份应被拒绝")
+	}
+}
+
 func TestBackupImportPreservesDataOnBadPayload(t *testing.T) {
 	dst := seedStore(t)
 	// 构造一个 version=1、data 为非法 payload 的信封。
