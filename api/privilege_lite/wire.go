@@ -42,7 +42,10 @@ type variant struct {
 	FailProcess *uint32 `json:"fail_process"`
 	PayType     *uint32 `json:"pay_type"`
 	Price       *uint32 `json:"price"`
-	Info        info    `json:"info"`
+	// Info 对齐 `#[serde(default, deserialize_with = "response::object")]`：
+	// 先保留原始 JSON，再由 convert 侧按 optional object 解码，任何失败都退化
+	// 为 Info::default()，不能把 info:""/info:123 升级成整条响应 decode 失败。
+	Info json.RawMessage `json:"info"`
 }
 
 // info 对齐 privilege_lite.rs:73-87。

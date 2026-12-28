@@ -82,6 +82,7 @@ func convertResource(r resource, flat variant) domain.ResourcePrivileges {
 
 // variantToDTO 对齐 variant(value)。
 func variantToDTO(v variant) domain.QualityVariant {
+	inf := decodeInfo(v.Info)
 	return domain.QualityVariant{
 		Message:       v.Message,
 		ErrorCode:     v.ErrorCode,
@@ -93,12 +94,25 @@ func variantToDTO(v variant) domain.QualityVariant {
 		FailureCode:   v.FailProcess,
 		PaymentType:   v.PayType,
 		PriceUnits:    v.Price,
-		DurationMS:    v.Info.Duration,
-		SizeBytes:     v.Info.Filesize,
-		BitRateBPS:    checkedMul1000(v.Info.Bitrate),
-		Extension:     v.Info.Extname,
-		CoverURL:      domain.CoverURL(v.Info.Image),
+		DurationMS:    inf.Duration,
+		SizeBytes:     inf.Filesize,
+		BitRateBPS:    checkedMul1000(inf.Bitrate),
+		Extension:     inf.Extname,
+		CoverURL:      domain.CoverURL(inf.Image),
 	}
+}
+
+// decodeInfo 对齐 privilege_lite.rs:79-80 的 response::object：
+// from_value(...).unwrap_or_default()，任何 info 解码失败都退化为 Info::default()。
+func decodeInfo(raw json.RawMessage) info {
+	var out info
+	if len(raw) == 0 {
+		return out
+	}
+	if err := jsonutil.Decode(raw, &out); err != nil {
+		return info{}
+	}
+	return out
 }
 
 // checkedMul1000 对齐 info.bitrate.and_then(|v| v.checked_mul(1000))：溢出则 nil。
