@@ -359,7 +359,12 @@ func audioFormatsFromProtocolInfo(info string) []string {
 		{"audio/mp4", "mp4"},
 		{"audio/m4a", "mp4"},
 		{"audio/ogg", "ogg"},
+		{"audio/x-ogg", "ogg"},
+		{"application/ogg", "ogg"},
+		{"audio/oga", "ogg"},
 		{"audio/vorbis", "ogg"},
+		{"audio/opus", "opus"},
+		{"audio/x-opus", "opus"},
 		{"audio/wav", "wav"},
 		{"audio/x-wav", "wav"},
 	}
