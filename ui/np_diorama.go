@@ -16,18 +16,33 @@ import (
 )
 
 type dioDioramaState struct {
-	started    time.Time
-	song       string
-	seed       uint64
-	q          dioQuality
-	scene      dioScene
-	canvas     *ui.Canvas
-	canvasW    int
-	canvasH    int
-	lastCanvas time.Time
-	widths     dioTextCache
-	planes     []dioTextPlane
-	hover      int
+	started        time.Time
+	song           string
+	seed           uint64
+	q              dioQuality
+	scene          dioScene
+	canvas         *ui.Canvas
+	canvasW        int
+	canvasH        int
+	lastCanvas     time.Time
+	widths         dioTextCache
+	planes         []dioTextPlane
+	planeOrder     []dioTextPlane
+	formationOrder []int
+	hover          int
+}
+
+// release 释放换肤后不再需要的 Canvas 与布局数据；布景缓存保留，切回镜台
+// 可以直接复用。
+func (st *dioDioramaState) release() {
+	st.canvas = nil
+	st.canvasW, st.canvasH = 0, 0
+	st.lastCanvas = time.Time{}
+	st.planes = nil
+	st.planeOrder = st.planeOrder[:0]
+	st.formationOrder = st.formationOrder[:0]
+	st.widths.clear()
+	st.hover = -1
 }
 
 func (st *dioDioramaState) reset(song string, seed uint64, q dioQuality) {
@@ -40,8 +55,17 @@ func (st *dioDioramaState) reset(song string, seed uint64, q dioQuality) {
 	st.lastCanvas = time.Time{}
 	st.widths.clear()
 	st.planes = nil
+	st.planeOrder = st.planeOrder[:0]
+	st.formationOrder = st.formationOrder[:0]
 	st.hover = -1
 	st.started = time.Time{}
+}
+
+func (s *Shell) npDioramaPlayhead(fallback time.Duration) time.Duration {
+	if s.player != nil {
+		return s.player.Position()
+	}
+	return fallback
 }
 
 func (st *dioDioramaState) measure(p *ui.Painter, text string, size float32, weight int) (float32, float32) {
@@ -53,6 +77,7 @@ func (st *dioDioramaState) measure(p *ui.Painter, text string, size float32, wei
 // npDioramaPane 画镜台皮肤。
 func (s *Shell) npDioramaPane(c *ui.Context, pos time.Duration, accent ui.Color, w, h float32, white ui.Color) {
 	s.ensureLyrics()
+	pos = s.npDioramaPlayhead(pos)
 	q := dioQualityFor(w, h, c.Preferences().ReduceMotion, s.motionLevel)
 	st := &s.npDiorama
 	seed := dioSongSeed(s.nowPlaying.ID, s.lyricDoc)
@@ -61,6 +86,7 @@ func (s *Shell) npDioramaPane(c *ui.Context, pos time.Duration, accent ui.Color,
 	} else if st.q != q {
 		st.q = q
 		st.scene = dioBuildScene(seed, q)
+		st.formationOrder = st.formationOrder[:0]
 		st.canvas = nil
 		st.canvasW, st.canvasH = 0, 0
 		st.lastCanvas = time.Time{}
@@ -73,6 +99,7 @@ func (s *Shell) npDioramaPane(c *ui.Context, pos time.Duration, accent ui.Color,
 			hit := dioHitLine(st.planes, ev.X, ev.Y)
 			if hit != st.hover {
 				st.hover = hit
+				c.After(16 * time.Millisecond) // 暂停时也要重画悬停高亮
 			}
 			return false
 		case ev.Kind == ui.InputPointerDown && ev.Button == 0:
@@ -96,7 +123,7 @@ func (s *Shell) npDioramaPane(c *ui.Context, pos time.Duration, accent ui.Color,
 	// 顶部小标题与当前歌名。
 	ui.Row(c).Absolute().Left(24).Right(24).Top(16).Height(30).Gap(10).
 		AlignItems(ui.Center).PassThrough().Children(func() {
-		ui.Text(c, "镜台").FontSize(12).FontWeight(700).TextColor(accent.Mix(white, 0.55).Alpha(0.85))
+		ui.Text(c, npSkinLabel(s.npSkin)).FontSize(12).FontWeight(700).TextColor(accent.Mix(white, 0.55).Alpha(0.85))
 		ui.Text(c, songTitle(s.nowPlaying)).FontSize(14).FontWeight(700).
 			TextColor(white).SingleLine().Shrink(1).MinWidth(0)
 		if artists := joinArtists(s.nowPlaying.Artists); artists != "" {
@@ -119,10 +146,7 @@ func (s *Shell) dioPaint(p *ui.Painter, r ui.Rect, fallbackPos time.Duration, ac
 	if st.started.IsZero() {
 		st.started = now
 	}
-	pos := fallbackPos
-	if s.player != nil {
-		pos = s.player.Position()
-	}
+	pos := s.npDioramaPlayhead(fallbackPos)
 	cur := -1
 	frac := float32(0)
 	if s.lyricDoc != nil && dioHasText(s.lyricDoc.Lines) {
@@ -158,7 +182,11 @@ func (s *Shell) dioPaint(p *ui.Painter, r ui.Rect, fallbackPos time.Duration, ac
 				return st.measure(p, text, size, weight)
 			})
 		st.planes = planes
-		dioPaintText(p, r.X, r.Y, planes, cur, accent, white, st.hover)
+		ordered := st.planeOrder[:0]
+		ordered = append(ordered, planes...)
+		sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].Depth > ordered[j].Depth })
+		st.planeOrder = ordered
+		dioPaintText(p, r.X, r.Y, ordered, cur, accent, white, st.hover)
 	} else {
 		st.planes = nil
 		sp := ui.Span{Text: "暂无歌词", Size: max(16, min(30, r.W*0.032)), Weight: 600,
@@ -204,9 +232,10 @@ func (s *Shell) dioPaintWorld(p *ui.Painter, r ui.Rect, cam dioCamera, t, travel
 	}, 0)
 	p.Fill(ui.Rect{X: r.X, Y: horizon, W: r.W, H: 1}, accent.Alpha(0.14), 0)
 
-	// 点云按当前深度从远到近画，重叠关系稳定。
+	// 点云按当前深度从远到近画，重叠关系稳定；order 复用，避免每帧分配。
 	scene := &s.npDiorama.scene
-	order := make([]int, 0, len(scene.Formations))
+	st := &s.npDiorama
+	order := st.formationOrder[:0]
 	for i := range scene.Formations {
 		order = append(order, i)
 	}
@@ -216,6 +245,7 @@ func (s *Shell) dioPaintWorld(p *ui.Painter, r ui.Rect, cam dioCamera, t, travel
 		return dioWrapTravel(a.Center.Z, travel, dioSceneDepth, dioSceneDustNear) >
 			dioWrapTravel(b.Center.Z, travel, dioSceneDepth, dioSceneDustNear)
 	})
+	st.formationOrder = order
 	for _, i := range order {
 		dioPaintFormation(p, &scene.Formations[i], cam, r, t, travel, horizon, accent, white, q)
 	}
@@ -313,13 +343,11 @@ func dioParticleColor(slot uint8, accent, white ui.Color) ui.Color {
 	return white
 }
 
-// dioPaintText 把字块按深度从远到近叠上去；当前句加一层柔光。
-func dioPaintText(p *ui.Painter, ox, oy float32, planes []dioTextPlane, cur int, accent, white ui.Color, hover int) {
-	if len(planes) == 0 {
+// dioPaintText 把已按深度排好的字块从远到近叠上去；当前句加一层柔光。
+func dioPaintText(p *ui.Painter, ox, oy float32, ordered []dioTextPlane, cur int, accent, white ui.Color, hover int) {
+	if len(ordered) == 0 {
 		return
 	}
-	ordered := append([]dioTextPlane(nil), planes...)
-	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].Depth > ordered[j].Depth })
 	// 悬停底先画，避免盖住邻居文字。
 	if hover >= 0 {
 		for _, pl := range ordered {
@@ -345,7 +373,9 @@ func dioPaintText(p *ui.Painter, ox, oy float32, planes []dioTextPlane, cur int,
 		}
 		if pl.Active && pl.Kind == dioTextLyric {
 			dioDrawDioPlane(p, ox, oy, pl, accent.Mix(white, 0.35), pl.Opacity*0.22, 1.02)
-			// 当前句下沿一小段强调线。
+		}
+		if pl.Emphasis {
+			// 当前句多行块只在最后一行下沿画一条强调线。
 			w := min(pl.W*0.16, 76)
 			p.Fill(ui.Rect{X: ox + pl.X - w/2, Y: oy + pl.Y + pl.H/2 + 2, W: w, H: 2},
 				accent.Alpha(0.72), 1)

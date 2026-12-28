@@ -2,6 +2,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -77,6 +78,23 @@ func TestDioramaStateResetsPerSong(t *testing.T) {
 	}
 }
 
+func TestChooseNpSkinReleasesDiorama(t *testing.T) {
+	s, _ := npTestShell(t, ShellDeps{})
+	s.npSkin = "diorama"
+	s.npSkinPick = npSkinIndex("diorama")
+	s.npDiorama.canvas = ui.NewCanvas(16, 16)
+	s.npDiorama.canvasW, s.npDiorama.canvasH = 16, 16
+	s.npDiorama.planes = []dioTextPlane{{Line: 0, Text: "旧字块"}}
+	s.npDiorama.widths.m = map[dioTextKey]dioTextSize{
+		{Text: "旧字块", Size: 16, Weight: 700}: {W: 48, H: 20},
+	}
+	s.chooseNpSkin("classic")
+	if s.npDiorama.canvas != nil || s.npDiorama.planes != nil || len(s.npDiorama.widths.m) != 0 {
+		t.Fatalf("切走镜台未释放资源：canvas=%v planes=%d widths=%d",
+			s.npDiorama.canvas, len(s.npDiorama.planes), len(s.npDiorama.widths.m))
+	}
+}
+
 func TestDioramaLineSeekTarget(t *testing.T) {
 	lines := dioTestLines("第一句", "第二句")
 	planes := dioLayoutText(lines, 1, 0, 900, 600, 1, dioQuality{Level: dioQualityFull},
@@ -110,7 +128,10 @@ func TestDioramaClickLyricSeeks(t *testing.T) {
 	}
 	// 播放页主体从窗口 y=96 开始（顶栏 + 页签）。
 	tt.ClickAt(active.X, active.Y+96)
-	if p.seeks == 0 {
-		t.Fatalf("点击歌词未触发 seek（plane=%+v）", active)
+	if p.seeks != 1 {
+		t.Fatalf("点击歌词应恰好 seek 一次，得 %d（plane=%+v）", p.seeks, active)
+	}
+	if p.pos != 10*time.Second {
+		t.Fatalf("点击第三句应 seek 到 10s，得 %v", p.pos)
 	}
 }

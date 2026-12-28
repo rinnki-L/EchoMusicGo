@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"math"
 	"reflect"
 	"strings"
@@ -15,6 +16,25 @@ func dioTestMeasure(text string, size float32, weight int) (float32, float32) {
 		w *= 1.05
 	}
 	return w, size * 1.28
+}
+
+// dioCJKMeasure 接近真实中文歌词字宽：CJK 约 1em，拉丁约 0.55em。
+func dioCJKMeasure(text string, size float32, weight int) (float32, float32) {
+	w := float32(0)
+	for _, r := range text {
+		switch {
+		case r > 127:
+			w += size
+		case r == ' ' || r == '\t':
+			w += size * 0.3
+		default:
+			w += size * 0.55
+		}
+	}
+	if weight >= 700 {
+		w *= 1.02
+	}
+	return w, size * 1.25
 }
 
 func dioTestLines(texts ...string) []LyricLine {
@@ -48,6 +68,7 @@ func TestDioQualityFor(t *testing.T) {
 		{"full", 1200, 800, false, motionFull, dioQualityFull, 30, 640, true},
 		{"medium", 900, 600, false, motionFull, dioQualityReduced, 20, 390, true},
 		{"small", 640, 420, false, motionFull, dioQualityReduced, 15, 200, false},
+		{"smallLite", 640, 420, false, motionLite, dioQualityReduced, 15, 200, false},
 		{"lite", 1200, 800, false, motionLite, dioQualityReduced, 15, 260, true},
 		{"reduce", 1200, 800, true, motionFull, dioQualityMinimal, 8, 96, false},
 		{"motionOff", 1200, 800, false, motionOff, dioQualityMinimal, 8, 96, false},
@@ -263,6 +284,105 @@ func TestDioLayoutTextLongAndNarrow(t *testing.T) {
 				t.Fatalf("字号低于下限：%v", pl.Font)
 			}
 		})
+	}
+}
+
+func TestDioTextMaxWidthAt(t *testing.T) {
+	cases := []struct {
+		name           string
+		projX, w, want float32
+	}{
+		{"center", 320, 640, 550.4},
+		{"right edge shifts", 600, 640, 550.4},
+		{"right side usable", 450, 640, 360},
+		{"tiny window", 10, 360, 309.6},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := dioTextMaxWidthAt(tc.projX, tc.w); math.Abs(float64(got-tc.want)) > 0.1 {
+				t.Fatalf("maxWidthAt(%v,%v)=%v want %v", tc.projX, tc.w, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDioClampTextX(t *testing.T) {
+	cases := []struct {
+		name          string
+		projX, blockW float32
+		w, want       float32
+	}{
+		{"center", 320, 200, 640, 320},
+		{"right edge", 600, 400, 640, 430},
+		{"left edge", 10, 100, 640, 60},
+		{"too wide", 320, 700, 640, 320},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := dioClampTextX(tc.projX, tc.blockW, tc.w); math.Abs(float64(got-tc.want)) > 0.01 {
+				t.Fatalf("clamp(%v,%v,%v)=%v want %v", tc.projX, tc.blockW, tc.w, got, tc.want)
+			}
+		})
+	}
+}
+
+// 真实 CJK 字宽 + 非零相机横向偏移：每块必须整块落在 [0,w] 内，副行也要
+// 和主句共用安全宽度、该换行时换行。
+func TestDioLayoutTextSafeWidthCJK(t *testing.T) {
+	cams := []dioCamera{
+		{Yaw: 0.24, Pitch: 0.07, Pos: dioVec3{X: -0.7, Y: 0.3}, FOV: dioDefaultFOV},
+		{Yaw: -0.24, Pitch: -0.05, Pos: dioVec3{X: 0.7, Y: -0.3}, FOV: dioDefaultFOV},
+	}
+	sizes := []struct {
+		w, h float32
+	}{{640, 620}, {360, 600}}
+	for ci, cam := range cams {
+		for si, size := range sizes {
+			t.Run(fmt.Sprintf("cam%d-size%d", ci, si), func(t *testing.T) {
+				longLines := []LyricLine{{
+					At: 0, Text: strings.Repeat("随记忆一直晃到现在", 9),
+					Translation: strings.Repeat("很长的译文", 12), Romanization: "sui ji yi yi zhi huang dao xian zai",
+				}}
+				planes := dioLayoutText(longLines, 0, 0, size.w, size.h, 17,
+					dioQuality{Level: dioQualityFull}, cam, dioCJKMeasure)
+				if len(planes) == 0 {
+					t.Fatal("长句未生成字块")
+				}
+				emphasis := 0
+				translationRows := 0
+				for _, pl := range planes {
+					left, right := pl.X-pl.W/2, pl.X+pl.W/2
+					if left < -0.01 || right > size.w+0.01 {
+						t.Fatalf("字块越界：line=%d kind=%d text=%q left=%.2f right=%.2f w=%.0f",
+							pl.Line, pl.Kind, pl.Text, left, right, size.w)
+					}
+					if pl.Emphasis {
+						emphasis++
+					}
+					if pl.Kind == dioTextTranslation {
+						translationRows++
+					}
+				}
+				if emphasis != 1 {
+					t.Fatalf("当前句应只有一条强调线/标记，得 %d", emphasis)
+				}
+				if translationRows < 2 {
+					t.Fatalf("长译文应换行，得 %d 行", translationRows)
+				}
+
+				normalLines := []LyricLine{{At: 0, Text: "故事的小黄花"}}
+				normal := dioLayoutText(normalLines, 0, 0, size.w, size.h, 17,
+					dioQuality{Level: dioQualityFull}, cam, dioCJKMeasure)
+				if len(normal) == 0 {
+					t.Fatal("普通句未生成字块")
+				}
+				pl := normal[0]
+				left, right := pl.X-pl.W/2, pl.X+pl.W/2
+				if left < -0.01 || right > size.w+0.01 {
+					t.Fatalf("普通句越界：left=%.2f right=%.2f w=%.0f", left, right, size.w)
+				}
+			})
+		}
 	}
 }
 

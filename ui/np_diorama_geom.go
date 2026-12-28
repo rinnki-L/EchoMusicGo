@@ -39,10 +39,11 @@ func dioQualityFor(w, h float32, reduceMotion bool, motionLevel int) dioQuality 
 	switch {
 	case reduceMotion || motionLevel >= motionOff:
 		return dioQuality{Level: dioQualityMinimal, Formations: 3, FormationPoints: 72, Dust: 24, FPS: 8}
+	case w < 720 || h < 470:
+		// 小窗优先于 motionLite：小窗 + 简洁也不反向加回粒子。
+		return dioQuality{Level: dioQualityReduced, Formations: 4, FormationPoints: 150, Dust: 50, FPS: 15}
 	case motionLevel == motionLite:
 		return dioQuality{Level: dioQualityReduced, Formations: 5, FormationPoints: 200, Dust: 60, FPS: 15, Reflect: true}
-	case w < 720 || h < 470:
-		return dioQuality{Level: dioQualityReduced, Formations: 4, FormationPoints: 150, Dust: 50, FPS: 15}
 	case w < 960 || h < 620:
 		return dioQuality{Level: dioQualityReduced, Formations: 6, FormationPoints: 300, Dust: 90, FPS: 20, Reflect: true}
 	}
@@ -173,18 +174,19 @@ const (
 )
 
 type dioTextPlane struct {
-	Line    int
-	Kind    dioTextKind
-	Text    string
-	X, Y    float32 // 文字中心
-	W, H    float32
-	Font    float32
-	Weight  int
-	Opacity float32
-	Depth   float32
-	Roll    float32 // 屏幕内旋转（度）
-	Active  bool
-	Hit     bool
+	Line     int
+	Kind     dioTextKind
+	Text     string
+	X, Y     float32 // 文字中心
+	W, H     float32
+	Font     float32
+	Weight   int
+	Opacity  float32
+	Depth    float32
+	Roll     float32 // 屏幕内旋转（度）
+	Active   bool
+	Emphasis bool // 当前句最后一行：唯一强调线/下划线
+	Hit      bool
 }
 
 type dioRect struct {
@@ -254,6 +256,48 @@ func dioSnapFont(v float32) float32 {
 	return float32(math.Round(float64(v)*2)) / 2
 }
 
+const dioTextMargin = 10
+
+// dioTextMaxWidth 是字块能用的最大安全宽度：窗口宽减左右留白，再乘取景
+// 占比。它不包含相机的横向偏移；中心另由 dioClampTextX 按 proj.X 收紧。
+func dioTextMaxWidth(w float32) float32 {
+	if w <= 2*dioTextMargin {
+		return max(0, w-2)
+	}
+	return min(w*dioTextFitWidth, w-2*dioTextMargin)
+}
+
+// dioTextMaxWidthAt 按投影中心 proj.X 先算左右可用宽度；靠近边缘时给一个
+// 半窗下限，随后由 dioClampTextX 把整块向中间让位，避免缩成细条。
+func dioTextMaxWidthAt(projX, w float32) float32 {
+	full := dioTextMaxWidth(w)
+	if w <= 2*dioTextMargin {
+		return full
+	}
+	left := max(0, projX-dioTextMargin)
+	right := max(0, w-dioTextMargin-projX)
+	avail := 2 * min(left, right)
+	if avail >= full || avail < full*0.5 {
+		return full
+	}
+	return avail
+}
+
+// dioClampTextX 把字块中心从投影点 proj.X 收进 [margin, w-margin]：
+// 短句尽量保留镜头横向偏移，长句向中间让位，保证整块 left>=0 且 right<=w。
+func dioClampTextX(projX, blockW, w float32) float32 {
+	if w <= 2*dioTextMargin {
+		return w / 2
+	}
+	half := blockW / 2
+	minX := dioTextMargin + half
+	maxX := w - dioTextMargin - half
+	if minX > maxX {
+		return w / 2
+	}
+	return min(max(projX, minX), maxX)
+}
+
 // dioHasText 报告文档里是否至少有一句可显示的歌词（空行/空白不算）。
 func dioHasText(lines []LyricLine) bool {
 	for _, line := range lines {
@@ -310,7 +354,7 @@ func dioLayoutText(lines []LyricLine, cur int, frac float32, w, h float32, seed 
 		}
 		font = dioSnapFont(max(font, dioTextMinFont))
 		tw, _ := measure(text, font, 700)
-		maxW := w * dioTextFitWidth
+		maxW := dioTextMaxWidthAt(proj.X, w)
 		for pass := 0; pass < 2 && tw > maxW && tw > 0; pass++ {
 			font = dioSnapFont(max(dioTextMinFont, font*maxW/tw))
 			tw, _ = measure(text, font, 700)
@@ -337,15 +381,17 @@ func dioLayoutText(lines []LyricLine, cur int, frac float32, w, h float32, seed 
 		}
 		rowWidths := make([]float32, len(rows))
 		rowHeights := make([]float32, len(rows))
-		blockH := float32(0)
+		blockW, blockH := float32(0), float32(0)
 		for j, row := range rows {
 			rw, rh := measure(row, font, 700)
 			rowWidths[j], rowHeights[j] = rw, rh
+			blockW = max(blockW, rw)
 			blockH += rh
 			if j > 0 {
 				blockH += 4
 			}
 		}
+		cx := dioClampTextX(proj.X, blockW, w)
 		top := proj.Y - blockH/2
 		var first dioTextPlane
 		blockBottom := top
@@ -353,9 +399,10 @@ func dioLayoutText(lines []LyricLine, cur int, frac float32, w, h float32, seed 
 			y := top + rowHeights[j]/2
 			pl := dioTextPlane{
 				Line: i, Kind: dioTextLyric, Text: row,
-				X: proj.X, Y: y, W: rowWidths[j], H: rowHeights[j],
+				X: cx, Y: y, W: rowWidths[j], H: rowHeights[j],
 				Font: font, Weight: 700, Opacity: op, Depth: proj.Depth,
 				Roll: roll, Active: i == anchor && active, Hit: true,
+				Emphasis: i == anchor && active && j == len(rows)-1,
 			}
 			if j == 0 {
 				first = pl
@@ -369,13 +416,13 @@ func dioLayoutText(lines []LyricLine, cur int, frac float32, w, h float32, seed 
 		}
 		nextY := blockBottom
 		if line.Translation != "" {
-			pl, bottom := dioSecondaryPlane(first, dioTextTranslation, line.Translation, w, measure, nextY)
-			planes = append(planes, pl)
+			aux, bottom := dioSecondaryPlanes(first, dioTextTranslation, line.Translation, w, maxW, measure, nextY)
+			planes = append(planes, aux...)
 			nextY = bottom
 		}
 		if line.Romanization != "" {
-			pl, _ := dioSecondaryPlane(first, dioTextRomanization, line.Romanization, w, measure, nextY)
-			planes = append(planes, pl)
+			aux, _ := dioSecondaryPlanes(first, dioTextRomanization, line.Romanization, w, maxW, measure, nextY)
+			planes = append(planes, aux...)
 		}
 	}
 	return planes
@@ -419,23 +466,49 @@ func dioTextRows(text string, font, maxW float32, measure dioMeasure) []string {
 	return rows
 }
 
-func dioSecondaryPlane(main dioTextPlane, kind dioTextKind, text string, w float32,
-	measure dioMeasure, fromY float32) (dioTextPlane, float32) {
+// dioSecondaryPlanes 排译文/音译副行：与主句共用同一安全宽度 maxW；超宽时
+// 同样换行，整块按主句中心收进窗口。
+func dioSecondaryPlanes(main dioTextPlane, kind dioTextKind, text string, w, maxW float32,
+	measure dioMeasure, fromY float32) ([]dioTextPlane, float32) {
 	size := dioSnapFont(max(12, min(main.Font*0.42, 22)))
-	tw, th := measure(text, size, 500)
-	maxW := w * 0.78
+	tw, _ := measure(text, size, 500)
 	for pass := 0; pass < 2 && tw > maxW && tw > 0; pass++ {
 		size = dioSnapFont(max(10, size*maxW/tw))
-		tw, th = measure(text, size, 500)
+		tw, _ = measure(text, size, 500)
 	}
-	y := fromY + 8 + th/2
-	pl := dioTextPlane{
-		Line: main.Line, Kind: kind, Text: text,
-		X: main.X, Y: y, W: tw, H: th,
-		Font: size, Weight: 500, Opacity: main.Opacity * 0.62,
-		Depth: main.Depth, Roll: main.Roll, Hit: true,
+	rows := []string{text}
+	if tw > maxW {
+		rows = dioTextRows(text, size, maxW, measure)
 	}
-	return pl, y + th/2
+	if len(rows) == 0 {
+		return nil, fromY
+	}
+	rowWidths := make([]float32, len(rows))
+	rowHeights := make([]float32, len(rows))
+	blockW, blockH := float32(0), float32(0)
+	for i, row := range rows {
+		rw, rh := measure(row, size, 500)
+		rowWidths[i], rowHeights[i] = rw, rh
+		blockW = max(blockW, rw)
+		blockH += rh
+		if i > 0 {
+			blockH += 4
+		}
+	}
+	cx := dioClampTextX(main.X, blockW, w)
+	out := make([]dioTextPlane, 0, len(rows))
+	top := fromY + 8
+	for i, row := range rows {
+		y := top + rowHeights[i]/2
+		out = append(out, dioTextPlane{
+			Line: main.Line, Kind: kind, Text: row,
+			X: cx, Y: y, W: rowWidths[i], H: rowHeights[i],
+			Font: size, Weight: 500, Opacity: main.Opacity * 0.62,
+			Depth: main.Depth, Roll: main.Roll, Hit: true,
+		})
+		top = y + rowHeights[i]/2 + 4
+	}
+	return out, fromY + 8 + blockH
 }
 
 // dioHitLine 返回命中的歌词行：按深度从近到远找，重叠时离镜头最近的赢。

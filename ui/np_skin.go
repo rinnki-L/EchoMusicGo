@@ -1,7 +1,7 @@
 package ui
 
 // 播放页皮肤：决定 Now Playing「歌词」页签的整体排版（与只改配色的「歌词皮肤」
-// lyric_skin.go 是两件事）。上游 EchoMusicNext 的六款播放页皮肤在本项目按 Cloudy
+// lyric_skin.go 是两件事）。上游 EchoMusicNext 的五款播放页皮肤在本项目按 Cloudy
 // 设计系统做等价实现（见 docs/architecture/11-cloudy-only.md「UI 不再追求 QML
 // 像素级对齐」）：
 //
@@ -78,9 +78,13 @@ func npSkinLabel(key string) string { return npSkinAt(npSkinIndex(key)).label }
 // chooseNpSkin 立即应用并保存播放页皮肤。
 func (s *Shell) chooseNpSkin(key string) {
 	key = normalizeNpSkin(key)
-	// 切走 cover/ktv 时释放其动态封面/KTV 背景视频，避免换肤后视频仍在后台解码。
+	// 切走 cover/ktv 时释放其动态封面/KTV 背景视频，避免换肤后视频仍在后台解码；
+	// 切走镜台时释放它的半分辨率 Canvas、字块与测量缓存。
 	if key != s.npSkin {
 		s.closeNpVideos()
+		if s.npSkin == "diorama" {
+			s.npDiorama.release()
+		}
 	}
 	s.npSkin = key
 	s.npSkinPick = npSkinIndex(key)
