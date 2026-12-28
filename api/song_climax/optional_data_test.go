@@ -21,6 +21,19 @@ func TestConvertOptionalDataNonList(t *testing.T) {
 	}
 }
 
+// TestConvertOptionalDataNullElement 对齐 Option<Vec<Item>>：数组里的 null
+// 是 Vec<Item> 解码失败，整个 data 应退化为空，不能只跳过 null 保留后面的段。
+func TestConvertOptionalDataNullElement(t *testing.T) {
+	raw := []byte(`{"status":1,"error_code":0,"data":[null,{"start_time":"1000"}]}`)
+	got, err := Convert(raw)
+	if err != nil {
+		t.Fatalf("null 元素不应报 decode: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("null 元素应让 data 整体为空: %+v", got)
+	}
+}
+
 // TestConvertDataArrayWithBadElementIsOptional 数组整体可解但元素坏时，optional
 // 语义下也退化为空列表。
 func TestConvertDataArrayWithBadElementIsOptional(t *testing.T) {
