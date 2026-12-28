@@ -126,17 +126,20 @@ func (n *normDecoder) Read(buf []float32) (int, error) {
 		n.mu.Unlock()
 		return nr, err
 	}
-	n.meter.feed(buf[:nr])
-	// Read 返回的是交错样本数；按帧累计，否则立体声会在约一半时间提前定增益。
-	frames := nr
-	if n.ch > 0 {
-		frames = nr / n.ch
-	}
-	n.fed += int64(frames)
-	if !n.settled && n.rate > 0 && n.fed >= int64(normSettleSeconds)*int64(n.rate) {
-		if lufs, ok := n.meter.integrated(); ok {
-			n.gain = computeNormalizationGain(lufs, n.settings.TargetLUFS, n.settings.MaxGainDB)
-			n.settled = true
+	// 定增益后停止喂入响度计：长曲继续每帧累计既浪费 CPU，也让 fed 无限增长。
+	if !n.settled {
+		n.meter.feed(buf[:nr])
+		// Read 返回的是交错样本数；按帧累计，否则立体声会在约一半时间提前定增益。
+		frames := nr
+		if n.ch > 0 {
+			frames = nr / n.ch
+		}
+		n.fed += int64(frames)
+		if n.rate > 0 && n.fed >= int64(normSettleSeconds)*int64(n.rate) {
+			if lufs, ok := n.meter.integrated(); ok {
+				n.gain = computeNormalizationGain(lufs, n.settings.TargetLUFS, n.settings.MaxGainDB)
+				n.settled = true
+			}
 		}
 	}
 	g := n.gain

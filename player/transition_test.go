@@ -67,8 +67,8 @@ func TestCrossfadeSettingsNormalized(t *testing.T) {
 	}{
 		// 未开启：不动时长（0 保持 0），曲线归到等功率。
 		{CrossfadeSettings{Enabled: false, Duration: 0, Curve: FadeLinear}, CrossfadeSettings{Enabled: false, Duration: 0, Curve: FadeLinear}},
-		// 开启但时长 0：补默认值。
-		{CrossfadeSettings{Enabled: true, Duration: 0, Curve: FadeEqualPower}, CrossfadeSettings{Enabled: true, Duration: defaultFadeDuration, Curve: FadeEqualPower}},
+		// 开启且显式时长 0：保留 0（不做淡变），不再补默认值。
+		{CrossfadeSettings{Enabled: true, Duration: 0, Curve: FadeEqualPower}, CrossfadeSettings{Enabled: true, Duration: 0, Curve: FadeEqualPower}},
 		// 超上限：钳到 12s。
 		{CrossfadeSettings{Enabled: true, Duration: time.Minute, Curve: FadeLinear}, CrossfadeSettings{Enabled: true, Duration: maxFadeDuration, Curve: FadeLinear}},
 		// 负时长：钳到 0；未知曲线归等功率。
@@ -132,5 +132,70 @@ func TestFadeInReachesTarget(t *testing.T) {
 	}
 	if v := inner.Volume(); math.Abs(v-0.4) > 1e-6 {
 		t.Fatalf("淡入结束后原生音量=%v want 0.4", v)
+	}
+}
+
+// 显式 0 秒淡变是合法设置：SetCrossfade 必须原样记忆，不能被补成默认 2s。
+func TestSetCrossfadeExplicitZeroDuration(t *testing.T) {
+	p := New()
+	p.SetCrossfade(CrossfadeSettings{Enabled: true, Duration: 0, Curve: FadeLinear})
+	got := p.Crossfade()
+	if got != (CrossfadeSettings{Enabled: true, Duration: 0, Curve: FadeLinear}) {
+		t.Fatalf("Crossfade()=%+v want enabled with 0ms", got)
+	}
+}
+
+// 暂停淡出期间改音量/淡变设置不能取消暂停意图：SetVolume 会让淡变代数失效，
+// 但 goroutine 仍必须在结束时调用 inner.Pause()。
+func TestPauseFadeSurvivesSetVolume(t *testing.T) {
+	p := New()
+	p.startPlayback = func() {}
+	srv, _ := newRangeServer(t, wavBytes(160000)) // 约 10s@8k
+	if err := p.Open(context.Background(), Source{URL: srv.URL + "/song"}); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer p.Close()
+	p.SetVolume(0.5)
+	p.SetCrossfade(CrossfadeSettings{Enabled: true, Duration: 600 * time.Millisecond, Curve: FadeLinear})
+	p.Play()
+	if !p.Playing() {
+		t.Fatal("Play 应生效")
+	}
+	p.Pause()
+	// 淡出进行中连续改音量（会 fadeGen++，旧实现因此不执行 Pause）。
+	p.SetVolume(0.8)
+	p.SetVolume(0.3)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if !p.Playing() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("暂停淡出被 SetVolume 打断，播放器仍在播放")
+}
+
+// N3：暂停淡出中关闭淡变再 Play，快速路径必须清 pausePending，否则旧的
+// 暂停 goroutine 会在 Play 之后又把播放器暂停。
+func TestPlayFastPathCancelsPendingPause(t *testing.T) {
+	p := New()
+	p.startPlayback = func() {}
+	srv, _ := newRangeServer(t, wavBytes(160000))
+	if err := p.Open(context.Background(), Source{URL: srv.URL + "/song"}); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer p.Close()
+	p.SetVolume(0.5)
+	p.SetCrossfade(CrossfadeSettings{Enabled: true, Duration: 600 * time.Millisecond, Curve: FadeLinear})
+	p.Play()
+	if !p.Playing() {
+		t.Fatal("首次 Play 应生效")
+	}
+	p.Pause()        // 进入暂停淡出
+	p.SetFade(false) // 关闭淡变，Pause goroutine 仍在
+	p.Play()         // 快速路径：必须取消 pausePending 并取消在途淡出
+	time.Sleep(800 * time.Millisecond)
+	if !p.Playing() {
+		t.Fatal("快速路径 Play 后仍被旧暂停 goroutine 暂停")
 	}
 }

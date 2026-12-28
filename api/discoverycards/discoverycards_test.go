@@ -219,8 +219,8 @@ func TestRecommendBatchesAndParses(t *testing.T) {
 	if len(res.Responses) != 2 {
 		t.Fatalf("responses: %+v", res.Responses)
 	}
-	if res.ProviderExtension["extra"] != "keep" {
-		t.Fatalf("provider: %v", res.ProviderExtension)
+	if res.Extra["extra"] != "keep" {
+		t.Fatalf("extra: %v", res.Extra)
 	}
 	child := res.Responses[0].(map[string]any)
 	if _, ok := child["body"].(map[string]any); !ok {
@@ -265,4 +265,38 @@ func indexOf(s, sub string) int {
 		}
 	}
 	return -1
+}
+
+// RecommendResult 的 JSON 形状必须与上游一致：未建模字段在顶层，
+// responses/batch_count/remaining 也在顶层，且空数组不为 null。
+func TestRecommendResultJSONShape(t *testing.T) {
+	res := RecommendResult{
+		Responses:  nil,
+		BatchCount: 2,
+		Remaining:  nil,
+		Extra:      map[string]any{"extra": "keep", "provider_error": map[string]any{"code": 1}},
+	}
+	b, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m["extra"] != "keep" {
+		t.Fatalf("extra 未在顶层: %v", m)
+	}
+	if _, ok := m["provider_extension"]; ok {
+		t.Fatalf("不应再嵌套 provider_extension: %v", m)
+	}
+	if m["batch_count"].(float64) != 2 {
+		t.Fatalf("batch_count=%v", m["batch_count"])
+	}
+	if got, ok := m["responses"].([]any); !ok || len(got) != 0 {
+		t.Fatalf("responses 应为 []，实际 %#v", m["responses"])
+	}
+	if got, ok := m["remaining"].([]any); !ok || len(got) != 0 {
+		t.Fatalf("remaining 应为 []，实际 %#v", m["remaining"])
+	}
 }

@@ -2105,12 +2105,29 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		EffectsDelete: func(id uint64) error {
 			return effects.Delete(id)
 		},
-		EffectsApplyImpulse: func(soundPath string, mix float64) error {
-			if p == nil {
-				return errors.New("播放器未就绪")
+		EffectsApplyImpulse: func() func(soundPath string, mix float64) error {
+			// 同一 IR 的滑杆拖动只更新 mix，不重复读文件/重建 FFT 分区。
+			// lastPath 可能被 UI 线程之外的调用并发访问，用互斥锁保护。
+			var lastPathMu sync.Mutex
+			lastPath := ""
+			return func(soundPath string, mix float64) error {
+				if p == nil {
+					return errors.New("播放器未就绪")
+				}
+				lastPathMu.Lock()
+				defer lastPathMu.Unlock()
+				if lastPath == soundPath {
+					p.SetImpulseMix(mix)
+					p.SetImpulseEnabled(true)
+					return nil
+				}
+				if err := p.LoadImpulse(soundPath, mix); err != nil {
+					return err
+				}
+				lastPath = soundPath
+				return nil
 			}
-			return p.LoadImpulse(soundPath, mix)
-		},
+		}(),
 		EffectsClearImpulse: func() {
 			if p != nil {
 				p.SetImpulseEnabled(false)
@@ -2402,9 +2419,11 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 			if err != nil {
 				return 2000, "equalPower", err
 			}
-			ms := prefs.PlaybackFadeDurationMS
-			if ms <= 0 {
-				ms = 2000
+			// nil 表示偏好文件里从未写过时长：用默认 2s。显式 0ms 必须
+			// 原样返回，不能被当作缺省覆盖。
+			ms := 2000
+			if prefs.PlaybackFadeDurationMS != nil {
+				ms = *prefs.PlaybackFadeDurationMS
 			}
 			curve := prefs.PlaybackFadeCurve
 			if curve == "" {
@@ -2414,7 +2433,8 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		},
 		SaveCrossfade: func(durationMS int, curve string) error {
 			return st.UpdatePreferences(func(prefs *store.Preferences) error {
-				prefs.PlaybackFadeDurationMS = durationMS
+				ms := durationMS
+				prefs.PlaybackFadeDurationMS = &ms
 				prefs.PlaybackFadeCurve = curve
 				return nil
 			})

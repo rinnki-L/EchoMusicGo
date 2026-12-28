@@ -44,6 +44,7 @@ type Relay struct {
 	ln        net.Listener
 	baseURL   string
 	entries   map[string]*relayEntry
+	expired   map[string]bool // 每个 token 的 401/403/410 只通知一次
 	client    *http.Client
 	onExpired func(token string)
 }
@@ -52,6 +53,7 @@ type Relay struct {
 func NewRelay() *Relay {
 	return &Relay{
 		entries: make(map[string]*relayEntry),
+		expired: make(map[string]bool),
 		client: &http.Client{Transport: &http.Transport{
 			Proxy:               nil,
 			MaxIdleConnsPerHost: 4,
@@ -99,11 +101,13 @@ func (r *Relay) Register(src Source) (string, func()) {
 	token := randomToken()
 	r.mu.Lock()
 	r.entries[token] = &relayEntry{source: src}
+	delete(r.expired, token) // 新 token 重置 one-shot（token 唯一，防御性）
 	base := r.baseURL
 	r.mu.Unlock()
 	release := func() {
 		r.mu.Lock()
 		delete(r.entries, token)
+		delete(r.expired, token)
 		r.mu.Unlock()
 	}
 	return strings.TrimRight(base, "/") + "/" + token, release
@@ -119,15 +123,25 @@ func (r *Relay) SetOnExpired(fn func(token string)) {
 	r.mu.Unlock()
 }
 
-// expired reports whether status means the upstream signed URL is no longer
-// valid, and fires the callback if set.
+// notifyExpired fires the callback once per token when the upstream signed URL
+// is no longer valid (401/403/410). Renderers issue multiple Range requests, so
+// a single expired URL must not cause a reload storm.
 func (r *Relay) notifyExpired(token string) {
-	r.mu.RLock()
+	r.mu.Lock()
 	fn := r.onExpired
-	r.mu.RUnlock()
-	if fn != nil {
-		go fn(token)
+	// 没有订阅者时不消费 one-shot：Session 可能在 SetAVTransportURI 之后才
+	// 注册回调，窗口内的首次 401/403/410 必须留给注册后的下一次请求。
+	if fn == nil {
+		r.mu.Unlock()
+		return
 	}
+	if r.expired[token] {
+		r.mu.Unlock()
+		return
+	}
+	r.expired[token] = true
+	r.mu.Unlock()
+	go fn(token)
 }
 
 // Close stops serving and drops all entries.
@@ -136,6 +150,7 @@ func (r *Relay) Close() {
 	srv, ln := r.srv, r.ln
 	r.srv, r.ln, r.baseURL = nil, nil, ""
 	r.entries = make(map[string]*relayEntry)
+	r.expired = make(map[string]bool)
 	r.onExpired = nil
 	r.mu.Unlock()
 	if srv != nil {

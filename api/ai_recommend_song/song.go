@@ -107,7 +107,7 @@ func convertSongCore(root any, fallbackTitle bool) (*domain.DiscoverySong, error
 		rec.ArtworkURL = &u
 	}
 
-	providerRaw, _ := json.Marshal(root)
+	providerRaw := providerExtension(root)
 	origTitle, offTitle, suffixTitle := oriAudioName, aifree.Text(m["official_songname"]), suffix
 
 	return &domain.DiscoverySong{

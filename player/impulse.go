@@ -191,15 +191,6 @@ func LoadImpulseResponseFile(path string) (*ImpulseResponse, error) {
 	return ParseImpulseResponse(data)
 }
 
-// nextPow2 返回 >= n 的最小 2 的幂。
-func nextPow2(n int) int {
-	p := 1
-	for p < n {
-		p <<= 1
-	}
-	return p
-}
-
 // ifft 是原地逆 FFT（共轭 → 正变换 → 共轭 → 除以 n）。
 func ifft(x []complex128) {
 	n := len(x)
@@ -335,7 +326,17 @@ type impulseDecoder struct {
 	inFrames []float32 // 已积累但不足一块的交错输入
 	outFIFO  []float32 // 待输出的交错样本
 	eof      bool
-	flushed  bool
+	// tailPadded 表示上游 EOF 后的最后一个不足块已补零处理；随后还要按
+	// IR 分区数继续用零块冲出全部混响尾。flushRemaining 是剩余零块数。
+	tailPadded     bool
+	flushRemaining int
+	// pendingErr 是上游的非 EOF 错误；FIFO 排空后原样返回，不伪装成 EOF。
+	pendingErr error
+	// inTotal 是上游实际交付的帧数；outTotal 是已追加到 FIFO 的交错样本数；
+	// limit 是 EOF 后算出的精确输出长度 (inTotal+IR-1)*ch，-1 表示未知。
+	inTotal  int64
+	outTotal int64
+	limit    int64
 }
 
 func newImpulseDecoder(d mygoaudio.Decoder, ir *ImpulseResponse, enabled bool, mix float64) *impulseDecoder {
@@ -371,7 +372,12 @@ func (id *impulseDecoder) rebuild() {
 	id.inFrames = id.inFrames[:0]
 	id.outFIFO = id.outFIFO[:0]
 	id.eof = false
-	id.flushed = false
+	id.tailPadded = false
+	id.flushRemaining = 0
+	id.pendingErr = nil
+	id.inTotal = 0
+	id.outTotal = 0
+	id.limit = -1
 }
 
 // SetPosition 清空分块缓冲与卷积器状态后定位：seek 后不能把旧位置的
@@ -398,30 +404,42 @@ func (id *impulseDecoder) Read(buf []float32) (int, error) {
 	n := copy(buf, id.outFIFO)
 	id.outFIFO = id.outFIFO[n:]
 	if n == 0 && id.done() {
+		if id.pendingErr != nil {
+			return 0, id.pendingErr
+		}
 		return 0, io.EOF
 	}
 	return n, nil
 }
 
 func (id *impulseDecoder) done() bool {
-	return id.eof && id.flushed && len(id.inFrames) == 0
+	if id.limit >= 0 && id.outTotal >= id.limit {
+		return true
+	}
+	return id.eof && id.tailPadded && len(id.inFrames) == 0 && id.flushRemaining == 0
 }
 
 // fillBlocks 从上游读入直到攒够一个 convBlock 帧，做一次分块卷积并把输出
-// 追加到 FIFO，返回是否产出了新样本。上游 EOF 时用零补齐最后一块并冲掉
-// carry（只冲一次）。
+// 追加到 FIFO，返回是否产出了新样本。上游 EOF 时用零补齐最后一块，并按
+// IR 分区数继续推零块冲出全部混响尾；输出长度在 EOF 时按
+// (实际输入帧数 + IR 长度 - 1) 精确截断。非 EOF 错误保存到 pendingErr，
+// FIFO 排空后由 Read 返回。
 func (id *impulseDecoder) fillBlocks() bool {
-	for len(id.inFrames) < convBlock*id.ch {
-		if id.eof {
-			break
-		}
+	if id.limit >= 0 && id.outTotal >= id.limit {
+		return false
+	}
+	for len(id.inFrames) < convBlock*id.ch && !id.eof {
 		tmp := make([]float32, (convBlock*id.ch)-len(id.inFrames))
 		n, err := id.Decoder.Read(tmp)
 		if n > 0 {
 			id.inFrames = append(id.inFrames, tmp[:n]...)
+			id.inTotal += int64(n / id.ch)
 		}
 		if err != nil {
 			id.eof = true
+			if err != io.EOF {
+				id.pendingErr = err
+			}
 			break
 		}
 		if n == 0 {
@@ -429,19 +447,42 @@ func (id *impulseDecoder) fillBlocks() bool {
 			break
 		}
 	}
-	if len(id.inFrames) < convBlock*id.ch {
-		// 上游结束且不足一块：零补齐一次，并只冲一次。
-		if id.flushed {
-			return false
+	if id.eof && id.limit < 0 {
+		if id.pendingErr != nil && id.inTotal == 0 {
+			// 上游一开始就报错：不生成 IR 长度的零尾巴，直接进入错误返回。
+			id.limit = 0
+		} else {
+			limit := (id.inTotal + int64(len(id.ir.Samples)) - 1) * int64(id.ch)
+			if limit < 0 {
+				limit = 0
+			}
+			id.limit = limit
 		}
-		pad := make([]float32, convBlock*id.ch-len(id.inFrames))
-		id.inFrames = append(id.inFrames, pad...)
-		id.flushed = true
 	}
-	// 取出一块。
-	block := make([]float32, convBlock*id.ch)
-	copy(block, id.inFrames[:convBlock*id.ch])
-	id.inFrames = id.inFrames[convBlock*id.ch:]
+
+	blockLen := convBlock * id.ch
+	var block []float32
+	switch {
+	case len(id.inFrames) >= blockLen:
+		block = make([]float32, blockLen)
+		copy(block, id.inFrames[:blockLen])
+		id.inFrames = id.inFrames[blockLen:]
+	case id.eof && !id.tailPadded:
+		// 上游结束且不足一块：零补齐最后一块，并开始尾部冲零。
+		block = make([]float32, blockLen)
+		copy(block, id.inFrames)
+		id.inFrames = id.inFrames[:0]
+		id.tailPadded = true
+		if len(id.cvs) > 0 && len(id.cvs[0].h) > 0 {
+			id.flushRemaining = len(id.cvs[0].h)
+		}
+	case id.eof && id.tailPadded && id.flushRemaining > 0:
+		// 继续推零块，让每个 IR 分区的重叠尾巴都进入输出。
+		block = make([]float32, blockLen)
+		id.flushRemaining--
+	default:
+		return false
+	}
 	// 每声道分别卷积。
 	perCh := make([][]float32, id.ch)
 	for c := 0; c < id.ch; c++ {
@@ -451,23 +492,33 @@ func (id *impulseDecoder) fillBlocks() bool {
 		}
 		perCh[c] = id.cvs[c].process(dry, id.mix)
 	}
-	// 交错追加。
+	// 交错追加；EOF 后按精确长度截断，避免输出 trailing zeros。
 	for f := 0; f < convBlock; f++ {
 		for c := 0; c < id.ch; c++ {
+			if id.limit >= 0 && id.outTotal >= id.limit {
+				break
+			}
 			id.outFIFO = append(id.outFIFO, perCh[c][f])
+			id.outTotal++
 		}
 	}
 	return true
 }
 
-// setImpulse 热更新 IR / 开关 / 干湿比（来自 UI）。变化会重建卷积器并清缓冲。
+// setImpulse 热更新 IR / 开关 / 干湿比（来自 UI）。只有 IR 或启用状态真正
+// 变化时才重建卷积器；单纯拖干湿比只更新 mix，避免重做整段 FFT 分区。
 func (id *impulseDecoder) setImpulse(ir *ImpulseResponse, enabled bool, mix float64) {
 	id.mu.Lock()
 	defer id.mu.Unlock()
-	id.ir = ir
+	nextEnabled := enabled && ir != nil
+	if id.ir != ir || id.enabled != nextEnabled || (nextEnabled && id.cvs == nil) {
+		id.ir = ir
+		id.enabled = nextEnabled
+		id.mix = clamp01(mix)
+		id.rebuild()
+		return
+	}
 	id.mix = clamp01(mix)
-	id.enabled = enabled && ir != nil
-	id.rebuild()
 }
 
 // ---- Player 侧接口 ----
@@ -493,10 +544,26 @@ func (p *Player) SetImpulseEnabled(on bool) {
 	p.impulseOn = on && p.impulse != nil
 	ir := p.impulse
 	mix := p.impulseMix
+	enabled := p.impulseOn
 	id := p.impd
 	p.mu.Unlock()
 	if id != nil {
-		id.setImpulse(ir, p.impulseOn, mix)
+		id.setImpulse(ir, enabled, mix)
+	}
+}
+
+// SetImpulseMix 只更新干湿比，不重新读取 IR 文件/重建卷积器（供试听滑杆
+// 连续拖动使用）。未加载 IR 时只记忆设置。
+func (p *Player) SetImpulseMix(mix float64) {
+	p.mu.Lock()
+	p.impulseMix = clamp01(mix)
+	current := p.impulseMix
+	ir := p.impulse
+	on := p.impulseOn
+	id := p.impd
+	p.mu.Unlock()
+	if id != nil {
+		id.setImpulse(ir, on, current)
 	}
 }
 
