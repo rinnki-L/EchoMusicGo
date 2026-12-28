@@ -376,13 +376,35 @@ func Single(ctx context.Context, client DiscoveryClient, identity apiutil.Identi
 }
 
 // RecommendResult 对齐 discovery_cards.rs:412-418：批处理代理的最终对象。
-// ProviderExtension 保留原始 data 对象的未建模字段（responses/batch_count/
-// remaining 之外）。
+// 上游把 responses/batch_count/remaining 直接写回最后一个 data 对象顶层，
+// 其余未建模字段也保留在顶层；这里用 Extra 承接并用 MarshalJSON 扁平输出，
+// 避免多套一层 provider_extension。
 type RecommendResult struct {
-	Responses         []any          `json:"responses"`
-	BatchCount        int            `json:"batch_count"`
-	Remaining         []uint32       `json:"remaining"`
-	ProviderExtension map[string]any `json:"provider_extension"`
+	Responses  []any
+	BatchCount int
+	Remaining  []uint32
+	Extra      map[string]any
+}
+
+// MarshalJSON 输出上游形状：Extra 的所有键在顶层，随后覆盖
+// responses/batch_count/remaining；空数组输出 [] 而非 null。
+func (r RecommendResult) MarshalJSON() ([]byte, error) {
+	out := make(map[string]any, len(r.Extra)+3)
+	for k, v := range r.Extra {
+		out[k] = v
+	}
+	responses := r.Responses
+	if responses == nil {
+		responses = []any{}
+	}
+	remaining := r.Remaining
+	if remaining == nil {
+		remaining = []uint32{}
+	}
+	out["responses"] = responses
+	out["batch_count"] = r.BatchCount
+	out["remaining"] = remaining
+	return json.Marshal(out)
 }
 
 // DiscoveryClient 只需 RequestDiscovery。
@@ -503,10 +525,10 @@ func Recommend(ctx context.Context, client DiscoveryClient, identity apiutil.Ide
 	delete(provider, "batch_count")
 	delete(provider, "remaining")
 	return &RecommendResult{
-		Responses:         responses,
-		BatchCount:        rounds,
-		Remaining:         remaining,
-		ProviderExtension: provider,
+		Responses:  responses,
+		BatchCount: rounds,
+		Remaining:  remaining,
+		Extra:      provider,
 	}, nil
 }
 

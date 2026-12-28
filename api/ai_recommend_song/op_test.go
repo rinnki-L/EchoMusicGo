@@ -52,6 +52,36 @@ func TestConvert(t *testing.T) {
 	if ext["extra_fact"] == nil {
 		t.Fatalf("extra_fact missing: %v", ext)
 	}
+	// 已映射字段必须从 provider_extension 删除，不能在扩展里重复一遍。
+	for _, key := range []string{"mixsongid", "songname", "author_name", "authors"} {
+		if _, ok := ext[key]; ok {
+			t.Fatalf("已映射键 %q 仍留在 provider_extension: %v", key, ext)
+		}
+	}
+	audio := ext["audio_info"].(map[string]any)
+	if _, ok := audio["hash"]; ok {
+		t.Fatalf("audio_info.hash 应已删除: %v", audio)
+	}
+	if _, ok := audio["filesize_320"]; ok {
+		t.Fatalf("audio_info.filesize_320 应已删除: %v", audio)
+	}
+	album := ext["album_info"].(map[string]any)
+	if _, ok := album["album_name"]; ok {
+		t.Fatalf("album_info.album_name 应已删除: %v", album)
+	}
+}
+
+// 所有顶层字段都映射后 provider_extension 返回 nil，而不是整首原始对象。
+func TestProviderExtensionDropsMappedOnly(t *testing.T) {
+	raw := []byte(`{"status":1,"errcode":0,"data":{"list":[
+	  {"mixsongid":"7","songname":"歌"}]}}`)
+	got, err := Convert(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Songs[0].Metadata.ProviderExtension != nil {
+		t.Fatalf("全映射对象应返回 nil，实际 %s", got.Songs[0].Metadata.ProviderExtension)
+	}
 }
 
 // 免费听列表自带 convert 用 Song::convert（不回退歌名），与 convert_song 不同。
