@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 
 	"github.com/egoist/mygo"
 
@@ -12,18 +13,31 @@ import (
 	appui "probe/ui"
 )
 
-// pluginDepsFor 把插件管理器适配成 ShellDeps.Plugin；m 为 nil 时返回零值
-// （界面各功能显示「未接入」）。
-func pluginDepsFor(m *plugin.Manager) appui.PluginDeps {
-	if m == nil {
-		return appui.PluginDeps{}
-	}
+// pluginDepsFor 把插件管理器适配成 ShellDeps.Plugin。get 每次调用都重新取
+// 当前管理器：备份恢复可能在启动后重新 OpenManager，不能让界面继续持有旧
+// 指针/旧空值（否则插件页要重启才恢复）。
+func pluginDepsFor(get func() *plugin.Manager) appui.PluginDeps {
 	market := plugin.DefaultMarket()
+	current := func() (*plugin.Manager, error) {
+		m := get()
+		if m == nil {
+			return nil, errors.New("未接入插件服务")
+		}
+		return m, nil
+	}
 	return appui.PluginDeps{
 		List: func() ([]appui.PluginRow, error) {
+			m, err := current()
+			if err != nil {
+				return nil, err
+			}
 			return mapPluginRows(m.List()), nil
 		},
 		Install: func(srcDir string) (*appui.PluginRow, error) {
+			m, err := current()
+			if err != nil {
+				return nil, err
+			}
 			e, err := m.InstallDir(srcDir)
 			if err != nil {
 				return nil, err
@@ -31,11 +45,39 @@ func pluginDepsFor(m *plugin.Manager) appui.PluginDeps {
 			row := mapPluginEntry(e)
 			return &row, nil
 		},
-		Uninstall:      m.Uninstall,
-		SetEnabled:     m.SetEnabled,
-		SetPermissions: m.SetPermissions,
-		SetSetting:     m.SetSetting,
+		Uninstall: func(id string) error {
+			m, err := current()
+			if err != nil {
+				return err
+			}
+			return m.Uninstall(id)
+		},
+		SetEnabled: func(id string, enabled bool) error {
+			m, err := current()
+			if err != nil {
+				return err
+			}
+			return m.SetEnabled(id, enabled)
+		},
+		SetPermissions: func(id string, granted []string) error {
+			m, err := current()
+			if err != nil {
+				return err
+			}
+			return m.SetPermissions(id, granted)
+		},
+		SetSetting: func(id, key string, value bool) error {
+			m, err := current()
+			if err != nil {
+				return err
+			}
+			return m.SetSetting(id, key, value)
+		},
 		RunAction: func(ctx context.Context, id, actionID string) (string, error) {
+			m, err := current()
+			if err != nil {
+				return "", err
+			}
 			res, err := m.RunAction(ctx, id, actionID)
 			if err != nil {
 				return "", err
@@ -68,15 +110,45 @@ func pluginDepsFor(m *plugin.Manager) appui.PluginDeps {
 			return dirs[0], nil
 		},
 		SettingsSections: func() []appui.PluginSettingsSection {
+			m, err := current()
+			if err != nil {
+				return nil
+			}
 			return mapPluginSections(m)
 		},
 		PlaybarWidgets: func() []appui.PluginPlaybarWidget {
+			m, err := current()
+			if err != nil {
+				return nil
+			}
 			return mapPluginWidgets(m)
 		},
-		RenderPages:  func() []appui.PluginRenderPage { return mapPluginRenderPages(m) },
-		ResolveAsset: m.ResolveAsset,
-		DevDir:       func() string { return m.Root() },
+		RenderPages: func() []appui.PluginRenderPage {
+			m, err := current()
+			if err != nil {
+				return nil
+			}
+			return mapPluginRenderPages(m)
+		},
+		ResolveAsset: func(pluginID, src string) (string, error) {
+			m, err := current()
+			if err != nil {
+				return "", err
+			}
+			return m.ResolveAsset(pluginID, src)
+		},
+		DevDir: func() string {
+			m, err := current()
+			if err != nil {
+				return ""
+			}
+			return m.Root()
+		},
 		MarketList: func(ctx context.Context) ([]appui.PluginMarketRow, error) {
+			m, err := current()
+			if err != nil {
+				return nil, err
+			}
 			entries, err := market.Catalog(ctx)
 			if err != nil {
 				return nil, err
@@ -105,7 +177,11 @@ func pluginDepsFor(m *plugin.Manager) appui.PluginDeps {
 			return out, nil
 		},
 		MarketInstall: func(ctx context.Context, id string) error {
-			_, err := market.Install(ctx, id, m)
+			m, err := current()
+			if err != nil {
+				return err
+			}
+			_, err = market.Install(ctx, id, m)
 			return err
 		},
 	}

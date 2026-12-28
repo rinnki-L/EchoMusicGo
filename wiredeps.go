@@ -2569,7 +2569,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				return nil
 			})
 		},
-		Plugin: pluginDepsFor(s.plugin),
+		Plugin: pluginDepsFor(func() *plugin.Manager { return s.plugin }),
 		Update: updater,
 	}
 }
