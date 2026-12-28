@@ -33,17 +33,18 @@ type Streamer struct {
 	done     chan struct{}
 	started  bool
 
-	mu         sync.Mutex
-	paused     bool
-	seq        uint16
-	timestamp  uint32
-	ssrc       uint32
-	lastSyncTS uint32
-	syncSeq    uint16
-	firstSync  bool
-	history    [packetHistorySize][]byte
-	packets    uint64
-	lastErr    error
+	mu          sync.Mutex
+	paused      bool
+	seq         uint16
+	timestamp   uint32
+	ssrc        uint32
+	lastSyncTS  uint32
+	syncSeq     uint16
+	firstSync   bool
+	firstPacket bool
+	history     [packetHistorySize][]byte
+	packets     uint64
+	lastErr     error
 
 	closeOnce sync.Once
 }
@@ -58,13 +59,14 @@ func NewStreamer(cfg StreamConfig, src *PCMSource) (*Streamer, error) {
 		src = NewPCMSource()
 	}
 	return &Streamer{
-		cfg:     cfg,
-		src:     src,
-		enc:     NewALACEncoder(),
-		stop:    make(chan struct{}),
-		done:    make(chan struct{}),
-		ssrc:    randomUint32(),
-		syncSeq: 0,
+		cfg:         cfg,
+		src:         src,
+		enc:         NewALACEncoder(),
+		stop:        make(chan struct{}),
+		done:        make(chan struct{}),
+		ssrc:        randomUint32(),
+		syncSeq:     0,
+		firstPacket: true,
 	}, nil
 }
 
@@ -110,6 +112,17 @@ func (s *Streamer) SetPaused(paused bool) {
 	if !paused {
 		s.src.Clear()
 	}
+}
+
+// ResetSync marks the next audio packet as the first after a FLUSH and forces
+// a fresh sync packet. Mirrors upstream RaopConnection::pause calling
+// Streamer::reset_after_flush (first_packet_sent=false, sync state cleared).
+func (s *Streamer) ResetSync() {
+	s.mu.Lock()
+	s.firstSync = false
+	s.lastSyncTS = 0
+	s.firstPacket = true
+	s.mu.Unlock()
 }
 
 // PacketsSent reports audio packets sent.
@@ -174,12 +187,13 @@ func (s *Streamer) loop() {
 		s.mu.Lock()
 		ts := s.timestamp
 		seq := s.seq
-		marker := seq == 0
+		marker := s.firstPacket
 		needSync := !s.firstSync || ts-s.lastSyncTS >= ALACSampleRate
 		if needSync {
 			s.firstSync = true
 			s.lastSyncTS = ts
 		}
+		s.firstPacket = false
 		s.mu.Unlock()
 
 		if needSync {
