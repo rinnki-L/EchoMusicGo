@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"probe/store"
 )
 
 func writePluginFile(t *testing.T, root, rel, content string) {
@@ -162,7 +164,7 @@ func TestRecoverPluginRestore(t *testing.T) {
 
 func TestRestorePluginsRejectsTraversal(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "plugins")
-	err := restorePlugins(root, []backupFile{{Path: "../evil.json", Data: []byte("x")}})
+	err := restorePlugins(root, []backupFile{{Path: "../evil.json", Data: []byte("x")}}, nil)
 	if err == nil {
 		t.Fatal("路径穿越应被拒绝")
 	}
@@ -241,7 +243,7 @@ func TestRestorePluginsJournalFailureRollsBack(t *testing.T) {
 		return writeRestoreJournal(j.Root, j)
 	}
 
-	err := restorePlugins(root, []backupFile{{Path: "demo/plugin.json", Data: []byte("new"), Mode: 0o600}})
+	err := restorePlugins(root, []backupFile{{Path: "demo/plugin.json", Data: []byte("new"), Mode: 0o600}}, nil)
 	if err == nil {
 		t.Fatal("注入 journal 失败后 restorePlugins 应返回错误")
 	}
@@ -287,6 +289,50 @@ func TestRecoverPluginRestoreStagedAfterRename(t *testing.T) {
 	}
 	if _, err := os.Stat(restoreJournalPath(root)); !os.IsNotExist(err) {
 		t.Fatal("journal 应被清理")
+	}
+}
+
+// moved 阶段重入必须幂等：上次已把 backup 改回 root、只差删 journal 时，
+// 再次启动不能把刚恢复好的 root 删掉。
+func TestRecoverPluginRestoreMovedIsIdempotent(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "plugins")
+	writePluginFile(t, root, "demo/plugin.json", "restored")
+	backup := root + restoreBackupSuffix + "already-restored"
+	j := restoreJournal{Root: root, Stage: filepath.Join(base, ".plugins.stage-gone"), Backup: backup, Phase: "moved"}
+	if err := writeRestoreJournal(root, j); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecoverPluginRestore(root); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFileString(t, filepath.Join(root, "demo", "plugin.json")); got != "restored" {
+		t.Fatalf("重入恢复删掉了现有 root：%q", got)
+	}
+	if _, err := os.Stat(restoreJournalPath(root)); !os.IsNotExist(err) {
+		t.Fatal("journal 应被清理")
+	}
+}
+
+// 插件管理器重载失败（事务提交点失败）时，插件根必须和偏好一起回滚。
+func TestRestorePluginsCommitFailureRollsBack(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "plugins")
+	writePluginFile(t, root, "demo/plugin.json", "old")
+	commitErr := errors.New("reload failed")
+	err := restorePlugins(root, []backupFile{{Path: "demo/plugin.json", Data: []byte("new"), Mode: 0o600}}, func() error {
+		return commitErr
+	})
+	if !errors.Is(err, commitErr) {
+		t.Fatalf("应返回提交错误，实际 %v", err)
+	}
+	if got := readFileString(t, filepath.Join(root, "demo", "plugin.json")); got != "old" {
+		t.Fatalf("提交失败后插件根未回滚：%q", got)
+	}
+	if _, statErr := os.Stat(restoreJournalPath(root)); !os.IsNotExist(statErr) {
+		t.Fatal("提交失败后 journal 应被清理")
+	}
+	if backups, _ := filepath.Glob(root + restoreBackupSuffix + "*"); len(backups) != 0 {
+		t.Fatalf("提交失败后不应留下 backup：%v", backups)
 	}
 }
 
@@ -344,6 +390,36 @@ func TestBackupPluginsPreservesExecutableMode(t *testing.T) {
 	}
 	if string(out) != "plugin-ok\n" {
 		t.Fatalf("脚本输出 = %q", out)
+	}
+}
+
+// 导入含插件备份时，插件管理器重载失败必须同时回滚偏好与插件根。
+func TestBackupImportPluginReloadFailureRollsBackAll(t *testing.T) {
+	srcStore := seedStore(t)
+	srcPlugins := filepath.Join(t.TempDir(), "plugins")
+	writePluginFile(t, srcPlugins, "demo/plugin.json", "new")
+	exporter := NewBackup(srcStore)
+	exporter.SetPluginRoot(srcPlugins)
+	data, err := exporter.Export("")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dstStore := seedStore(t)
+	dstPlugins := filepath.Join(t.TempDir(), "plugins")
+	writePluginFile(t, dstPlugins, "demo/plugin.json", "old")
+	importer := NewBackup(dstStore)
+	importer.SetPluginRoot(dstPlugins)
+	importer.SetPluginReload(func() error { return errors.New("reload failed") })
+	if err := importer.Import(data, ""); err == nil {
+		t.Fatal("插件重载失败应使导入失败")
+	}
+	if got := readFileString(t, filepath.Join(dstPlugins, "demo", "plugin.json")); got != "old" {
+		t.Fatalf("导入失败后插件根未回滚：%q", got)
+	}
+	prefs, err := store.LoadPreferences(dstStore)
+	if err != nil || prefs.Volume != 0.42 {
+		t.Fatalf("导入失败后偏好未回滚: %+v err=%v", prefs, err)
 	}
 }
 

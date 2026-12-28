@@ -161,9 +161,10 @@ func writeRestoreJournal(root string, j restoreJournal) error {
 	return writeFileAtomic0600(restoreJournalPath(root), b)
 }
 
-// restorePlugins 用临时目录 + journal 原子替换插件根目录。成功返回 nil；任一
-// 步骤失败会把旧目录还原（回滚）并删除 journal。
-func restorePlugins(root string, files []backupFile) error {
+// restorePlugins 用临时目录 + journal 原子替换插件根目录。commit 非 nil 时
+// 在目录切换完成后调用（例如插件管理器重载）；commit 失败会连同旧插件目录
+// 一起回滚，保证调用方看到失败时插件根也没变。成功才删除旧 backup/journal。
+func restorePlugins(root string, files []backupFile, commit func() error) error {
 	if root == "" {
 		return apierr.New(apierr.KindInput, "未配置插件目录，无法恢复插件")
 	}
@@ -247,6 +248,18 @@ func restorePlugins(root string, files []backupFile) error {
 		_ = os.Remove(restoreJournalPath(root))
 		return err
 	}
+	if commit != nil {
+		if err := commit(); err != nil {
+			// 提交点（插件管理器重载）失败：插件目录也必须回滚，不能让 UI
+			// 收到「导入失败」却留下新插件根。
+			_ = os.RemoveAll(root)
+			if movedExisting {
+				_ = os.Rename(backup, root)
+			}
+			_ = os.Remove(restoreJournalPath(root))
+			return err
+		}
+	}
 	if movedExisting {
 		_ = os.RemoveAll(backup)
 	}
@@ -289,8 +302,10 @@ func RecoverPluginRestore(root string) error {
 		_ = os.RemoveAll(j.Stage)
 		recoverOrphanPluginRestore(root)
 	case "moved":
-		_ = os.RemoveAll(root)
+		// 可能上次恢复已经把 backup 改名回 root，只是删 journal 前崩溃；只有
+		// backup 真的还在时才允许动 root，否则会删掉刚恢复好的插件目录。
 		if _, e := os.Stat(j.Backup); e == nil {
+			_ = os.RemoveAll(root)
 			_ = os.Rename(j.Backup, j.Root)
 		}
 		_ = os.RemoveAll(j.Stage)

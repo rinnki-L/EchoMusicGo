@@ -137,7 +137,7 @@ func (s *Shell) importBackup() {
 			case cancelled:
 				s.notice = "已取消导入备份"
 			case err != nil:
-				s.notice = "导入备份失败：" + s.briefReason(err) + "（未改动现有数据）"
+				s.notice = "导入备份失败：" + s.briefReason(err) + "（已回滚设置与插件目录到导入前）"
 			default:
 				s.notice = "备份已导入；偏好等设置下次启动完整生效"
 			}

@@ -207,18 +207,12 @@ func (s *BackupService) apply(payload backupPayload) error {
 			return err
 		}
 	}
-	// 插件恢复：临时目录 + journal 原子替换插件根；失败则连同设置一起回滚。
+	// 插件恢复：临时目录 + journal 原子替换插件根；插件管理器重载作为事务
+	// 提交点，重载失败会连同旧插件目录一起回滚。
 	if payload.Plugins != nil {
-		if err := restorePlugins(s.pluginRoot, payload.Plugins.Files); err != nil {
+		if err := restorePlugins(s.pluginRoot, payload.Plugins.Files, s.pluginReload); err != nil {
 			rollback()
 			return err
-		}
-		// 插件目录已被整体替换，让插件管理器按新目录重建内存表。
-		if s.pluginReload != nil {
-			if err := s.pluginReload(); err != nil {
-				rollback()
-				return err
-			}
 		}
 	}
 	return nil
