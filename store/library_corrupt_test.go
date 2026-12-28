@@ -62,7 +62,7 @@ func TestOpenLibraryCorruptionQuarantinedAndRebuilt(t *testing.T) {
 	all := findQuarantine(t, dir)
 	var mainQuarantine string
 	for _, name := range all {
-		if !strings.HasSuffix(name, "-wal") && !strings.HasSuffix(name, "-shm") {
+		if !strings.HasSuffix(name, "-wal") && !strings.HasSuffix(name, "-shm") && !strings.HasSuffix(name, "-journal") {
 			mainQuarantine = name
 		}
 	}
