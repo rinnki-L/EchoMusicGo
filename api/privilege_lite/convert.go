@@ -33,9 +33,15 @@ func Convert(raw []byte) ([]domain.ResourcePrivileges, error) {
 			return nil, apierr.Decode()
 		}
 		var outer resource
-		_ = jsonutil.FromValue(obj, &outer)
+		if err := jsonutil.FromValue(obj, &outer); err != nil {
+			// resource 字段里包含 relate_goods: Vec<Variant>；上游 list 解码
+			// 遇到坏元素会让整条 Resource 失败，不能静默留下零值。
+			return nil, apierr.Decode()
+		}
 		var flat variant
-		_ = jsonutil.FromValue(obj, &flat)
+		if err := jsonutil.FromValue(obj, &flat); err != nil {
+			return nil, apierr.Decode()
+		}
 		out = append(out, convertResource(outer, flat))
 	}
 	return out, nil
@@ -76,6 +82,7 @@ func convertResource(r resource, flat variant) domain.ResourcePrivileges {
 
 // variantToDTO 对齐 variant(value)。
 func variantToDTO(v variant) domain.QualityVariant {
+	inf := decodeInfo(v.Info)
 	return domain.QualityVariant{
 		Message:       v.Message,
 		ErrorCode:     v.ErrorCode,
@@ -87,12 +94,53 @@ func variantToDTO(v variant) domain.QualityVariant {
 		FailureCode:   v.FailProcess,
 		PaymentType:   v.PayType,
 		PriceUnits:    v.Price,
-		DurationMS:    v.Info.Duration,
-		SizeBytes:     v.Info.Filesize,
-		BitRateBPS:    checkedMul1000(v.Info.Bitrate),
-		Extension:     v.Info.Extname,
-		CoverURL:      domain.CoverURL(v.Info.Image),
+		DurationMS:    inf.Duration,
+		SizeBytes:     inf.Filesize,
+		BitRateBPS:    checkedMul1000(inf.Bitrate),
+		Extension:     inf.Extname,
+		CoverURL:      domain.CoverURL(inf.Image),
 	}
+}
+
+// decodeInfo 对齐 privilege_lite.rs:79-87：info 是 response::object，字段各自
+// 走 response::optional/text。非对象整体退化；对象里单个字段溢出/类型错误只
+// 丢该字段，不能把整个 Info 置零（上游每个字段独立 optional）。
+func decodeInfo(raw json.RawMessage) info {
+	var out info
+	if len(raw) == 0 {
+		return out
+	}
+	ir, err := jsonutil.Parse(raw)
+	if err != nil {
+		return out
+	}
+	obj, ok := ir.(map[string]any)
+	if !ok {
+		return out
+	}
+	if v, ok := obj["duration"]; ok {
+		out.Duration = jsonutil.OptionalUint(v)
+	}
+	if v, ok := obj["filesize"]; ok {
+		out.Filesize = jsonutil.OptionalUint(v)
+	}
+	if v, ok := obj["bitrate"]; ok {
+		out.Bitrate = jsonutil.OptionalUint(v)
+	}
+	if v, ok := obj["extname"]; ok {
+		out.Extname = decodeText(v)
+	}
+	if v, ok := obj["image"]; ok {
+		out.Image = decodeText(v)
+	}
+	return out
+}
+
+// decodeText 对齐 response::text：不可解析的展示文本退化为空串。
+func decodeText(v any) string {
+	var s string
+	_ = jsonutil.FromValue(v, &s)
+	return s
 }
 
 // checkedMul1000 对齐 info.bitrate.and_then(|v| v.checked_mul(1000))：溢出则 nil。
@@ -122,8 +170,10 @@ type decodedTrans struct {
 }
 
 // decodeTrans 用 object 语义解码 trans_param：非对象按默认零值；未建模键保留。
+// PresentationExtension 对齐上游 BTreeMap：没有未建模键时是空 map（序列化 {}），
+// 不是 nil（序列化 null）。
 func decodeTrans(raw json.RawMessage) decodedTrans {
-	var d decodedTrans
+	d := decodedTrans{extension: make(map[string]json.RawMessage)}
 	if len(raw) == 0 {
 		return d
 	}
@@ -136,19 +186,14 @@ func decodeTrans(raw json.RawMessage) decodedTrans {
 		return d
 	}
 	_ = jsonutil.FromValue(obj, &d.trans)
-	ext := make(map[string]json.RawMessage)
 	for key, val := range obj {
 		if knownTransKey(key) {
 			continue
 		}
 		if b, err := json.Marshal(val); err == nil {
-			ext[key] = b
+			d.extension[key] = b
 		}
 	}
-	if len(ext) == 0 {
-		ext = nil
-	}
-	d.extension = ext
 	return d
 }
 

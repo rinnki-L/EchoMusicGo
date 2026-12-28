@@ -322,6 +322,69 @@ func (c *CastService) ProtocolOf(id string) string {
 	return ""
 }
 
+// OutputFormats 返回当前 DLNA 渲染器声明的音频格式（对齐上游
+// PlaybackService 的 m_cast->audioFormats）。AirPlay 是本机解码，不限制
+// 输出格式；未连接或设备未提供 protocolInfo 时返回空，调用方按「不限」处理。
+func (c *CastService) OutputFormats() []string {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	sess := c.cur
+	airplay := c.airplaySess
+	c.mu.Unlock()
+	if sess == nil || airplay != nil {
+		return nil
+	}
+	return audioFormatsFromProtocolInfo(sess.ProtocolInfo())
+}
+
+// audioFormatsFromProtocolInfo 从 ConnectionManager 的 Sink protocolInfo
+// 提取常见音频 MIME 对应的格式名。只认明确的音频 MIME；* 或未知协议返回
+// 空（表示设备没有给出可用的格式限制），避免误判导致省略 ogg。
+func audioFormatsFromProtocolInfo(info string) []string {
+	info = strings.ToLower(strings.TrimSpace(info))
+	if info == "" {
+		return nil
+	}
+	mimes := []struct {
+		mime   string
+		format string
+	}{
+		{"audio/mpeg", "mp3"},
+		{"audio/mp3", "mp3"},
+		{"audio/flac", "flac"},
+		{"audio/x-flac", "flac"},
+		{"audio/aac", "aac"},
+		{"audio/mp4", "mp4"},
+		{"audio/m4a", "mp4"},
+		{"audio/ogg", "ogg"},
+		{"audio/x-ogg", "ogg"},
+		{"application/ogg", "ogg"},
+		{"audio/oga", "ogg"},
+		{"audio/vorbis", "ogg"},
+		// Opus 在 DLNA 常见以 Ogg 容器承载；映射为 ogg 以便 omit_ogg 判定
+		// 与「设备支持 ogg」一致。若设备只声明 opus，不应误省略 need_ogg。
+		{"audio/opus", "ogg"},
+		{"audio/x-opus", "ogg"},
+		{"audio/wav", "wav"},
+		{"audio/x-wav", "wav"},
+	}
+	var out []string
+	seen := make(map[string]struct{}, len(mimes))
+	for _, item := range mimes {
+		if !strings.Contains(info, item.mime) {
+			continue
+		}
+		if _, ok := seen[item.format]; ok {
+			continue
+		}
+		seen[item.format] = struct{}{}
+		out = append(out, item.format)
+	}
+	return out
+}
+
 // HasMedia 报告投放会话是否已装载曲目。
 func (c *CastService) HasMedia() bool {
 	if c == nil {

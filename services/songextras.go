@@ -59,10 +59,14 @@ func (s *SongExtrasService) Privileges(ctx context.Context, resources []privileg
 	return privilege_lite.Execute(ctx, s.client, id, privilege_lite.Query{Resources: resources})
 }
 
-// ArtistImages 按资源分组查询歌手图片（images_audio）。count<=0 用默认 5。
+// ArtistImages 按资源分组查询歌手图片（images_audio）。count<=0 时服务层按
+// 图片端点默认值 5 处理；api/images_audio 本身仍对显式 0 按上游 1..=50 校验拒绝。
 func (s *SongExtrasService) ArtistImages(ctx context.Context, resources []images_audio.Resource, count uint32) ([][]images_audio.ArtistImages, error) {
 	if err := s.ready(); err != nil {
 		return nil, err
+	}
+	if count == 0 {
+		count = 5
 	}
 	id, err := Identity(s.st)
 	if err != nil {

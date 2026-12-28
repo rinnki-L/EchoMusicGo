@@ -276,6 +276,7 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.8.5 | 设备端单曲循环（不报 STOPPED） | 播放到末尾回卷时被识别为一次自然结束，按队列续播下一首 | 待真机（回卷检测单测覆盖；真机循环模式待验） |
 | 10.8.6 | 长时间投放致签名 URL 过期（401/403/410） | 自动按当前曲重新取址并重载续播，不中断 | 待真网（relay 过期回调单测覆盖；真实 URL 过期需真网） |
 | 10.8.7 | 连接带 ConnectionManager 的设备 | 连接时 best-effort 读取设备 Sink 协议能力，失败不影响播放 | 待真机（GetProtocolInfo 单测覆盖） |
+| 10.8.8 | 设备 Sink 明确不支持 ogg（如只列 audio/mpeg、audio/flac） | 取址请求不带 `need_ogg=1`（`omit_ogg` 生效），播放正常 | 待真机（protocolInfo→格式映射与 omit 决策单测覆盖） |
 
 - 已知缺口：DLNA 投放时不参与 CSCC 听歌事件上报；退出时若正在 DLNA 投放（本机播放器未跑），恢复进度会归零。AirPlay Phase 1 见 §10.26，**未真机验证**。
 

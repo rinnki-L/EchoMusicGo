@@ -21,8 +21,11 @@ func Convert(raw []byte) ([]ClimaxSegment, error) {
 	if w.Status != 1 {
 		return nil, apierr.Business(w.ErrorCode)
 	}
-	segments := make([]ClimaxSegment, 0, len(w.Data))
-	for _, item := range w.Data {
+	// data 对齐 Option<Vec<Item>> 的 optional：非列表（对象/字符串/数字）或
+	// 解码失败一律退化为空列表；列表里出现 null/非对象元素也让整个可选值失败。
+	items := decodeClimaxItems(w.Data)
+	segments := make([]ClimaxSegment, 0, len(items))
+	for _, item := range items {
 		start := milliseconds(item.StartTime)
 		end := milliseconds(item.EndTime)
 		// 三段全空（如未知 hash 的 [{}]）时丢弃该条。
@@ -31,6 +34,35 @@ func Convert(raw []byte) ([]ClimaxSegment, error) {
 		}
 	}
 	return segments, nil
+}
+
+// decodeClimaxItems 对齐 Option<Vec<Item>> 的 optional：缺失/null、非数组、
+// 数组内出现 null/标量/坏对象时都整体退化为空；只有全部元素都可解码才采用。
+func decodeClimaxItems(raw json.RawMessage) []wireItem {
+	if len(raw) == 0 {
+		return nil
+	}
+	ir, err := jsonutil.Parse(raw)
+	if err != nil {
+		return nil
+	}
+	arr, ok := ir.([]any)
+	if !ok {
+		return nil
+	}
+	items := make([]wireItem, 0, len(arr))
+	for _, elem := range arr {
+		obj, ok := elem.(map[string]any)
+		if !ok {
+			return nil
+		}
+		var item wireItem
+		if err := jsonutil.FromValue(obj, &item); err != nil {
+			return nil
+		}
+		items = append(items, item)
+	}
+	return items
 }
 
 // milliseconds 对齐 song_climax.rs:33-41 的 Milliseconds::try_from：

@@ -72,13 +72,15 @@ func TestMediaControlSetPlayback(t *testing.T) {
 func TestMediaControlSetArtwork(t *testing.T) {
 	b := &fakeNowPlaying{}
 	s := NewMediaControlWith(b)
-	s.SetTrack("歌", "手", "辑", 3*time.Minute, nil)
+	token := s.SetTrack("歌", "手", "辑", 3*time.Minute, nil)
 	// SetArtwork 之前没有封面。
 	if len(b.info.Artwork) != 0 {
 		t.Fatalf("初始不应有封面")
 	}
 	png := []byte("\x89PNG\r\n\x1a\n fake cover bytes")
-	s.SetArtwork(png)
+	if !s.SetArtwork(token, png) {
+		t.Fatal("当前曲目的封面应接受")
+	}
 	if string(b.info.Artwork) != string(png) {
 		t.Fatalf("封面未设置: %q", b.info.Artwork)
 	}
@@ -91,7 +93,9 @@ func TestMediaControlSetArtwork(t *testing.T) {
 func TestMediaControlSetArtworkIgnoredWithoutTrack(t *testing.T) {
 	b := &fakeNowPlaying{}
 	s := NewMediaControlWith(b)
-	s.SetArtwork([]byte("x"))
+	if s.SetArtwork(1, []byte("x")) {
+		t.Fatal("无曲目时 SetArtwork 应返回 false")
+	}
 	if b.hasInfo {
 		t.Fatal("无曲目时不应 Set")
 	}
@@ -105,9 +109,11 @@ func TestMediaControlClear(t *testing.T) {
 	if !b.cleared {
 		t.Fatal("应调用后端 Clear")
 	}
-	// Clear 之后 SetArtwork 不应再生效（hasInfo 已清）。
+	// Clear 之后 SetArtwork 不应再生效（hasInfo 已清、令牌失效）。
 	b.info = mygo.NowPlayingInfo{}
-	s.SetArtwork([]byte("x"))
+	if s.SetArtwork(1, []byte("x")) {
+		t.Fatal("Clear 后 SetArtwork 应返回 false")
+	}
 	if len(b.info.Artwork) != 0 {
 		t.Fatal("Clear 后 SetArtwork 应被忽略")
 	}

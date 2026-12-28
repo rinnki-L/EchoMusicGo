@@ -35,10 +35,11 @@ func TestOpenLibraryCorruptionQuarantinedAndRebuilt(t *testing.T) {
 	if err := os.WriteFile(path, corruptBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// 同时放上伪 -wal/-shm；SQLite 打开损坏库时可能自行清理它们，所以这里只
-	// 断言主文件一定被隔离、且重建后库可用（sidecar 的隔离由下一个用例直测）。
+	// 同时放上伪 -wal/-shm/-journal；SQLite 打开损坏库时可能自行清理它们，
+	// 所以这里只断言主文件一定被隔离、且重建后库可用（sidecar 的隔离由下一个用例直测）。
 	_ = os.WriteFile(path+"-wal", []byte("corrupt-wal"), 0o600)
 	_ = os.WriteFile(path+"-shm", []byte("corrupt-shm"), 0o600)
+	_ = os.WriteFile(path+"-journal", []byte("corrupt-journal"), 0o600)
 
 	lib, notice, err := OpenLibraryWithNotice(dir)
 	if err != nil {
@@ -61,7 +62,7 @@ func TestOpenLibraryCorruptionQuarantinedAndRebuilt(t *testing.T) {
 	all := findQuarantine(t, dir)
 	var mainQuarantine string
 	for _, name := range all {
-		if !strings.HasSuffix(name, "-wal") && !strings.HasSuffix(name, "-shm") {
+		if !strings.HasSuffix(name, "-wal") && !strings.HasSuffix(name, "-shm") && !strings.HasSuffix(name, "-journal") {
 			mainQuarantine = name
 		}
 	}
@@ -75,8 +76,8 @@ func TestOpenLibraryCorruptionQuarantinedAndRebuilt(t *testing.T) {
 	if string(got) != string(corruptBytes) {
 		t.Fatalf("隔离文件内容应为原始损坏字节")
 	}
-	// 原位置上的 -wal/-shm 不应还是原始损坏字节（要么被 SQLite 清掉，要么被隔离）。
-	for _, suffix := range []string{"-wal", "-shm"} {
+	// 原位置上的 sidecar 不应还是原始损坏字节（要么被 SQLite 清掉，要么被隔离）。
+	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
 		if data, err := os.ReadFile(path + suffix); err == nil && string(data) == "corrupt"+suffix {
 			t.Fatalf("%s 仍是原始损坏字节，未被清理/隔离", suffix)
 		}
@@ -102,12 +103,12 @@ func TestOpenLibraryCorruptionQuarantinedAndRebuilt(t *testing.T) {
 	}
 }
 
-// TestQuarantineLibraryMovesSidecars 直接验证隔离动作会把主文件与 -wal/-shm
-// 一起改名（SQLite 打开损坏库时未必留下 sidecar，故单测此函数本身）。
+// TestQuarantineLibraryMovesSidecars 直接验证隔离动作会把主文件与
+// -wal/-shm/-journal 一起改名（SQLite 打开损坏库时未必留下 sidecar，故单测此函数本身）。
 func TestQuarantineLibraryMovesSidecars(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, LibraryFileName)
-	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+	for _, name := range []string{path, path + "-wal", path + "-shm", path + "-journal"} {
 		if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -116,12 +117,12 @@ func TestQuarantineLibraryMovesSidecars(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+	for _, name := range []string{path, path + "-wal", path + "-shm", path + "-journal"} {
 		if _, err := os.Stat(name); !os.IsNotExist(err) {
 			t.Fatalf("%s 应已被移走", name)
 		}
 	}
-	for _, name := range []string{target, target + "-wal", target + "-shm"} {
+	for _, name := range []string{target, target + "-wal", target + "-shm", target + "-journal"} {
 		if _, err := os.Stat(name); err != nil {
 			t.Fatalf("隔离文件 %s 缺失: %v", name, err)
 		}
