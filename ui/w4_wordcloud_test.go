@@ -77,6 +77,35 @@ func TestLayoutWordCloudKeepsBoundsAndNoOverlap(t *testing.T) {
 	}
 }
 
+func TestWordCloudLayoutCacheKey(t *testing.T) {
+	items := []wordCloudItem{
+		{Text: "情歌", Weight: 100, Index: 0},
+		{Text: "青春", Weight: 40, Index: 1},
+	}
+	s := newTestShell(ShellDeps{})
+	first := s.cachedWordCloudLayout(items, 640, 200)
+	if len(first) == 0 {
+		t.Fatal("首次布局不应为空")
+	}
+	second := s.cachedWordCloudLayout(items, 640, 200)
+	if len(second) == 0 || &first[0] != &second[0] {
+		t.Fatal("相同输入应复用同一布局切片")
+	}
+	if key := wordCloudLayoutKey(items, 640, 200); key != s.wordCloudCacheKey {
+		t.Fatalf("缓存键未记录: %q", s.wordCloudCacheKey)
+	}
+	third := s.cachedWordCloudLayout(items, 700, 200)
+	if len(third) > 0 && len(first) > 0 && &third[0] == &first[0] {
+		t.Fatal("容器宽度变化应重新布局")
+	}
+	changed := append([]wordCloudItem(nil), items...)
+	changed[0].Weight = 1
+	fourth := s.cachedWordCloudLayout(changed, 700, 200)
+	if len(fourth) > 0 && len(third) > 0 && &fourth[0] == &third[0] {
+		t.Fatal("权重变化应重新布局")
+	}
+}
+
 func TestLayoutWordCloudEmptyAndTiny(t *testing.T) {
 	if got := layoutWordCloud(nil, 400, 120); len(got) != 0 {
 		t.Fatalf("空输入应返回空: %+v", got)
