@@ -157,7 +157,7 @@ Go 侧均已有对应包（按功能分组；数量以 `scripts/ci-stats.sh` 与
 ### 4.2 云盘（保留 3 + UserCloudUpload 五阶段 + UserCloudMatch 哈希匹配）
 `UserCloud`✅ `UserCloudUrl`✅ `UserCloudDel`✅
 `UserCloudUpload`✅（五阶段 auth/initiate/part/complete/add 已实现并接线：`apiutil.RequestCloudUpload` BSS 直传 + `services/cloud_upload.go` 的 `Upload` 编排（1 MiB 分片/秒传/add）+ `ui/cloud_upload.go` 上传对话框；`CloudUploadSupported()` 对真实客户端为 true）
-`UserCloudMatch`✅（W7：`api/user_cloud_match` 按文件 MD5 查询 `/v2/album_audio/audio`；`services.CloudUploadService.Match` 暴露，并在 `Upload` 的 auth 前调用。匹配到已有歌曲**不跳过上传**，只按上游 `CloudUploadService.cpp:589-608` 用首条可用结果补全 add 的 `hash_std` / `audio_id` / `album_audio_id`；未知 hash 的空对象保留在 `extensions`，云端已有同 hash 文件仍由 initiate 走秒传）
+`UserCloudMatch`✅（W7：`api/user_cloud_match` 按文件 MD5 查询 `/v2/album_audio/audio`；`services.CloudUploadService.Match` 暴露，并在 `Upload` 的 auth 前调用。匹配到已有歌曲**不跳过上传**，只按上游 `CloudUploadService.cpp:589-609` 用首条可用结果补全 add 的 `hash_std` / `audio_id` / `album_audio_id`；匹配到的 `audio_info.hash` 覆盖文件 MD5 作为 `hash_std`；未知 hash 的空对象保留在 `extensions`，云端已有同 hash 文件仍由 initiate 走秒传。匹配查询失败在服务层于任何 BSS 写之前返回错误——上游 Qt 的暂停/继续队列未移植，当前以整次调用重试代替）
 
 ### 4.3 历史 / 已购 / 偏好（保留 7 + 偏好 2 于 t6b 重新接入）
 

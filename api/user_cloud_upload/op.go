@@ -66,6 +66,9 @@ const (
 	StageAdd      = "add"
 )
 
+// newEnvelope 是测试缝：用例可用固定 seed 构造可解密的 add 请求体。
+var newEnvelope = apiutil.NewPlaylistEnvelope
+
 // Transfer 对齐 user_cloud_upload.rs:33-38。
 type Transfer struct {
 	Host          string `json:"host"`
@@ -298,7 +301,7 @@ func ExecuteAdd(ctx context.Context, client ModeClient, id apiutil.Identity, fil
 		"timelen":        file.Timelen,
 		"bitrate":        4,
 	}
-	envelope, err := apiutil.NewPlaylistEnvelope(map[string]any{"data": []any{value}, "list_ver": 0}, id.UserID, id.Token)
+	envelope, err := newEnvelope(map[string]any{"data": []any{value}, "list_ver": 0}, id.UserID, id.Token)
 	if err != nil {
 		return nil, apierr.Coerce(err)
 	}

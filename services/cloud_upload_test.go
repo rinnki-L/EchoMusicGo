@@ -166,6 +166,66 @@ func TestCloudUploadFiveStages(t *testing.T) {
 	}
 }
 
+func TestCloudUploadMatchMetadataReachesAdd(t *testing.T) {
+	st := loginStore(t)
+	path := filepath.Join(t.TempDir(), "Artist - Song.mp3")
+	if err := os.WriteFile(path, []byte("small"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &fakeCloudUploadClient{
+		uploadResponses: [][]byte{
+			bssEnvelope(`{"authorization":"AUTH"}`),
+			bssEnvelope(`{"upload_id":"","x-bss-hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","x-bss-filename":"cccccccccccccccccccccccccccccccc"}`),
+		},
+		modeResponses: [][]byte{
+			[]byte(`{"status":1,"error_code":0,"data":[[{"audio_id":978806,"album_audio_id":38232532,"author_name":"Matched Artist","audio_info":{"hash":"ABCDEF0123456789ABCDEF0123456789"}}]]}`),
+			[]byte(`{"status":1,"error_code":0}`),
+		},
+	}
+	svc := NewCloudUpload(st, c)
+	var captured user_cloud_upload.CloudFile
+	svc.addFile = func(_ context.Context, file user_cloud_upload.CloudFile) (*user_cloud_upload.AddData, error) {
+		captured = file
+		return &user_cloud_upload.AddData{}, nil
+	}
+	if _, err := svc.Upload(context.Background(), CloudUploadRequest{Path: path, DurationMS: 6000}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.modeCalls) != 1 || c.modeCalls[0].Path != "/v2/album_audio/audio" {
+		t.Fatalf("mode calls=%+v", c.modeCalls)
+	}
+	if captured.Hash != "cccccccccccccccccccccccccccccccc" ||
+		captured.HashStd != "abcdef0123456789abcdef0123456789" ||
+		captured.AudioID != 978806 || captured.AlbumAudioID != 38232532 ||
+		captured.AuthorName != "Matched Artist" || captured.Size != 5 || captured.Timelen != 6000 {
+		t.Fatalf("add file=%+v", captured)
+	}
+	if captured.Name != "Artist - Song.mp3" || captured.Ext != "mp3" {
+		t.Fatalf("add name/ext=%+v", captured)
+	}
+}
+
+func TestCloudUploadMatchCacheReusesResult(t *testing.T) {
+	st := loginStore(t)
+	c := &modeFake{responses: [][]byte{[]byte(`{"status":1,"error_code":0,"data":[[{"audio_id":1}]]}`)}}
+	svc := NewCloudUpload(st, c)
+	hash := "0123456789abcdef0123456789abcdef"
+	first, err := svc.Match(context.Background(), hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.Match(context.Background(), hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.endpoints) != 1 {
+		t.Fatalf("lookup calls=%d want 1 (cache)", len(c.endpoints))
+	}
+	if first != second {
+		t.Fatal("cached result should be the same value")
+	}
+}
+
 func TestCloudUploadInstant(t *testing.T) {
 	st := loginStore(t)
 	path := filepath.Join(t.TempDir(), "instant.mp3")
@@ -262,6 +322,7 @@ func TestCloudUploadMatchOutcomes(t *testing.T) {
 		},
 		{name: "unknown", raw: []byte(`{"status":1,"error_code":0,"data":{}}`)},
 		{name: "auth", raw: []byte(`{"status":0,"error_code":20017}`), kind: apierr.KindAuthentication},
+		{name: "expired", raw: []byte(`{"status":0,"error_code":20018}`), kind: apierr.KindAuthentication},
 		{name: "decode", raw: []byte(`not json`), kind: apierr.KindDecode},
 	}
 	for _, tc := range cases {
@@ -335,8 +396,15 @@ func TestMergeCloudUploadMatch(t *testing.T) {
 		{AudioID: &audioID, AlbumAudioID: &albumID, AuthorName: "Singer", AudioInfo: &user_cloud_match.Audio{Hash: "AABBCCDDEEFF00112233445566778899"}},
 	})
 	if meta.AuthorName != "Own" || meta.AudioID != 7 || meta.AlbumAudioID != 8 ||
-		meta.StandardHash != "cccccccccccccccccccccccccccccccc" {
-		t.Fatalf("existing values must win: %+v", meta)
+		meta.StandardHash != "aabbccddeeff00112233445566778899" {
+		t.Fatalf("matched hash must override explicit hash, other existing values win: %+v", meta)
+	}
+
+	meta = mergeCloudUploadMatch(CloudUploadRequest{HashStd: "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"}, fileHash, []user_cloud_match.Match{
+		{AudioID: &audioID, AlbumAudioID: &albumID},
+	})
+	if meta.StandardHash != fileHash {
+		t.Fatalf("match without audio_info.hash must keep file hash: %+v", meta)
 	}
 
 	meta = mergeCloudUploadMatch(CloudUploadRequest{}, fileHash, []user_cloud_match.Match{

@@ -81,7 +81,7 @@ func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) (
 		"show_remarks":              0,
 	})
 	if err != nil {
-		return nil, apierr.New(apierr.KindInternal, "云盘匹配请求编码失败")
+		return nil, apierr.Encoding()
 	}
 	ep := apiutil.Endpoint{
 		Origin: apiutil.OriginGateway,

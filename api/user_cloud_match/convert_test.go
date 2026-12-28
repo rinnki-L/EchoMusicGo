@@ -63,7 +63,7 @@ func TestConvertMixedGroupsAndTolerantFields(t *testing.T) {
 		"status":1,"error_code":0,
 		"data":[
 			"unmapped",
-			[{"album_audio_id":"123","audio_id":null,"author_name":5,"songname":[],"audio_info":[]}],
+			[{"album_audio_id":"123","audio_id":null,"author_name":5,"songname":[],"audio_info":null}],
 			[{"audio_info":{"hash":123}}]
 		]
 	}`)
@@ -84,16 +84,91 @@ func TestConvertMixedGroupsAndTolerantFields(t *testing.T) {
 		t.Fatalf("text tolerance: %+v", got.Matches[0])
 	}
 	if got.Matches[0].AudioInfo != nil {
-		t.Fatalf("non-object audio_info should be nil: %+v", got.Matches[0].AudioInfo)
+		t.Fatalf("null audio_info should be nil: %+v", got.Matches[0].AudioInfo)
 	}
 	if got.Matches[1].AudioInfo == nil || got.Matches[1].AudioInfo.Hash != "123" {
 		t.Fatalf("numeric hash text: %+v", got.Matches[1].AudioInfo)
 	}
 }
 
+func TestConvertAudioInfoMissingNullOrObject(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		row  string
+		nil  bool
+	}{
+		{name: "missing", row: `{"audio_id":1}`, nil: true},
+		{name: "null", row: `{"audio_info":null}`, nil: true},
+		{name: "empty object", row: `{"audio_info":{}}`},
+		{name: "object with extras", row: `{"audio_info":{"hash":"","duration":1}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, apiErr := Convert([]byte(`{"status":1,"error_code":0,"data":[[` + tc.row + `]]}`))
+			if apiErr != nil {
+				t.Fatal(apiErr)
+			}
+			if len(got.Matches) != 1 {
+				t.Fatalf("matches=%d", len(got.Matches))
+			}
+			if tc.nil {
+				if got.Matches[0].AudioInfo != nil {
+					t.Fatalf("audio_info=%+v want nil", got.Matches[0].AudioInfo)
+				}
+				return
+			}
+			if got.Matches[0].AudioInfo == nil {
+				t.Fatal("audio_info object should decode")
+			}
+		})
+	}
+}
+
+func TestConvertAudioInfoNonObjectRejects(t *testing.T) {
+	for _, raw := range []string{`[]`, `"x"`, `5`, `true`, `false`} {
+		got, apiErr := Convert([]byte(`{"status":1,"error_code":0,"data":[[{"audio_info":` + raw + `}]]}`))
+		if apiErr == nil || apiErr.Kind != apierr.KindDecode {
+			t.Fatalf("audio_info=%s: got=%+v err=%+v, want decode", raw, got, apiErr)
+		}
+	}
+}
+
+func TestConvertOptionalIDsTolerateBadValues(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		row  string
+	}{
+		{name: "album overflow", row: `{"album_audio_id":18446744073709551616}`},
+		{name: "audio overflow string", row: `{"audio_id":"18446744073709551616"}`},
+		{name: "non-numeric string", row: `{"audio_id":"abc"}`},
+		{name: "array", row: `{"album_audio_id":[]}`},
+		{name: "object", row: `{"audio_id":{"x":1}}`},
+		{name: "bool", row: `{"album_audio_id":true}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, apiErr := Convert([]byte(`{"status":1,"error_code":0,"data":[[` + tc.row + `]]}`))
+			if apiErr != nil {
+				t.Fatal(apiErr)
+			}
+			if len(got.Matches) != 1 {
+				t.Fatalf("matches=%d", len(got.Matches))
+			}
+			if got.Matches[0].AlbumAudioID != nil || got.Matches[0].AudioID != nil {
+				t.Fatalf("bad optional ids should be nil: %+v", got.Matches[0])
+			}
+		})
+	}
+}
+
 func TestConvertErrors(t *testing.T) {
 	if _, apiErr := Convert([]byte(`{"status":0,"error_code":20017}`)); apiErr == nil || apiErr.Kind != apierr.KindAuthentication {
 		t.Fatalf("20017 should be authentication: %+v", apiErr)
+	}
+	if _, apiErr := Convert([]byte(`{"status":0,"error_code":20018}`)); apiErr == nil ||
+		apiErr.Kind != apierr.KindAuthentication || apiErr.Code == nil || *apiErr.Code != 20018 {
+		t.Fatalf("20018 should keep authentication: %+v", apiErr)
+	}
+	if _, apiErr := Convert([]byte(`{"msg":"用户登录已过期，请重新登录"}`)); apiErr == nil || apiErr.Kind != apierr.KindAuthentication {
+		t.Fatalf("expired message should be authentication: %+v", apiErr)
 	}
 	if _, apiErr := Convert([]byte(`{"status":0,"error_code":20010}`)); apiErr == nil || apiErr.Kind != apierr.KindBusiness {
 		t.Fatalf("business error: %+v", apiErr)
@@ -103,9 +178,6 @@ func TestConvertErrors(t *testing.T) {
 	}
 	if _, apiErr := Convert([]byte(`{"status":1,"error_code":0,"data":[[1]]}`)); apiErr == nil || apiErr.Kind != apierr.KindDecode {
 		t.Fatalf("non-object row: %+v", apiErr)
-	}
-	if _, apiErr := Convert([]byte(`{"status":1,"error_code":0,"data":[[{"album_audio_id":18446744073709551616}]]}`)); apiErr == nil || apiErr.Kind != apierr.KindDecode {
-		t.Fatalf("overflow should fail decode: %+v", apiErr)
 	}
 }
 
