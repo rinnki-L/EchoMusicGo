@@ -11,6 +11,7 @@ func TestNpSkinNormalize(t *testing.T) {
 		"":          "classic",
 		"classic":   "classic",
 		"photoWall": "photoWall",
+		"cadenza":   "cadenza",
 		"bogus":     "classic",
 		"PhotoWall": "classic", // 大小写敏感，未知回落
 	}
@@ -25,8 +26,8 @@ func TestNpSkinIndexAt(t *testing.T) {
 	if npSkinIndex("photoWall") != 2 {
 		t.Fatalf("photoWall 应是下标 2")
 	}
-	if npSkinIndex("cover") != 1 || npSkinIndex("ktv") != 3 {
-		t.Fatalf("cover/ktv 下标应为 1/3")
+	if npSkinIndex("cover") != 1 || npSkinIndex("ktv") != 3 || npSkinIndex("cadenza") != 4 {
+		t.Fatalf("cover/ktv/cadenza 下标应为 1/3/4")
 	}
 	if npSkinAt(-1).key != "classic" || npSkinAt(99).key != "classic" {
 		t.Fatalf("越界应回落 classic")
