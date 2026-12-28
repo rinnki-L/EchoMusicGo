@@ -137,7 +137,7 @@ var enText = map[string]string{
 	"暂无歌词":   "No lyrics",
 	"歌词加载中…": "Loading lyrics…",
 	"歌词加载失败": "Couldn't load lyrics",
-	"决定播放页歌词页签的整体排版；时计为高负载样式，小窗或减弱动效时自动降级": "Overall layout of the Now Playing lyrics tab; Pendolo is a high-load skin and degrades in small windows or with reduced motion",
+	"决定播放页歌词页签的整体排版；时计、镜台为高负载样式，小窗或减弱动效时自动降级": "Overall layout of the Now Playing lyrics tab; Pendolo and Diorama are high-load skins and degrade in small windows or with reduced motion",
 	"进度条歌词吸附":      "Progress bar lyric snap",
 	"桌面歌词":         "Desktop lyrics",
 	"桌面歌词窗口":       "Desktop lyrics window",
@@ -215,6 +215,7 @@ var enText = map[string]string{
 	"心象":   "Cadenza",
 	"群唱":   "Cappella",
 	"浮名":   "Fume",
+	"镜台":   "Diorama",
 
 	// ---- 侧栏 ----
 	"为你推荐":  "For You",

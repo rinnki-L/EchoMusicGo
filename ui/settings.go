@@ -395,7 +395,7 @@ func (s *Shell) saveAppearance() {
 // 皮肤选项较多，分段控件会挤掉左侧标题列（实测标题被压成竖排、行高翻倍），
 // 与「默认音质」一样改用下拉。
 func (s *Shell) npSkinSection(c *ui.Context, k *settingsKit) {
-	k.row(c, "播放页皮肤", "决定播放页歌词页签的整体排版；时计为高负载样式，小窗或减弱动效时自动降级", func() {
+	k.row(c, "播放页皮肤", "决定播放页歌词页签的整体排版；时计、镜台为高负载样式，小窗或减弱动效时自动降级", func() {
 		var btn ui.Element
 		btn = settingChoose(c, s.tr(npSkinLabel(s.npSkin)), func() {
 			bd := btn.Bounds()

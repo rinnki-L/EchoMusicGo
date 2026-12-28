@@ -2,7 +2,7 @@ package ui
 
 // 播放页皮肤：决定 Now Playing「歌词」页签的整体排版（与只改配色的「歌词皮肤」
 // lyric_skin.go 是两件事）。经典/封面歌词/照片墙/KTV 对齐上游 EchoMusicNext 的
-// 视觉意图；米偌/回环/心象/群唱/浮名/时计移植自 Folia 0.8.6 对应 visualizer
+// 视觉意图；米偌/回环/心象/群唱/浮名/时计/镜台移植自 Folia 0.8.6 对应 visualizer
 // （AGPL-3.0，只读参考）；全部按 Cloudy 设计系统实现（见
 // docs/architecture/11-cloudy-only.md「UI 不再追求 QML 像素级对齐」）：
 //
@@ -18,6 +18,7 @@ package ui
 //   cappella  群唱：歌词排成聊天气泡消息流，当前句逐字显示，前后句弱化为历史消息。
 //   fume      浮名：整首歌排成多栏文章，镜头随当前句推移，几何背景与大小字块错落。
 //   pendolo   时计：Folia 钟表机芯（齿轮/摆轮/弧线歌词），高负载样式，小窗/减弱动效自动降级。
+//   diorama   镜台：3D 点云空间 + 镜头缓行 + 空间中的歌词字块（Folia 镜台的高配简化版）。
 //
 // 皮肤选择落 store.Preferences.NpSkin，经 ShellDeps.LoadNpSkin/SaveNpSkin 读写。
 
@@ -45,6 +46,7 @@ var npSkins = []npSkinDef{
 	{key: "cappella", label: "群唱"},
 	{key: "fume", label: "浮名"},
 	{key: "pendolo", label: "时计"},
+	{key: "diorama", label: "镜台"},
 }
 
 // normalizeNpSkin 收敛到已知 key，空串与未知值回落到 classic。
@@ -91,9 +93,13 @@ func npSkinLabel(key string) string { return npSkinAt(npSkinIndex(key)).label }
 // chooseNpSkin 立即应用并保存播放页皮肤。
 func (s *Shell) chooseNpSkin(key string) {
 	key = normalizeNpSkin(key)
-	// 切走 cover/ktv 时释放其动态封面/KTV 背景视频，避免换肤后视频仍在后台解码。
+	// 切走 cover/ktv 时释放其动态封面/KTV 背景视频，避免换肤后视频仍在后台解码；
+	// 切走镜台时释放它的半分辨率 Canvas、字块与测量缓存。
 	if key != s.npSkin {
 		s.closeNpVideos()
+		if s.npSkin == "diorama" {
+			s.npDiorama.release()
+		}
 	}
 	s.npSkin = key
 	s.npSkinPick = npSkinIndex(key)
@@ -140,6 +146,9 @@ func (s *Shell) npSkinPane(c *ui.Context, pos time.Duration, accent ui.Color, w,
 		return true
 	case "pendolo":
 		s.npPendoloPane(c, pos, accent, w, h, white)
+		return true
+	case "diorama":
+		s.npDioramaPane(c, pos, accent, w, h, white)
 		return true
 	}
 	return false
