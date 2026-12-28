@@ -448,11 +448,16 @@ func (id *impulseDecoder) fillBlocks() bool {
 		}
 	}
 	if id.eof && id.limit < 0 {
-		limit := (id.inTotal + int64(len(id.ir.Samples)) - 1) * int64(id.ch)
-		if limit < 0 {
-			limit = 0
+		if id.pendingErr != nil && id.inTotal == 0 {
+			// 上游一开始就报错：不生成 IR 长度的零尾巴，直接进入错误返回。
+			id.limit = 0
+		} else {
+			limit := (id.inTotal + int64(len(id.ir.Samples)) - 1) * int64(id.ch)
+			if limit < 0 {
+				limit = 0
+			}
+			id.limit = limit
 		}
-		id.limit = limit
 	}
 
 	blockLen := convBlock * id.ch
