@@ -967,6 +967,10 @@ func (p *Player) Play() {
 		return
 	}
 	if !p.fade {
+		// 快速路径也要取消在途暂停淡出：否则暂停 goroutine 会在 Play 之后
+		// 把同一个 inner 又 Pause 掉（如在暂停淡出中关闭淡变再点播放）。
+		p.fadeGen++
+		p.pausePending = false
 		p.mu.Unlock()
 		inner.Play()
 		p.setAwake(true)
