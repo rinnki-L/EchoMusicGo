@@ -43,7 +43,9 @@ func Convert(raw []byte) ([]playlistcard.PlaylistCard, error) {
 			SourceCode: pl.Source, KindCode: pl.Kind,
 		}
 		if pl.FlexibleCover != nil {
-			md.AlternateCoverURL = strPtr(domain.CoverURL(*pl.FlexibleCover))
+			// top_playlist.rs:126 `p.flexible_cover.map(cover_url)`：字段存在
+			// 即 Some（空串也保留 Some("")），不能折叠成 None。
+			md.AlternateCoverURL = someStrPtr(domain.CoverURL(*pl.FlexibleCover))
 		}
 		out = append(out, playlistcard.PlaylistCard{
 			ID: pl.GlobalCollectionID, Title: pl.SpecialName, Creator: pl.Nickname,
@@ -53,13 +55,6 @@ func Convert(raw []byte) ([]playlistcard.PlaylistCard, error) {
 	return out, nil
 }
 
-func strPtr(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
-}
-
-// someStrPtr 对齐上游 Some(p.intro) / Some(cover_url(pic)) / Some(p.publishtime)：
-// 空串也保留为 Some("")，不折叠成 None。
+// someStrPtr 对齐上游 Some(p.intro) / Some(cover_url(pic)) / Some(p.publishtime)
+// 以及 Some(cover_url(flexible_cover))：空串也保留为 Some("")，不折叠成 None。
 func someStrPtr(s string) *string { return &s }
