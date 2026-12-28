@@ -205,7 +205,7 @@
 
 ### 10.2 播放页视觉皮肤（t7 视觉）
 
-Now Playing 皮肤切换：经典 / 封面歌词 / 照片墙 / KTV；另有动态封面。设置页「播放页皮肤」「歌词皮肤」。
+Now Playing 皮肤切换：经典 / 封面歌词 / 照片墙 / KTV / 浮名；另有动态封面。设置页「播放页皮肤」「歌词皮肤」。
 
 | # | 操作 | 期望 | 状态 |
 | --- | --- | --- | --- |
@@ -214,6 +214,7 @@ Now Playing 皮肤切换：经典 / 封面歌词 / 照片墙 / KTV；另有动�
 | 10.2.3 | 切到「KTV」 | 逐字高亮随时间推进；有背景视频时播放、无则纯色回退；不崩 | 待真机 |
 | 10.2.4 | 动态封面 | 播放时封面动图/视频播放，暂停定格；取址失败回退静态封面 | 待真机（依赖动态封面端点） |
 | 10.2.5 | 选皮肤后重启 | 皮肤选择持久化 | 待真机 |
+| 10.2.6 | 切到「浮名」 | 整首歌排成多栏文章、镜头随当前句推移：当前句大卡片最亮、前后句错落渐隐；几何线框与封面色柔光可见；长句自动换行、窄窗纵向堆叠、译文行可读；点击其它句可跳转 | 待真机（需真实窗口/歌词看镜头手感与字体渲染） |
 
 ### 10.3 MV / 视频（t7）
 
@@ -324,7 +325,7 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.12.2 | 歌曲资料页音乐指数与趋势 | 指数值与趋势图正确渲染；无数据显示空态 | 待真机（需真网） |
 | 10.12.3 | 首页概念场景切换 / 换一批推荐 | 场景切换后推荐流刷新；「暂时没有新的推荐」等空态正确 | 待真机（需真网） |
 
-- 自动化已覆盖（非真机）代表位置：`ui/np_skin_render_test.go`、`ui/np_skin_test.go`（皮肤切换 / 照片墙 / KTV / 封面歌词渲染冒烟）、`ui/mv_test.go`、`ui/effects_test.go`、`ui/cast_test.go`、`ui/audiomatch_test.go`、`ui/lisentogether_test.go`、`ui/tasks_test.go`、`ui/plugin_test.go`、`ui/social_test.go`、`ui/settings_eq_test.go`、`ui/cloudhistory_test.go`。t6b 的多账号切换 / 备份恢复 / 听歌偏好页面目前无独立帧测试（属 `probe/ui` 整体覆盖范围），需靠真机手验。以上只证明界面状态机，不等于真机出声 / 真网成功。
+- 自动化已覆盖（非真机）代表位置：`ui/np_skin_render_test.go`、`ui/np_skin_test.go`（皮肤切换 / 照片墙 / KTV / 封面歌词 / 浮名渲染冒烟）、`ui/np_fume_layout_test.go`（浮名文章布局：空/长句/窄窗/中英混排/翻译/镜头/背景/命中）、`ui/mv_test.go`、`ui/effects_test.go`、`ui/cast_test.go`、`ui/audiomatch_test.go`、`ui/lisentogether_test.go`、`ui/tasks_test.go`、`ui/plugin_test.go`、`ui/social_test.go`、`ui/settings_eq_test.go`、`ui/cloudhistory_test.go`。t6b 的多账号切换 / 备份恢复 / 听歌偏好页面目前无独立帧测试（属 `probe/ui` 整体覆盖范围），需靠真机手验。以上只证明界面状态机，不等于真机出声 / 真网成功。
 
 ### 10.13 运行时/数据完整性修复（fix/w1-runtime）
 
