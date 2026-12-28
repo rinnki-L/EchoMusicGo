@@ -22,13 +22,14 @@ Third-party notices
   Copyright nya-owo and contributors, licensed under AGPL-3.0. See the file
   headers and the upstream repository for the full notices.
 
-- 镜台（diorama）播放页皮肤的视觉概念与空间布局参考 Folia 0.8.6
-  (https://github.com/chthollyphile/folia-major), Copyright (c) chthollyphile,
-  licensed under AGPL-3.0. The reference is limited to visual concept and
-  design comparison (Folia's src/components/visualizer/diorama camera path,
-  point-cloud staging and lyric-plane ideas); the Go implementation here is an
-  independent rewrite, not a full copy of Folia's code. Any code that is later
-  found to be a substantial copy remains subject to AGPL-3.0.
+- 镜台（diorama）播放页皮肤的视觉概念与设计参数参考 Folia 0.8.6
+  (https://github.com/chthollyphile/folia-major),
+  Copyright (c) chthollyphile and contributors, licensed under AGPL-3.0.
+  The reference is limited to visual concept and design parameter reference
+  (Folia's src/components/visualizer/diorama camera path, point-cloud staging
+  and lyric-plane ideas); the Go implementation here is an independent rewrite,
+  not a full copy of Folia's code. Any code that is later found to be a
+  substantial copy remains subject to AGPL-3.0.
 
 - ui/pinyin_table.bin is derived from the Unicode Unihan database
   (https://www.unicode.org/charts/unihan.html), Copyright © Unicode, Inc.,

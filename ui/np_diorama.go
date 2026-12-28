@@ -39,6 +39,7 @@ func (st *dioDioramaState) release() {
 	st.canvasW, st.canvasH = 0, 0
 	st.lastCanvas = time.Time{}
 	st.planes = nil
+	clear(st.planeOrder)
 	st.planeOrder = st.planeOrder[:0]
 	st.formationOrder = st.formationOrder[:0]
 	st.widths.clear()

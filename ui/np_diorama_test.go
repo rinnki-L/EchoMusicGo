@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -78,6 +79,92 @@ func TestDioramaStateResetsPerSong(t *testing.T) {
 	}
 }
 
+// 生产文本测量 + 640×620：当前句 12 段长译文和音译把副行撑高后，
+// 后续句必须整体下移，不能压在当前句副行上。
+func TestDioVerticalNoOverlapProduction(t *testing.T) {
+	s, p := npTestShell(t, ShellDeps{})
+	p.pos = 2 * time.Second
+	s.lyricsSongID = s.nowPlaying.ID
+	s.lyricDoc = &LyricDoc{Lines: []LyricLine{
+		{
+			At:           0,
+			Text:         "current line",
+			Translation:  strings.Repeat("long translation segment ", 12),
+			Romanization: strings.Repeat("romanization ", 24),
+		},
+		{At: 10 * time.Second, Text: "next line one"},
+		{At: 15 * time.Second, Text: "next line two"},
+	}}
+	s.npSkin = "diorama"
+	s.npSkinPick = npSkinIndex("diorama")
+	s.npOpen = true
+	tt := ui.NewTester(ShellView(s), 640, 620)
+	tt.Frame()
+	planes := s.npDiorama.planes
+	if len(planes) == 0 {
+		t.Fatal("生产布局没有字块")
+	}
+	var currentBottom float32
+	currentFound := false
+	auxRows := 0
+	for _, pl := range planes {
+		if pl.Line != 0 {
+			continue
+		}
+		if b := pl.Y + pl.H/2; !currentFound || b > currentBottom {
+			currentBottom = b
+			currentFound = true
+		}
+		if pl.Kind == dioTextTranslation || pl.Kind == dioTextRomanization {
+			auxRows++
+		}
+	}
+	if !currentFound {
+		t.Fatal("未生成当前句字块")
+	}
+	if auxRows < 2 {
+		t.Fatalf("长译文/音译应形成多行副行，得 %d", auxRows)
+	}
+	future := 0
+	for _, pl := range planes {
+		if pl.Line <= 0 {
+			continue
+		}
+		future++
+		if top := pl.Y - pl.H/2; top < currentBottom-0.01 {
+			t.Fatalf("后续句压住当前句副行：line=%d kind=%d top=%.2f currentBottom=%.2f",
+				pl.Line, pl.Kind, top, currentBottom)
+		}
+	}
+	if future == 0 {
+		t.Fatal("后续句应至少保留一行")
+	}
+	// 再按行分组检查纵向不重叠。
+	bounds := map[int][2]float32{}
+	for _, pl := range planes {
+		top, bottom := pl.Y-pl.H/2, pl.Y+pl.H/2
+		b, ok := bounds[pl.Line]
+		if !ok {
+			bounds[pl.Line] = [2]float32{top, bottom}
+			continue
+		}
+		if top < b[0] {
+			b[0] = top
+		}
+		if bottom > b[1] {
+			b[1] = bottom
+		}
+		bounds[pl.Line] = b
+	}
+	for line := 1; line <= 2; line++ {
+		prev, okPrev := bounds[line-1]
+		cur, okCur := bounds[line]
+		if okPrev && okCur && cur[0] < prev[1]-0.01 {
+			t.Fatalf("行块纵向重叠：line %d top=%.2f line %d bottom=%.2f", line, cur[0], line-1, prev[1])
+		}
+	}
+}
+
 func TestChooseNpSkinReleasesDiorama(t *testing.T) {
 	s, _ := npTestShell(t, ShellDeps{})
 	s.npSkin = "diorama"
@@ -85,13 +172,15 @@ func TestChooseNpSkinReleasesDiorama(t *testing.T) {
 	s.npDiorama.canvas = ui.NewCanvas(16, 16)
 	s.npDiorama.canvasW, s.npDiorama.canvasH = 16, 16
 	s.npDiorama.planes = []dioTextPlane{{Line: 0, Text: "旧字块"}}
+	s.npDiorama.planeOrder = []dioTextPlane{{Line: 0, Text: "旧顺序"}}
 	s.npDiorama.widths.m = map[dioTextKey]dioTextSize{
 		{Text: "旧字块", Size: 16, Weight: 700}: {W: 48, H: 20},
 	}
 	s.chooseNpSkin("classic")
-	if s.npDiorama.canvas != nil || s.npDiorama.planes != nil || len(s.npDiorama.widths.m) != 0 {
-		t.Fatalf("切走镜台未释放资源：canvas=%v planes=%d widths=%d",
-			s.npDiorama.canvas, len(s.npDiorama.planes), len(s.npDiorama.widths.m))
+	if s.npDiorama.canvas != nil || s.npDiorama.planes != nil ||
+		len(s.npDiorama.planeOrder) != 0 || len(s.npDiorama.widths.m) != 0 {
+		t.Fatalf("切走镜台未释放资源：canvas=%v planes=%d planeOrder=%d widths=%d",
+			s.npDiorama.canvas, len(s.npDiorama.planes), len(s.npDiorama.planeOrder), len(s.npDiorama.widths.m))
 	}
 }
 

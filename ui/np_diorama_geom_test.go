@@ -287,6 +287,19 @@ func TestDioLayoutTextLongAndNarrow(t *testing.T) {
 	}
 }
 
+func TestDioTextRowsTailSafeWidth(t *testing.T) {
+	rows := dioTextRows(strings.Repeat("这是一段很长的歌词", 20), 11, 180, dioCJKMeasure)
+	if len(rows) == 0 {
+		t.Fatal("长句未拆行")
+	}
+	for i, row := range rows {
+		w, _ := dioCJKMeasure(row, 11, 700)
+		if w > 180.01 {
+			t.Fatalf("第 %d 行超过安全宽度：w=%.1f text=%q", i, w, row)
+		}
+	}
+}
+
 func TestDioTextMaxWidthAt(t *testing.T) {
 	cases := []struct {
 		name           string
@@ -355,6 +368,10 @@ func TestDioLayoutTextSafeWidthCJK(t *testing.T) {
 					if left < -0.01 || right > size.w+0.01 {
 						t.Fatalf("字块越界：line=%d kind=%d text=%q left=%.2f right=%.2f w=%.0f",
 							pl.Line, pl.Kind, pl.Text, left, right, size.w)
+					}
+					if pl.W > dioTextMaxWidth(size.w)+0.1 {
+						t.Fatalf("字块超出安全宽度：line=%d kind=%d W=%.2f max=%.2f",
+							pl.Line, pl.Kind, pl.W, dioTextMaxWidth(size.w))
 					}
 					if pl.Emphasis {
 						emphasis++

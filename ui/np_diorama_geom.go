@@ -256,7 +256,10 @@ func dioSnapFont(v float32) float32 {
 	return float32(math.Round(float64(v)*2)) / 2
 }
 
-const dioTextMargin = 10
+const (
+	dioTextMargin  = 10
+	dioTextLineGap = 6
+)
 
 // dioTextMaxWidth 是字块能用的最大安全宽度：窗口宽减左右留白，再乘取景
 // 占比。它不包含相机的横向偏移；中心另由 dioClampTextX 按 proj.X 收紧。
@@ -332,6 +335,9 @@ func dioLayoutText(lines []LyricLine, cur int, frac float32, w, h float32, seed 
 		frac = 0
 	}
 	planes := make([]dioTextPlane, 0, end-start+3)
+	var prevBottom float32
+	hasPrev := false
+	futureMinTop := float32(-math.MaxFloat32)
 	for i := start; i < end; i++ {
 		line := lines[i]
 		text := strings.TrimSpace(line.Text)
@@ -393,6 +399,18 @@ func dioLayoutText(lines []LyricLine, cur int, frac float32, w, h float32, seed 
 		}
 		cx := dioClampTextX(proj.X, blockW, w)
 		top := proj.Y - blockH/2
+		// 当前句带有译文/音译时，主块布局完成前还不知道完整高度；
+		// 先按上一行底边给所有后续行一个统一下移约束，下面再补上
+		// 当前句副行底边，确保 Line>anchor 的平面不会压住副行。
+		if hasPrev {
+			top = max(top, prevBottom+dioTextLineGap)
+		}
+		if i > anchor && futureMinTop > -math.MaxFloat32/2 {
+			top = max(top, futureMinTop)
+		}
+		if i > anchor && top >= h {
+			continue
+		}
 		var first dioTextPlane
 		blockBottom := top
 		for j, row := range rows {
@@ -411,19 +429,28 @@ func dioLayoutText(lines []LyricLine, cur int, frac float32, w, h float32, seed 
 			blockBottom = y + rowHeights[j]/2
 			top = blockBottom + 4
 		}
-		if i != anchor || !active {
-			continue
+		lineBottom := blockBottom
+		if i == anchor && active {
+			nextY := blockBottom
+			if line.Translation != "" {
+				aux, bottom := dioSecondaryPlanes(first, dioTextTranslation, line.Translation, w, maxW, measure, nextY)
+				planes = append(planes, aux...)
+				nextY = bottom
+			}
+			if line.Romanization != "" {
+				aux, bottom := dioSecondaryPlanes(first, dioTextRomanization, line.Romanization, w, maxW, measure, nextY)
+				planes = append(planes, aux...)
+				nextY = bottom
+			}
+			lineBottom = nextY
 		}
-		nextY := blockBottom
-		if line.Translation != "" {
-			aux, bottom := dioSecondaryPlanes(first, dioTextTranslation, line.Translation, w, maxW, measure, nextY)
-			planes = append(planes, aux...)
-			nextY = bottom
+		if i == anchor {
+			futureMinTop = lineBottom + dioTextLineGap
+		} else if i > anchor {
+			futureMinTop = max(futureMinTop, lineBottom+dioTextLineGap)
 		}
-		if line.Romanization != "" {
-			aux, _ := dioSecondaryPlanes(first, dioTextRomanization, line.Romanization, w, maxW, measure, nextY)
-			planes = append(planes, aux...)
-		}
+		prevBottom = lineBottom
+		hasPrev = true
 	}
 	return planes
 }
@@ -458,10 +485,6 @@ func dioTextRows(text string, font, maxW float32, measure dioMeasure) []string {
 		}
 		rows = append(rows, strings.TrimSpace(string(runes[start:best])))
 		start = best
-		if len(rows) >= 8 && start < len(runes) {
-			rows = append(rows, strings.TrimSpace(string(runes[start:])))
-			break
-		}
 	}
 	return rows
 }
