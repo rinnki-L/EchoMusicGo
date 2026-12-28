@@ -193,8 +193,10 @@ func (s *Shell) selectSMSAccount(index int) {
 	s.submitSMSLogin(&userID)
 }
 
-// resetSMSCandidates 返回手机号+验证码输入态。
+// resetSMSCandidates 返回手机号+验证码输入态；同时作废在途的候选登录请求，
+// 避免用户已经返回重填后迟到的成功结果突然把账号登进去。
 func (s *Shell) resetSMSCandidates() {
+	s.loginGen++
 	s.smsCandidates = nil
 	s.smsPendingUser = 0
 	s.smsError = ""
