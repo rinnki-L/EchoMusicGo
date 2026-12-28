@@ -205,15 +205,16 @@
 
 ### 10.2 播放页视觉皮肤（t7 视觉）
 
-Now Playing 皮肤切换：经典 / 封面歌词 / 照片墙 / KTV；另有动态封面。设置页「播放页皮肤」「歌词皮肤」。
+Now Playing 皮肤切换：经典 / 封面歌词 / 照片墙 / KTV / 米偌；另有动态封面。设置页「播放页皮肤」「歌词皮肤」。
 
 | # | 操作 | 期望 | 状态 |
 | --- | --- | --- | --- |
 | 10.2.1 | 切到「封面歌词」 | 封面 + 歌词同屏，歌词随播放推进；布局不溢出 | 待真机 |
 | 10.2.2 | 切到「照片墙」 | 任意方向拖动 / 滑行到边界、自动漂移开关、卡片尺寸滑杆、点封面切歌、当前曲高亮、「回到正在播放」 | 待真机（拖拽/甩动惯性需真机指针） |
 | 10.2.3 | 切到「KTV」 | 逐字高亮随时间推进；有背景视频时播放、无则纯色回退；不崩 | 待真机 |
-| 10.2.4 | 动态封面 | 播放时封面动图/视频播放，暂停定格；取址失败回退静态封面 | 待真机（依赖动态封面端点） |
-| 10.2.5 | 选皮肤后重启 | 皮肤选择持久化 | 待真机 |
+| 10.2.4 | 切到「米偌」 | 半透明纸面卡片、细线缓慢流动、歌词逐字错落写出（轻微旋转/位移/透明度）；当前句最重、前后句弱化、翻译行保留；空歌词/长句/窄窗不崩 | 待真机 |
+| 10.2.5 | 动态封面 | 播放时封面动图/视频播放，暂停定格；取址失败回退静态封面 | 待真机（依赖动态封面端点） |
+| 10.2.6 | 选皮肤后重启 | 皮肤选择持久化 | 待真机 |
 
 ### 10.3 MV / 视频（t7）
 
@@ -324,7 +325,7 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.12.2 | 歌曲资料页音乐指数与趋势 | 指数值与趋势图正确渲染；无数据显示空态 | 待真机（需真网） |
 | 10.12.3 | 首页概念场景切换 / 换一批推荐 | 场景切换后推荐流刷新；「暂时没有新的推荐」等空态正确 | 待真机（需真网） |
 
-- 自动化已覆盖（非真机）代表位置：`ui/np_skin_render_test.go`、`ui/np_skin_test.go`（皮肤切换 / 照片墙 / KTV / 封面歌词渲染冒烟）、`ui/mv_test.go`、`ui/effects_test.go`、`ui/cast_test.go`、`ui/audiomatch_test.go`、`ui/lisentogether_test.go`、`ui/tasks_test.go`、`ui/plugin_test.go`、`ui/social_test.go`、`ui/settings_eq_test.go`、`ui/cloudhistory_test.go`。t6b 的多账号切换 / 备份恢复 / 听歌偏好页面目前无独立帧测试（属 `probe/ui` 整体覆盖范围），需靠真机手验。以上只证明界面状态机，不等于真机出声 / 真网成功。
+- 自动化已覆盖（非真机）代表位置：`ui/np_skin_render_test.go`、`ui/np_skin_test.go`、`ui/np_miro_test.go`、`ui/np_miro_render_test.go`（皮肤切换 / 照片墙 / KTV / 封面歌词 / 米偌布局与渲染冒烟）、`ui/mv_test.go`、`ui/effects_test.go`、`ui/cast_test.go`、`ui/audiomatch_test.go`、`ui/lisentogether_test.go`、`ui/tasks_test.go`、`ui/plugin_test.go`、`ui/social_test.go`、`ui/settings_eq_test.go`、`ui/cloudhistory_test.go`。t6b 的多账号切换 / 备份恢复 / 听歌偏好页面目前无独立帧测试（属 `probe/ui` 整体覆盖范围），需靠真机手验。以上只证明界面状态机，不等于真机出声 / 真网成功。
 
 ### 10.13 运行时/数据完整性修复（fix/w1-runtime）
 
