@@ -883,6 +883,10 @@ func (c *CastService) doReload() (err error) {
 		return nil
 	}
 	before := sess.Status()
+	if !before.Loaded {
+		// 用户在重载入队后已 Stop/断开：忽略迟到的 reload，不重新装载。
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	src, err := c.resolve(ctx, *song)
