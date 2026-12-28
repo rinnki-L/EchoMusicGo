@@ -463,6 +463,12 @@ func (s *Shell) openSearchPlaylist(p domain.PlaylistSummary) {
 // 独立的「歌词来源/详情」弹层属歌词线待办（ffdd0724），落地后再改路由过去。
 func (s *Shell) openLyricHit(h domain.LyricHit) {
 	song := domain.SearchSong{SongSummary: h.Song, Metadata: h.Metadata}
+	// 歌词命中是直接播放：把目标歌同步到队列，避免下一帧 syncQueueCurrent
+	// 用旧队列当前曲把界面/歌词拉回去（音频已在新曲上）。
+	if s.queue != nil {
+		s.queue.Replace([]domain.SearchSong{song})
+		s.queue.SetIndex(0)
+	}
 	s.playSong(song)
 }
 

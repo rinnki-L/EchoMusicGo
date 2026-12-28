@@ -476,4 +476,12 @@ func TestOpenLyricHitPlaysTargetSongDirectly(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("歌词命中未触发播放")
 	}
+	// 下一帧 syncQueueCurrent 不能把直接播放目标拉回旧队列曲。
+	s.syncQueueCurrent()
+	if s.nowPlaying.ID != "2" {
+		t.Fatalf("歌词命中 syncQueueCurrent 后 nowPlaying=%q want 2", s.nowPlaying.ID)
+	}
+	if cur, ok := s.queue.Current(); !ok || cur.ID != "2" {
+		t.Fatalf("歌词命中后队列当前曲应为目标歌: %+v ok=%v", cur, ok)
+	}
 }
