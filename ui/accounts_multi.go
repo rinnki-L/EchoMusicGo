@@ -202,6 +202,7 @@ func (s *Shell) resetAccountScopedCaches() {
 	s.dailyGen++
 	s.dailyDays = nil
 	s.dailyDayLabel = ""
+	s.dailyHistoryGen++
 	s.dailyMoreState = stateIdle
 	s.dailyMoreErr = ""
 	s.dailyMoreGen++

@@ -107,10 +107,17 @@ func (s *Shell) loadDailyHistory() {
 	if s.deps.DailyHistory == nil {
 		return
 	}
+	s.dailyHistoryGen++
+	gen := s.dailyHistoryGen
 	fetch := s.deps.DailyHistory
 	go func() {
 		days, err := fetch(context.Background())
 		s.update(func() {
+			// 账号已切换/重置时旧目录响应必须丢弃，不能把上一个账号的日期
+			// 回填到新账号的每日推荐页。
+			if gen != s.dailyHistoryGen {
+				return
+			}
 			if err != nil {
 				log.Printf("ui: 历史日推目录加载失败: %v", err)
 				return
