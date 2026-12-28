@@ -74,10 +74,9 @@ type Client interface {
 }
 
 // Execute 对齐 images_audio.rs 的 execute：参数校验 → 请求 → Convert。
+// count 的默认值 5 只属于「请求缺字段」语义，由注册表 NewQuery 提供；显式
+// count=0 与上游一致按 1..=50 校验拒绝，不能在这里改写成 5。
 func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) ([][]ArtistImages, error) {
-	if q.Count == 0 {
-		q.Count = 5 // 对齐 default_count()
-	}
 	params, err := parameters(q)
 	if err != nil {
 		return nil, err

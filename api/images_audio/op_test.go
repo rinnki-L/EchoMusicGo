@@ -29,7 +29,7 @@ func (f *fakeClient) RequestClearDefaults(_ context.Context, _ apiutil.Identity,
 
 func TestExecuteBuildsRequest(t *testing.T) {
 	c := &fakeClient{raw: []byte(`{"status":1,"error_code":0,"data":[]}`)}
-	q := Query{Resources: []Resource{{
+	q := Query{Count: 5, Resources: []Resource{{
 		AudioID: 123, Hash: "0123456789abcdef0123456789abcdef", Filename: "f",
 	}}}
 	if _, err := Execute(context.Background(), c, apiutil.Identity{}, q); err != nil {
@@ -58,7 +58,7 @@ func TestExecuteValidation(t *testing.T) {
 		q    Query
 	}{
 		{"empty", Query{Count: 5}},
-		{"count-zero", Query{Resources: []Resource{{Hash: "0123456789abcdef0123456789abcdef"}}}}, // Count 0→5，ok
+		{"count-zero", Query{Resources: []Resource{{Hash: "0123456789abcdef0123456789abcdef"}}}}, // 显式 0 应拒绝
 		{"bad-hash", Query{Count: 5, Resources: []Resource{{Hash: "short"}}}},
 		{"count-high", Query{Count: 51, Resources: []Resource{{Hash: "0123456789abcdef0123456789abcdef"}}}},
 		{"filename-long", Query{Count: 5, Resources: []Resource{{Hash: "0123456789abcdef0123456789abcdef", Filename: strings.Repeat("a", 16385)}}}},
@@ -66,13 +66,6 @@ func TestExecuteValidation(t *testing.T) {
 	for _, tc := range cases {
 		c := &fakeClient{raw: []byte(`{"status":1,"error_code":0,"data":[]}`)}
 		_, err := Execute(context.Background(), c, apiutil.Identity{}, tc.q)
-		if tc.name == "count-zero" {
-			// 0 视为默认 5，不应报错。
-			if err != nil {
-				t.Fatalf("count-zero 应通过: %v", err)
-			}
-			continue
-		}
 		if err == nil {
 			t.Fatalf("%s 应报错", tc.name)
 		}
