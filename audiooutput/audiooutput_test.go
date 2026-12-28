@@ -146,24 +146,24 @@ Sink Input #42
 		application.process.binary = "firefox"
 `
 	r := &fakeRunner{outputs: map[string][]byte{
-		"pactl info":                               []byte("Server Name: pulse\nDefault Sink: alsa_output.pci\n"),
-		"pactl list short sinks":                   []byte(pactlShort),
-		"pactl list sinks":                         []byte(pactlLong),
-		"pactl get-default-sink":                   []byte("alsa_output.pci\n"),
-		"pactl list sink-inputs":                   []byte(sinkInputs),
-		"pactl set-default-sink alsa_output.usb":   []byte{},
-		"pactl move-sink-input 41 alsa_output.usb": []byte{},
+		"pactl info":                                  []byte("Server Name: pulse\nDefault Sink: alsa_output.pci\n"),
+		"pactl list short sinks":                      []byte(pactlShort),
+		"pactl list sinks":                            []byte(pactlLong),
+		"pactl get-default-sink":                      []byte("alsa_output.pci\n"),
+		"pactl list sink-inputs":                      []byte(sinkInputs),
+		"pactl set-default-sink -- alsa_output.usb":   []byte{},
+		"pactl move-sink-input -- 41 alsa_output.usb": []byte{},
 	}}
 	if err := NewWithRunner(r, "echomusic").Switch(context.Background(), "alsa_output.usb"); err != nil {
 		t.Fatal(err)
 	}
-	if !r.called("pactl set-default-sink alsa_output.usb") {
+	if !r.called("pactl set-default-sink -- alsa_output.usb") {
 		t.Fatalf("未切换默认 sink: %v", r.calls)
 	}
-	if !r.called("pactl move-sink-input 41 alsa_output.usb") {
+	if !r.called("pactl move-sink-input -- 41 alsa_output.usb") {
 		t.Fatalf("未迁移本进程串流: %v", r.calls)
 	}
-	if r.called("pactl move-sink-input 42 alsa_output.usb") {
+	if r.called("pactl move-sink-input -- 42 alsa_output.usb") {
 		t.Fatalf("不应迁移其他应用串流: %v", r.calls)
 	}
 }
@@ -204,18 +204,35 @@ func TestSwitchRejectsUnknownOrUnavailable(t *testing.T) {
 	}
 }
 
-func TestParsePactlOwnSinkInputsMatchesBinary(t *testing.T) {
+func TestParsePactlOwnSinkInputsMatchesExactly(t *testing.T) {
 	raw := `Sink Input #7
 	Properties:
 		application.name = "other"
 		application.process.binary = "echomusic-go"
 Sink Input #8
 	Properties:
-		application.name = "EchoMusic Next"
+		application.name = "EchoMusicGo"
+Sink Input #9
+	Properties:
+		application.name = "not-echomusic"
+Sink Input #10
+	Properties:
+		application.process.binary = "echomusic-go-helper"
+Sink Input #11
+	Properties:
+		application.process.binary = "echomusic-go-bi"
 `
-	got := parsePactlOwnSinkInputs([]byte(raw), "echomusic")
-	if len(got) != 2 || got[0] != "7" || got[1] != "8" {
-		t.Fatalf("matches=%v", got)
+	got := parsePactlOwnSinkInputs([]byte(raw), "echomusic-go")
+	if len(got) != 1 || got[0] != "7" {
+		t.Fatalf("大小写精确匹配 binary 应只命中 #7: %v", got)
+	}
+	if got := parsePactlOwnSinkInputs([]byte(raw), "EchoMusicGo"); len(got) != 1 || got[0] != "8" {
+		t.Fatalf("application.name 应大小写不敏感精确匹配: %v", got)
+	}
+	// comm 截断到 15 字节时允许前缀匹配。
+	got = parsePactlOwnSinkInputs([]byte(raw), "echomusic-go-binary")
+	if len(got) != 1 || got[0] != "11" {
+		t.Fatalf("截断的 comm 应命中 #11: %v", got)
 	}
 	if got := parsePactlOwnSinkInputs([]byte(raw), ""); got != nil {
 		t.Fatalf("空 appName 不应匹配: %v", got)

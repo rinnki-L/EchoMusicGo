@@ -42,7 +42,8 @@ func pactlMessage(devices []Device) string {
 // switchPactl 切换默认 sink，并把本进程的 sink-input 迁到新设备。迁移是
 // 尽力而为：部分 PulseAudio 版本在默认 sink 变更后不会自动迁移已存在串流。
 func (m *Manager) switchPactl(ctx context.Context, id string) error {
-	if _, err := m.runner.Output(ctx, "pactl", "set-default-sink", id); err != nil {
+	// `--` 终止选项解析：pactl 的 sink 名/索引即使以 '-' 开头也按位置参数处理。
+	if _, err := m.runner.Output(ctx, "pactl", "set-default-sink", "--", id); err != nil {
 		return fmt.Errorf("audiooutput: 切换默认输出失败: %s", trimCommandError(err))
 	}
 	inputs, err := m.runner.Output(ctx, "pactl", "list", "sink-inputs")
@@ -50,7 +51,7 @@ func (m *Manager) switchPactl(ctx context.Context, id string) error {
 		return nil // 默认输出已切换；没有迁移能力也不影响下一次播放。
 	}
 	for _, index := range parsePactlOwnSinkInputs(inputs, m.appName) {
-		_, _ = m.runner.Output(ctx, "pactl", "move-sink-input", index, id)
+		_, _ = m.runner.Output(ctx, "pactl", "move-sink-input", "--", index, id)
 	}
 	return nil
 }
@@ -123,8 +124,11 @@ func parsePactlDefaultSink(info []byte) string {
 	return ""
 }
 
-// parsePactlOwnSinkInputs 找出本进程的 sink-input 编号。匹配
-// application.name 或 application.process.binary 与 appName 相等/包含。
+// parsePactlOwnSinkInputs 找出本进程的 sink-input 编号。application.name 与
+// application.process.binary 采用相等匹配（大小写不敏感），不做子串包含：
+// 「echomusic」不应误匹配「echomusic-helper」等其他应用。Linux 的进程名
+// （/proc/pid/comm）会被截断到 15 字节，故 binary 恰为 15 字节且是 appName
+// 前缀时也视为匹配。
 func parsePactlOwnSinkInputs(raw []byte, appName string) []string {
 	appName = strings.ToLower(strings.TrimSpace(appName))
 	if appName == "" {
@@ -146,17 +150,33 @@ func parsePactlOwnSinkInputs(raw []byte, appName string) []string {
 			flush()
 			index = strings.TrimSpace(strings.TrimPrefix(trimmed, "Sink Input #"))
 		case strings.HasPrefix(trimmed, "application.name = "):
-			if strings.Contains(strings.ToLower(unquotePactl(trimmed)), appName) {
+			if pactlStreamNameMatches(unquotePactl(trimmed), appName) {
 				matched = true
 			}
 		case strings.HasPrefix(trimmed, "application.process.binary = "):
-			if strings.Contains(strings.ToLower(unquotePactl(trimmed)), appName) {
+			if pactlStreamNameMatches(unquotePactl(trimmed), appName) {
 				matched = true
 			}
 		}
 	}
 	flush()
 	return out
+}
+
+// pactlStreamNameMatches 比较 pulse 串流属性与当前应用名。
+func pactlStreamNameMatches(value, appName string) bool {
+	value = strings.ToLower(strings.TrimSpace(value))
+	if value == "" {
+		return false
+	}
+	if value == appName {
+		return true
+	}
+	// comm 最长 15 字节；只有达到截断长度时才允许用前缀比较，避免短名字误配。
+	if len(value) >= 15 && len(appName) > len(value) && strings.HasPrefix(appName, value) {
+		return true
+	}
+	return false
 }
 
 func unquotePactl(line string) string {
