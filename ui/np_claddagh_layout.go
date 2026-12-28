@@ -34,8 +34,9 @@ type claddaghRingGeom struct {
 	tilt           float64
 }
 
-// claddaghGeomFor 按内容区大小算环心、长短轴与基准字号。
-// 顶部留标题、底部留进度与控件（与 KTV/照片墙皮肤一致）。
+// claddaghGeomFor 按内容区（不含 96 顶栏与窗口外边）的高度算环心、
+// 长短轴与基准字号；顶部再留标题、底部留进度与控件（与 KTV/照片墙皮肤
+// 一致）。调用方必须传内容区高度，不能传整窗高度。
 func claddaghGeomFor(w, h float32) claddaghRingGeom {
 	const top, bottom = float32(56), float32(122)
 	areaH := max(float32(1), h-top-bottom)
@@ -146,17 +147,16 @@ func claddaghNarrow(w, h float32) bool {
 	return w < 640 || h < 360
 }
 
-// claddaghStackPlacement 是窄窗纵向布局里的一句：相对环心的纵向偏移、
-// 字号缩放与透明度。
+// claddaghStackPlacement 是窄窗纵向布局里的一句：字号缩放与透明度。
 type claddaghStackPlacement struct {
 	Index   int
-	Offset  float32
 	Scale   float32
 	Opacity float32
 }
 
 // claddaghStackPlan 取当前句前后各两句，返回纵向堆叠计划；当前句居中。
-func claddaghStackPlan(cur, total int, h float32) []claddaghStackPlacement {
+// 纵向位置由调用方按实际文本高度另行计算（claddaghStackTops）。
+func claddaghStackPlan(cur, total int) []claddaghStackPlacement {
 	if total <= 0 {
 		return nil
 	}
@@ -166,7 +166,6 @@ func claddaghStackPlan(cur, total int, h float32) []claddaghStackPlacement {
 	if cur >= total {
 		cur = total - 1
 	}
-	gap := clampF32(h*0.075, 30, 58)
 	scales := [5]float32{0.62, 0.78, 1, 0.78, 0.62}
 	opacities := [5]float32{0.25, 0.5, 1, 0.5, 0.25}
 	out := make([]claddaghStackPlacement, 0, 5)
@@ -177,12 +176,48 @@ func claddaghStackPlan(cur, total int, h float32) []claddaghStackPlacement {
 		}
 		out = append(out, claddaghStackPlacement{
 			Index:   i,
-			Offset:  float32(d) * gap,
 			Scale:   scales[d+2],
 			Opacity: opacities[d+2],
 		})
 	}
 	return out
+}
+
+// claddaghStackTops 按每行实际高度把行依次排开：cur 是 heights 里当前句
+// 的下标，尽量让当前句中心落在 centerY；整组超出 [minY,maxY] 时整体
+// 平移，保证不压到底部控件。返回每行的顶边 y。
+func claddaghStackTops(heights []float32, cur int, centerY, gap, minY, maxY float32) []float32 {
+	n := len(heights)
+	if n == 0 {
+		return nil
+	}
+	if cur < 0 {
+		cur = 0
+	}
+	if cur >= n {
+		cur = n - 1
+	}
+	total := gap * float32(n-1)
+	for _, h := range heights {
+		total += h
+	}
+	above := gap * float32(cur)
+	for i := 0; i < cur; i++ {
+		above += heights[i]
+	}
+	start := centerY - heights[cur]/2 - above
+	if maxY > minY && total <= maxY-minY {
+		start = clampF32(start, minY, maxY-total)
+	} else if start < minY {
+		start = minY
+	}
+	tops := make([]float32, n)
+	y := start
+	for i, h := range heights {
+		tops[i] = y
+		y += h + gap
+	}
+	return tops
 }
 
 // claddaghLineProgress 返回当前句的演唱进度 0..1：有逐字片段按片段时长

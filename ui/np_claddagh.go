@@ -136,8 +136,12 @@ func (s *Shell) npCladdaghPane(c *ui.Context, pos time.Duration, accent ui.Color
 		}
 	})
 
-	narrow := claddaghNarrow(w, h)
-	geom := claddaghGeomFor(w, h)
+	// npBody 传的是播放页整窗高（含 96 顶栏）；回环的坐标都相对顶栏
+	// 之下的内容区，必须扣掉 96，否则环心会整体下移、最小高度时译文
+	// 压到底部控件上。
+	contentH := max(float32(1), h-96)
+	narrow := claddaghNarrow(w, contentH)
+	geom := claddaghGeomFor(w, contentH)
 	// 无封面时 npAccent 是中性深灰；回环要发光，用它会让当前句看不清。
 	// 亮度不足时退回 Cloudy 主题强调色，保证「当前句在前方」始终醒目。
 	lamp := claddaghLamp(accent, c.Theme().Accent)
@@ -147,9 +151,9 @@ func (s *Shell) npCladdaghPane(c *ui.Context, pos time.Duration, accent ui.Color
 	case s.lyricDoc == nil || len(s.lyricDoc.Lines) == 0:
 		s.claddaghEmpty(c, white)
 	case narrow:
-		s.claddaghStackPane(c, pos, lamp, w, h, white)
+		s.claddaghStackPane(c, pos, lamp, w, contentH, white)
 	default:
-		s.claddaghRingPane(c, pos, lamp, w, h, white)
+		s.claddaghRingPane(c, pos, lamp, w, contentH, white)
 	}
 
 	// 底部进度 + 控件（与 KTV 一致）。
@@ -258,10 +262,10 @@ func (s *Shell) claddaghEmpty(c *ui.Context, white ui.Color) {
 	})
 }
 
-// claddaghRingPane 画宽屏的环形歌词。
-func (s *Shell) claddaghRingPane(c *ui.Context, pos time.Duration, accent ui.Color, w, h float32, white ui.Color) {
+// claddaghRingPane 画宽屏的环形歌词。contentH 是顶栏之下的内容区高度。
+func (s *Shell) claddaghRingPane(c *ui.Context, pos time.Duration, accent ui.Color, w, contentH float32, white ui.Color) {
 	st := &s.npCladdagh
-	geom := claddaghGeomFor(w, h)
+	geom := claddaghGeomFor(w, contentH)
 	lines := s.lyricDoc.Lines
 	cur := s.lyricIndexAt(pos)
 	if cur < 0 {
@@ -300,7 +304,9 @@ func (s *Shell) claddaghRingPane(c *ui.Context, pos time.Duration, accent ui.Col
 	if cur >= 0 && cur < len(lines) {
 		s.claddaghSubtitle(c, lines[cur], geom, w, white)
 	}
-	if playing && !still {
+	// still 只决定「缓动还是直接落位」，不决定是否重绘：ReduceMotion /
+	// motionOff / 静态背景下歌词仍要随播放进度更新。
+	if playing {
 		c.After(33 * time.Millisecond)
 	}
 }
@@ -397,45 +403,117 @@ func (s *Shell) claddaghSubtitle(c *ui.Context, line LyricLine, g claddaghRingGe
 	})
 }
 
-// claddaghStackPane 是窄窗的纵向歌词：当前句居中放大，前后句上下渐隐。
-// 每行是绝对定位的整宽按钮，避免 Column 的固有宽度把长句顶出窗口。
-func (s *Shell) claddaghStackPane(c *ui.Context, pos time.Duration, accent ui.Color, w, h float32, white ui.Color) {
+// claddaghStackRow 是窄窗纵向布局里一行的实际高度（含按钮内边距与译文）。
+type claddaghStackRow struct {
+	pl       claddaghStackPlacement
+	line     LyricLine
+	size     float32
+	maxLines int
+	height   float32
+}
+
+// claddaghMeasureHeight 返回文本在给定宽度下的实际高度；maxLines>0 时按
+// 单行高度上限截断，与元素 MaxLines 的显示保持一致。
+func claddaghMeasureHeight(c *ui.Context, width float32, text string, size float32, weight, maxLines int) float32 {
+	if text == "" {
+		return 0
+	}
+	_, h := c.MeasureText(width, ui.Span{Text: text, Size: size, Weight: weight})
+	if maxLines > 0 {
+		_, one := c.MeasureText(0, ui.Span{Text: "Ag", Size: size, Weight: weight})
+		if one > 0 && h > one*float32(maxLines) {
+			h = one * float32(maxLines)
+		}
+	}
+	return h
+}
+
+// claddaghStackPane 是窄窗的纵向歌词：按实际测量高度顺序排开，当前句居中
+// 放大，前后句上下渐隐。长句/译文/音译换行会撑高本行并推开相邻行，不会
+// 覆盖相邻行或底部控件。
+func (s *Shell) claddaghStackPane(c *ui.Context, pos time.Duration, accent ui.Color, w, contentH float32, white ui.Color) {
 	lines := s.lyricDoc.Lines
 	cur := s.lyricIndexAt(pos)
-	plan := claddaghStackPlan(cur, len(lines), h)
+	plan := claddaghStackPlan(cur, len(lines))
 	const top, bottom = float32(56), float32(122)
-	centerY := top + max(1, h-top-bottom)/2
+	areaBottom := max(top, contentH-bottom)
+	centerY := top + (areaBottom-top)/2
+	rows := make([]claddaghStackRow, 0, len(plan))
 	for _, pl := range plan {
 		i := pl.Index
 		line := lines[i]
 		on := i == cur
 		size := max(14, 20*pl.Scale)
-		extra := float32(0)
+		maxLines := 2
+		weight := 500
 		if on {
 			size = max(22, 30*pl.Scale)
+			weight = 800
+			maxLines = 4
+			if contentH < 520 {
+				maxLines = 3
+			}
+		}
+		h := claddaghMeasureHeight(c, w-80, line.Text, size, weight, maxLines)
+		h += 8 // 按钮上下 Padding 各 4
+		if on {
 			if line.Translation != "" {
-				extra += 22
+				h += 2 + claddaghMeasureHeight(c, w-96, line.Translation, 14, 500, 2)
 			}
 			if line.Romanization != "" {
-				extra += 18
+				h += 2 + claddaghMeasureHeight(c, w-96, line.Romanization, 12, 500, 2)
 			}
 		}
-		rowH := size*1.6 + extra
-		rowTop := centerY + pl.Offset - rowH/2
-		b := ui.ButtonBase(c).Key("np-claddagh-stack-line-"+strconv.Itoa(i)).
+		rows = append(rows, claddaghStackRow{pl: pl, line: line, size: size, maxLines: maxLines, height: h})
+	}
+	// 长句把行撑高后，先丢掉距离当前句最远的上下文行，保证整组不越界。
+	for len(rows) > 1 {
+		total := float32(0)
+		for _, r := range rows {
+			total += r.height
+		}
+		total += 6 * float32(len(rows)-1)
+		if total <= areaBottom-top {
+			break
+		}
+		far := 0
+		for i := range rows {
+			if npAbs32(float32(rows[i].pl.Index-cur)) > npAbs32(float32(rows[far].pl.Index-cur)) {
+				far = i
+			}
+		}
+		rows = append(rows[:far], rows[far+1:]...)
+	}
+	heights := make([]float32, len(rows))
+	curSlot := 0
+	for i, r := range rows {
+		heights[i] = r.height
+		if r.pl.Index == cur {
+			curSlot = i
+		}
+	}
+	tops := claddaghStackTops(heights, curSlot, centerY, 6, top, areaBottom)
+	for i, r := range rows {
+		rowH := r.height
+		rowTop := tops[i]
+		b := ui.ButtonBase(c).Key("np-claddagh-stack-line-"+strconv.Itoa(r.pl.Index)).
 			Absolute().Left(24).Top(rowTop).Width(w-48).Height(rowH).Padding(4, 8).
-			Radius(10).Label(line.Text).Opacity(pl.Opacity)
-		if b.Hovered() && !on {
+			Radius(10).Label(r.line.Text).Opacity(r.pl.Opacity)
+		if b.Hovered() && r.pl.Index != cur {
 			b = b.Background(white.Alpha(0.06))
 		}
+		line := r.line
+		on := r.pl.Index == cur
+		size := r.size
+		maxLines := r.maxLines
 		b.Children(func() {
 			ui.Column(c).Fill().Justify(ui.Center).AlignItems(ui.Center).Gap(2).Children(func() {
 				if on {
 					ui.RichText(c, claddaghLineSpans(line, pos, accent, white)...).
-						Width(w - 80).FontSize(size).FontWeight(800).TextAlign(ui.Center).Wrap()
+						Width(w - 80).FontSize(size).FontWeight(800).TextAlign(ui.Center).Wrap().MaxLines(maxLines)
 				} else {
 					ui.Text(c, line.Text).Width(w - 80).FontSize(size).
-						FontWeight(500).TextColor(white.Alpha(0.82)).TextAlign(ui.Center).Wrap()
+						FontWeight(500).TextColor(white.Alpha(0.82)).TextAlign(ui.Center).Wrap().MaxLines(maxLines)
 				}
 				if on && line.Translation != "" {
 					ui.Text(c, line.Translation).Width(w - 96).FontSize(14).FontWeight(500).
@@ -450,6 +528,11 @@ func (s *Shell) claddaghStackPane(c *ui.Context, pos time.Duration, accent ui.Co
 		if b.Clicked() && s.player != nil {
 			s.player.Seek(line.At)
 		}
+	}
+	// 窄窗同样需要随播放进度重绘：still（ReduceMotion/motionOff）只影响
+	// 是否存在缓动，不影响歌词高亮与滚动进度的推进。
+	if s.npPlaying() {
+		c.After(80 * time.Millisecond)
 	}
 }
 

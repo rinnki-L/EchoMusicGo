@@ -43,6 +43,25 @@ func TestCladdaghGeomTable(t *testing.T) {
 	}
 }
 
+func TestCladdaghMinimumWindowGeometry(t *testing.T) {
+	// 640×480 窗口：顶栏 96，内容区高 384。环、译文必须留在底部控件之上。
+	const contentH = float32(480 - 96)
+	g := claddaghGeomFor(640, contentH)
+	controlsTop := float64(contentH - 122)
+	if g.cy+g.ry+float64(g.font)*0.95 > controlsTop {
+		t.Fatalf("环前端已压到底部控件: %v > %v", g.cy+g.ry+float64(g.font)*0.95, controlsTop)
+	}
+	// 译文最多两行；按 1.6 倍行高估算，仍应在控件上方。
+	transSize := math.Max(13, float64(g.font)*0.42)
+	if g.cy+g.ry+float64(g.font)*0.95+transSize*1.6*2 > controlsTop {
+		t.Fatalf("两行译文会压到底部控件: %v > %v",
+			g.cy+g.ry+float64(g.font)*0.95+transSize*1.6*2, controlsTop)
+	}
+	if g.cy-g.ry <= 0 {
+		t.Fatalf("环心越过内容区顶部: %v", g.cy-g.ry)
+	}
+}
+
 func TestCladdaghArcPlanTable(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -169,26 +188,46 @@ func TestCladdaghNarrowTable(t *testing.T) {
 }
 
 func TestCladdaghStackPlanTable(t *testing.T) {
-	plan := claddaghStackPlan(3, 10, 600)
+	plan := claddaghStackPlan(3, 10)
 	if len(plan) != 5 {
 		t.Fatalf("应取前后各两句，得 %d 句", len(plan))
 	}
-	if plan[2].Index != 3 || plan[2].Offset != 0 || plan[2].Scale != 1 || plan[2].Opacity != 1 {
+	if plan[2].Index != 3 || plan[2].Scale != 1 || plan[2].Opacity != 1 {
 		t.Fatalf("当前句应居中放大: %+v", plan[2])
 	}
 	for i := 0; i < 2; i++ {
-		if plan[i].Offset >= plan[i+1].Offset {
-			t.Fatalf("上方行偏移应递增: %+v", plan)
-		}
 		if plan[i].Opacity >= plan[i+1].Opacity {
 			t.Fatalf("上方行透明度应递增: %+v", plan)
 		}
 	}
-	if got := claddaghStackPlan(0, 3, 600); got[0].Index != 0 || got[0].Offset != 0 {
-		t.Fatalf("首句应居中: %+v", got)
+	if got := claddaghStackPlan(0, 3); got[0].Index != 0 {
+		t.Fatalf("首句应在计划首位: %+v", got)
 	}
-	if got := claddaghStackPlan(0, 0, 600); got != nil {
+	if got := claddaghStackPlan(0, 0); got != nil {
 		t.Fatalf("空列表应返回 nil: %+v", got)
+	}
+}
+
+func TestCladdaghStackTopsTable(t *testing.T) {
+	// 当前句中心落在 centerY；各行不重叠且顺序递增。
+	heights := []float32{40, 60, 80, 60, 40}
+	tops := claddaghStackTops(heights, 2, 300, 8, 56, 500)
+	for i := 1; i < len(tops); i++ {
+		if tops[i] < tops[i-1]+heights[i-1]+8-1e-4 {
+			t.Fatalf("行重叠或顺序错误: %v", tops)
+		}
+	}
+	if got := tops[2] + heights[2]/2; math.Abs(float64(got-300)) > 1e-3 {
+		t.Fatalf("当前句中心 = %v, want 300", got)
+	}
+	// 当前句偏下时整组上移，不能压到底部。
+	tall := []float32{80, 80, 80}
+	tops = claddaghStackTops(tall, 1, 300, 8, 56, 360)
+	if tops[0] < 56-1e-4 {
+		t.Fatalf("整组应被夹到顶部: %v", tops)
+	}
+	if got := tops[len(tops)-1] + tall[len(tall)-1]; got > 360+1e-4 {
+		t.Fatalf("整组溢出底部: bottom=%v", got)
 	}
 }
 
