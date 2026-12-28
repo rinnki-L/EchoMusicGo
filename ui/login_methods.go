@@ -323,9 +323,13 @@ func (s *Shell) applyAuthorizedLogin(auth *domain.QrAuthorization) {
 	s.cloudHistoryRows = nil
 	s.cloudHistoryState = stateIdle
 	s.cloudHistoryGen++
+	// resetAccountScopedCaches 会把 discoveryStarted 置 false；先记录登录前是否
+	// 已经打开过发现页，登录成功后再按原状态重拉，否则这里永远不执行。
+	wasDiscoveryStarted := s.discoveryStarted
 	s.resetAccountScopedCaches()
 	s.reloadAccountScopedPage()
-	if s.discoveryStarted {
+	if wasDiscoveryStarted {
+		s.discoveryStarted = true
 		s.reloadDiscovery()
 	}
 }
