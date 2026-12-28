@@ -60,10 +60,8 @@ func (a Audio) MarshalJSON() ([]byte, error) {
 }
 
 type wireMatch struct {
-	AlbumAudioID *uint64 `json:"album_audio_id"`
-	AudioID      *uint64 `json:"audio_id"`
-	AuthorName   string  `json:"author_name"`
-	Songname     string  `json:"songname"`
+	AuthorName string `json:"author_name"`
+	Songname   string `json:"songname"`
 }
 
 type wireAudio struct {
@@ -129,10 +127,19 @@ func convertMatch(obj map[string]any) (Match, *apierr.ApiError) {
 	if err := jsonutil.FromValue(obj, &wire); err != nil {
 		return Match{}, apierr.Decode()
 	}
-	// audio_info 对应 Option<Audio>：非对象（含 null）→ nil；对象内 hash 走
-	// response::text 宽容语义，未知键进 Audio.extensions。
+	// album_audio_id / audio_id 对齐 response::optional：缺失/null/不可解析/
+	// 溢出都转 nil；不能用 *uint64 反射解码（jsonutil 对指针溢出是硬错误）。
+	albumAudioID := jsonutil.OptionalUint(obj["album_audio_id"])
+	audioID := jsonutil.OptionalUint(obj["audio_id"])
+	// audio_info 对齐上游 Option<Audio>（#[serde(default)]，没有 response::optional）：
+	// 缺失/null → nil；出现但非 null 非对象（数组/字符串/数字/布尔）→ Decode；
+	// 对象内 hash 走 response::text 宽容语义，未知键进 Audio.extensions。
 	var audio *Audio
-	if info, ok := obj["audio_info"].(map[string]any); ok {
+	if raw, present := obj["audio_info"]; present && raw != nil {
+		info, ok := raw.(map[string]any)
+		if !ok {
+			return Match{}, apierr.Decode()
+		}
 		var wa wireAudio
 		if err := jsonutil.FromValue(info, &wa); err != nil {
 			return Match{}, apierr.Decode()
@@ -140,8 +147,8 @@ func convertMatch(obj map[string]any) (Match, *apierr.ApiError) {
 		audio = &Audio{Hash: wa.Hash, Extensions: user_cloud.Remaining(info, "hash")}
 	}
 	return Match{
-		AlbumAudioID: wire.AlbumAudioID,
-		AudioID:      wire.AudioID,
+		AlbumAudioID: albumAudioID,
+		AudioID:      audioID,
 		AuthorName:   wire.AuthorName,
 		Songname:     wire.Songname,
 		AudioInfo:    audio,
