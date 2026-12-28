@@ -299,6 +299,8 @@ func newAppServices() (*appServices, func()) {
 	// 自动续播：自然播完取队列下一首，取址成功才续；播放历史在这里补记
 	// （自动续播不经过 PlaybackService.Play）。
 	p.SetNext(func(ctx context.Context) (player.Source, bool, error) {
+		// 自然播完切点：先作废在途的伴奏/重取址请求，避免旧结果覆盖新曲。
+		s.playback.InvalidatePendingPlay()
 		// 自然播完切点：先用结束曲的最终媒体位置结算它的听歌时长，并清空归属。
 		// 与手动 Play 共用同一结算函数（switchListenedSong），这样连播时每一曲的
 		// 时长都记到它自己名下，不会漏结算或错记到上一曲。无论后续是否续播成功，

@@ -387,6 +387,7 @@ type shellSongInfo struct {
 	commentBusy        bool
 	commentAttach      []CommentImage
 	commentAttachBusy  bool
+	commentAttachGen   uint64
 	commentReplyActive bool
 	commentReplyTarget CommentRow
 	commentReplyInput  string
@@ -728,9 +729,12 @@ type shellPlayerBar struct {
 	playErr           string
 	playGen           uint64
 	// accompaniment 记录当前实际播放的是伴奏版本（false=原唱）；
-	// accompanimentBusy 防重复点击（切换要重新取址 + Open）。
-	accompaniment     bool
-	accompanimentBusy bool
+	// accompanimentBusy 防重复点击（切换要重新取址 + Open）；
+	// accompanimentCancel 取消在途切换，切歌/自动续播时旧请求不得再 Open。
+	accompaniment       bool
+	accompanimentBusy   bool
+	accompanimentCancel context.CancelFunc
+	accompanimentReq    uint64
 	// playMode 是队列播放模式的界面副本，只用于渲染与切模式；
 	// 真值在队列上（Queue.Mode/SetMode），这样自动续播也走同一份状态。
 	playMode string
