@@ -131,6 +131,31 @@ type PlaybackService struct {
 	resumeAutoPlay bool
 	// affinity 是播放地址域名亲和（评分/优选/失败降权）；nil 时不排序。
 	affinity *DomainAffinity
+	// outputFormats 返回当前远端输出设备支持的音频格式；nil/空表示不限。
+	// 对齐上游 PlaybackService 的 m_cast->audioFormats，用于决定 omit_ogg。
+	outputFormats func() []string
+}
+
+// SetOutputFormatsProvider 注入远端输出格式提供器（投屏设备能力）。nil 关闭。
+func (s *PlaybackService) SetOutputFormatsProvider(fn func() []string) {
+	if s == nil {
+		return
+	}
+	s.outputFormats = fn
+}
+
+// omitOggForFormats 对齐 PlaybackSourceRequest::omitOgg：只有输出格式非空且
+// 不含 ogg 时才省略 need_ogg；空表示设备没有给出限制，保持默认请求。
+func omitOggForFormats(formats []string) bool {
+	if len(formats) == 0 {
+		return false
+	}
+	for _, f := range formats {
+		if strings.EqualFold(strings.TrimSpace(f), "ogg") {
+			return false
+		}
+	}
+	return true
 }
 
 // SetAffinity 注入域名亲和；nil 关闭排序。
@@ -280,12 +305,16 @@ func (s *PlaybackService) ResolveQualityEffect(ctx context.Context, song domain.
 	if err != nil {
 		return player.Source{}, err
 	}
+	omitOgg := false
+	if s.outputFormats != nil {
+		omitOgg = omitOggForFormats(s.outputFormats())
+	}
 	var lastErr error
 	for _, q := range qualityFallbackChain(quality) {
 		if err := ctx.Err(); err != nil {
 			return player.Source{}, apierr.New(apierr.KindCancelled, "操作已取消")
 		}
-		src, err := resolveSource(ctx, s.client, id, song, q, effect)
+		src, err := resolveSourceWithOmit(ctx, s.client, id, song, q, effect, omitOgg)
 		if err == nil {
 			if q != quality {
 				log.Printf("services: 所选音质 %v 不可用，已自动降级到 %v", quality, q)
@@ -428,8 +457,14 @@ func (s *PlaybackService) FlushListenedDuration() {
 }
 
 // resolveSource 把歌曲映射成 playback.Query 再映射回 player.Source。
-// 与 bridge.ResolveFunc 共用，避免两套取址语义。
+// 与 bridge.ResolveFunc 共用，避免两套取址语义；不限制输出格式。
 func resolveSource(ctx context.Context, client EndpointCaller, id apiutil.Identity, s domain.SearchSong, quality domain.Quality, effect domain.SoundEffect) (player.Source, error) {
+	return resolveSourceWithOmit(ctx, client, id, s, quality, effect, false)
+}
+
+// resolveSourceWithOmit 是带上 omit_ogg 的取址实现：当远端输出设备明确不支持
+// ogg 时，tracker 请求不追加 need_ogg=1（对齐 song_url_auth.rs:163-165）。
+func resolveSourceWithOmit(ctx context.Context, client EndpointCaller, id apiutil.Identity, s domain.SearchSong, quality domain.Quality, effect domain.SoundEffect, omitOgg bool) (player.Source, error) {
 	songID, err := parseID("歌曲", s.ID)
 	if err != nil {
 		return player.Source{}, err
@@ -440,7 +475,7 @@ func resolveSource(ctx context.Context, client EndpointCaller, id apiutil.Identi
 	}
 	src, err := playback.Resolve(ctx, client, id, domain.Query{
 		Hash: s.Hash, SongID: songID, AlbumID: albumID,
-		Quality: quality, Effect: effect,
+		Quality: quality, Effect: effect, OmitOgg: omitOgg,
 	})
 	if err != nil {
 		return player.Source{}, err

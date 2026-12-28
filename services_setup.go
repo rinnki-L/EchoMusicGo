@@ -159,6 +159,9 @@ func newAppServices() (*appServices, func()) {
 	// AirPlay 是本机解码的输出路由：本机继续解码供 PCM，扬声器静音；DLNA 才把
 	// 音源地址交给远端。自然播完时按队列续播（DLNA 投放不走 SetNext）。
 	s.cast = services.NewCast(s.playback.Resolve)
+	// 对齐上游 PlaybackService 的 m_cast->audioFormats：DLNA 设备声明不支持
+	// ogg 时，取址请求带 omit_ogg，避免发 need_ogg=1 拿回不可播格式。
+	s.playback.SetOutputFormatsProvider(s.cast.OutputFormats)
 	s.cast.SetLocalPlay(func(ctx context.Context, song domain.SearchSong) error {
 		return s.playback.Play(ctx, song)
 	})
