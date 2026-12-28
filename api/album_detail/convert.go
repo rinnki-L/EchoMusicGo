@@ -32,14 +32,15 @@ func FromAlbum(raw json.RawMessage) (*AlbumDetail, error) {
 	if err := jsonutil.Decode(raw, &a); err != nil {
 		return nil, apierr.Decode()
 	}
-	id, _ := strconv.ParseUint(a.AlbumID, 10, 64)
 	artists := make([]domain.ArtistRef, 0, len(a.Authors))
 	for _, au := range a.Authors {
-		aid, _ := strconv.ParseUint(au.AuthorID, 10, 64)
-		artists = append(artists, domain.ArtistRef{ID: &aid, Name: au.AuthorName})
+		// album_detail.rs:92-100 `author_id.parse().ok()`：解析失败为 None，
+		// 解析成功含 0 为 Some(0)。
+		artists = append(artists, domain.ArtistRef{ID: parseOptU64(au.AuthorID), Name: au.AuthorName})
 	}
 	return &AlbumDetail{
-		ID: uintPtr(id), Title: a.AlbumName, Artists: artists,
+		// album_detail.rs:89 `album_id.parse().ok()`：含 0 为 Some(0)。
+		ID: parseOptU64(a.AlbumID), Title: a.AlbumName, Artists: artists,
 		CoverURL: domain.CoverURL(a.SizableCover), PublishedAt: a.PublishDate,
 		Publisher: a.PublishCompany, Description: a.Intro, Language: a.Language,
 		Category: a.Type, Heat: parseOptU64(a.Heat), Quality: parseOptU32(a.Quality),
@@ -68,17 +69,23 @@ func parseOptU32(s string) *uint32 {
 	return &u
 }
 
-func uintPtr(v uint64) *uint64 {
-	if v == 0 {
-		return nil
-	}
-	return &v
-}
+// flag 对齐 album_detail.rs:63-65：
+// value.parse().ok().and_then(numeric::boolean)。
+// Rust 先 parse::<u32>()（负数/非数字失败 → None），再只把 0/1 映射为
+// Some(false)/Some(true)；2 等其它值 → None。
 func flag(s string) *bool {
-	v, err := strconv.Atoi(s)
+	v, err := strconv.ParseUint(s, 10, 32)
 	if err != nil {
 		return nil
 	}
-	b := v == 1
-	return &b
+	switch v {
+	case 0:
+		b := false
+		return &b
+	case 1:
+		b := true
+		return &b
+	default:
+		return nil
+	}
 }
