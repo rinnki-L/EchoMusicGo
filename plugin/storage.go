@@ -64,29 +64,42 @@ func (d *DataStore) loadLocked() error {
 	if d.loaded {
 		return nil
 	}
-	d.values = map[string]json.RawMessage{}
+	// 先读入临时 map，全部校验通过后才替换缓存并标记 loaded。否则一次失败
+	// 会把空 map 留在 d.values 并让后续 Get 静默返回空数据、Set 覆盖坏文件。
+	d.values = nil
+	values, err := d.readValuesLocked()
+	if err != nil {
+		d.loaded = false
+		return err
+	}
+	d.values = values
 	d.loaded = true
+	return nil
+}
+
+// readValuesLocked 读取并校验 values.json；文件不存在视为空数据。
+func (d *DataStore) readValuesLocked() (map[string]json.RawMessage, error) {
 	path := filepath.Join(d.dir, dataFileName)
 	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return map[string]json.RawMessage{}, nil
 	}
 	if err != nil {
-		return fmt.Errorf("plugin: 读取插件数据失败: %w", err)
+		return nil, fmt.Errorf("plugin: 读取插件数据失败: %w", err)
 	}
 	if info.Size() > maxDataFileBytes {
-		return errors.New("plugin: 插件数据文件过大")
+		return nil, errors.New("plugin: 插件数据文件过大")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("plugin: 读取插件数据失败: %w", err)
+		return nil, fmt.Errorf("plugin: 读取插件数据失败: %w", err)
 	}
 	var file dataFile
 	if err := json.Unmarshal(data, &file); err != nil {
-		return fmt.Errorf("plugin: 插件数据文件损坏: %w", err)
+		return nil, fmt.Errorf("plugin: 插件数据文件损坏: %w", err)
 	}
 	if file.Schema != 1 {
-		return fmt.Errorf("plugin: 插件数据版本不支持: %d", file.Schema)
+		return nil, fmt.Errorf("plugin: 插件数据版本不支持: %d", file.Schema)
 	}
 	if file.Values == nil {
 		file.Values = map[string]json.RawMessage{}
@@ -94,18 +107,17 @@ func (d *DataStore) loadLocked() error {
 	var total int
 	for key, value := range file.Values {
 		if !dataKeyPattern.MatchString(key) {
-			return fmt.Errorf("plugin: 插件数据含非法键 %q", key)
+			return nil, fmt.Errorf("plugin: 插件数据含非法键 %q", key)
 		}
 		if len(value) > maxDataValueBytes {
-			return fmt.Errorf("plugin: 插件数据值 %q 过大", key)
+			return nil, fmt.Errorf("plugin: 插件数据值 %q 过大", key)
 		}
 		total += len(key) + len(value)
 	}
 	if len(file.Values) > maxDataKeys || total > maxDataTotalBytes {
-		return errors.New("plugin: 插件数据超过大小上限")
+		return nil, errors.New("plugin: 插件数据超过大小上限")
 	}
-	d.values = file.Values
-	return nil
+	return file.Values, nil
 }
 
 func (d *DataStore) saveLocked() error {
