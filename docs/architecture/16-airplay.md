@@ -10,7 +10,7 @@
 
 | 能力 | 状态 | 说明 |
 | --- | --- | --- |
-| `_airplay._tcp` / `_raop._tcp` mDNS 发现 | ✅ | 纯 Go、无第三方依赖；解析 PTR/SRV/TXT/A/AAAA、名称压缩指针、TXT `deviceid`/`features`/`flags`/`model`/`pk`（仅记录）等；按 deviceid 合并双记录 |
+| `_airplay._tcp` / `_raop._tcp` mDNS 发现 | ✅ | 纯 Go、无第三方依赖；解析 PTR/SRV/TXT/A/AAAA、名称压缩指针、TXT `deviceid`/`features`/`flags`/`model`/`pk`（Phase1 不解析）等；按 deviceid 合并双记录 |
 | RAOP RTSP 状态机 | ✅ | OPTIONS → ANNOUNCE → SETUP → RECORD；FLUSH/PAUSE、RECORD 恢复、TEARDOWN；CSeq/Session/User-Agent/Client-Instance/DACP-ID |
 | Apple-Challenge | ✅（发送） | OPTIONS 带 16 字节随机 Base64 无填充 `Apple-Challenge`；不校验 `Apple-Response`（发送端推流不需要） |
 | RSA 会话密钥交换 | ✅（et 含 1） | RSA-OAEP(SHA-1) 包裹 16 字节 AES key，写入 SDP `a=rsaaeskey`；AES-128-CBC 逐包加密 RTP 负载 |
@@ -30,6 +30,7 @@
 | 能力 | 原因/现状 |
 | --- | --- |
 | **AirPlay 2** | 需要 HomeKit pair-setup/pair-verify（Curve25519/Ed25519）、二进制 plist 两阶段 SETUP、`/info` 能力协商、buffered audio；本阶段不实现。只有 `_airplay._tcp`、没有 `_raop._tcp` 的设备一律标「仅 AirPlay 2（Phase1 不支持）」 |
+| **IPv6-only 接收器** | Phase 1 的 mDNS 查询/监听、RTP/control/timing 与 SDP 均为 IPv4；只有 IPv6 地址的设备会明确标「Phase1 仅支持 IPv4」并拒绝连接，不做 IPv6 回退 |
 | **FairPlay / MFiSAP** | `et` 只含 3/4/5 的设备无法解密音频，Open 前拒绝（`ErrFairPlay`）；不做假解密 |
 | **PTP / 多房间/组同步** | 只用 NTP 时钟；`setpeers`、PTP master/slave、AirPlay 2 多房间均未实现 |
 | **AirPlay 2 buffered audio（PT=103）** | 只做 RAOP realtime（PT=96） |
@@ -46,7 +47,7 @@
 
 ### 3.1 mDNS
 
-- 查询 `_airplay._tcp.local` 与 `_raop._tcp.local`，QU 位请求单播响应；同时尝试在每个组播网卡 `ListenMulticastUDP` 监听 5353（被 avahi 占用时静默退化）。
+- 查询 `_airplay._tcp.local` 与 `_raop._tcp.local`，QU 位请求单播响应；同时尝试在每个组播网卡 `ListenMulticastUDP` 监听 5353（被 avahi 占用时静默退化）。DNS-SD 的 TTL=0 goodbye 会立即删除对应 PTR/SRV/TXT/A 记录，不按默认 TTL 续命。
 - `_raop._tcp` 实例名按 `AABBCCDDEEFF@Name` 解析；`deviceid`/MAC 统一为 `AA:BB:CC:DD:EE:FF`。
 - 合并规则：AirPlay 记录优先名称/模型/64 位 features；RAOP 记录提供 `RAOPPort`/`et`/`cn`；地址取并集并优先 IPv4。
 - 设备可支持性由 `Device.SupportsPhase1()` 判定：无 RAOP 端口 → 拒绝；`et` 无 0/1 且仅 3/4/5 → 拒绝；`et` 缺省视为明文可用。
@@ -56,8 +57,8 @@
 - 请求 URI：`rtsp://<device-ip>/<stream-id>`（stream-id 随机 u32）；SETUP 的 `Transport`：
   `RTP/AVP/UDP;unicast;interleaved=0-1;mode=record;control_port=<local>;timing_port=<local>`。
 - SDP：`m=audio 0 RTP/AVP 96`、`a=rtpmap:96 AppleLossless`、
-  `a=fmtp:96 352 0 16 40 10 14 2 255 0 0 44100`、`a=min-latency:11025`。
-- 加密设备：SDP 增加 `a=rsaaeskey:<base64url-no-pad>`、`a=aesiv:<base64url-no-pad>`；音频包只加密完整 16 字节块，尾部明传，IV 每包重置。
+  `a=fmtp:96 352 0 16 40 10 14 2 255 0 0 44100`、`a=min-latency:22050`。
+- 加密设备：SDP 增加 `a=rsaaeskey:<标准 Base64 无填充>`、`a=aesiv:<标准 Base64 无填充>`（`base64.RawStdEncoding`，不是 URL-safe Base64）；音频包只加密完整 16 字节块，尾部明传，IV 每包重置。
 - RECORD 头：`X-Apple-ProtocolVersion: 1`、`Range: npt=0-`、`RTP-Info: seq=0;rtptime=0`。
 - 错误：非 2xx 统一返回 `ErrHandshake`（包含阶段与状态码，不含 URL/签名）；401 无密码 → `ErrPasswordRequired`；只 FairPlay → `ErrFairPlay`。
 
@@ -73,7 +74,7 @@
 
 - 投屏面板同时列出 DLNA 与 AirPlay 设备，`Protocol` 字段区分；AirPlay 设备无需 UPnP 描述抓取，TXT 即可显示。
 - 仅 AirPlay 2/FairPlay 设备仍显示在列表里，副标题写明「仅 AirPlay 2（Phase1 不支持）」或「设备只支持 FairPlay 加密（Phase1 不支持）」，按钮显示「不支持」，点击不连接。
-- AirPlay 连接会：停掉已有投屏 → 建 RAOP 会话 → 启动 RTP → 订阅 PCM → 起播当前队列曲（若队列有当前曲）→ 本机输出静音。断开/失败/关闭都会解除订阅、恢复本机发声、发 TEARDOWN。
+- AirPlay 连接会：停掉已有投屏 → 建 RAOP 会话 → 启动 RTP → 订阅 PCM → 本机已有播放源时保留当前曲与进度（不重新起播），没有源时才起播队列当前曲 → 下发初始音量 → 本机输出静音。断开/失败/关闭都会解除订阅、恢复本机发声、发 TEARDOWN。
 - DLNA 仍是「远端播放」：`CastService.RemotePlayback()` 为 true 时播放服务才把音源交给远端；AirPlay 为「本机解码输出路由」，`RemotePlayback()` 为 false，播放/暂停/进度仍走本机播放器。
 
 ---
