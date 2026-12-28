@@ -72,7 +72,7 @@ func TestOpenLibraryRealPageCorruptionQuarantined(t *testing.T) {
 	quarantined := findQuarantine(t, dir)
 	var mainName string
 	for _, name := range quarantined {
-		if !strings.HasSuffix(name, "-wal") && !strings.HasSuffix(name, "-shm") {
+		if !strings.HasSuffix(name, "-wal") && !strings.HasSuffix(name, "-shm") && !strings.HasSuffix(name, "-journal") {
 			mainName = name
 		}
 	}
@@ -195,17 +195,18 @@ func TestOpenLibraryReadOnlyDoesNotQuarantine(t *testing.T) {
 	}
 }
 
-// TestQuarantineLibrarySidecarFailureRollsBack 注入 -wal/-shm 改名失败，验证
+// TestQuarantineLibrarySidecarFailureRollsBack 注入 sidecar 改名失败，验证
 // 主库已移动时能回滚，不留下半隔离状态。
 func TestQuarantineLibrarySidecarFailureRollsBack(t *testing.T) {
-	for _, failSuffix := range []string{"-wal", "-shm"} {
+	for _, failSuffix := range []string{"-wal", "-shm", "-journal"} {
 		t.Run(failSuffix, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, LibraryFileName)
 			want := map[string]string{
-				path:          "main",
-				path + "-wal": "wal",
-				path + "-shm": "shm",
+				path:              "main",
+				path + "-wal":     "wal",
+				path + "-shm":     "shm",
+				path + "-journal": "journal",
 			}
 			for name, body := range want {
 				if err := os.WriteFile(name, []byte(body), 0o600); err != nil {

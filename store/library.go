@@ -68,7 +68,7 @@ const memoryDSNSuffix = "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
 // dir 为空时用 DefaultDir()。目录 0700，库文件 0600。重复打开幂等。
 //
 // 库文件确认损坏时（PRAGMA quick_check 返回非 ok 或 SQLITE_CORRUPT/NOTADB），
-// 把原文件连同 -wal/-shm 改名隔离为 library.db.corrupt-<ts>，重建空库并继续，
+// 把原文件连同 -wal/-shm/-journal 改名隔离为 library.db.corrupt-<ts>，重建空库并继续，
 // 损坏不再让调用方启动失败。打不开、被锁、IO/权限错误不隔离，按错误上抛
 // （services_setup 会降级到进程内空库）。可展示的提示通过 OpenLibraryWithNotice
 // 返回，或读 (*Library).Notice()。
@@ -144,8 +144,8 @@ func openLibraryAt(path string) (*Library, string, error) {
 		db.Close()
 		return nil, "", libErr("store: 无法设置资料库权限", err)
 	}
-	// WAL 附属文件在首次写入后才出现，权限尽力而为（失败不影响可用性）。
-	for _, suffix := range []string{"-wal", "-shm"} {
+	// WAL/rollback journal 附属文件在首次写入后才出现，权限尽力而为（失败不影响可用性）。
+	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
 		_ = os.Chmod(path+suffix, 0o600)
 	}
 	return &Library{db: db, path: path, notice: notice}, notice, nil
@@ -208,7 +208,7 @@ func isCorruptionError(err error) bool {
 		strings.Contains(msg, "file is not a database")
 }
 
-// quarantineLibrary 把损坏的库文件与 -wal/-shm 改名隔离，返回主文件的新名。
+// quarantineLibrary 把损坏的库文件与 -wal/-shm/-journal 改名隔离，返回主文件的新名。
 // 用时间戳后缀，重复时加序号，绝不覆盖已有隔离文件。
 func quarantineLibrary(path string) (string, error) {
 	return quarantineLibraryWith(path, os.Rename)
@@ -216,7 +216,7 @@ func quarantineLibrary(path string) (string, error) {
 
 // quarantineLibraryWith 是 quarantineLibrary 的可注入 rename 版本，便于测试
 // sidecar 失败时的回滚。任一文件改名失败都会把已移动的文件按相反顺序移回，
-// 保证不会出现「主库已隔离、旧 WAL 留在新库旁」的半隔离状态。
+// 保证不会出现「主库已隔离、旧 WAL/journal 留在新库旁」的半隔离状态。
 func quarantineLibraryWith(path string, rename func(oldpath, newpath string) error) (target string, err error) {
 	base := path + ".corrupt-" + time.Now().Format("20060102-150405")
 	target = base
@@ -235,7 +235,7 @@ func quarantineLibraryWith(path string, rename func(oldpath, newpath string) err
 		}
 		return errors.Join(errs...)
 	}
-	for _, suffix := range []string{"", "-wal", "-shm"} {
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
 		src := path + suffix
 		if _, statErr := os.Lstat(src); statErr != nil {
 			if os.IsNotExist(statErr) {
@@ -252,9 +252,9 @@ func quarantineLibraryWith(path string, rename func(oldpath, newpath string) err
 }
 
 // quarantineTargetExists 检查隔离目标主文件与 sidecar 是否已存在，避免覆盖
-// 历史隔离文件（主文件不存在但同名 -wal 存在也算占用）。
+// 历史隔离文件（主文件不存在但同名 sidecar 存在也算占用）。
 func quarantineTargetExists(target string) bool {
-	for _, suffix := range []string{"", "-wal", "-shm"} {
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
 		if _, err := os.Lstat(target + suffix); err == nil {
 			return true
 		}
