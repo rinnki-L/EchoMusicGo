@@ -127,7 +127,7 @@ func TestBuildUploadInputErrors(t *testing.T) {
 
 func TestBuildUploadRejectsOversizeBase64(t *testing.T) {
 	// 上游先按 base64 文本长度拦：LIMIT.div_ceil(3)*4。
-	oversize := strings.Repeat("A", (maxImageBytes+2)/3*4+1)
+	oversize := strings.Repeat("A", (MaxImageBytes+2)/3*4+1)
 	_, apiErr := buildUpload(Query{ImageBase64: oversize, LocalDate: "20261010"})
 	if apiErr == nil || apiErr.Kind != apierr.KindInput ||
 		apiErr.Message != "头像图片不能超过 8 MB" {

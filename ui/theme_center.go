@@ -204,7 +204,19 @@ func (s *Shell) ensureThemeBackground() {
 }
 
 // loadThemeBackgroundFile 读取并缩放背景图，避免超大原图常驻内存。
+// 先 Stat 限制文件大小，避免把几百 MB 的文件整个读进内存才失败。
 func loadThemeBackgroundFile(path string) (*ui.Bitmap, error) {
+	const maxBytes = 64 << 20
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("不是普通图片文件")
+	}
+	if info.Size() <= 0 || info.Size() > maxBytes {
+		return nil, fmt.Errorf("背景图片为空或超过 64 MB")
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err

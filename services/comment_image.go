@@ -27,6 +27,13 @@ func (s *CommentWriteService) UploadImage(ctx context.Context, path string) (*Co
 	if err != nil {
 		return nil, err
 	}
+	info, statErr := os.Stat(path)
+	if statErr != nil || !info.Mode().IsRegular() {
+		return nil, apierr.New(apierr.KindInput, "读取评论图片失败")
+	}
+	if info.Size() <= 0 || info.Size() > comment_image_upload.MaxImageBytes {
+		return nil, apierr.New(apierr.KindInput, "评论图片为空或超过 10MB")
+	}
 	image, readErr := os.ReadFile(path)
 	if readErr != nil {
 		return nil, apierr.New(apierr.KindInput, "读取评论图片失败")

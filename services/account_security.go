@@ -155,6 +155,14 @@ func (s *AccountSecurityService) UploadAvatar(ctx context.Context, imagePath str
 	if err != nil {
 		return "", err
 	}
+	info, statErr := os.Stat(imagePath)
+	if statErr != nil || !info.Mode().IsRegular() {
+		// 不回显路径（可能含用户名/目录结构）。
+		return "", apierr.New(apierr.KindInput, "读取头像图片失败")
+	}
+	if info.Size() <= 0 || info.Size() > user_avatar_upload.MaxImageBytes {
+		return "", apierr.New(apierr.KindInput, "头像图片不能超过 8 MB")
+	}
 	image, readErr := os.ReadFile(imagePath)
 	if readErr != nil {
 		// 不回显路径（可能含用户名/目录结构）。

@@ -3,10 +3,13 @@ package services
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"probe/api/playlist_del"
+	"probe/api/playlist_pic_upload"
 	"probe/api/playlist_sort"
 	"probe/api/playlist_tracks_sort"
 	"probe/api/playlist_update"
@@ -519,6 +522,25 @@ func TestUploadCover(t *testing.T) {
 	}
 	if c.uploadParams["type"] != "custom" || c.uploadParams["extendName"] != ".png" {
 		t.Fatalf("params=%v", c.uploadParams)
+	}
+}
+
+func TestUploadCoverFromFileRejectsOversizeBeforeRead(t *testing.T) {
+	st := loggedInStore(t)
+	s := NewPlaylistWrite(st, &fakeWriteClient{})
+	path := filepath.Join(t.TempDir(), "huge.png")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(playlist_pic_upload.MAXPngBytes + 1); err != nil {
+		t.Fatal(err)
+	}
+	_ = file.Close()
+	_, uploadErr := s.UploadCoverFromFile(context.Background(), path)
+	apiErr, ok := uploadErr.(*apierr.ApiError)
+	if !ok || apiErr.Kind != apierr.KindInput {
+		t.Fatalf("超大封面应在读入前拒绝: %v", uploadErr)
 	}
 }
 

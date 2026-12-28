@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"probe/api/comment"
+	"probe/api/comment_image_upload"
 	"probe/api/commentwrite"
 	"probe/apierr"
 )
@@ -76,6 +77,28 @@ func TestCommentWriteUploadImageUnsupportedAndReadFailure(t *testing.T) {
 	svc = NewCommentWrite(loggedInStore(t), c)
 	if _, err := svc.UploadImage(context.Background(), filepath.Join(t.TempDir(), "missing.png")); err == nil || err.(*apierr.ApiError).Kind != apierr.KindInput {
 		t.Fatalf("missing file should be input: %v", err)
+	}
+}
+
+func TestCommentWriteUploadImageRejectsOversizeBeforeRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "huge.png")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(comment_image_upload.MaxImageBytes + 1); err != nil {
+		t.Fatal(err)
+	}
+	_ = file.Close()
+	c := &fakeCommentImageClient{}
+	svc := NewCommentWrite(loggedInStore(t), c)
+	_, uploadErr := svc.UploadImage(context.Background(), path)
+	apiErr, ok := uploadErr.(*apierr.ApiError)
+	if !ok || apiErr.Kind != apierr.KindInput {
+		t.Fatalf("超大图片应在读入前拒绝: %v", uploadErr)
+	}
+	if c.calls != 0 {
+		t.Fatal("超大图片不应发起上传请求")
 	}
 }
 

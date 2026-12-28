@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"probe/api/user_avatar_upload"
 	"probe/apierr"
 	"probe/apiutil"
 	"probe/domain"
@@ -269,6 +270,29 @@ func TestAccountSecurityUploadAvatarReadFailure(t *testing.T) {
 	}
 	if c.hits != 0 {
 		t.Fatal("读文件失败不应发请求")
+	}
+}
+
+func TestAccountSecurityUploadAvatarRejectsOversizeBeforeRead(t *testing.T) {
+	st := loginStore(t)
+	c := &fakeAccountClient{}
+	svc := NewAccountSecurity(st, c)
+	path := filepath.Join(t.TempDir(), "huge.png")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(user_avatar_upload.MaxImageBytes + 1); err != nil {
+		t.Fatal(err)
+	}
+	_ = file.Close()
+	_, uploadErr := svc.UploadAvatar(context.Background(), path)
+	apiErr, ok := uploadErr.(*apierr.ApiError)
+	if !ok || apiErr.Kind != apierr.KindInput {
+		t.Fatalf("超大头像应在读入前拒绝: %v", uploadErr)
+	}
+	if c.hits != 0 {
+		t.Fatal("超大图片不应发请求")
 	}
 }
 

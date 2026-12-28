@@ -14,8 +14,8 @@ import (
 	"probe/apierr"
 )
 
-// maxImageBytes 对齐 user_avatar_upload.rs:46：8 MiB。
-const maxImageBytes = 8 * 1024 * 1024
+// MaxImageBytes 对齐 user_avatar_upload.rs:46：8 MiB。
+const MaxImageBytes = 8 * 1024 * 1024
 
 // initialBoundary 对齐 user_avatar_upload.rs:62。
 const initialBoundary = "EchoMusicAvatarBoundary"
@@ -34,7 +34,7 @@ type uploadPlan struct {
 // base64 长度上限 → 解码 → 非空/8 MiB → JPEG/PNG/GIF → 日期 checksum → multipart。
 func buildUpload(q Query) (*uploadPlan, *apierr.ApiError) {
 	// 上游先用 base64 文本长度做上界（LIMIT.div_ceil(3)*4），再解出字节复核。
-	maxBase64 := (maxImageBytes + 2) / 3 * 4
+	maxBase64 := (MaxImageBytes + 2) / 3 * 4
 	if len(q.ImageBase64) > maxBase64 {
 		return nil, apierr.New(apierr.KindInput, "头像图片不能超过 8 MB")
 	}
@@ -42,7 +42,7 @@ func buildUpload(q Query) (*uploadPlan, *apierr.ApiError) {
 	if err != nil {
 		return nil, apierr.New(apierr.KindInput, "图片数据无效")
 	}
-	if len(image) == 0 || len(image) > maxImageBytes {
+	if len(image) == 0 || len(image) > MaxImageBytes {
 		return nil, apierr.New(apierr.KindInput, "头像图片不能超过 8 MB")
 	}
 	extension, mime, ok := detectImage(image)
