@@ -30,6 +30,11 @@ func TestResetAccountScopedCachesClearsRows(t *testing.T) {
 	s.fmTracks = []FMTrack{{Song: purchasedSong("3", "旧FM")}}
 	s.fmIndex = 1
 	s.fmState = stateLoaded
+	s.discoveryStarted = true
+	s.daily = mapRows([]domain.SearchSong{purchasedSong("4", "旧每日推荐")})
+	s.dailyState = stateLoaded
+	s.dailyDays = []DailyHistoryDay{{Title: "昨天"}}
+	s.dailyDayLabel = "昨天"
 
 	s.resetAccountScopedCaches()
 	if s.favState != stateIdle || s.favTracks != nil ||
@@ -51,6 +56,11 @@ func TestResetAccountScopedCachesClearsRows(t *testing.T) {
 	}
 	if s.fmState != stateIdle || s.fmTracks != nil || s.fmIndex != 0 {
 		t.Fatalf("私人 FM 缓存未清空: state=%v tracks=%d index=%d", s.fmState, len(s.fmTracks), s.fmIndex)
+	}
+	if s.discoveryStarted || s.daily != nil || s.dailyState != stateEmpty ||
+		s.dailyDays != nil || s.dailyDayLabel != "" {
+		t.Fatalf("每日推荐/发现缓存未清空: started=%v daily=%d state=%v days=%d label=%q",
+			s.discoveryStarted, len(s.daily), s.dailyState, len(s.dailyDays), s.dailyDayLabel)
 	}
 }
 

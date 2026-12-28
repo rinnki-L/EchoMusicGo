@@ -193,6 +193,18 @@ func (s *Shell) resetAccountScopedCaches() {
 	s.fmIndex = 0
 	s.fmState = stateIdle
 	s.fmErr = ""
+	// 每日推荐/发现页同样按账号偏好生成；作废首帧标记让下一次进首页重拉，
+	// 并清掉旧账号的每日推荐与历史日期。
+	s.discoveryStarted = false
+	s.daily = nil
+	s.dailyState = stateEmpty
+	s.dailyErr = ""
+	s.dailyGen++
+	s.dailyDays = nil
+	s.dailyDayLabel = ""
+	s.dailyMoreState = stateIdle
+	s.dailyMoreErr = ""
+	s.dailyMoreGen++
 	s.sel = shellSelection{}
 }
 
