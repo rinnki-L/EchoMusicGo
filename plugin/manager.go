@@ -628,16 +628,17 @@ func (m *Manager) ActiveEntries() []Entry {
 	seen := map[string]bool{}
 	for _, id := range result.Order {
 		e, ok := m.entries[id]
-		if !ok || !e.Active() {
+		if !ok || !e.Active() || result.ErrorFor(id) != "" {
 			continue
 		}
 		out = append(out, cloneEntry(e))
 		seen[id] = true
 	}
 	// 理论上所有活动插件都在 Order 里；防御性兜底，避免解析异常时丢扩展点。
+	// 依赖图报错的插件不能进兜底：Active() 只看启停/平台/权限，不看依赖。
 	rest := make([]*Entry, 0)
 	for id, e := range m.entries {
-		if !seen[id] && e.Active() {
+		if !seen[id] && e.Active() && result.ErrorFor(id) == "" {
 			rest = append(rest, e)
 		}
 	}
