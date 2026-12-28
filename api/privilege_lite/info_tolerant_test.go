@@ -117,3 +117,57 @@ func comma(v string) string {
 	}
 	return ","
 }
+
+// TestConvertInfoOptionalUintNone 覆盖 duration/filesize/bitrate 的
+// response::optional<u64> 边界：null、空串、bool、对象、字符串溢出一律 None，
+// 且同一 Info 的其它字段保留。
+func TestConvertInfoOptionalUintNone(t *testing.T) {
+	badValues := []string{`null`, `""`, `true`, `{"x":1}`, `"18446744073709551616"`}
+	for _, field := range []string{"duration", "filesize", "bitrate"} {
+		for _, bad := range badValues {
+			t.Run(field+"/"+bad, func(t *testing.T) {
+				var info string
+				switch field {
+				case "duration":
+					info = `{"duration":` + bad + `,"filesize":123,"bitrate":320,"extname":"flac","image":"http://img.example/{size}.jpg"}`
+				case "filesize":
+					info = `{"duration":100,"filesize":` + bad + `,"bitrate":320,"extname":"flac","image":"http://img.example/{size}.jpg"}`
+				case "bitrate":
+					info = `{"duration":100,"filesize":123,"bitrate":` + bad + `,"extname":"flac","image":"http://img.example/{size}.jpg"}`
+				}
+				raw := []byte(`{"status":1,"error_code":0,"data":[{"hash":"h","info":` + info + `}]}`)
+				got, err := Convert(raw)
+				if err != nil {
+					t.Fatalf("info 字段 %s=%s 不应让响应失败: %v", field, bad, err)
+				}
+				p := got[0].Primary
+				switch field {
+				case "duration":
+					if p.DurationMS != nil {
+						t.Fatalf("duration=%s 应为 None，得 %v", bad, *p.DurationMS)
+					}
+					if p.SizeBytes == nil || *p.SizeBytes != 123 || p.BitRateBPS == nil || *p.BitRateBPS != 320000 {
+						t.Fatalf("duration 坏值不应丢其它字段: %+v", p)
+					}
+				case "filesize":
+					if p.SizeBytes != nil {
+						t.Fatalf("filesize=%s 应为 None，得 %v", bad, *p.SizeBytes)
+					}
+					if p.DurationMS == nil || *p.DurationMS != 100 || p.BitRateBPS == nil || *p.BitRateBPS != 320000 {
+						t.Fatalf("filesize 坏值不应丢其它字段: %+v", p)
+					}
+				case "bitrate":
+					if p.BitRateBPS != nil {
+						t.Fatalf("bitrate=%s 应为 None，得 %v", bad, *p.BitRateBPS)
+					}
+					if p.DurationMS == nil || *p.DurationMS != 100 || p.SizeBytes == nil || *p.SizeBytes != 123 {
+						t.Fatalf("bitrate 坏值不应丢其它字段: %+v", p)
+					}
+				}
+				if p.Extension != "flac" || p.CoverURL != "http://img.example/240.jpg" {
+					t.Fatalf("extname/image 应保留: %+v", p)
+				}
+			})
+		}
+	}
+}

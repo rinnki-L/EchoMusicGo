@@ -119,13 +119,13 @@ func decodeInfo(raw json.RawMessage) info {
 		return out
 	}
 	if v, ok := obj["duration"]; ok {
-		out.Duration = decodeOptionalU64(v)
+		out.Duration = jsonutil.OptionalUint(v)
 	}
 	if v, ok := obj["filesize"]; ok {
-		out.Filesize = decodeOptionalU64(v)
+		out.Filesize = jsonutil.OptionalUint(v)
 	}
 	if v, ok := obj["bitrate"]; ok {
-		out.Bitrate = decodeOptionalU64(v)
+		out.Bitrate = jsonutil.OptionalUint(v)
 	}
 	if v, ok := obj["extname"]; ok {
 		out.Extname = decodeText(v)
@@ -134,16 +134,6 @@ func decodeInfo(raw json.RawMessage) info {
 		out.Image = decodeText(v)
 	}
 	return out
-}
-
-// decodeOptionalU64 对齐 response::optional<u64>：解析成功即 Some（含 0），
-// 失败（含数值溢出）只让当前字段为 None。
-func decodeOptionalU64(v any) *uint64 {
-	var n uint64
-	if err := jsonutil.FromValue(v, &n); err != nil {
-		return nil
-	}
-	return &n
 }
 
 // decodeText 对齐 response::text：不可解析的展示文本退化为空串。
