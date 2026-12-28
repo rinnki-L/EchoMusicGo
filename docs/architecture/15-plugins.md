@@ -153,10 +153,10 @@ W4 新增字段：
   要求什么版本、和谁冲突。
 - **卸载** `Uninstall(id)`：若仍有已启用插件依赖它，返回 `*DependentsError` 并列出
   依赖者；否则校验目录确在 root 内后 `RemoveAll`，同时清理 `.data/<id>/`。
-- **启停** `SetEnabled(id, bool)`：**启用前要求全部声明权限已授权**，否则返回
-  `*AuthRequiredError`（列出缺失项），驱动 UI 打开授权区；随后做依赖图解析，缺依赖/
-  版本不符/冲突/循环返回 `*DependencyError`。停用被其他已启用插件依赖的插件会被
-  `*DependentsError` 拒绝。
+- **启停** `SetEnabled(id, bool)`：**启用前要求平台兼容**（`platforms` 不含当前
+  系统时返回明确错误）且**全部声明权限已授权**，否则返回 `*AuthRequiredError`（列出
+  缺失项），驱动 UI 打开授权区；随后做依赖图解析，缺依赖/版本不符/冲突/循环返回
+  `*DependencyError`。停用被其他已启用插件依赖的插件会被 `*DependentsError` 拒绝。
 - **授权** `SetPermissions(id, granted)`：只接受清单声明过的权限；撤销后若不再满足
   启用条件则**自动停用**（避免半授权运行），依赖它的插件也会随依赖图失效自动停用。
 - **设置** `SetSetting(id, key, value)`：只接受清单声明过的设置项。
@@ -176,7 +176,8 @@ W4 新增字段：
 | `storage` | 读写插件自己的私有数据目录 | 低 |
 | `process.execute` | 运行插件自带可执行文件 | 高 |
 
-`Entry.Active()`（= 已启用且全部权限已授权）是「插件扩展点与动作是否生效」的唯一判据。
+`Entry.Active()`（= 已启用、平台兼容且全部权限已授权）是「插件扩展点与动作是否
+生效」的唯一判据；`ActiveEntries()` 还会排除依赖图报错的插件。
 
 ### 4.1 插件私有数据 API（W4）
 

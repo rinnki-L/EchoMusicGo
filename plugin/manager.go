@@ -57,9 +57,10 @@ type Entry struct {
 	InstalledAt time.Time
 }
 
-// Active 报告插件的扩展点与动作是否应当生效：已启用且所有声明的权限都已授权。
+// Active 报告插件的扩展点与动作是否应当生效：已启用、平台兼容且所有声明的
+// 权限都已授权。
 func (e Entry) Active() bool {
-	if !e.Enabled {
+	if !e.Enabled || !e.Manifest.SupportsCurrentPlatform() {
 		return false
 	}
 	return len(e.MissingPermissions()) == 0
@@ -546,6 +547,10 @@ func (m *Manager) SetEnabled(id string, enabled bool) error {
 		return ErrNotFound
 	}
 	if enabled {
+		if !e.Manifest.SupportsCurrentPlatform() {
+			return fmt.Errorf("plugin: 插件 %s 仅支持 %s，当前平台为 %s",
+				id, e.Manifest.PlatformLabel(), CurrentPlatform())
+		}
 		if missing := e.MissingPermissions(); len(missing) > 0 {
 			return &AuthRequiredError{ID: id, Missing: missing}
 		}
@@ -700,7 +705,7 @@ func (m *Manager) normalizeEnabledLocked() {
 			}
 		}
 		for _, e := range m.entries {
-			if e.Enabled && len(e.MissingPermissions()) > 0 {
+			if e.Enabled && (!e.Manifest.SupportsCurrentPlatform() || len(e.MissingPermissions()) > 0) {
 				e.Enabled = false
 				changed = true
 			}
