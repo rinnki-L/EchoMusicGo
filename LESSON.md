@@ -289,6 +289,11 @@
 **怎么断**：回调里所有落笔坐标先加 `r.X`/`r.Y`（`x := r.X + capX`）；`Shadow` 跟着同一个 `rect` 走。回归测试 `TestSegmentedCapsuleStaysInTrack` 在暗色轨道上检查选中分段两端像素是不是胶囊色，横向错位会直接失败。登录卡片的二维码图/占位块另需 `AlignSelf(ui.Center)`，Column 默认不居中固定宽度子元素。
 （依 MyGo v0.11.1 `ui/element.go:2370-2375` 的 Draw 文档与 `ui/paint.go` 的绝对矩形绘制；2026-12-13 用户真窗反馈）
 
+### 在 `HandleInput` 回调里碰 `Element`（如 `Cursor`）会 panic：element from pass N used in pass N　复发：✕（2026-12-28）
+**现象**：镜台皮肤在 `InputPointerMove` 里调 `area.Cursor(ui.CursorPointer)`，Tester 移动指针即 panic `ui: element from pass 40 used in pass 40; keep a ui.Handle instead`。
+**为什么**：`HandleInput` 回调在输入分发阶段执行，元素属于上一构建 pass；`Element.Cursor` 会走 `node()` 的过期校验。鼠标样式不是 Draw 内容，不能在这个时机改。同一坑也会出现在回调里改 Background/Bounds 等 Element 方法。
+**怎么断**：`HandleInput` 只改普通 Go 状态（hover 下标、按下/拖动标志），需要视觉反馈时让下一次构建读状态；必须动态改样式时用 MyGo 的 `ui.Handle`，不要把 `Element` 捕获进回调。镜台的回归测试 `TestDioramaClickLyricSeeks` 走真实 `Tester` 按下/抬起链路。
+
 ---
 
 ## 六、工程与仓库卫生

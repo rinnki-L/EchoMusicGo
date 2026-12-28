@@ -534,11 +534,13 @@ type shellNowPlaying struct {
 	npBgAccent ui.Color
 	// 选歌封面墙：滚动/拖拽/过滤查询。
 	npWall wallState
-	// 播放页皮肤：npSkin 决定「歌词」页签的整体排版（classic/cover/photoWall/ktv），
-	// npSkinPick 是设置页分段控件的下标；npPhotoWall 是照片墙皮肤的手势/漂移状态。
+	// 播放页皮肤：npSkin 决定「歌词」页签的整体排版（classic/cover/photoWall/ktv/diorama），
+	// npSkinPick 是设置页分段控件的下标；npPhotoWall 是照片墙皮肤的手势/漂移状态，
+	// npDiorama 是镜台皮肤的粒子/画布/文本测量缓存。
 	npSkin      string
 	npSkinPick  int
 	npPhotoWall photoWallState
+	npDiorama   dioDioramaState
 	// 可选视频资源（动态封面 / KTV 背景）与 KTV 歌词滚动。
 	npCoverVideo npVideoState
 	npKtvVideo   npVideoState
