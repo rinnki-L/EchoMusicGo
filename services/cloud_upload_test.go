@@ -93,6 +93,26 @@ func assertUploadSignature(t *testing.T, call cloudUploadCall) {
 	}
 }
 
+func TestCloudUploadCancelledDuringHash(t *testing.T) {
+	st := loginStore(t)
+	path := filepath.Join(t.TempDir(), "cancel.mp3")
+	if err := os.WriteFile(path, []byte("0123456789abcdef"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &fakeCloudUploadClient{}
+	svc := NewCloudUpload(st, c)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := svc.Upload(ctx, CloudUploadRequest{Path: path}, nil)
+	apiErr, ok := err.(*apierr.ApiError)
+	if !ok || apiErr.Kind != apierr.KindCancelled {
+		t.Fatalf("哈希阶段取消应返回 cancelled: %v", err)
+	}
+	if len(c.uploadCalls) != 0 || len(c.modeCalls) != 0 {
+		t.Fatal("取消后不应发上传/匹配请求")
+	}
+}
+
 func TestCloudUploadFiveStages(t *testing.T) {
 	st := loginStore(t)
 	payload := make([]byte, CloudUploadPartBytes+1234)
