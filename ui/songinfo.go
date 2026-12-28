@@ -13,6 +13,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -61,7 +62,7 @@ type SongInfo struct {
 // 这里保留函数只为与其它页的 ensureXxx 命名一致（View 每帧调用）。
 func (s *Shell) ensureSongInfo() {}
 
-// openSongInfo 打开当前曲目的资料页；ID 不可用时只给提示，不切页。
+// openSongInfo 打开指定歌曲的资料页；ID 不可用时只给提示，不切页。
 func (s *Shell) openSongInfo(song domain.SearchSong) {
 	songID, ok := parseMixSongID(song.ID)
 	if !ok {
@@ -70,6 +71,7 @@ func (s *Shell) openSongInfo(song domain.SearchSong) {
 	}
 	s.pushBack()
 	s.songInfoSongID = songID
+	s.songInfoSong = song
 	s.songInfo = nil
 	s.songInfoErr = ""
 	s.page = pageSongInfo
@@ -118,10 +120,27 @@ func (s *Shell) applySongInfo(gen uint64, info *SongInfo, err error) {
 	s.songInfoState = stateLoaded
 }
 
+// songInfoTarget 返回资料页当前目标的歌曲元数据。优先用 openSongInfo 保存的
+// 完整行；返回/前进栈只剩 ID 时，若当前曲目就是它则复用当前曲目元数据，否则
+// 至少保留正确 ID，绝不拿别的正在播放歌曲冒充标题/歌手。
+func (s *Shell) songInfoTarget() domain.SearchSong {
+	if s.songInfoSongID == 0 {
+		return s.songInfoSong
+	}
+	if id := parseSongMixID(s.songInfoSong); id != 0 && id == s.songInfoSongID {
+		return s.songInfoSong
+	}
+	if id := parseSongMixID(s.nowPlaying); id != 0 && id == s.songInfoSongID {
+		return s.nowPlaying
+	}
+	return domain.SearchSong{SongSummary: domain.SongSummary{ID: strconv.FormatUint(s.songInfoSongID, 10)}}
+}
+
 func (s *Shell) songInfoPage(c *ui.Context) {
 	t := c.Theme()
+	target := s.songInfoTarget()
 	s.ensureSongExponent()
-	s.ensureSongExtrasForSong(s.nowPlaying)
+	s.ensureSongExtrasForSong(target)
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
 		cloudyHeadingActions(c, "歌曲资料", "当前播放曲目的资料", func() {
 			if iconButton(c, iconRefresh, "刷新", "重新加载歌曲资料").Clicked() {
@@ -131,7 +150,7 @@ func (s *Shell) songInfoPage(c *ui.Context) {
 				}
 			}
 			if s.deps.ShareCopy != nil {
-				row := SearchRow{Song: s.nowPlaying}
+				row := SearchRow{Song: target}
 				if _, ok := songShareTarget(row); ok {
 					if iconButton(c, iconShare, "分享", "分享当前歌曲").Clicked() {
 						s.shareSongRow(row)
@@ -171,8 +190,9 @@ func (s *Shell) songInfoPage(c *ui.Context) {
 func (s *Shell) songInfoHeader(c *ui.Context, t *ui.Theme, info *SongInfo) {
 	facts := info.Facts
 	cover := ""
-	title := songTitle(s.nowPlaying)
-	artists := artistsOf(s.nowPlaying)
+	target := s.songInfoTarget()
+	title := songTitle(target)
+	artists := artistsOf(target)
 	album := ""
 	if facts != nil {
 		if strings.TrimSpace(facts.CoverURL) != "" {

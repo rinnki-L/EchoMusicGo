@@ -368,6 +368,9 @@ type shellSongInfo struct {
 	songInfoErr    string
 	songInfoGen    uint64
 	songInfoSongID uint64
+	// songInfoSong 是资料页当前目标歌曲（openSongInfo 写入）；资料/长尾/分享/标题
+	// 回退都跟着它，而不是 nowPlaying（详情可以从任意歌曲行打开）。
+	songInfoSong domain.SearchSong
 
 	// --- 评论（B4，挂在歌曲资料页 / MV 详情页）---
 	comments           []CommentRow
