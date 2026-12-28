@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -134,6 +135,82 @@ func TestBarrageDisableClearsAndStopsLoading(t *testing.T) {
 	s.barrageEnsureLoaded(barrageModeSong, barrageTestHash)
 	if calls != before {
 		t.Fatal("关闭后不应再加载")
+	}
+}
+
+func TestBarrageErrorDoesNotRetryEveryFrame(t *testing.T) {
+	var calls atomic.Int32
+	s, _ := npTestShell(t, ShellDeps{
+		BarrageSong: func(context.Context, string) (*BarrageData, error) {
+			calls.Add(1)
+			return nil, errors.New("boom")
+		},
+	})
+	s.nowPlaying.Hash = barrageTestHash
+	s.barrageEnabled = true
+	tt := openNP(t, s)
+	for i := 0; i < 40; i++ {
+		tt.Advance(50 * time.Millisecond)
+		tt.Frame()
+		time.Sleep(time.Millisecond)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("失败后连续渲染不应重复请求，calls=%d", got)
+	}
+	if s.barrageState != stateError {
+		t.Fatalf("应为 error 态，实际 %v", s.barrageState)
+	}
+	// 用户显式重试才允许再请求一次。
+	s.barrageRetry(barrageModeSong)
+	for i := 0; i < 20; i++ {
+		tt.Advance(50 * time.Millisecond)
+		tt.Frame()
+		time.Sleep(time.Millisecond)
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("显式重试应再请求一次，calls=%d", got)
+	}
+}
+
+func TestBarrageRecentTextDedup(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.barragePool = []BarrageItem{
+		{Content: "重复弹幕"}, {Content: "重复弹幕"}, {Content: "另一条"},
+	}
+	now := time.Now()
+	if text, _, ok := s.barrageNextText(now); !ok || text != "重复弹幕" {
+		t.Fatalf("首条不符: %q ok=%v", text, ok)
+	}
+	if text, _, ok := s.barrageNextText(now.Add(time.Second)); !ok || text != "另一条" {
+		t.Fatalf("窗口内重复文本应跳过: %q ok=%v", text, ok)
+	}
+	if text, _, ok := s.barrageNextText(now.Add(2 * time.Second)); ok {
+		t.Fatalf("全池均在去重窗口内时应无新弹幕: %q", text)
+	}
+	// 窗口过期后允许再次出现。
+	if text, _, ok := s.barrageNextText(now.Add(barrageDedupWindow + time.Second)); !ok || text != "重复弹幕" {
+		t.Fatalf("窗口过期后应重新上屏: %q ok=%v", text, ok)
+	}
+}
+
+func TestBarrageClosePagesClearFlights(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.npOpen = true
+	s.barrageFlights = []barrageFlight{{Text: "飞行中"}}
+	s.barragePendingOwn = []string{"待飞"}
+	s.closeNowPlaying()
+	if len(s.barrageFlights) != 0 || len(s.barragePendingOwn) != 0 {
+		t.Fatalf("关闭播放页应清空飞行弹幕: flights=%d pending=%d", len(s.barrageFlights), len(s.barragePendingOwn))
+	}
+
+	s.page = pageMV
+	s.barrageFlights = []barrageFlight{{Text: "MV 飞行中"}}
+	s.switchPage(pageHome)
+	if len(s.barrageFlights) != 0 {
+		t.Fatalf("离开 MV 页应清空飞行弹幕: %d", len(s.barrageFlights))
+	}
+	if s.barragePanel {
+		t.Fatal("离开 MV 页应关闭弹幕面板")
 	}
 }
 

@@ -103,6 +103,7 @@ func (s *Shell) showMV(m domain.MvSummary, idStr string) {
 	s.mvCollected = false
 	s.mvCollectErr = ""
 	s.barragePanel = false
+	s.barrageClearFlights()
 	s.mvGen++
 	// 评论跟随 MV 关联歌曲：清空旧评论态，等详情回来后再加载。
 	s.comments = nil
