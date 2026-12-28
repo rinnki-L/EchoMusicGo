@@ -54,15 +54,19 @@ type cadenzaPlan struct {
 
 // cadenzaKey 是缓存键：这些字段任一变化都需要重新测量/排布。
 type cadenzaKey struct {
-	Song     string
-	Gen      uint64
-	Cur      int
-	Count    int
-	W, H     float32
-	TextSig  uint64
-	TransSig uint64
-	RomanSig uint64
-	Offset   int64
+	Song      string
+	Gen       uint64
+	Cur       int
+	Count     int
+	W, H      float32
+	Font      string
+	At        int64
+	TextSig   uint64
+	TransSig  uint64
+	RomanSig  uint64
+	WordCount int
+	WordsSig  uint64
+	Offset    int64
 }
 
 // cadenzaState 是每 Shell 一份的心象排版缓存与每帧复用的 spans 缓冲。
@@ -166,8 +170,7 @@ func (s *Shell) cadenzaDecor(c *ui.Context, plan *cadenzaPlan, accent, white ui.
 	ui.Box(c).Absolute().Left(plan.X).Top(plan.Y).Width(plan.W).Height(plan.H).PassThrough().
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			// 当前句背后的焦点光圈（Folia 的「焦点字被光圈套住」意象）。
-			hx := plan.Hero.Spot.X + plan.Hero.Spot.W/2
-			hy := plan.Hero.Spot.Y + plan.Hero.Spot.H*0.46
+			hx, hy := cadenzaHaloCenter(r.X, r.Y, plan.X, plan.Y, plan.Hero.Spot)
 			rad := max(plan.Hero.Spot.W, plan.Hero.Spot.H) * 0.38
 			pulse := float32(1)
 			if !still {
@@ -379,7 +382,13 @@ func cadenzaLineElapsed(line LyricLine, pos time.Duration) float64 {
 
 // cadenzaEntry 把「已唱秒数」换成 0..1 的入场进度；关动效时直接落定。
 func cadenzaEntry(since float64, c *ui.Context, s *Shell) float32 {
-	if c.Preferences().ReduceMotion || s.motionLevel == motionOff || since >= 0.6 {
+	return cadenzaEntryProgress(since, c.Preferences().ReduceMotion || s.motionLevel == motionOff, s.npPlaying())
+}
+
+// cadenzaEntryProgress 是入场进度的纯函数：暂停、关动效或已超过 0.6s 时
+// 一律落定，不能把半透明的中间态冻在屏幕上。
+func cadenzaEntryProgress(since float64, still, playing bool) float32 {
+	if still || !playing || since >= 0.6 {
 		return 1
 	}
 	if since <= 0 {
@@ -398,9 +407,10 @@ func (s *Shell) cadenzaPlanFor(c *ui.Context, cur int, w, h float32) *cadenzaPla
 	line := lines[cur]
 	key := cadenzaKey{
 		Song: s.nowPlaying.ID, Gen: s.lyricsGen, Cur: cur, Count: len(lines),
-		W: w, H: h,
+		W: w, H: h, Font: appFontFamily, At: int64(line.At),
 		TextSig: cadenzaHash(line.Text), TransSig: cadenzaHash(line.Translation),
-		RomanSig: cadenzaHash(line.Romanization), Offset: s.lyricOffset,
+		RomanSig: cadenzaHash(line.Romanization), WordCount: len(line.Words),
+		WordsSig: cadenzaWordsHash(line.Words), Offset: s.lyricOffset,
 	}
 	st := &s.npCadenza
 	if st.ok && st.key == key {
@@ -419,11 +429,15 @@ func (s *Shell) buildCadenzaPlan(c *ui.Context, cur int, w, h float32, line Lyri
 	areaY := float32(54)
 	areaW := max(float32(120), w-2*padX)
 	areaH := max(float32(140), h-96-areaY-104)
-	narrow := w < 640 || areaW < 520
+	short := areaH < 300
+	narrow := w < 640 || areaW < 520 || short
 
 	heroPadX, heroPadY := float32(26), float32(22)
 	if narrow {
 		heroPadX, heroPadY = 18, 16
+	}
+	if short {
+		heroPadX, heroPadY = 14, 10
 	}
 	heroMaxW := min(areaW, 760)
 	if !narrow {
@@ -478,6 +492,9 @@ func (s *Shell) buildCadenzaPlan(c *ui.Context, cur int, w, h float32, line Lyri
 	}
 	contentH = min(contentH, maxHeroH)
 	heroH := contentH + 2*heroPadY + 12
+	if short {
+		heroH = contentH + 2*heroPadY + 6
+	}
 
 	// 上下文碎片：前句由近到远，再后句；窄窗每侧只留最近一块。
 	sideCap, maxDist, maxRunes := 3, 3, 26
@@ -535,10 +552,16 @@ func (s *Shell) buildCadenzaPlan(c *ui.Context, cur int, w, h float32, line Lyri
 	}
 
 	seed := float64(line.At/time.Millisecond)*0.013 + float64(cur)*0.71
-	heroSpot, spots := cadenzaScatter(cadenzaScatterInput{
+	scatterIn := cadenzaScatterInput{
 		W: areaW, H: areaH, Hero: cadenzaSize{W: heroW, H: heroH},
 		Frags: sizes, PrevCount: len(prev), Seed: seed, Narrow: narrow,
-	})
+	}
+	heroSpot, spots := cadenzaScatter(scatterIn)
+	// 宽窗环形与边缘兜底都放不下时，退回纵向堆叠，保证至少能看到上下文。
+	if len(sizes) > 0 && !cadenzaAnyVisible(spots) {
+		scatterIn.Narrow = true
+		heroSpot, spots = cadenzaScatter(scatterIn)
+	}
 	heroSpot.X += areaX
 	heroSpot.Y += areaY
 	for i := range spots {

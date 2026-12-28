@@ -6,6 +6,7 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func cadenzaVisibleSpots(hero cadenzaSpot, frags []cadenzaSpot) []cadenzaSpot {
@@ -111,7 +112,7 @@ func TestCadenzaScatterNarrowStacks(t *testing.T) {
 			hero, spots := cadenzaScatter(cadenzaScatterInput{
 				W: tc.w, H: tc.h, Hero: tc.hero, Frags: tc.fr, PrevCount: tc.prev, Seed: 3.5, Narrow: true,
 			})
-			cadenzaAssertInsideAndApart(t, hero, spots, 16, tc.w, tc.h)
+			cadenzaAssertInsideAndApart(t, hero, spots, cadenzaScatterPad(true, tc.h), tc.w, tc.h)
 			if hero.Rotate != 0 {
 				t.Fatalf("窄窗当前句不应旋转：%v", hero.Rotate)
 			}
@@ -130,6 +131,80 @@ func TestCadenzaScatterNarrowStacks(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCadenzaScatterMinimumWindow(t *testing.T) {
+	// 640×480 / 720×480 的歌词区：w-2*28, h-96-54-104。
+	cases := []struct {
+		name string
+		w, h float32
+		hero cadenzaSize
+		fr   []cadenzaSize
+		prev int
+	}{
+		{"640x480", 584, 226, cadenzaSize{W: 360, H: 92}, []cadenzaSize{{190, 34}, {190, 34}}, 1},
+		{"720x480", 664, 226, cadenzaSize{W: 420, H: 92}, []cadenzaSize{{200, 34}, {200, 34}}, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			hero, spots := cadenzaScatter(cadenzaScatterInput{
+				W: tc.w, H: tc.h, Hero: tc.hero, Frags: tc.fr, PrevCount: tc.prev, Seed: 4.2, Narrow: true,
+			})
+			cadenzaAssertInsideAndApart(t, hero, spots, cadenzaScatterPad(true, tc.h), tc.w, tc.h)
+			if !cadenzaAnyVisible(spots) {
+				t.Fatalf("最低窗口下至少应有一块上下文碎片可见：hero=%+v spots=%+v", hero, spots)
+			}
+		})
+	}
+}
+
+func TestCadenzaHaloCenterWindowOffset(t *testing.T) {
+	// body 在窗口里从 y=96 开始；装饰盒绝对 y = 96+54=150。
+	hero := cadenzaSpot{X: 40 + 100, Y: 54 + 80, W: 200, H: 100, Visible: true}
+	hx, hy := cadenzaHaloCenter(40, 96+54, 40, 54, hero)
+	if abs32f(hx-240) > 0.01 || abs32f(hy-276) > 0.01 {
+		t.Fatalf("光圈中心=(%v,%v)，期望 (240,276)", hx, hy)
+	}
+	// 直接拿 body 相对 spot 会少 96px，这里钉住修复前的错误坐标确实不同。
+	if old := hero.Y + hero.H*0.46; abs32f(hy-old) < 90 {
+		t.Fatalf("光圈中心没有计入 body 偏移：new=%v old=%v", hy, old)
+	}
+}
+
+func TestCadenzaEntryProgress(t *testing.T) {
+	cases := []struct {
+		name    string
+		since   float64
+		still   bool
+		playing bool
+		want    float32
+	}{
+		{"playing start", 0, false, true, 0},
+		{"playing mid", 0.3, false, true, 0.75},
+		{"playing settled", 0.6, false, true, 1},
+		{"paused mid", 0.1, false, false, 1},
+		{"motion off", 0.1, true, true, 1},
+		{"prelude", -1, false, true, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := cadenzaEntryProgress(tc.since, tc.still, tc.playing); abs32f(got-tc.want) > 0.001 {
+				t.Fatalf("cadenzaEntryProgress(%v,%v,%v)=%v，期望 %v", tc.since, tc.still, tc.playing, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCadenzaWordsHash(t *testing.T) {
+	a := []LyricWord{{At: 0, Duration: time.Second, Text: "逐字"}}
+	b := []LyricWord{{At: 0, Duration: time.Second, Text: "逐字"}}
+	c := []LyricWord{{At: 10 * time.Millisecond, Duration: time.Second, Text: "逐字"}}
+	if cadenzaWordsHash(a) != cadenzaWordsHash(b) {
+		t.Fatal("相同逐字片段应得到相同 hash")
+	}
+	if cadenzaWordsHash(a) == cadenzaWordsHash(c) {
+		t.Fatal("逐字时间变化应改变 hash")
 	}
 }
 

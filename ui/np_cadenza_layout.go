@@ -35,6 +35,36 @@ type cadenzaScatterInput struct {
 // cadenzaGap 是块与块之间的最小间距。
 const cadenzaGap float32 = 12
 
+// cadenzaScatterPad 是拼贴区域的呼吸边距：窗口很矮时压缩，否则窄窗 16、宽窗 24。
+func cadenzaScatterPad(narrow bool, h float32) float32 {
+	if !narrow {
+		return 24
+	}
+	if h < 320 {
+		return 10
+	}
+	return 16
+}
+
+// cadenzaAnyVisible 报告碎片里是否至少有一块放得下。
+func cadenzaAnyVisible(spots []cadenzaSpot) bool {
+	for _, s := range spots {
+		if s.Visible {
+			return true
+		}
+	}
+	return false
+}
+
+// cadenzaHaloCenter 返回焦点光圈在窗口绝对坐标里的中心。
+// boxX/boxY 是装饰绘制盒的绝对左上角；planX/planY 是它的 body 相对原点；
+// hero 落点也是 body 相对并含 area 偏移。直接用 hero 坐标会漏掉 body 的
+// 96px 顶栏偏移，光圈会整体上移。
+func cadenzaHaloCenter(boxX, boxY, planX, planY float32, hero cadenzaSpot) (float32, float32) {
+	return boxX + (hero.X - planX) + hero.W/2,
+		boxY + (hero.Y - planY) + hero.H*0.46
+}
+
 // 文本测量与实际绘制之间留的余量：不同字体/字号的行高与字宽有少量出入，
 // 直接拿 MeasureText 的宽高做卡片尺寸会让最后一行或最后一个字贴边溢出。
 const (
@@ -80,10 +110,7 @@ func cadenzaOverlaps(a, b cadenzaSpot, gap float32) bool {
 // 返回的 Frags 与输入等长；Visible=false 表示这一块放不下、调用方应跳过。
 func cadenzaScatter(in cadenzaScatterInput) (cadenzaSpot, []cadenzaSpot) {
 	w, h := max(in.W, 1), max(in.H, 1)
-	pad := float32(24)
-	if in.Narrow {
-		pad = 16
-	}
+	pad := cadenzaScatterPad(in.Narrow, h)
 	hero := cadenzaSpot{
 		W:       min(max(in.Hero.W, 1), max(w-2*pad, 1)),
 		H:       min(max(in.Hero.H, 1), max(h-2*pad, 1)),
@@ -225,9 +252,26 @@ func cadenzaEdgeSpot(fw, fh, pad, w, h float32, placed []cadenzaSpot) (cadenzaSp
 
 // cadenzaHash 是缓存键用的轻量 FNV-1a，避免把整段文字塞进 key（不分配）。
 func cadenzaHash(text string) uint64 {
-	h := uint64(1469598103934665603)
+	return cadenzaHashInto(uint64(1469598103934665603), text)
+}
+
+func cadenzaHashInto(h uint64, text string) uint64 {
 	for i := 0; i < len(text); i++ {
 		h ^= uint64(text[i])
+		h *= 1099511628211
+	}
+	return h
+}
+
+// cadenzaWordsHash 把逐字片段的时间与文本一起纳入缓存键：同长度的字换了、
+// 或逐字时间轴改了，都必须重新测量/着色。
+func cadenzaWordsHash(words []LyricWord) uint64 {
+	h := uint64(1469598103934665603)
+	for _, w := range words {
+		h = cadenzaHashInto(h, w.Text)
+		h ^= uint64(w.At)
+		h *= 1099511628211
+		h ^= uint64(w.Duration)
 		h *= 1099511628211
 	}
 	return h

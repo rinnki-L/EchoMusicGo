@@ -4,6 +4,7 @@ package ui
 // 各出一帧，保证能构建、不 panic；并验证排版缓存命中与否的触发条件。
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -116,6 +117,46 @@ func TestNpCadenzaRenderStates(t *testing.T) {
 	}
 }
 
+func TestNpCadenzaMinimumWindowContextVisible(t *testing.T) {
+	for _, size := range [][2]int{{640, 480}, {720, 480}} {
+		w, h := size[0], size[1]
+		t.Run(fmt.Sprintf("%dx%d", w, h), func(t *testing.T) {
+			s := cadenzaTestShell(t)
+			s.lyricDoc = &LyricDoc{Lines: []LyricLine{
+				{At: 0, Text: "故事的小黄花"},
+				{At: 4 * time.Second, Text: "从出生那年就飘着"},
+				{At: 9 * time.Second, Text: "童年的荡秋千"},
+			}}
+			if p, ok := s.player.(*fakeAnalysisPlayer); ok {
+				p.pos = 5 * time.Second
+			}
+			tt := ui.NewTester(ShellView(s), w, h)
+			tt.Frame()
+			if !s.npCadenza.ok {
+				t.Fatal("未生成心象排版计划")
+			}
+			visible := 0
+			hero := s.npCadenza.plan.Hero.Spot
+			for i := range s.npCadenza.plan.Frags {
+				f := &s.npCadenza.plan.Frags[i]
+				if !f.Spot.Visible {
+					continue
+				}
+				visible++
+				if cadenzaOverlaps(f.Spot, hero, 0) {
+					t.Fatalf("%dx%d 上下文碎片压住当前句：frag=%+v hero=%+v", w, h, f.Spot, hero)
+				}
+			}
+			if visible == 0 {
+				t.Fatalf("%dx%d 下上下文碎片 0 可见：plan=%+v", w, h, s.npCadenza.plan.Frags)
+			}
+			if !tt.HasText("从出生那年就飘着") {
+				t.Fatalf("%dx%d 当前句未显示：%q", w, h, tt.Texts())
+			}
+		})
+	}
+}
+
 func TestCadenzaPlanCacheReuseAndInvalidate(t *testing.T) {
 	s := cadenzaTestShell(t)
 	s.lyricDoc = &LyricDoc{Lines: []LyricLine{
@@ -147,6 +188,20 @@ func TestCadenzaPlanCacheReuseAndInvalidate(t *testing.T) {
 	tt.Frame()
 	if s.npCadenza.plan.Hero.Text != "第三句" {
 		t.Fatalf("同长度换字后缓存未失效：%q", s.npCadenza.plan.Hero.Text)
+	}
+	// 字体族变化也要失效（测量宽度会变）。
+	oldFont := appFontFamily
+	appFontFamily = "Cadenza Test Font"
+	tt.Frame()
+	if s.npCadenza.key.Font != "Cadenza Test Font" {
+		t.Fatalf("缓存键未记录 appFontFamily：%+v", s.npCadenza.key)
+	}
+	appFontFamily = oldFont
+	// 逐字片段内容/时间变化也要失效。
+	s.lyricDoc.Lines[1].Words = []LyricWord{{At: time.Second, Duration: time.Second, Text: "第三句"}}
+	tt.Frame()
+	if s.npCadenza.key.WordCount != 1 || s.npCadenza.key.WordsSig == 0 {
+		t.Fatalf("缓存键未记录逐字片段：%+v", s.npCadenza.key)
 	}
 }
 
