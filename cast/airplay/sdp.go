@@ -37,7 +37,7 @@ func buildSDP(c sdpConfig) []byte {
 		c.Channels = 2
 	}
 	if c.LatencySamples <= 0 {
-		c.LatencySamples = 11025
+		c.LatencySamples = 22050
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "v=0\r\n")
