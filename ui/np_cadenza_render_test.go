@@ -209,9 +209,9 @@ func TestNpSkinCadenzaRegistered(t *testing.T) {
 	if got := normalizeNpSkin("cadenza"); got != "cadenza" {
 		t.Fatalf("cadenza 未注册：normalize=%q", got)
 	}
-	// 集成顺序把米偌排在心象前，心象留在新皮肤末尾；回环稍后可插在两者之间。
-	if miro, cadenza := npSkinIndex("miro"), npSkinIndex("cadenza"); cadenza <= miro || cadenza != len(npSkins)-1 {
-		t.Fatalf("cadenza 应排在米偌之后且位于列表末尾：miro=%d cadenza=%d", miro, cadenza)
+	// 集成顺序把米偌排在心象前；后续皮肤会在心象之后追加，不假定心象永远末尾。
+	if miro, cadenza := npSkinIndex("miro"), npSkinIndex("cadenza"); cadenza <= miro {
+		t.Fatalf("cadenza 应排在米偌之后：miro=%d cadenza=%d", miro, cadenza)
 	}
 	if npSkinLabel("cadenza") != "心象" {
 		t.Fatalf("cadenza 标签 = %q", npSkinLabel("cadenza"))
