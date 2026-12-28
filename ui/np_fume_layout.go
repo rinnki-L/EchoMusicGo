@@ -60,6 +60,9 @@ type fumeArticle struct {
 	Blocks        []fumeBlock
 	Order         []int // 按 Depth 从远到近的绘制顺序
 	BySource      map[int]int
+	Rank          map[int]int // source → 1-based 可见行序号（按时间）
+	InputLines    int         // 截断前的非空行数
+	Limited       bool        // 是否因 fumeMaxArticleLines 截断
 }
 
 // fumeBackdropShape 是一枚几何背景元素。Kind：0 环、1 方、2 十字、3 星。
@@ -250,9 +253,11 @@ func fumeBuildArticle(lines []LyricLine, w, h float32, measure fumeMeasure, seed
 	if len(entries) == 0 {
 		return fumeArticle{Width: max(w, 1), Height: max(h, 1)}
 	}
+	inputLines := len(entries)
+	limited := inputLines > fumeMaxArticleLines
 	// 极端长歌词（整轨朗读、串烧）不把整篇无限铺开：保留前 512 行，
 	// 避免一次布局生成上千块与失控的纸张高度。
-	if len(entries) > fumeMaxArticleLines {
+	if limited {
 		entries = entries[:fumeMaxArticleLines]
 	}
 	// 每行到下一非空行的间隔只从后往前扫一遍，避免逐块向前查找的 O(n²)。
@@ -446,10 +451,22 @@ func fumeBuildArticle(lines []LyricLine, w, h float32, measure fumeMeasure, seed
 	sort.SliceStable(order, func(i, j int) bool {
 		return blocks[order[i]].Depth < blocks[order[j]].Depth
 	})
+	chrono := make([]int, len(blocks))
+	for i := range chrono {
+		chrono[i] = i
+	}
+	sort.SliceStable(chrono, func(i, j int) bool {
+		return blocks[chrono[i]].Source < blocks[chrono[j]].Source
+	})
+	rank := make(map[int]int, len(blocks))
+	for i, bi := range chrono {
+		rank[blocks[bi].Source] = i + 1
+	}
 	return fumeArticle{
 		Width: paperW + 2*margin, Height: articleH,
 		Paper: paper, Columns: columns,
-		Blocks: blocks, Order: order, BySource: bySource,
+		Blocks: blocks, Order: order, BySource: bySource, Rank: rank,
+		InputLines: inputLines, Limited: limited,
 	}
 }
 
@@ -538,6 +555,21 @@ func fumeCameraTargetFor(a *fumeArticle, source int, pos time.Duration, w, h flo
 		y = clampF32(y, b.Y+b.H-halfWorld, b.Y+halfWorld)
 	}
 	return fumeClampCamera(a, fumeCameraTarget{X: x, Y: y, Scale: scale}, w, h)
+}
+
+// fumeActiveCardFits 报告当前块本体（未放大）是否完整落在视口内。镜头
+// 在句子之间移动的中间帧里可能还没把新块带进来，此时不画抽卡底板，
+// 避免一张被视口切掉的大白卡。
+func fumeActiveCardFits(b *fumeBlock, cam fumeCameraTarget, viewW, viewH float32) bool {
+	if b == nil || b.W <= 0 || b.H <= 0 || cam.Scale <= 0 || viewW <= 0 || viewH <= 0 {
+		return false
+	}
+	cx := viewW/2 + (b.X+b.W/2-cam.X)*cam.Scale
+	cy := viewH/2 + (b.Y+b.H/2-cam.Y)*cam.Scale
+	halfW := b.W * cam.Scale / 2
+	halfH := b.H * cam.Scale / 2
+	return cx-halfW >= -0.5 && cx+halfW <= viewW+0.5 &&
+		cy-halfH >= -0.5 && cy+halfH <= viewH+0.5
 }
 
 // fumeActiveBlockExtra 返回当前块作为「抽出的卡片」额外放大的倍数。上限

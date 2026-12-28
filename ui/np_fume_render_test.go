@@ -189,3 +189,78 @@ func TestFumeSongChangeResetsCamera(t *testing.T) {
 		t.Fatalf("换歌首帧镜头应直接落到新目标：%+v vs %+v", s.npFume.cam, target)
 	}
 }
+
+// TestFumeFooterControlsMatchClassic 验证浮名页脚的播放/暂停与进度条点击和
+// 经典皮肤一样可达，不被文章点击层拦截。
+func TestFumeFooterControlsMatchClassic(t *testing.T) {
+	for _, skin := range []string{"classic", "fume"} {
+		skin := skin
+		t.Run(skin, func(t *testing.T) {
+			s, p := npTestShell(t, ShellDeps{})
+			s.lyricsSongID = s.nowPlaying.ID
+			s.lyricsState = stateLoaded
+			s.lyricDoc = &LyricDoc{Lines: fumeTestLines(10)}
+			s.npSkin = skin
+			s.npSkinPick = npSkinIndex(skin)
+			s.npOpen = true
+			tt := ui.NewTester(ShellView(s), 1100, 720)
+			tt.Frame()
+			if err := tt.Click("暂停"); err != nil {
+				t.Fatalf("点暂停失败：%v", err)
+			}
+			tt.Frame()
+			if p.playing {
+				t.Fatal("点暂停后仍在播放")
+			}
+			// 两个皮肤的进度条位置不同：经典在左列（约 y=568），浮名在
+			// 整页页脚（约 y=640）；取轨道右侧 3/4 处点击。
+			p.seeks, p.pos = 0, 32*time.Second
+			if skin == "classic" {
+				tt.ClickAt(300, 568)
+			} else {
+				tt.ClickAt(850, 640)
+			}
+			tt.Frame()
+			if p.seeks == 0 || p.pos == 32*time.Second {
+				t.Fatalf("%s 进度条点击未生效：seeks=%d pos=%v", skin, p.seeks, p.pos)
+			}
+		})
+	}
+}
+
+func TestFumeLimitedArticleHeader(t *testing.T) {
+	s, _ := npTestShell(t, ShellDeps{})
+	s.lyricsSongID = s.nowPlaying.ID
+	s.lyricsState = stateLoaded
+	s.lyricDoc = &LyricDoc{Lines: fumeTestLines(600)}
+	s.npSkin = "fume"
+	s.npSkinPick = npSkinIndex("fume")
+	s.npOpen = true
+	tt := ui.NewTester(ShellView(s), 1100, 720)
+	tt.Frame()
+	if !tt.HasText("/ 512") || tt.HasText("/ 600") {
+		t.Fatalf("页码未按实际块数显示：%q", tt.Texts())
+	}
+	if !tt.HasText("仅显示前 512 行") {
+		t.Fatalf("缺少 512 行上限说明：%q", tt.Texts())
+	}
+}
+
+func TestFumeErrorOnlyShowsReason(t *testing.T) {
+	s, _ := npTestShell(t, ShellDeps{})
+	s.lyricsSongID = s.nowPlaying.ID
+	s.lyricsState = stateError
+	s.lyricsErr = "歌词加载失败：服务超时"
+	s.lyricDoc = nil
+	s.npSkin = "fume"
+	s.npSkinPick = npSkinIndex("fume")
+	s.npOpen = true
+	tt := ui.NewTester(ShellView(s), 1100, 720)
+	tt.Frame()
+	if !tt.HasText("歌词加载失败：服务超时") {
+		t.Fatalf("错误原因未显示：%q", tt.Texts())
+	}
+	if tt.HasText("播放一首带歌词的歌曲") {
+		t.Fatalf("错误态不应再显示空态引导：%q", tt.Texts())
+	}
+}

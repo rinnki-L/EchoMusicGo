@@ -397,3 +397,27 @@ func TestFumeRomanizationReservesHeight(t *testing.T) {
 		t.Fatalf("有音译块应更高：%.1f vs %.1f", a2.Blocks[0].H, a1.Blocks[0].H)
 	}
 }
+
+func TestFumeActiveExtraIntermediateFrames(t *testing.T) {
+	a := fumeBuildArticle(fumeTestLines(16), 1100, 624, fumeTestMeasure, "mid")
+	source := 8
+	from := fumeCameraTargetFor(&a, 0, 0, 1100, 624)
+	to := fumeCameraTargetFor(&a, source, 0, 1100, 624)
+	st := fumeCameraState{X: from.X, Y: from.Y, Scale: from.Scale, Init: true}
+	b := &a.Blocks[a.BySource[source]]
+	for i := 0; i < 90; i++ {
+		fumeStepCamera(&st, to, 1.0/60, false)
+		cam := st.target()
+		if !fumeActiveCardFits(b, cam, 1100, 624) {
+			continue // 过渡帧不画抽卡底板，只画文字
+		}
+		extra := fumeActiveBlockExtra(b, cam, 1100, 624)
+		cx := float32(550) + (b.X+b.W/2-cam.X)*cam.Scale
+		cy := float32(312) + (b.Y+b.H/2-cam.Y)*cam.Scale
+		halfW := b.W * cam.Scale * extra / 2
+		halfH := b.H * cam.Scale * extra / 2
+		if cx-halfW < -0.5 || cx+halfW > 1100.5 || cy-halfH < -0.5 || cy+halfH > 624.5 {
+			t.Fatalf("第 %d 帧 active 卡片越界：cx=%.1f cy=%.1f half=%.1fx%.1f extra=%.2f", i, cx, cy, halfW, halfH, extra)
+		}
+	}
+}
