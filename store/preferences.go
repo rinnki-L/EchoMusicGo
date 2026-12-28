@@ -77,7 +77,8 @@ type Preferences struct {
 	NpStageStyle int  `json:"np_stage_style,omitempty"`
 	NpSparks     bool `json:"np_sparks,omitempty"`
 	// NpSkin 是播放页皮肤（空串/classic=经典；cover=封面歌词；photoWall=照片墙；
-	// ktv=KTV；miro=米偌；claddagh=回环；cadenza=心象）。与歌词皮肤（配色）不同，它决定「歌词」页签的整体排版。
+	// ktv=KTV；miro=米偌；claddagh=回环；cadenza=心象；cappella=群唱；pendolo=时计）。
+	// 与歌词皮肤（配色）不同，它决定「歌词」页签的整体排版。
 	NpSkin string `json:"np_skin,omitempty"`
 	// GlassOff 关闭液态玻璃（面板改实色）；GlassOpacity 是玻璃透明度
 	// 0..100（0=实色，越大越透）；MotionLevel 动效档位 0/1/2；

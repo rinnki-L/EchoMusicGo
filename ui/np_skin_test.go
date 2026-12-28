@@ -14,9 +14,10 @@ func TestNpSkinNormalize(t *testing.T) {
 		"miro":      "miro",
 		"claddagh":  "claddagh",
 		"cadenza":   "cadenza",
+		"cappella":  "cappella",
+		"pendolo":   "pendolo",
 		"bogus":     "classic",
 		"PhotoWall": "classic", // 大小写敏感，未知回落
-		"cappella":  "cappella",
 	}
 	for in, want := range cases {
 		if got := normalizeNpSkin(in); got != want {
@@ -30,20 +31,24 @@ func TestNpSkinIndexAt(t *testing.T) {
 		t.Fatalf("photoWall 应是下标 2")
 	}
 	if npSkinIndex("cover") != 1 || npSkinIndex("ktv") != 3 || npSkinIndex("miro") != 4 ||
-		npSkinIndex("claddagh") != 5 || npSkinIndex("cadenza") != 6 {
-		t.Fatalf("cover/ktv/miro/claddagh/cadenza 下标应为 1/3/4/5/6")
+		npSkinIndex("claddagh") != 5 || npSkinIndex("cadenza") != 6 || npSkinIndex("cappella") != 7 {
+		t.Fatalf("cover/ktv/miro/claddagh/cadenza/cappella 下标应为 1/3/4/5/6/7")
 	}
 	if npSkinLabel("claddagh") != "回环" {
 		t.Fatalf("claddagh 标签 = %q", npSkinLabel("claddagh"))
 	}
-	if npSkinIndex("cappella") != 7 {
-		t.Fatalf("cappella 应是下标 7")
+	// 时计排在群唱之后；后续皮肤可能插入，因此不写死当前下标。
+	if npSkinIndex("pendolo") <= npSkinIndex("cappella") {
+		t.Fatalf("pendolo 应排在 cappella 之后")
 	}
 	if npSkinAt(-1).key != "classic" || npSkinAt(99).key != "classic" {
 		t.Fatalf("越界应回落 classic")
 	}
 	if labels := npSkinLabels(); len(labels) != len(npSkins) {
 		t.Fatalf("标签数应等于皮肤数")
+	}
+	if npSkinLabel("pendolo") != "时计" {
+		t.Fatalf("pendolo 标签应为「时计」")
 	}
 }
 

@@ -2,9 +2,9 @@ package ui
 
 // 播放页皮肤：决定 Now Playing「歌词」页签的整体排版（与只改配色的「歌词皮肤」
 // lyric_skin.go 是两件事）。经典/封面歌词/照片墙/KTV 对齐上游 EchoMusicNext 的
-// 视觉意图，群唱移植自 Folia cappella（AGPL-3.0，只读参考）；全部按 Cloudy
-// 设计系统实现（见 docs/architecture/11-cloudy-only.md「UI 不再追求 QML
-// 像素级对齐」）：
+// 视觉意图；米偌/回环/心象/群唱/时计移植自 Folia 0.8.6 对应 visualizer
+// （AGPL-3.0，只读参考）；全部按 Cloudy 设计系统实现（见
+// docs/architecture/11-cloudy-only.md「UI 不再追求 QML 像素级对齐」）：
 //
 //   classic   经典：左列封面+控件、右列逐字歌词（现有布局，默认）。
 //   photoWall 照片墙：整页队列封面墙，可拖动/缩放/自动漂移，单击播放，右键漫游设置。
@@ -16,6 +16,7 @@ package ui
 //   cadenza   心象：拼贴排版——当前句大字块居中偏置，前后句碎片块散落，
 //             封面色参与背景渐变（见 np_cadenza.go）。
 //   cappella  群唱：歌词排成聊天气泡消息流，当前句逐字显示，前后句弱化为历史消息。
+//   pendolo   时计：Folia 钟表机芯（齿轮/摆轮/弧线歌词），高负载样式，小窗/减弱动效自动降级。
 //
 // 皮肤选择落 store.Preferences.NpSkin，经 ShellDeps.LoadNpSkin/SaveNpSkin 读写。
 
@@ -31,7 +32,7 @@ type npSkinDef struct {
 	key, label string
 }
 
-// npSkins 是可选播放页皮肤，下标供设置页分段控件使用。默认 classic 排第一。
+// npSkins 是可选播放页皮肤，下标供设置页下拉菜单使用。默认 classic 排第一。
 var npSkins = []npSkinDef{
 	{key: "classic", label: "经典"},
 	{key: "cover", label: "封面歌词"},
@@ -41,6 +42,7 @@ var npSkins = []npSkinDef{
 	{key: "claddagh", label: "回环"},
 	{key: "cadenza", label: "心象"},
 	{key: "cappella", label: "群唱"},
+	{key: "pendolo", label: "时计"},
 }
 
 // normalizeNpSkin 收敛到已知 key，空串与未知值回落到 classic。
@@ -130,6 +132,9 @@ func (s *Shell) npSkinPane(c *ui.Context, pos time.Duration, accent ui.Color, w,
 		return true
 	case "cappella":
 		s.npCappellaPane(c, pos, accent, w, h, white)
+		return true
+	case "pendolo":
+		s.npPendoloPane(c, pos, accent, w, h, white)
 		return true
 	}
 	return false
