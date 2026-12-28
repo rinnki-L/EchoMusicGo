@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -131,7 +132,8 @@ type appServices struct {
 	backup       *services.BackupService
 	cloudUpload  *services.CloudUploadService
 	// 插件系统：本地插件安装/启停/授权/卸载与扩展点（plugin 包）。
-	plugin *plugin.Manager
+	// 备份恢复在后台可能重新 OpenManager 并替换指针，读写统一走 atomic。
+	plugin atomic.Pointer[plugin.Manager]
 
 	// 扩展 P3：一起听
 	listenTogether *services.ListenTogetherService
@@ -2569,7 +2571,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 				return nil
 			})
 		},
-		Plugin: pluginDepsFor(func() *plugin.Manager { return s.plugin }),
+		Plugin: pluginDepsFor(func() *plugin.Manager { return s.plugin.Load() }),
 		Update: updater,
 	}
 }

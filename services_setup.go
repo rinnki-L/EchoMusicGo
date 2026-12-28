@@ -80,7 +80,8 @@ func newAppServices() (*appServices, func()) {
 
 	// 系统媒体控制（MPRIS/SMTC/MPNowPlaying）：更新系统媒体面板并接收媒体键。
 	mediaCtl := services.NewMediaControl()
-	s := &appServices{st: st, lib: lib, p: p, mediaCtl: mediaCtl, plugin: plg, libraryNotice: libNotice, client: client, audioOutput: audiooutput.New()}
+	s := &appServices{st: st, lib: lib, p: p, mediaCtl: mediaCtl, libraryNotice: libNotice, client: client, audioOutput: audiooutput.New()}
+	s.plugin.Store(plg)
 	// 恢复上次选择的音频输出设备（PulseAudio/PipeWire）。异步执行：pactl
 	// 可能因声卡服务启动慢而阻塞，绝不挡启动。
 	go s.restoreAudioOutput()
@@ -232,15 +233,15 @@ func newAppServices() (*appServices, func()) {
 	s.backup = services.NewBackup(st)
 	s.backup.SetPluginRoot(pluginRoot)
 	s.backup.SetPluginReload(func() error {
-		if s.plugin != nil {
-			return s.plugin.Reload()
+		if mgr := s.plugin.Load(); mgr != nil {
+			return mgr.Reload()
 		}
 		// 启动时目录不存在/状态损坏导致管理器没建起来：恢复后重新尝试打开。
 		mgr, err := plugin.OpenManager(pluginRoot)
 		if err != nil {
 			return err
 		}
-		s.plugin = mgr
+		s.plugin.Store(mgr)
 		return nil
 	})
 	s.cloudUpload = services.NewCloudUpload(st, client)
