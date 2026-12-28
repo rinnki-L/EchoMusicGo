@@ -392,12 +392,31 @@ func (s *Shell) saveAppearance() {
 }
 
 // npSkinSection 是播放页皮肤：决定「歌词」页签的整体排版，选中即保存。
+// 七款皮肤的标签放进分段控件会挤掉左侧标题列（实测标题被压成竖排、
+// 行高翻倍），与「默认音质」一样改用下拉。
 func (s *Shell) npSkinSection(c *ui.Context, k *settingsKit) {
 	k.row(c, "播放页皮肤", "决定播放页歌词页签的整体排版", func() {
-		if k.pick(c, "播放页皮肤", &s.npSkinPick, npSkinLabels()...) {
-			s.chooseNpSkin(npSkinAt(s.npSkinPick).key)
-		}
+		var btn ui.Element
+		btn = settingChoose(c, npSkinLabel(s.npSkin), func() {
+			bd := btn.Bounds()
+			s.openNpSkinMenu(bd.X, bd.Y+bd.H+4)
+		})
 	})
+}
+
+// openNpSkinMenu 打开播放页皮肤选择菜单。
+func (s *Shell) openNpSkinMenu(x, y float32) {
+	items := make([]cloudyMenuItem, 0, len(npSkins))
+	for i, def := range npSkins {
+		idx, label := i, def.label
+		if i == s.npSkinPick {
+			label = "✓ " + label
+		}
+		items = append(items, cloudyMenuItem{Label: label, Do: func() {
+			s.chooseNpSkin(npSkins[idx].key)
+		}})
+	}
+	s.openCloudyMenu(x, y, items)
 }
 
 // lyricSkinSection 是歌词皮肤：只改歌词高亮与桌面歌词配色，选中即保存。
