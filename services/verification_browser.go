@@ -43,6 +43,8 @@ var (
 	ErrVerificationExpired = errors.New("浏览器验证已超时，请重新开始")
 	// ErrVerificationInvalidConfig 表示腾讯验证码配置不合法（v_type 或 app_id）。
 	ErrVerificationInvalidConfig = errors.New("验证码配置无效，请重试")
+	// ErrVerificationSDKFailed 表示验证码 SDK 报告加载/校验失败，会话已结束。
+	ErrVerificationSDKFailed = errors.New("验证码加载失败，请重新打开验证页面")
 )
 
 //go:embed verification_browser_page.html
@@ -67,6 +69,11 @@ type BrowserVerification struct {
 	finished bool
 	result   error
 	timer    *time.Timer
+
+	// sessionCtx 在 Begin 创建、finish 取消，用于撤销已经进入 handleResult
+	// 的提交；否则 Close/超时后迟到的浏览器回执仍会被提交。
+	sessionCtx    context.Context
+	sessionCancel context.CancelFunc
 
 	// timeout 仅测试缩短；生产固定 180 秒。
 	timeout time.Duration
@@ -110,11 +117,14 @@ func (b *BrowserVerification) Begin() (string, error) {
 		return "", fmt.Errorf("services: 无法启动本机验证页: %w", err)
 	}
 	origin := "http://" + listener.Addr().String()
+	sessionCtx, sessionCancel := context.WithCancel(context.Background())
 
 	b.mu.Lock()
 	b.listener = listener
 	b.nonce = nonce
 	b.origin = origin
+	b.sessionCtx = sessionCtx
+	b.sessionCancel = sessionCancel
 	b.server = &http.Server{
 		Handler:           http.HandlerFunc(b.handle),
 		ReadHeaderTimeout: 5 * time.Second,
@@ -159,12 +169,12 @@ func (b *BrowserVerification) Close() {
 	b.finish(ErrVerificationCancelled)
 }
 
-// finish 关闭监听并记录终态。只有第一次调用生效。
-func (b *BrowserVerification) finish(err error) {
+// finish 关闭监听并记录终态。只有第一次调用生效，返回是否由本次调用结束。
+func (b *BrowserVerification) finish(err error) bool {
 	b.mu.Lock()
 	if b.finished {
 		b.mu.Unlock()
-		return
+		return false
 	}
 	b.finished = true
 	b.result = err
@@ -172,13 +182,19 @@ func (b *BrowserVerification) finish(err error) {
 		b.timer.Stop()
 	}
 	listener := b.listener
+	cancel := b.sessionCancel
 	close(b.done)
 	b.mu.Unlock()
-	// 只关监听：正在写的 HTTP 响应还能正常发完（SetKeepAlivesEnabled(false)
+	// 先取消会话级 context，让已经进入 handleResult 的提交立即退出；
+	// 再只关监听：正在写的 HTTP 响应还能正常发完（SetKeepAlivesEnabled(false)
 	// 保证连接随后关闭），避免浏览器收到 EOF。
+	if cancel != nil {
+		cancel()
+	}
 	if listener != nil {
 		_ = listener.Close()
 	}
+	return true
 }
 
 // handle 路由 GET /verification 与 POST /result；其他请求一律拒绝。
@@ -255,6 +271,7 @@ func (b *BrowserVerification) handleResult(w http.ResponseWriter, r *http.Reques
 	}
 	if (result.ErrorCode != nil && *result.ErrorCode != 0) || strings.HasPrefix(result.Ticket, "trerror_") {
 		writeVerificationJSON(w, http.StatusOK, map[string]any{"accepted": false, "sdkError": true})
+		b.finish(ErrVerificationSDKFailed)
 		return
 	}
 	if result.Ret == nil || *result.Ret != 0 || result.Ticket == "" || result.Randstr == "" ||
@@ -272,14 +289,53 @@ func (b *BrowserVerification) handleResult(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	proof := "KGCodeTX|" + string(proofJSON)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	b.mu.Lock()
+	if b.finished {
+		terminal := b.result
+		b.mu.Unlock()
+		writeVerificationTerminal(w, terminal)
+		return
+	}
+	baseCtx := b.sessionCtx
+	b.mu.Unlock()
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(baseCtx, 30*time.Second)
 	defer cancel()
 	if err := b.submit(ctx, b.eventID, 23, proof); err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+			b.mu.Lock()
+			terminal := b.result
+			b.mu.Unlock()
+			if terminal != nil && errors.Is(terminal, ErrVerificationCancelled) {
+				writeVerificationTerminal(w, terminal)
+				return
+			}
+		}
 		writeVerificationJSON(w, http.StatusOK, map[string]any{"accepted": false, "failure": true})
 		return
 	}
+	// 提交期间 Close/超时可能已经结束会话（提交器若忽略 context 仍可能返回
+	// nil）；此时绝不能把成功回执写给浏览器，也不能覆盖已有终态。
+	if !b.finish(nil) {
+		b.mu.Lock()
+		terminal := b.result
+		b.mu.Unlock()
+		writeVerificationTerminal(w, terminal)
+		return
+	}
 	writeVerificationJSON(w, http.StatusOK, map[string]any{"accepted": true})
-	b.finish(nil)
+}
+
+// writeVerificationTerminal 在会话已结束时把终态回给浏览器。取消与过期
+// 都明确标记，成功回执只在 finish(nil) 抢到终态时写。
+func writeVerificationTerminal(w http.ResponseWriter, result error) {
+	if errors.Is(result, ErrVerificationCancelled) {
+		writeVerificationJSON(w, http.StatusOK, map[string]any{"accepted": false, "cancelled": true})
+		return
+	}
+	writeVerificationJSON(w, http.StatusOK, map[string]any{"accepted": false, "failure": true})
 }
 
 func writeVerificationJSON(w http.ResponseWriter, status int, payload map[string]any) {
