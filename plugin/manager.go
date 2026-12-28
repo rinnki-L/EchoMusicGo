@@ -912,6 +912,9 @@ func copyPluginTree(srcDir, dest string) error {
 		if err != nil {
 			return err
 		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("plugin: 文件 %q 不是普通文件", rel)
+		}
 		if info.Size() > maxPluginFileBytes {
 			return fmt.Errorf("plugin: 文件 %q 超过单文件上限", rel)
 		}
@@ -924,6 +927,13 @@ func copyPluginTree(srcDir, dest string) error {
 }
 
 func copyFile(src, dst string) error {
+	info, err := os.Lstat(src)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("plugin: 文件 %q 不是普通文件", src)
+	}
 	in, err := os.Open(src)
 	if err != nil {
 		return err
