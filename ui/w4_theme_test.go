@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -117,6 +118,70 @@ func TestThemeSurfaceOnlyTranslucentWithBackground(t *testing.T) {
 	got := s.themeSurface(base)
 	if got.A >= 255 {
 		t.Fatalf("有背景时表面色应半透明，alpha=%d", got.A)
+	}
+}
+
+func TestThemeBackgroundBadPathLoadsOnce(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	bad := filepath.Join(t.TempDir(), "missing.png")
+	s.themeBgPath = bad
+	if !s.themeBackgroundNeedsLoad(bad) {
+		t.Fatal("首次遇到坏路径应尝试加载")
+	}
+	// 模拟第一次解码失败后的状态：路径已尝试、错误已记录。
+	s.themeBgAttemptedPath = bad
+	s.themeBgErr = "文件不存在"
+	gen := s.themeBgGen
+	s.ensureThemeBackground()
+	if s.themeBgLoading || s.themeBgGen != gen {
+		t.Fatalf("坏路径不应每帧重试: loading=%v gen=%d->%d", s.themeBgLoading, gen, s.themeBgGen)
+	}
+	if !s.themeBackgroundNeedsLoad(filepath.Join(t.TempDir(), "other.png")) {
+		t.Fatal("换一条新路径应允许尝试")
+	}
+	// 显式重试才清掉失败记录并重新开始。
+	s.retryThemeBackground()
+	if s.themeBgAttemptedPath != bad || !s.themeBgLoading {
+		t.Fatalf("显式重试未重新开始: attempted=%q loading=%v", s.themeBgAttemptedPath, s.themeBgLoading)
+	}
+}
+
+func TestThemeBackgroundPrecheckLimits(t *testing.T) {
+	huge := filepath.Join(t.TempDir(), "huge.png")
+	f, err := os.Create(huge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(themeBackgroundMaxBytes + 1); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if _, err := loadThemeBackgroundFile(huge); err == nil || !strings.Contains(err.Error(), "过大") {
+		t.Fatalf("超大文件应在读取前拒绝: %v", err)
+	}
+
+	// 直接校验尺寸上限的判定函数逻辑（用 fake 尺寸避免真的生成巨图）。
+	if err := validateThemeBackgroundDimensions(image.Config{Width: themeBackgroundMaxSide + 1, Height: 8}); err == nil {
+		t.Fatal("边长超限应拒绝")
+	}
+	if err := validateThemeBackgroundDimensions(image.Config{Width: 9000, Height: 9000}); err == nil {
+		t.Fatal("像素总量超限应拒绝")
+	}
+	if err := validateThemeBackgroundDimensions(image.Config{Width: 800, Height: 600}); err != nil {
+		t.Fatalf("正常尺寸不应拒绝: %v", err)
+	}
+}
+
+func TestThemeCenterEnglishLabels(t *testing.T) {
+	s := newTestShell(ShellDeps{})
+	s.page = pageSettings
+	s.language = langEnglish
+	tt := ui.NewTester(ShellView(s), 1200, 1200)
+	tt.Frame()
+	for _, want := range []string{"Theme Center", "Theme presets", "Classic Red", "Custom background", "Choose Image"} {
+		if !tt.HasText(want) {
+			t.Fatalf("英文主题中心缺少 %q", want)
+		}
 	}
 }
 
