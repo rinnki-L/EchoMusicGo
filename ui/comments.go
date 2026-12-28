@@ -64,6 +64,11 @@ func (s *Shell) setCommentTarget(resource string, id uint64) {
 	}
 	s.commentResource = resource
 	s.commentTargetID = id
+	// 新目标作废旧目标的评论写结果；旧回调不能清空新目标的输入/忙碌态。
+	s.commentGen++
+	s.commentBusy = false
+	s.commentReplyActive = false
+	s.commentDeleteID = ""
 	s.resetCommentAttach()
 }
 
@@ -187,12 +192,13 @@ func (s *Shell) submitComment() {
 	send := s.deps.SendComment
 	songID := s.commentTargetOrDefault()
 	name := songTitle(s.nowPlaying)
+	gen := s.commentGen
 	s.commentBusy = true
 	s.notice = ""
 	s.refresh()
 	go func() {
 		err := send(context.Background(), s.commentResourceOrDefault(), "", songID, name, content, images)
-		s.update(func() { s.applyCommentWrite("评论已提交，等待审核", err) })
+		s.update(func() { s.applyCommentWrite(gen, "评论已提交，等待审核", err) })
 	}()
 }
 
@@ -236,12 +242,13 @@ func (s *Shell) submitReply() {
 	resID := s.commentsResourceID
 	name := songTitle(s.nowPlaying)
 	reply := s.deps.ReplyComment
+	gen := s.commentGen
 	s.commentBusy = true
 	s.notice = ""
 	s.refresh()
 	go func() {
 		err := reply(context.Background(), s.commentResourceOrDefault(), resID, target.ThreadID, target.ID, target.UserName, target.Content, name, content)
-		s.update(func() { s.applyCommentWrite("回复已提交，等待审核", err) })
+		s.update(func() { s.applyCommentWrite(gen, "回复已提交，等待审核", err) })
 	}()
 }
 
@@ -283,17 +290,21 @@ func (s *Shell) confirmDelete() {
 	}
 	resID := s.commentsResourceID
 	del := s.deps.DeleteComment
+	gen := s.commentGen
 	s.commentBusy = true
 	s.commentDeleteID = ""
 	s.notice = ""
 	s.refresh()
 	go func() {
 		err := del(context.Background(), s.commentResourceOrDefault(), resID, commentID, threadID)
-		s.update(func() { s.applyCommentWrite("已删除评论", err) })
+		s.update(func() { s.applyCommentWrite(gen, "已删除评论", err) })
 	}()
 }
 
-func (s *Shell) applyCommentWrite(okMessage string, err error) {
+func (s *Shell) applyCommentWrite(gen uint64, okMessage string, err error) {
+	if gen != s.commentGen {
+		return // 评论目标已切换：旧目标的结果不落到新目标
+	}
 	s.commentBusy = false
 	s.commentReplyActive = false
 	s.commentReplyInput = ""

@@ -108,8 +108,7 @@ func (s *Shell) showMV(m domain.MvSummary, idStr string) {
 	// 评论跟随 MV 关联歌曲：清空旧评论态，等详情回来后再加载。
 	s.comments = nil
 	s.commentsResourceID = ""
-	s.commentResource = ""
-	s.commentTargetID = 0
+	s.setCommentTarget("", 0)
 	s.commentState = stateIdle
 	s.commentErr = ""
 	s.commentInput = ""
