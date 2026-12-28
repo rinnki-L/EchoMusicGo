@@ -10,6 +10,8 @@ package ui
 //   cover     封面歌词：大封面配交互倾斜，歌词环绕；动态专辑视频可用时替换静态封面。
 //   ktv       KTV：整页 KTV 背景（动态视频或静态封面回退）+ 描边卡拉 OK 歌词。
 //   miro      米偌：半透明纸面卡片 + 流动细线 + 逐字错落写出（手写感）。
+//   cadenza   心象：拼贴排版——当前句大字块居中偏置，前后句碎片块散落，
+//             封面色参与背景渐变（见 np_cadenza.go）。
 //
 // 皮肤选择落 store.Preferences.NpSkin，经 ShellDeps.LoadNpSkin/SaveNpSkin 读写。
 
@@ -32,6 +34,7 @@ var npSkins = []npSkinDef{
 	{key: "photoWall", label: "照片墙"},
 	{key: "ktv", label: "KTV"},
 	{key: "miro", label: "米偌"},
+	{key: "cadenza", label: "心象"},
 }
 
 // normalizeNpSkin 收敛到已知 key，空串与未知值回落到 classic。
@@ -112,6 +115,9 @@ func (s *Shell) npSkinPane(c *ui.Context, pos time.Duration, accent ui.Color, w,
 		return true
 	case "miro":
 		s.npMiroPane(c, pos, accent, w, h, white)
+		return true
+	case "cadenza":
+		s.npCadenzaPane(c, pos, accent, w, h, white)
 		return true
 	}
 	return false

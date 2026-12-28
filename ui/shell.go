@@ -623,7 +623,7 @@ type ShellDeps struct {
 	LoadNpScene func() (scene, stageStyle int, sparks bool, err error)
 	SaveNpScene func(scene, stageStyle int, sparks bool) error
 
-	// LoadNpSkin / SaveNpSkin 读写播放页皮肤（classic/cover/photoWall/ktv/miro）；
+	// LoadNpSkin / SaveNpSkin 读写播放页皮肤（classic/cover/photoWall/ktv/miro/cadenza）；
 	// nil 时相关设置只在本次运行生效，回落到 classic。
 	LoadNpSkin func() (string, error)
 	SaveNpSkin func(string) error
