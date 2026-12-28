@@ -232,10 +232,16 @@ func newAppServices() (*appServices, func()) {
 	s.backup = services.NewBackup(st)
 	s.backup.SetPluginRoot(pluginRoot)
 	s.backup.SetPluginReload(func() error {
-		if s.plugin == nil {
-			return nil
+		if s.plugin != nil {
+			return s.plugin.Reload()
 		}
-		return s.plugin.Reload()
+		// 启动时目录不存在/状态损坏导致管理器没建起来：恢复后重新尝试打开。
+		mgr, err := plugin.OpenManager(pluginRoot)
+		if err != nil {
+			return err
+		}
+		s.plugin = mgr
+		return nil
 	})
 	s.cloudUpload = services.NewCloudUpload(st, client)
 	// t7 音效广场：目录浏览 + 音效文件下载/管理（下载函数用 HTTP GET）。
