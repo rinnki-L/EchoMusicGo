@@ -347,3 +347,102 @@ func TestSessionExpiryDuringSetAVTransportURIFires(t *testing.T) {
 	}
 	t.Fatal("SetAVTransportURI 窗口内的首次 401 未触发 onExpired")
 }
+
+// N4：Load 窗口内（新 token 已写入、uri/duration/position 仍是旧曲）pollOnce
+// 必须直接跳过，不能把旧 TrackURI 误判为接管或触发旧曲 ended。
+func TestSessionPollSkippedDuringLoadWindow(t *testing.T) {
+	renderer := &fakeRenderer{duration: 100 * time.Second}
+	srv := httptest.NewServer(renderer)
+	defer srv.Close()
+	dev := newTestDevice(t, srv.URL)
+	sess, err := NewSession(dev, NewRelay())
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	defer sess.Close()
+	var ended int
+	var mu sync.Mutex
+	sess.SetOnEnded(func() { mu.Lock(); ended++; mu.Unlock() })
+	ctx := context.Background()
+	if err := sess.Load(ctx, Media{Title: "old", Duration: 100 * time.Second}, Source{URL: "http://cdn/old"}); err != nil {
+		t.Fatalf("Load old: %v", err)
+	}
+	if err := sess.Play(ctx); err != nil {
+		t.Fatalf("Play: %v", err)
+	}
+	renderer.mu.Lock()
+	renderer.playing = true
+	renderer.position = 99 * time.Second
+	renderer.mu.Unlock()
+	sess.pollOnce() // 旧曲建立 seenPlay/near-end
+
+	// 模拟 Load 已写新 token、尚未换 uri/status 的窗口。
+	sess.mu.Lock()
+	sess.loading = true
+	sess.token = "new-token"
+	sess.mu.Unlock()
+	sess.pollOnce()
+	sess.mu.Lock()
+	token := sess.token
+	loaded := sess.status.Loaded
+	loading := sess.loading
+	sess.mu.Unlock()
+	mu.Lock()
+	gotEnded := ended
+	mu.Unlock()
+	if token != "new-token" || !loaded || !loading {
+		t.Fatalf("Load 窗口状态被 pollOnce 改写: token=%q loaded=%v loading=%v", token, loaded, loading)
+	}
+	if gotEnded != 0 {
+		t.Fatalf("Load 窗口不应触发旧曲 onEnded，实际 %d", gotEnded)
+	}
+}
+
+// N4：真实 Load 动作期间 loading 必须已置位，且 SetAVTransportURI 内新 token
+// 首次 401 仍能触发 onExpired（旧播放会话不干扰）。
+func TestSessionLoadWindowEarlyExpiryWithOldSession(t *testing.T) {
+	renderer := &fakeRenderer{duration: 100 * time.Second}
+	relay := NewRelay()
+	srv := httptest.NewServer(renderer)
+	defer srv.Close()
+	dev := newTestDevice(t, srv.URL)
+	sess, err := NewSession(dev, relay)
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	defer sess.Close()
+	ctx := context.Background()
+	if err := sess.Load(ctx, Media{Title: "old", Duration: 100 * time.Second}, Source{URL: "http://cdn/old"}); err != nil {
+		t.Fatalf("Load old: %v", err)
+	}
+	if err := sess.Play(ctx); err != nil {
+		t.Fatalf("Play old: %v", err)
+	}
+	var loadingSeen bool
+	renderer.onSetURI = func(uri string) {
+		sess.mu.Lock()
+		loadingSeen = sess.loading
+		sess.mu.Unlock()
+		relay.notifyExpired(lastPathSegment(uri))
+	}
+	var calls int
+	var mu sync.Mutex
+	sess.SetOnSourceExpired(func() { mu.Lock(); calls++; mu.Unlock() })
+	if err := sess.Load(ctx, Media{Title: "new", Duration: 200 * time.Second}, Source{URL: "http://cdn/new"}); err != nil {
+		t.Fatalf("Load new: %v", err)
+	}
+	if !loadingSeen {
+		t.Fatal("SetAVTransportURI 期间 loading 未置位")
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		got := calls
+		mu.Unlock()
+		if got == 1 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("Load 窗口内新 token 的首次 401 未触发 onExpired")
+}

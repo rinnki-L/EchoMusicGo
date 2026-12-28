@@ -60,6 +60,7 @@ type Session struct {
 	loopGuard     time.Time     // Load/Seek 成功后开始计稳定时间
 	commandAt     time.Time     // 最近一次传输命令时间（Pending 宽限）
 	sourceExpired bool          // 当前 token 的 401/403/410 只通知一次
+	loading       bool          // Load 进行中：pollOnce 直接返回，不拿新 token 配旧状态
 	offline       int
 	closed        bool
 	pollStop      chan struct{}
@@ -190,6 +191,7 @@ func (s *Session) Load(ctx context.Context, m Media, src Source) error {
 		s.mu.Unlock()
 		return ErrSessionClosed
 	}
+	s.loading = true
 	oldRelease := s.release
 	s.release = nil
 	s.mu.Unlock()
@@ -225,6 +227,7 @@ func (s *Session) Load(ctx context.Context, m Media, src Source) error {
 	fail := func() {
 		release()
 		s.mu.Lock()
+		s.loading = false
 		if s.token == tok {
 			s.token = ""
 			s.sourceExpired = false
@@ -258,6 +261,7 @@ func (s *Session) Load(ctx context.Context, m Media, src Source) error {
 
 	now := s.clock()
 	s.mu.Lock()
+	s.loading = false
 	s.uri = mediaURL
 	s.token = tok
 	s.release = release
@@ -392,6 +396,7 @@ func (s *Session) Close() {
 		return
 	}
 	s.closed = true
+	s.loading = false
 	stopCh := s.pollStop
 	doneCh := s.pollDone
 	release := s.release
@@ -453,8 +458,9 @@ func (s *Session) pollOnce() {
 	token := s.token
 	loaded := s.status.Loaded
 	closed := s.closed
+	loading := s.loading
 	s.mu.Unlock()
-	if closed || !loaded || uri == "" {
+	if closed || loading || !loaded || uri == "" {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
@@ -468,11 +474,18 @@ func (s *Session) pollOnce() {
 	state := tr["CurrentTransportState"]
 	playing := terr == nil && state == "PLAYING"
 
+	now := s.clock()
+	s.mu.Lock()
+	// 网络请求期间可能已开始下一次 Load：此时 uri/token 已变，本次旧结果
+	// 必须整体丢弃，不能用旧 TrackURI/时长/位置污染新状态。
+	if s.closed || s.loading || s.token != token || s.uri != uri {
+		s.mu.Unlock()
+		return
+	}
 	trackURI := pos["TrackURI"]
 	if trackURI != "" && token != "" && !strings.Contains(trackURI, token) {
 		// Another controller took over the renderer (compare by our unique relay
 		// token, so devices that re-encode the URL are not misread as a takeover).
-		s.mu.Lock()
 		s.status.Playing = false
 		s.status.Loaded = false
 		s.uri = ""
@@ -482,16 +495,9 @@ func (s *Session) pollOnce() {
 		return
 	}
 	position, _ := parseTime(pos["RelTime"])
-	if d, err := parseTime(pos["TrackDuration"]); err == nil && d > 0 {
-		s.mu.Lock()
-		if d != s.status.Duration {
-			s.status.Duration = d
-		}
-		s.mu.Unlock()
+	if d, err := parseTime(pos["TrackDuration"]); err == nil && d > 0 && d != s.status.Duration {
+		s.status.Duration = d
 	}
-
-	now := s.clock()
-	s.mu.Lock()
 	// 传输命令后的 2.5s 内视为 pending：回卷与自然结束都不判定，避免
 	// 用户 Seek 被旧位置/新位置的两拍轮询误判为循环回卷。
 	pending := !s.commandAt.IsZero() && now.Sub(s.commandAt) < commandGrace
