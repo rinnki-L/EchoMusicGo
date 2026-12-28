@@ -120,3 +120,41 @@ func TestPlayerSetNormalizationRoundTrip(t *testing.T) {
 		t.Fatalf("越界值未归一化: %+v", got)
 	}
 }
+
+// 定增益后不再喂响度计，长曲的 fed 不会无限增长。
+func TestNormDecoderStopsFeedingAfterSettled(t *testing.T) {
+	const rate = 8000
+	data := sineSamples(rate, 8*rate, 0.5)
+	d := &stubDecoder{data: data, rate: rate, ch: 1}
+	nd := newNormDecoder(d, NormalizationSettings{Enabled: true, TargetLUFS: -18, MaxGainDB: 12})
+	buf := make([]float32, 800)
+	for {
+		n, err := nd.Read(buf)
+		if err != nil {
+			break
+		}
+		if n == 0 {
+			t.Fatal("Read 无进展")
+		}
+		nd.mu.Lock()
+		settled := nd.settled
+		fed := nd.fed
+		nd.mu.Unlock()
+		if settled {
+			// 再喂 2 秒，fed 必须保持不变。
+			for i := 0; i < 20; i++ {
+				if _, err := nd.Read(buf); err != nil {
+					break
+				}
+			}
+			nd.mu.Lock()
+			fedAfter := nd.fed
+			nd.mu.Unlock()
+			if fedAfter != fed {
+				t.Fatalf("定增益后 fed 仍在增长: %d -> %d", fed, fedAfter)
+			}
+			return
+		}
+	}
+	t.Fatal("4s 内未定出增益")
+}
