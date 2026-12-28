@@ -122,6 +122,9 @@ type CastService struct {
 
 	// curSong 是当前投放曲目（源过期时据此重新取址+装载）。仅在 worker 内读写。
 	curSong *domain.SearchSong
+	// reloadPending 是源过期重载的去重/在途标记：同一时刻最多排队一个
+	// reload，避免多个 401/403/410 回调造成重载风暴。
+	reloadPending bool
 
 	// 音量去抖：连续的 SetVolume 在 60ms 内合并成一次下发（避免拖动滑杆
 	// 时把每帧都发成一次 SOAP）。volTimer 到点由 flushVolume 入队一次。
@@ -660,8 +663,9 @@ func (c *CastService) doConnect(cmd castCmd) error {
 	}
 	sess.SetOnState(c.applyStatus)
 	sess.SetOnEnded(c.fireEnded)
-	// 源过期（relay 上游 401/403/410）：重新取址+装载当前曲（worker 内串行）。
-	sess.SetOnSourceExpired(func() { c.enqueue(castCmd{kind: "reload"}) })
+	// 源过期（relay 上游 401/403/410）：重新取址+装载当前曲（worker 内串行，
+	// token 级 one-shot + 服务层去重）。
+	sess.SetOnSourceExpired(func() { c.requestReload() })
 	vol, _ := sess.ReadVolume(ctx)
 	// 连接时 best-effort 取一次设备支持的协议（失败不影响播放）。
 	sess.FetchProtocolInfo(ctx)
@@ -842,8 +846,31 @@ func (c *CastService) doLoad(cmd castCmd) error {
 	return sess.Play(ctx)
 }
 
+// requestReload 请求一次源过期重载。reloadPending 在 worker 执行完前保持
+// true，重复回调直接丢弃；worker 是单 goroutine，因此同时最多一个在途。
+func (c *CastService) requestReload() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	if c.reloadPending {
+		c.mu.Unlock()
+		return
+	}
+	c.reloadPending = true
+	c.mu.Unlock()
+	c.enqueue(castCmd{kind: "reload"})
+}
+
 // doReload 在源过期后按当前曲重新取址并装载播放（worker 内串行执行）。
-func (c *CastService) doReload() error {
+// 重载前记录进度与播放态：Load 后 Seek 回原位置；原来暂停则保持暂停，
+// 原来播放才恢复 Play，避免长曲从 0 重播或暂停态被自动起播。
+func (c *CastService) doReload() (err error) {
+	defer func() {
+		c.mu.Lock()
+		c.reloadPending = false
+		c.mu.Unlock()
+	}()
 	c.mu.Lock()
 	sess := c.cur
 	song := c.curSong
@@ -855,6 +882,7 @@ func (c *CastService) doReload() error {
 	if sess == nil || song == nil || c.resolve == nil {
 		return nil
 	}
+	before := sess.Status()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	src, err := c.resolve(ctx, *song)
@@ -868,7 +896,15 @@ func (c *CastService) doReload() error {
 	if err := sess.Load(ctx, mediaFromSong(*song), cs); err != nil {
 		return err
 	}
-	return sess.Play(ctx)
+	if before.Position > 0 {
+		if err := sess.Seek(ctx, before.Position); err != nil {
+			return err
+		}
+	}
+	if before.Playing {
+		return sess.Play(ctx)
+	}
+	return nil
 }
 
 func (c *CastService) teardownSession() {

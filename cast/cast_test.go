@@ -241,6 +241,7 @@ func TestBuildDIDL(t *testing.T) {
 func newTestRelay(entries map[string]*relayEntry) *Relay {
 	return &Relay{
 		entries: entries,
+		expired: make(map[string]bool),
 		baseURL: "http://1.2.3.4:9999",
 		client:  &http.Client{},
 	}
@@ -460,6 +461,8 @@ func TestSessionDetectsNaturalEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSession: %v", err)
 	}
+	now := time.Unix(1700000000, 0)
+	sess.now = func() time.Time { return now }
 	var ended int
 	var mu sync.Mutex
 	sess.SetOnEnded(func() { mu.Lock(); ended++; mu.Unlock() })
@@ -470,6 +473,7 @@ func TestSessionDetectsNaturalEnd(t *testing.T) {
 	if err := sess.Play(ctx); err != nil {
 		t.Fatalf("Play: %v", err)
 	}
+	now = now.Add(3 * time.Second) // 越过 Play 后的 2.5s pending 宽限
 	// Simulate playback near the end (a playing poll establishes seenPlay+lastPos).
 	renderer.mu.Lock()
 	renderer.position = 99 * time.Second

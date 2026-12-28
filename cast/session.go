@@ -20,10 +20,17 @@ const (
 	pollInterval = time.Second
 	// endSlack：判定自然播完时，允许位置距终点 2.5s 内（DlnaSession::naturalEnd）。
 	endSlack = 2500 * time.Millisecond
-	// loopBackSlack：判定「设备单曲循环回卷」时，新位置须小于该值且上一位置
-	// 已贴近终点（DlnaSession::loopRestart）。部分渲染器不报 STOPPED 而是把
-	// 同一曲循环重来，这时靠位置回卷识别一次自然结束，供上层续播。
-	loopBackSlack = 3 * time.Second
+	// 回卷检测对齐 DlnaSession::loopRestart（DlnaSession.cpp:127-137）：
+	// 至少稳定 10s、上一位置距终点 15s 内、回退至少 10s、新位置在开头
+	// 15s（短曲 30%）内。部分渲染器不报 STOPPED 而是把同一曲循环重来，
+	// 这时靠位置回卷识别一次自然结束，供上层续播。
+	loopStable     = 10 * time.Second
+	loopEndWindow  = 15 * time.Second
+	loopBackMin    = 10 * time.Second
+	loopStartSlack = 15 * time.Second
+	// commandGrace 是传输命令后的观察宽限：上游 m_commandTime 2.5s 内
+	// pending，回卷与自然结束判定都跳过，避免用户 Seek 被误判成播完。
+	commandGrace = 2500 * time.Millisecond
 	// offlineLimit：连续多少次轮询失败视为设备失联。
 	offlineLimit = 3
 	// closePollWait：Session.Close 等待轮询 goroutine 退出的上限。轮询用 4s
@@ -38,22 +45,35 @@ type Session struct {
 	rc    *Service
 	relay *Relay
 
-	mu         sync.Mutex
-	uri        string
-	token      string
-	release    func()
-	status     Status
-	onState    func(Status)
-	onEnded    func()
-	onExpired  func()
-	sinkProto  string
-	endedFired bool
-	seenPlay   bool
-	lastPos    time.Duration
-	offline    int
-	closed     bool
-	pollStop   chan struct{}
-	pollDone   chan struct{}
+	mu            sync.Mutex
+	uri           string
+	token         string
+	release       func()
+	status        Status
+	onState       func(Status)
+	onEnded       func()
+	onExpired     func()
+	sinkProto     string
+	endedFired    bool
+	seenPlay      bool
+	lastPos       time.Duration // 上一次 playing 且无 pending 命令的位置；-1=无效
+	loopGuard     time.Time     // Load/Seek 成功后开始计稳定时间
+	commandAt     time.Time     // 最近一次传输命令时间（Pending 宽限）
+	sourceExpired bool          // 当前 token 的 401/403/410 只通知一次
+	offline       int
+	closed        bool
+	pollStop      chan struct{}
+	pollDone      chan struct{}
+
+	// now 允许测试注入时钟；生产为 nil（time.Now）。
+	now func() time.Time
+}
+
+func (s *Session) clock() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
 }
 
 // NewSession binds dev to relay; returns ErrNoAVTransport when the device cannot
@@ -66,7 +86,7 @@ func NewSession(dev *Device, relay *Relay) (*Session, error) {
 	if av == nil {
 		return nil, ErrNoAVTransport
 	}
-	return &Session{dev: dev, av: av, rc: dev.RenderingControl(), relay: relay, status: Status{Volume: -1}}, nil
+	return &Session{dev: dev, av: av, rc: dev.RenderingControl(), relay: relay, status: Status{Volume: -1}, lastPos: -1}, nil
 }
 
 // SetOnState registers a callback fired after every status change.
@@ -202,6 +222,7 @@ func (s *Session) Load(ctx context.Context, m Media, src Source) error {
 		return err
 	}
 
+	now := s.clock()
 	s.mu.Lock()
 	s.uri = mediaURL
 	s.token = lastPathSegment(mediaURL)
@@ -209,13 +230,16 @@ func (s *Session) Load(ctx context.Context, m Media, src Source) error {
 	s.status = Status{Loaded: true, Duration: m.Duration, Volume: s.status.Volume}
 	s.endedFired = false
 	s.seenPlay = false
-	s.lastPos = 0
+	s.lastPos = -1
+	s.loopGuard = now // SetPlayMode 成功即开始稳定计时（DlnaSession.cpp:278）
+	s.commandAt = time.Time{}
+	s.sourceExpired = false
 	s.offline = 0
 	start := s.pollStop == nil
 	s.mu.Unlock()
 
 	// 源过期（401/403/410）时，仅当命中的是当前 token 才通知上层重载，避免
-	// 旧 token 的迟到回调误触发。
+	// 旧 token 的迟到回调误触发；同一 token 只通知一次（上游 m_sourceExpired）。
 	tok := lastPathSegment(mediaURL)
 	if s.relay != nil {
 		s.relay.SetOnExpired(func(t string) {
@@ -223,6 +247,11 @@ func (s *Session) Load(ctx context.Context, m Media, src Source) error {
 				return
 			}
 			s.mu.Lock()
+			if s.sourceExpired {
+				s.mu.Unlock()
+				return
+			}
+			s.sourceExpired = true
 			cb := s.onExpired
 			cur := s.token
 			s.mu.Unlock()
@@ -241,6 +270,9 @@ func (s *Session) Load(ctx context.Context, m Media, src Source) error {
 
 // Play starts/resumes playback.
 func (s *Session) Play(ctx context.Context) error {
+	s.mu.Lock()
+	s.commandAt = s.clock()
+	s.mu.Unlock()
 	if _, err := s.dev.Action(ctx, s.av, "Play", []Arg{
 		{Name: "InstanceID", Value: "0"}, {Name: "Speed", Value: "1"},
 	}); err != nil {
@@ -256,11 +288,15 @@ func (s *Session) Play(ctx context.Context) error {
 
 // Pause pauses playback.
 func (s *Session) Pause(ctx context.Context) error {
+	s.mu.Lock()
+	s.commandAt = s.clock()
+	s.mu.Unlock()
 	if _, err := s.dev.Action(ctx, s.av, "Pause", []Arg{{Name: "InstanceID", Value: "0"}}); err != nil {
 		return err
 	}
 	s.mu.Lock()
 	s.status.Playing = false
+	s.lastPos = -1
 	s.mu.Unlock()
 	s.emit()
 	return nil
@@ -268,6 +304,9 @@ func (s *Session) Pause(ctx context.Context) error {
 
 // Stop halts playback and drops the relay token; a later Play needs a fresh Load.
 func (s *Session) Stop(ctx context.Context) error {
+	s.mu.Lock()
+	s.commandAt = s.clock()
+	s.mu.Unlock()
 	_, err := s.dev.Action(ctx, s.av, "Stop", []Arg{{Name: "InstanceID", Value: "0"}})
 	s.mu.Lock()
 	release := s.release
@@ -277,6 +316,8 @@ func (s *Session) Stop(ctx context.Context) error {
 	s.status.Loaded = false
 	s.status.Playing = false
 	s.status.Position = 0
+	s.lastPos = -1
+	s.loopGuard = time.Time{}
 	s.mu.Unlock()
 	if release != nil {
 		release()
@@ -287,6 +328,9 @@ func (s *Session) Stop(ctx context.Context) error {
 
 // Seek jumps to pos.
 func (s *Session) Seek(ctx context.Context, pos time.Duration) error {
+	s.mu.Lock()
+	s.commandAt = s.clock()
+	s.mu.Unlock()
 	if _, err := s.dev.Action(ctx, s.av, "Seek", []Arg{
 		{Name: "InstanceID", Value: "0"},
 		{Name: "Unit", Value: "REL_TIME"},
@@ -297,6 +341,7 @@ func (s *Session) Seek(ctx context.Context, pos time.Duration) error {
 	s.mu.Lock()
 	s.status.Position = pos
 	s.lastPos = pos
+	s.loopGuard = s.clock() // Seek 成功后重新计稳定时间（DlnaSession.cpp:351）
 	s.endedFired = false
 	s.mu.Unlock()
 	s.emit()
@@ -429,35 +474,49 @@ func (s *Session) pollOnce() {
 	position, _ := parseTime(pos["RelTime"])
 	if d, err := parseTime(pos["TrackDuration"]); err == nil && d > 0 {
 		s.mu.Lock()
-		if s.status.Duration <= 0 {
+		if d != s.status.Duration {
 			s.status.Duration = d
 		}
 		s.mu.Unlock()
 	}
 
+	now := s.clock()
 	s.mu.Lock()
-	prev := s.lastPos
-	loopRestart := detectLoopRestart(prev, position, s.status.Duration, playing)
-	if position >= 0 {
+	// 传输命令后的 2.5s 内视为 pending：回卷与自然结束都不判定，避免
+	// 用户 Seek 被旧位置/新位置的两拍轮询误判为循环回卷。
+	pending := !s.commandAt.IsZero() && now.Sub(s.commandAt) < commandGrace
+	// STOPPED 可能清空 URI 与 RelTime；只有当上一位置确实贴近终点时，
+	// 才保留旧的 status.Position，真实 Seek 到 0 必须生效。
+	reset := position == 0 && !playing && s.status.Duration > 0 &&
+		s.status.Position >= s.status.Duration-endSlack
+	if position >= 0 && !reset {
 		s.status.Position = position
-		if playing {
-			s.lastPos = position
-		}
 	}
+	prev := s.lastPos
+	if playing && !pending && position >= 0 {
+		s.lastPos = position
+	} else {
+		s.lastPos = -1
+	}
+	stable := time.Duration(0)
+	if !s.loopGuard.IsZero() {
+		stable = now.Sub(s.loopGuard)
+	}
+	loopRestart := detectLoopRestart(prev, position, s.status.Duration, stable, playing)
 	s.status.Playing = playing
 	s.offline = 0
 	if playing {
 		s.seenPlay = true
 	}
 	ended := false
-	if !playing && s.seenPlay && !s.endedFired && terr == nil &&
+	if !pending && !playing && s.seenPlay && !s.endedFired && terr == nil &&
 		(state == "STOPPED" || state == "NO_MEDIA_PRESENT" || state == "IDLE") &&
-		s.status.Duration > 0 && s.lastPos >= s.status.Duration-endSlack {
+		s.status.Duration > 0 && s.status.Position >= s.status.Duration-endSlack {
 		ended = true
 		s.endedFired = true
 	}
 	// 设备单曲循环回卷（不报 STOPPED）：也当作一次自然结束，供上层续播。
-	if !ended && loopRestart && s.seenPlay && !s.endedFired && s.status.Duration > 0 {
+	if !ended && !pending && loopRestart && s.seenPlay && !s.endedFired && s.status.Duration > 0 {
 		ended = true
 		s.endedFired = true
 	}
@@ -472,20 +531,26 @@ func (s *Session) pollOnce() {
 
 // detectLoopRestart reports whether a playing renderer wrapped the position back
 // to the start after being near the end — i.e. it looped the single track instead
-// of stopping. Used to synthesize one natural-end so the queue advances
-// (DlnaSession::loopRestart). A user seek from near-end to near-start may also
-// match; firing onEnded once for it is harmless.
-func detectLoopRestart(prev, pos, dur time.Duration, playing bool) bool {
-	if !playing || dur <= 0 || prev <= 0 || pos < 0 {
+// of stopping. Aligned with DlnaSession::loopRestart:
+//
+//	stable >= 10s, dur > 0, prev/pos >= 0;
+//	prev >= dur (renderer counts past duration) && pos > dur && pos-dur > 10s; or
+//	prev >= dur-15s && prev-pos >= 10s && pos <= 15s (short tracks: dur*30%).
+//
+// The caller skips this while a transport command is pending and resets the
+// loop guard on Load/Seek, so a user seek from near-end to start does not fire.
+func detectLoopRestart(prev, pos, dur, stable time.Duration, playing bool) bool {
+	if !playing || stable < loopStable || dur <= 0 || prev < 0 || pos < 0 {
 		return false
 	}
-	if prev < dur-endSlack { // 上一位置还不够贴近终点
-		return false
+	if prev >= dur && pos > dur && pos-dur > loopBackMin {
+		return true
 	}
-	if pos > loopBackSlack { // 新位置不在开头附近
-		return false
+	startSlack := loopStartSlack
+	if dur < 50*time.Second {
+		startSlack = dur * 3 / 10
 	}
-	return pos+loopBackSlack < prev // 明确回卷
+	return prev >= dur-loopEndWindow && prev-pos >= loopBackMin && pos <= startSlack
 }
 
 // markOffline marks a poll failure; after offlineLimit consecutive failures the
