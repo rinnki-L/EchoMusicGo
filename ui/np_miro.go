@@ -25,7 +25,7 @@ type miroLayoutKey struct {
 	index, words                                int
 	at, next                                    time.Duration
 	wordHash                                    uint64
-	w, h, fontSize                              float32
+	w, h, contentH, fontSize                    float32
 }
 
 // miroState 是米偌皮肤的排版缓存与画笔缓存（每 Shell 一份）。
@@ -57,10 +57,14 @@ type miroPalette struct {
 	paper, edge ui.Color
 	wave, grain ui.Color
 	ink, muted  ui.Color
+	border      ui.Color
+	shadow      ui.Color
 }
 
 // miroPaletteFor 把主题色混成纸张：浅色像暖白纸，深色像夜里的纸灯。
-func miroPaletteFor(t *ui.Theme, accent ui.Color) miroPalette {
+// border/shadow 直接取主题 token，由调用方传 cardShade，避免皮肤自己写死
+// 黑色阴影。
+func miroPaletteFor(t *ui.Theme, accent, cardShade ui.Color) miroPalette {
 	paper := t.Surface.Mix(t.Background, 0.10).Mix(accent, 0.035)
 	edge := t.Background.Mix(accent, 0.015)
 	wave := accent.Mix(t.Text, 0.22).Alpha(0.13)
@@ -70,12 +74,14 @@ func miroPaletteFor(t *ui.Theme, accent ui.Color) miroPalette {
 		wave = accent.Mix(t.Text, 0.35).Alpha(0.18)
 	}
 	return miroPalette{
-		paper: paper.Alpha(0.94),
-		edge:  edge.Alpha(0.92),
-		wave:  wave,
-		grain: t.Text.Alpha(0.035),
-		ink:   t.Text,
-		muted: t.TextMuted,
+		paper:  paper.Alpha(0.94),
+		edge:   edge.Alpha(0.92),
+		wave:   wave,
+		grain:  t.Text.Alpha(0.035),
+		ink:    t.Text,
+		muted:  t.TextMuted,
+		border: t.Border,
+		shadow: cardShade,
 	}
 }
 
@@ -83,7 +89,7 @@ func miroPaletteFor(t *ui.Theme, accent ui.Color) miroPalette {
 func (s *Shell) npMiroPane(c *ui.Context, pos time.Duration, accent ui.Color, w, h float32, white ui.Color) {
 	s.ensureLyrics()
 	t := c.Theme()
-	pal := miroPaletteFor(t, accent)
+	pal := miroPaletteFor(t, accent, s.pal.cardShade)
 	still := c.Preferences().ReduceMotion || s.motionLevel == motionOff
 	playing := s.npPlaying()
 	inset := max(float32(12), min(w*0.045, 52))
@@ -92,8 +98,8 @@ func (s *Shell) npMiroPane(c *ui.Context, pos time.Duration, accent ui.Color, w,
 
 	ui.Box(c).Fill().Padding(6, inset, 6, inset).Children(func() {
 		card := ui.Box(c).Fill().Radius(PaneRadius).
-			Border(1, t.Border.Alpha(0.75)).
-			Shadow(0, 24, 52, -20, ui.RGBA(0, 0, 0, 0.38))
+			Border(1, pal.border).
+			Shadow(0, 24, 52, -20, pal.shadow)
 		card.Children(func() {
 			paper := ui.Box(c).Fill().Radius(PaneRadius).Clip()
 			paper.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -193,8 +199,9 @@ func (s *Shell) miroLyrics(c *ui.Context, pos time.Duration, accent, ink, muted 
 		nextAt = line.At + 6*time.Second
 	}
 	maxW := max(float32(60), contentW*0.94)
-	maxH := max(float32(50), contentH*0.62)
-	s.miroPrepare(c, line, cur, maxW, maxH, nextAt)
+	currentMaxH, _, _ := miroContentBudget(contentH)
+	maxH := max(float32(50), currentMaxH)
+	s.miroPrepare(c, line, cur, maxW, maxH, contentH, nextAt)
 
 	ctxSize := clampF32(s.npMiro.layout.Size*0.48, 12, 19)
 	prevDepth, nextDepth := miroContextDepth(contentW, contentH)
@@ -207,7 +214,7 @@ func (s *Shell) miroLyrics(c *ui.Context, pos time.Duration, accent, ink, muted 
 		for _, ctxLine := range prev {
 			ui.Text(c, ctxLine.Text).FontSize(ctxSize).FontWeight(500).
 				TextColor(ink.Alpha(0.32)).TextAlign(ui.Center).Wrap().
-				Width(contentW * 0.84)
+				Width(contentW * 0.84).MaxLines(2).MaxHeight(ctxSize * 2.5)
 		}
 		ui.Box(c).Width(contentW).Height(s.npMiro.blockH).PassThrough().
 			Draw(func(p *ui.Painter, r ui.Rect) {
@@ -223,7 +230,7 @@ func (s *Shell) miroLyrics(c *ui.Context, pos time.Duration, accent, ink, muted 
 		for _, ctxLine := range next {
 			ui.Text(c, ctxLine.Text).FontSize(ctxSize).FontWeight(500).
 				TextColor(ink.Alpha(0.26)).TextAlign(ui.Center).Wrap().
-				Width(contentW * 0.84)
+				Width(contentW * 0.84).MaxLines(2).MaxHeight(ctxSize * 2.5)
 		}
 	})
 
@@ -236,22 +243,22 @@ func (s *Shell) miroLyrics(c *ui.Context, pos time.Duration, accent, ink, muted 
 }
 
 // miroPrepare 在需要时重排当前句，并把逐字时间、翻译字号与行高缓存下来。
-func (s *Shell) miroPrepare(c *ui.Context, line LyricLine, index int, maxW, maxH float32, nextAt time.Duration) {
+func (s *Shell) miroPrepare(c *ui.Context, line LyricLine, index int, maxW, maxH, contentH float32, nextAt time.Duration) {
 	st := &s.npMiro
 	key := miroLayoutKey{
 		song: s.nowPlaying.ID, text: line.Text, translation: line.Translation,
 		romanization: line.Romanization, font: appFontFamily,
 		index: index, words: len(line.Words), at: line.At, next: nextAt,
-		wordHash: miroWordHash(line.Words), w: maxW, h: maxH, fontSize: c.Theme().FontSize,
+		wordHash: miroWordHash(line.Words), w: maxW, h: maxH, contentH: contentH, fontSize: c.Theme().FontSize,
 	}
 	if st.layoutKey == key {
 		return
 	}
 	st.layoutKey = key
-	runes := []rune(line.Text)
-	metrics := make([]miroGlyphMetric, 0, len(runes))
-	for _, r := range runes {
-		ch := string(r)
+	display := miroDisplayText(line)
+	clusters := miroGraphemes(display)
+	metrics := make([]miroGlyphMetric, 0, len(clusters))
+	for _, ch := range clusters {
 		em := float32(0.32)
 		if strings.TrimSpace(ch) != "" {
 			w, _ := c.MeasureText(0, miroSpan(ch, 100, miroGlyphWeight, ui.Transparent))
@@ -269,16 +276,19 @@ func (s *Shell) miroPrepare(c *ui.Context, line LyricLine, index int, maxW, maxH
 	st.lineAt = line.At
 	st.translation = line.Translation
 	st.romanization = line.Romanization
+	_, transCap, romCap := miroContentBudget(contentH)
 	st.transSize = clampF32(st.layout.Size*0.42, 12.5, 20)
 	st.transH, st.transW = 0, 0
 	st.wrapW = maxW
 	if strings.TrimSpace(st.translation) != "" {
 		st.transW, st.transH = c.MeasureText(maxW, miroSpan(st.translation, st.transSize, 500, ui.Transparent))
+		st.transH = min(st.transH, min(transCap, st.transSize*3.1))
 	}
 	st.romSize = max(float32(11.5), st.transSize*0.88)
 	st.romH, st.romW = 0, 0
 	if strings.TrimSpace(st.romanization) != "" {
 		st.romW, st.romH = c.MeasureText(maxW, miroSpan(st.romanization, st.romSize, 400, ui.Transparent))
+		st.romH = min(st.romH, min(romCap, st.romSize*1.7))
 	}
 	st.blockH = st.layout.Height + st.layout.Size*0.22
 	if st.transH > 0 {
@@ -324,6 +334,12 @@ func miroSpan(text string, size float32, weight int, color ui.Color) ui.Span {
 func (s *Shell) miroDrawLine(p *ui.Painter, r ui.Rect, pos time.Duration, still bool, accent, ink, muted ui.Color) {
 	st := &s.npMiro
 	opacity, lift, zoom := miroPageMotion(st.page, pos, still)
+	paused := !s.npPlaying()
+	// 暂停在句首（elapsed=0）时淡入曲线是 0；给一个可读的下限，避免整页
+	// 空白。播放中仍保留正常的 160ms 淡入。
+	if paused && pos >= st.page.Start && pos < st.page.End {
+		opacity = miroPausedOpacity(opacity)
+	}
 	if opacity <= 0.001 {
 		return
 	}
@@ -340,14 +356,19 @@ func (s *Shell) miroDrawLine(p *ui.Painter, r ui.Rect, pos time.Duration, still 
 				}
 				prog := float32(1)
 				if !still && g.Index < len(st.times) {
-					gt := st.times[g.Index]
-					prog = clamp01(float32(pos-st.lineAt-gt.Start) / float32(max(time.Millisecond, gt.Dur)))
+					if paused && pos <= st.lineAt {
+						// 暂停正好落在句首：没有字已过起笔点，仍显示整句。
+						prog = 1
+					} else {
+						gt := st.times[g.Index]
+						prog = clamp01(float32(pos-st.lineAt-gt.Start) / float32(max(time.Millisecond, gt.Dur)))
+					}
 				}
 				if prog <= 0 {
 					continue
 				}
 				ease := miroEase(prog)
-				alpha := opacity * (0.08 + 0.92*ease)
+				alpha := miroAlphaStep(opacity * (0.08 + 0.92*ease))
 				if alpha <= 0.003 {
 					continue
 				}
@@ -369,18 +390,41 @@ func (s *Shell) miroDrawLine(p *ui.Painter, r ui.Rect, pos time.Duration, still 
 		}
 		// 翻译 / 音译行：始终保留，不因当前句弱化而消失。
 		y := r.Y + st.layout.Height + st.layout.Size*0.18
-		if st.translation != "" {
+		if st.translation != "" && st.transH > 0 {
 			span := miroSpan(st.translation, st.transSize, 500, muted.Alpha(opacity*0.92))
 			x := r.X + (r.W-st.transW)/2
-			p.RichText(x, y, st.wrapW, span)
+			p.Clip(ui.Rect{X: r.X, Y: y, W: r.W, H: st.transH}, 0, func() {
+				p.RichText(x, y, st.wrapW, span)
+			})
 			y += st.transH + 4
 		}
-		if st.romanization != "" {
+		if st.romanization != "" && st.romH > 0 {
 			span := miroSpan(st.romanization, st.romSize, 400, muted.Alpha(opacity*0.68))
 			x := r.X + (r.W-st.romW)/2
-			p.RichText(x, y, st.wrapW, span)
+			p.Clip(ui.Rect{X: r.X, Y: y, W: r.W, H: st.romH}, 0, func() {
+				p.RichText(x, y, st.wrapW, span)
+			})
 		}
 	})
+}
+
+// miroPausedOpacity 给暂停中的当前页一个可读下限：句首的淡入曲线为 0，
+// 但暂停时不应该整页空白。
+func miroPausedOpacity(opacity float32) float32 {
+	if opacity < 0.8 {
+		return 0.8
+	}
+	return opacity
+}
+
+// miroAlphaStep 把透明度量化到 24 档，让逐字 RichText 的 span 缓存能在
+// 相邻帧命中，避免每个字每帧都产生新的 RichText 测量项。
+func miroAlphaStep(a float32) float32 {
+	a = clamp01(a)
+	if a >= 0.999 {
+		return 1
+	}
+	return float32(math.Round(float64(a*24))) / 24
 }
 
 // miroRowWriteFraction 返回一行字写到第几成（0..1）。

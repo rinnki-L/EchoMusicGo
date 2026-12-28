@@ -8,6 +8,7 @@ import (
 	"math"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // 米偌的排版常量。字符宽度以 em 为单位，换行后再换算成 DIP。
@@ -49,6 +50,47 @@ type miroLineLayout struct {
 	Height float32
 }
 
+// miroGraphemes 把歌词切成用户可见的字素簇：组合附加符号、变体选择符、
+// ZWJ 和肤色修饰符跟随基字符，不会在逐字动画里被拆成独立的“字”。
+func miroGraphemes(text string) []string {
+	if text == "" {
+		return nil
+	}
+	out := make([]string, 0, len([]rune(text)))
+	var b strings.Builder
+	joinNext := false
+	for _, r := range text {
+		if b.Len() == 0 {
+			b.WriteRune(r)
+			joinNext = r == '\u200d'
+			continue
+		}
+		if joinNext || miroCombiningRune(r) {
+			b.WriteRune(r)
+			joinNext = r == '\u200d'
+			continue
+		}
+		out = append(out, b.String())
+		b.Reset()
+		b.WriteRune(r)
+		joinNext = r == '\u200d'
+	}
+	if b.Len() > 0 {
+		out = append(out, b.String())
+	}
+	return out
+}
+
+// miroCombiningRune 是不应单独起笔的附加码位：组合记号、变体选择符、ZWJ
+// 与 emoji 肤色修饰符。
+func miroCombiningRune(r rune) bool {
+	if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r) || unicode.Is(unicode.Me, r) {
+		return true
+	}
+	return r == '\u200d' || r >= 0xfe00 && r <= 0xfe0f || r >= 0xe0100 && r <= 0xe01ef ||
+		r >= 0x1f3fb && r <= 0x1f3ff
+}
+
 // miroAdvance 返回一个字符占的宽度：字宽 + 字距。
 func miroAdvance(m miroGlyphMetric, size float32) float32 {
 	em := m.Em
@@ -56,6 +98,31 @@ func miroAdvance(m miroGlyphMetric, size float32) float32 {
 		em = 0.55
 	}
 	return em*size + size*miroLetterGapEm
+}
+
+// miroDisplayText 在空白歌词行没有译文/音译时用「♪」占位，避免暂停在
+// 间奏空白行时纸面什么都没有。
+func miroDisplayText(line LyricLine) string {
+	if strings.TrimSpace(line.Text) != "" {
+		return line.Text
+	}
+	if strings.TrimSpace(line.Translation) != "" || strings.TrimSpace(line.Romanization) != "" {
+		return ""
+	}
+	return "♪"
+}
+
+// miroContentBudget 把可用高度分给当前句、上下文和翻译/音译：当前句最多
+// 40%，翻译最多 60 DIP，音译最多 32 DIP，保证 1100×720 及更窄窗口里当前句
+// 不会被辅助文本挤出可视区。
+func miroContentBudget(contentH float32) (currentMaxH, transCap, romCap float32) {
+	if contentH <= 0 {
+		contentH = 320
+	}
+	currentMaxH = max(float32(60), contentH*0.40)
+	transCap = min(float32(60), contentH*0.15)
+	romCap = min(float32(32), contentH*0.10)
+	return
 }
 
 // miroWrapMetrics 把字符按 maxW 换成若干行。优先在空格后断行，避免把
@@ -163,8 +230,8 @@ type miroGlyphTime struct {
 // 起点铺开；只有整行时间时按字数错峰，前面的字仍留一点收笔时间，形成
 // 连绵的手写感。
 func miroGlyphTimes(line LyricLine, nextAt time.Duration) []miroGlyphTime {
-	runes := []rune(line.Text)
-	n := len(runes)
+	clusters := miroGraphemes(line.Text)
+	n := len(clusters)
 	if n == 0 {
 		return nil
 	}
@@ -174,8 +241,8 @@ func miroGlyphTimes(line LyricLine, nextAt time.Duration) []miroGlyphTime {
 	if len(line.Words) > 0 {
 		cursor := 0
 		for _, word := range line.Words {
-			wr := []rune(word.Text)
-			at := indexRunes(runes, cursor, wr)
+			wr := miroGraphemes(word.Text)
+			at := indexGraphemes(clusters, cursor, wr)
 			if at < 0 {
 				continue
 			}
@@ -238,18 +305,18 @@ func miroWriteSpan(line LyricLine, nextAt time.Duration) time.Duration {
 	return span
 }
 
-// indexRunes 在 runes[from:] 里找 sub，返回起始下标；找不到返回 -1。
-func indexRunes(runes []rune, from int, sub []rune) int {
+// indexGraphemes 在 clusters[from:] 里找 sub，返回起始下标；找不到返回 -1。
+func indexGraphemes(clusters []string, from int, sub []string) int {
 	if len(sub) == 0 {
 		return from
 	}
-	if from < 0 || from > len(runes)-len(sub) {
+	if from < 0 || from > len(clusters)-len(sub) {
 		return -1
 	}
-	for i := from; i+len(sub) <= len(runes); i++ {
+	for i := from; i+len(sub) <= len(clusters); i++ {
 		ok := true
 		for j := range sub {
-			if runes[i+j] != sub[j] {
+			if clusters[i+j] != sub[j] {
 				ok = false
 				break
 			}
@@ -309,10 +376,14 @@ func miroEase(t float32) float32 {
 
 // miroContextDepth 按窗口大小决定上下各留几句弱化的歌词。
 func miroContextDepth(w, h float32) (prev, next int) {
-	if w < 620 || h < 400 {
+	switch {
+	case w < 480 || h < 300:
+		return 0, 0
+	case w < 800 || h < 600:
 		return 1, 1
+	default:
+		return 2, 2
 	}
-	return 2, 2
 }
 
 // miroContextLines 取当前句前后可显示的歌词，跳过空行；prev 按时间正序。

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -9,10 +10,11 @@ import (
 )
 
 func miroTestMetrics(text string) []miroGlyphMetric {
-	out := make([]miroGlyphMetric, 0, len([]rune(text)))
-	for _, r := range text {
-		ch := string(r)
+	clusters := miroGraphemes(text)
+	out := make([]miroGlyphMetric, 0, len(clusters))
+	for _, ch := range clusters {
 		em := float32(0.55)
+		r := []rune(ch)[0]
 		switch {
 		case r == ' ':
 			em = 0.32
@@ -189,22 +191,101 @@ func TestMiroContextLines(t *testing.T) {
 	if p, n := miroContextDepth(500, 400); p != 1 || n != 1 {
 		t.Fatalf("窄窗上下文 = %d/%d，期望 1/1", p, n)
 	}
+	if p, n := miroContextDepth(905, 438); p != 1 || n != 1 {
+		t.Fatalf("1100×720 上下文 = %d/%d，期望 1/1", p, n)
+	}
+	if p, n := miroContextDepth(500, 250); p != 0 || n != 0 {
+		t.Fatalf("极窄上下文 = %d/%d，期望 0/0", p, n)
+	}
 	if p, n := miroContextDepth(900, 600); p != 2 || n != 2 {
 		t.Fatalf("宽窗上下文 = %d/%d，期望 2/2", p, n)
 	}
 }
 
+func TestMiroGraphemes(t *testing.T) {
+	cases := []struct {
+		in   string
+		want int
+	}{
+		{"", 0},
+		{"abc", 3},
+		{"e\u0301a", 2}, // e + combining acute 是一个字素
+		{"你\u0301好", 2}, // 组合记号跟随基字符
+		{"👨\u200d👩\u200d👧", 1},
+		{"👍\U0001f3fb", 1}, // 肤色修饰符跟随
+	}
+	for _, c := range cases {
+		if got := len(miroGraphemes(c.in)); got != c.want {
+			t.Fatalf("miroGraphemes(%q) = %d，期望 %d", c.in, got, c.want)
+		}
+	}
+	for _, gt := range miroGlyphTimes(LyricLine{At: 0, Text: "e\u0301a"}, 4*time.Second) {
+		if gt.Dur <= 0 {
+			t.Fatalf("字素时间无时长：%+v", gt)
+		}
+	}
+	if got := len(miroGlyphTimes(LyricLine{At: 0, Text: "e\u0301a"}, 4*time.Second)); got != 2 {
+		t.Fatalf("组合字素时间数 = %d，期望 2", got)
+	}
+}
+
+func TestMiroDisplayTextAndPauseBoundary(t *testing.T) {
+	if got := miroDisplayText(LyricLine{}); got != "♪" {
+		t.Fatalf("空白行占位 = %q，期望 ♪", got)
+	}
+	if got := miroDisplayText(LyricLine{Translation: "translation"}); got != "" {
+		t.Fatalf("有译文时不应加 ♪，得 %q", got)
+	}
+	if got := miroPausedOpacity(0); got < 0.3 {
+		t.Fatalf("暂停句首透明度 = %v，期望可读下限", got)
+	}
+	if got := miroPausedOpacity(0.9); got != 0.9 {
+		t.Fatalf("正常透明度被改：%v", got)
+	}
+}
+
+func TestMiroContentBudget(t *testing.T) {
+	for _, h := range []float32{300, 438, 600, 900} {
+		current, trans, rom := miroContentBudget(h)
+		if current <= 0 || trans <= 0 || rom <= 0 {
+			t.Fatalf("h=%.0f 预算非正：%.1f/%.1f/%.1f", h, current, trans, rom)
+		}
+		if current > h*0.41 || trans > 60 || rom > 32 {
+			t.Fatalf("h=%.0f 预算越界：%.1f/%.1f/%.1f", h, current, trans, rom)
+		}
+	}
+}
+
 func TestMiroPaletteUsesTheme(t *testing.T) {
 	dark := ui.DarkTheme()
-	pal := miroPaletteFor(dark, ui.Hex("#e5484d"))
+	shade := paletteFor(true).cardShade
+	pal := miroPaletteFor(dark, ui.Hex("#e5484d"), shade)
 	if pal.ink != dark.Text || pal.muted != dark.TextMuted {
 		t.Fatalf("字色未跟随主题：ink=%v muted=%v", pal.ink, pal.muted)
+	}
+	if pal.border != dark.Border {
+		t.Fatalf("边框色 = %v，期望主题 Border %v", pal.border, dark.Border)
+	}
+	if pal.shadow != shade {
+		t.Fatalf("阴影色 = %v，期望主题 cardShade %v", pal.shadow, shade)
 	}
 	if pal.paper.A == 0 || pal.wave.A == 0 || pal.grain.A == 0 {
 		t.Fatalf("纸面色透明：%+v", pal)
 	}
 	if pal.paper == pal.edge {
 		t.Fatalf("纸面中心与边缘应不同")
+	}
+}
+
+func TestMiroAlphaStepQuantized(t *testing.T) {
+	for _, a := range []float32{0, 0.01, 0.2, 0.333, 0.999, 1} {
+		got := miroAlphaStep(a)
+		if got < 0 || got > 1 {
+			t.Fatalf("alpha %.3f -> %.3f 越界", a, got)
+		}
+		if got < 0.999 && math.Abs(float64(got*24)-math.Round(float64(got*24))) > 1e-4 {
+			t.Fatalf("alpha %.3f -> %.3f 未量化", a, got)
+		}
 	}
 }
 
