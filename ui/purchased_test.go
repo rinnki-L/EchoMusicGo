@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -109,14 +110,14 @@ func TestPurchasedAlbumsGrid(t *testing.T) {
 }
 
 func TestOpenPurchasedLoadsBoth(t *testing.T) {
-	var songs, albums int
+	var songs, albums atomic.Int32
 	s := newTestShell(ShellDeps{
 		PurchasedSongs: func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.SearchSong], error) {
-			songs++
+			songs.Add(1)
 			return &domain.Page[domain.SearchSong]{Items: []domain.SearchSong{purchasedSong("1", "晴天")}}, nil
 		},
 		PurchasedAlbums: func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.AlbumSummary], error) {
-			albums++
+			albums.Add(1)
 			return &domain.Page[domain.AlbumSummary]{}, nil
 		},
 	})
@@ -126,10 +127,15 @@ func TestOpenPurchasedLoadsBoth(t *testing.T) {
 		t.Fatalf("openPurchased 未切到已购页")
 	}
 	deadline := time.Now().Add(2 * time.Second)
-	for (songs == 0 || albums == 0) && time.Now().Before(deadline) {
+	for (songs.Load() == 0 || albums.Load() == 0) && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if songs == 0 || albums == 0 {
+	if songs.Load() == 0 || albums.Load() == 0 {
 		t.Fatal("openPurchased 应同时拉取单曲与专辑")
+	}
+	// 只应发一轮：navigate 内的 ensurePurchased 与 openPurchased 不能各拉一次。
+	time.Sleep(30 * time.Millisecond) // 给潜在的重复请求留出窗口
+	if songs.Load() != 1 || albums.Load() != 1 {
+		t.Fatalf("请求次数 songs=%d albums=%d, want 1/1", songs.Load(), albums.Load())
 	}
 }
