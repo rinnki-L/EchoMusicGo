@@ -323,6 +323,8 @@ func (s *Shell) applyAuthorizedLogin(auth *domain.QrAuthorization) {
 	s.cloudHistoryRows = nil
 	s.cloudHistoryState = stateIdle
 	s.cloudHistoryGen++
+	s.resetAccountScopedCaches()
+	s.reloadAccountScopedPage()
 	if s.discoveryStarted {
 		s.reloadDiscovery()
 	}

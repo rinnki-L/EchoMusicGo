@@ -1,0 +1,89 @@
+package ui
+
+import (
+	"context"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"probe/domain"
+)
+
+// 切换账号后，上一个账号的关注/收藏视频/已购内容必须全部作废；当前停在
+// 已购页时要立刻按新身份重新拉取。
+func TestSwitchAccountClearsAccountScopedCaches(t *testing.T) {
+	var current atomic.Uint64
+	current.Store(1)
+	var songFetches, albumFetches atomic.Int32
+	s := newTestShell(ShellDeps{
+		Login: LoginDeps{
+			CurrentUser: func() (string, bool) {
+				if current.Load() == 1 {
+					return "用户1", true
+				}
+				return "用户2", true
+			},
+		},
+		SwitchAccount: func(id uint64) error {
+			current.Store(id)
+			return nil
+		},
+		PurchasedSongs: func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.SearchSong], error) {
+			songFetches.Add(1)
+			return &domain.Page[domain.SearchSong]{}, nil
+		},
+		PurchasedAlbums: func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.AlbumSummary], error) {
+			albumFetches.Add(1)
+			return &domain.Page[domain.AlbumSummary]{}, nil
+		},
+	})
+	s.loggedIn = true
+	s.nickname = "用户1"
+	s.page = pagePurchased
+
+	// 旧账号留下的账号数据缓存。
+	s.favTracks = mapRows([]domain.SearchSong{purchasedSong("1", "旧收藏")})
+	s.favState = stateLoaded
+	s.favSingers = []FollowUserRow{{Nickname: "旧关注"}}
+	s.favFollowState = stateLoaded
+	s.favVideos = []FavoriteVideoRow{{Title: "旧视频"}}
+	s.favVideoState = stateLoaded
+	s.purchased.purSongRows = mapRows([]domain.SearchSong{purchasedSong("2", "旧已购")})
+	s.purchased.purSongState = stateLoaded
+	s.purchased.purAlbumRows = []domain.AlbumSummary{{Title: "旧专辑"}}
+	s.purchased.purAlbumState = stateLoaded
+
+	s.switchAccount(2)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		s.updateGate.frame()()
+		if !s.accountsBusy && songFetches.Load() > 0 && albumFetches.Load() > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("切换账号未完成：busy=%v songs=%d albums=%d", s.accountsBusy, songFetches.Load(), albumFetches.Load())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if s.nickname != "用户2" {
+		t.Fatalf("昵称未按新身份刷新：%q", s.nickname)
+	}
+	if s.favState != stateIdle || s.favTracks != nil {
+		t.Fatalf("收藏歌曲缓存未清空：state=%v rows=%d", s.favState, len(s.favTracks))
+	}
+	if s.favFollowState != stateIdle || len(s.favSingers) != 0 {
+		t.Fatalf("关注缓存未清空：state=%v rows=%d", s.favFollowState, len(s.favSingers))
+	}
+	if s.favVideoState != stateIdle || len(s.favVideos) != 0 {
+		t.Fatalf("收藏视频缓存未清空：state=%v rows=%d", s.favVideoState, len(s.favVideos))
+	}
+	if s.purchased.purSongState == stateIdle && s.purchased.purSongRows != nil {
+		t.Fatal("已购单曲旧行未清空")
+	}
+	if s.purchased.purAlbumState == stateIdle && s.purchased.purAlbumRows != nil {
+		t.Fatal("已购专辑旧行未清空")
+	}
+	if songFetches.Load() == 0 || albumFetches.Load() == 0 {
+		t.Fatalf("切换后应重新拉取已购内容：songs=%d albums=%d", songFetches.Load(), albumFetches.Load())
+	}
+}

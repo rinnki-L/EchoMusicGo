@@ -130,6 +130,58 @@ func (s *Shell) confirmDeleteAccount(userID uint64) {
 	}()
 }
 
+// resetAccountScopedCaches 作废所有按账号分化的列表/收藏缓存。身份变化后必须
+// 调用：这些页面的 ensure 只在 stateIdle 时加载，不重置就会把上一个账号的
+// 关注/收藏视频/已购内容继续显示给新账号。
+func (s *Shell) resetAccountScopedCaches() {
+	s.favTracks = nil
+	s.favState = stateIdle
+	s.favErr = ""
+	s.favGen++
+	s.favList = ui.ListState{}
+	s.favSingers, s.favUsers = nil, nil
+	s.favFollowState = stateIdle
+	s.favFollowErr = ""
+	s.favFollowGen++
+	s.favVideos = nil
+	s.favVideoState = stateIdle
+	s.favVideoErr = ""
+	s.favVideoGen++
+	s.favVideoPage = 0
+	s.favVideoTotal = nil
+	s.favVideoMore = false
+	s.purchased.purSongRows = nil
+	s.purchased.purSongState = stateIdle
+	s.purchased.purSongErr = ""
+	s.purchased.purSongGen++
+	s.purchased.purSongPage = 0
+	s.purchased.purSongTotal = nil
+	s.purchased.purSongMore = false
+	s.purchased.purSongMoreErr = ""
+	s.purchased.purSongList = ui.ListState{}
+	s.purchased.purAlbumRows = nil
+	s.purchased.purAlbumState = stateIdle
+	s.purchased.purAlbumErr = ""
+	s.purchased.purAlbumGen++
+	s.purchased.purAlbumPage = 0
+	s.purchased.purAlbumTotal = nil
+	s.purchased.purAlbumMore = false
+	s.purchased.purAlbumMoreErr = ""
+	s.sel = shellSelection{}
+}
+
+// reloadAccountScopedPage 重新拉取当前正停留的账号数据页（切换账号或登录成功
+// 时调用；其它页面下次进入会按 stateIdle 自动加载）。
+func (s *Shell) reloadAccountScopedPage() {
+	switch s.page {
+	case pageFavorites:
+		s.reloadFavoritesTab()
+	case pagePurchased:
+		s.loadPurchasedSongs(1)
+		s.loadPurchasedAlbums(1)
+	}
+}
+
 // refreshIdentityAfterAccountChange 重读当前身份，作废按账号分化的缓存并重载。
 func (s *Shell) refreshIdentityAfterAccountChange() {
 	if s.deps.Login.CurrentUser != nil {
@@ -150,10 +202,12 @@ func (s *Shell) refreshIdentityAfterAccountChange() {
 	s.youthHistoryState = stateIdle
 	s.pref = nil
 	s.prefState = stateIdle
+	s.resetAccountScopedCaches()
 	if s.loggedIn {
 		s.ensureAccount()
 		s.ensureLibrary()
 	}
+	s.reloadAccountScopedPage()
 	s.refresh()
 }
 

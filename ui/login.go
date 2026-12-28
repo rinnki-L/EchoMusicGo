@@ -227,6 +227,7 @@ func (s *Shell) logout() {
 			s.accountInfo = nil
 			s.accountState = stateIdle
 			s.accountGen++
+			s.resetAccountScopedCaches()
 			s.recentTab = 0
 			s.cloudHistoryRows = nil
 			s.cloudHistoryState = stateIdle
