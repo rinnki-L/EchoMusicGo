@@ -108,6 +108,7 @@ func TestParseShareRejectsGarbage(t *testing.T) {
 		"https://hoowhoami.github.io/EchoMusicNext/share/?target=https://evil.example.com/song/abc",
 		"https://hoowhoami.github.io/EchoMusicNext/share/?target=javascript:alert(1)",
 		"https://hoowhoami.github.io/EchoMusicNext/share/?target=ftp://evil.example.com/album/1",
+		"https://hoowhoami.github.io/EchoMusicNext/share/?target=echomusic%3A%2F%2Falbum%2F1%23frag",
 	} {
 		if _, ok := ParseShareTarget(nested); ok {
 			t.Fatalf("非法 nested target 不应解析成功: %s", nested)

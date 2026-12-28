@@ -48,7 +48,7 @@ func TestSongInfoPageRenders(t *testing.T) {
 
 	tt := ui.NewTester(ShellView(s), 900, 650)
 	tt.Frame()
-	for _, want := range []string{"歌曲资料", "叶惠美", "2003-07-31", "国语", "徐若瑄", "周杰伦", "72", "慢速", "上榜记录：2 / 10 个平台", "占榜 · 第 3 名 · 上榜 10 次 · 最近 2024-01-01"} {
+	for _, want := range []string{"歌曲资料", "当前查看歌曲的资料", "叶惠美", "2003-07-31", "国语", "徐若瑄", "周杰伦", "72", "慢速", "上榜记录：2 / 10 个平台", "占榜 · 第 3 名 · 上榜 10 次 · 最近 2024-01-01"} {
 		if !tt.HasText(want) {
 			t.Fatalf("资料页缺少 %q：%q", want, tt.Texts())
 		}

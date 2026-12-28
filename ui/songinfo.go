@@ -142,7 +142,7 @@ func (s *Shell) songInfoPage(c *ui.Context) {
 	s.ensureSongExponent()
 	s.ensureSongExtrasForSong(target)
 	ui.Column(c).Fill().Gap(pageGap).Children(func() {
-		cloudyHeadingActions(c, "歌曲资料", "当前播放曲目的资料", func() {
+		cloudyHeadingActions(c, "歌曲资料", "当前查看歌曲的资料", func() {
 			if iconButton(c, iconRefresh, "刷新", "重新加载歌曲资料").Clicked() {
 				if s.songInfoSongID != 0 {
 					s.loadSongInfo(s.songInfoSongID)

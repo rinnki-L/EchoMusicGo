@@ -384,7 +384,7 @@ func parseWebShareURL(u *url.URL) (*ShareTarget, bool) {
 	}
 	if nested := q["target"]; nested != "" {
 		nu, err := url.Parse(nested)
-		if err != nil || len(nested) > 8192 || nu.User != nil || nu.Port() != "" ||
+		if err != nil || len(nested) > 8192 || nu.User != nil || nu.Port() != "" || nu.Fragment != "" ||
 			(nu.Scheme != "echomusic" && nu.Scheme != "echomusicnext") {
 			return nil, false
 		}
