@@ -91,6 +91,12 @@ func (s *Shell) authExpiredLogin() {
 	s.openLogin()
 }
 
+// StartupNeedsAttention 报告启动阶段是否有必须让用户看到的主窗遮罩（首次
+// 用户协议 / 登录过期）。开机自启动不能把这类窗口直接藏进托盘。
+func (s *Shell) StartupNeedsAttention() bool {
+	return s != nil && (s.agreementOpen || s.authExpiredOpen)
+}
+
 // userAgreementDialog 画用户协议对话框；未打开时是空操作。
 func (s *Shell) userAgreementDialog(c *ui.Context) {
 	if !s.agreementOpen {

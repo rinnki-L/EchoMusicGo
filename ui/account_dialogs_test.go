@@ -54,6 +54,20 @@ func TestUserAgreementAcceptedSkipsDialog(t *testing.T) {
 	}
 }
 
+// 开机自启动遇到首次协议遮罩必须保持主窗可见；同意后不再需要特别处理。
+func TestStartupNeedsAttentionForAgreement(t *testing.T) {
+	s := newTestShell(ShellDeps{
+		LoadUserAgreement: func() (bool, error) { return false, nil },
+	})
+	if !s.StartupNeedsAttention() {
+		t.Fatal("首次协议未处理时应要求启动可见")
+	}
+	s.acceptAgreement()
+	if s.StartupNeedsAttention() {
+		t.Fatal("协议已同意后不应再阻塞自启动隐藏")
+	}
+}
+
 // 鉴权失效（已登录 + kind=authentication）经 briefReason 触发「登录已过期」。
 func TestAuthExpiredDialogFromAuthError(t *testing.T) {
 	s := newTestShell(ShellDeps{})
