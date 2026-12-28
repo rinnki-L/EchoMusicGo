@@ -205,7 +205,7 @@
 
 ### 10.2 播放页视觉皮肤（t7 视觉）
 
-Now Playing 皮肤切换：经典 / 封面歌词 / 照片墙 / KTV / 米偌 / 回环 / 心象 / 群唱（见 §10.28）/ 时计（Folia pendolo）；另有动态封面。设置页「播放页皮肤」「歌词皮肤」。
+Now Playing 皮肤切换：经典 / 封面歌词 / 照片墙 / KTV / 米偌 / 回环 / 心象 / 群唱（见 §10.28）/ 浮名（见 `docs/architecture/17-folia-fume.md`）/ 时计（Folia pendolo）；另有动态封面。设置页「播放页皮肤」「歌词皮肤」。
 
 | # | 操作 | 期望 | 状态 |
 | --- | --- | --- | --- |
@@ -216,9 +216,10 @@ Now Playing 皮肤切换：经典 / 封面歌词 / 照片墙 / KTV / 米偌 / �
 | 10.2.5 | 切到「回环」 | 歌词沿倾斜椭圆轨道推进，当前句在前方放大并带强调色光晕，前后句旋转渐隐；窄窗降级为纵向堆叠；空歌词不崩 | 待真机（环形动效与长句需真实窗口/歌词） |
 | 10.2.6 | 切到「心象」 | 当前句大字块、前后句小字块散落不重叠；长句自动换行、窄窗纵向堆叠；译文行显示；封面色进入背景渐变 | 待真机（字体/封面取色与窗口缩放需真机看） |
 | 10.2.7 | 切到「群唱」 | 歌词以聊天气泡消息流呈现，当前句最大并逐字点亮，历史句弱化；译文/音译在气泡内作副行；窄窗不溢出 | 待真机（详见 §10.28） |
-| 10.2.8 | 切到「时计」 | 表盘/齿轮缓慢转动、换句擒纵步进；歌词沿弧线分布、当前句高亮可点击跳句；小窗或系统减弱动效时齿轮细节减少、刷新率降低 | 待真机（高负载样式；全屏 GPU 帧率与长时间稳定性） |
-| 10.2.9 | 动态封面 | 播放时封面动图/视频播放，暂停定格；取址失败回退静态封面 | 待真机（依赖动态封面端点） |
-| 10.2.10 | 选皮肤后重启 | 皮肤选择持久化 | 待真机 |
+| 10.2.8 | 切到「浮名」 | 整首歌排成多栏文章、镜头随当前句推移：当前句大卡片最亮、前后句错落渐隐；几何线框与封面色柔光可见；长句自动换行、窄窗纵向堆叠、译文行可读；点击其它句可跳转 | 待真机（需真实窗口/歌词看镜头手感与字体渲染） |
+| 10.2.9 | 切到「时计」 | 表盘/齿轮缓慢转动、换句擒纵步进；歌词沿弧线分布、当前句高亮可点击跳句；小窗或系统减弱动效时齿轮细节减少、刷新率降低 | 待真机（高负载样式；全屏 GPU 帧率与长时间稳定性） |
+| 10.2.10 | 动态封面 | 播放时封面动图/视频播放，暂停定格；取址失败回退静态封面 | 待真机（依赖动态封面端点） |
+| 10.2.11 | 选皮肤后重启 | 皮肤选择持久化 | 待真机 |
 
 ### 10.3 MV / 视频（t7）
 
@@ -329,7 +330,7 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.12.2 | 歌曲资料页音乐指数与趋势 | 指数值与趋势图正确渲染；无数据显示空态 | 待真机（需真网） |
 | 10.12.3 | 首页概念场景切换 / 换一批推荐 | 场景切换后推荐流刷新；「暂时没有新的推荐」等空态正确 | 待真机（需真网） |
 
-- 自动化已覆盖（非真机）代表位置：`ui/np_skin_render_test.go`、`ui/np_skin_test.go`、`ui/np_miro_test.go`、`ui/np_miro_render_test.go`、`ui/np_claddagh_test.go`、`ui/np_cadenza_layout_test.go`、`ui/np_cadenza_render_test.go`、`ui/np_cappella_test.go`、`ui/np_pendolo_test.go`、`ui/np_pendolo_geometry_test.go`（皮肤切换 / 照片墙 / KTV / 封面歌词 / 米偌 / 回环 / 心象 / 群唱 / 时计渲染冒烟与纯布局；回环环形与窄窗布局、心象拼贴不越界/不重叠/窄窗堆叠、群唱气泡分侧与四态、时计纯几何与降级路径）、`ui/mv_test.go`、`ui/effects_test.go`、`ui/cast_test.go`、`ui/audiomatch_test.go`、`ui/lisentogether_test.go`、`ui/tasks_test.go`、`ui/plugin_test.go`、`ui/social_test.go`、`ui/settings_eq_test.go`、`ui/cloudhistory_test.go`。t6b 的多账号切换 / 备份恢复 / 听歌偏好页面目前无独立帧测试（属 `probe/ui` 整体覆盖范围），需靠真机手验。以上只证明界面状态机，不等于真机出声 / 真网成功。
+- 自动化已覆盖（非真机）代表位置：`ui/np_skin_render_test.go`、`ui/np_skin_test.go`、`ui/np_miro_test.go`、`ui/np_miro_render_test.go`、`ui/np_claddagh_test.go`、`ui/np_cadenza_layout_test.go`、`ui/np_cadenza_render_test.go`、`ui/np_cappella_test.go`、`ui/np_fume_layout_test.go`、`ui/np_fume_render_test.go`、`ui/np_pendolo_test.go`、`ui/np_pendolo_geometry_test.go`（皮肤切换 / 照片墙 / KTV / 封面歌词 / 米偌 / 回环 / 心象 / 群唱 / 浮名 / 时计渲染冒烟与纯布局；回环环形与窄窗布局、心象拼贴不越界/不重叠/窄窗堆叠、群唱气泡分侧与四态、浮名文章布局/镜头/背景/命中、时计纯几何与降级路径）、`ui/mv_test.go`、`ui/effects_test.go`、`ui/cast_test.go`、`ui/audiomatch_test.go`、`ui/lisentogether_test.go`、`ui/tasks_test.go`、`ui/plugin_test.go`、`ui/social_test.go`、`ui/settings_eq_test.go`、`ui/cloudhistory_test.go`。t6b 的多账号切换 / 备份恢复 / 听歌偏好页面目前无独立帧测试（属 `probe/ui` 整体覆盖范围），需靠真机手验。以上只证明界面状态机，不等于真机出声 / 真网成功。
 
 ### 10.13 运行时/数据完整性修复（fix/w1-runtime）
 
@@ -579,4 +580,4 @@ AirPlay 1（RAOP）发送端：mDNS 发现 `_airplay._tcp`/`_raop._tcp`、RTSP �
 | 10.28.4 | 空歌词 / 歌词加载中 / 加载失败 / 未接入 | 分别显示「暂无歌词」「歌词加载中…」「歌词加载失败」「未接入歌词服务」，不显示空白气泡或伪造歌词 | 待真机（四态渲染单测；真实网络失败待验） |
 | 10.28.5 | 点击历史气泡 | 跳到该句播放进度，该句成为当前句并重新逐字显示 | 待真机 |
 
-- 自动化已覆盖（非真机）：`ui/np_cappella_test.go`（正常/空/长句/窄窗/中英混排/翻译的纯布局、可见消息裁剪、逐字进度、布局缓存与文档清理、分侧确定性、窄窗翻译渲染、空/加载/失败/未接入四态渲染）、`ui/np_skin_test.go`（key 归一与下标）、`ui/np_skin_render_test.go`（九皮肤渲染冒烟）。以上只证明布局与帧构建，不等于真窗口观感、真实封面下载与系统字体差异。
+- 自动化已覆盖（非真机）：`ui/np_cappella_test.go`（正常/空/长句/窄窗/中英混排/翻译的纯布局、可见消息裁剪、逐字进度、布局缓存与文档清理、分侧确定性、窄窗翻译渲染、空/加载/失败/未接入四态渲染）、`ui/np_skin_test.go`（key 归一与下标）、`ui/np_skin_render_test.go`（十皮肤渲染冒烟）。以上只证明布局与帧构建，不等于真窗口观感、真实封面下载与系统字体差异。

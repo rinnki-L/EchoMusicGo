@@ -397,7 +397,7 @@ func (s *Shell) saveAppearance() {
 func (s *Shell) npSkinSection(c *ui.Context, k *settingsKit) {
 	k.row(c, "播放页皮肤", "决定播放页歌词页签的整体排版；时计为高负载样式，小窗或减弱动效时自动降级", func() {
 		var btn ui.Element
-		btn = settingChoose(c, npSkinLabel(s.npSkin), func() {
+		btn = settingChoose(c, s.tr(npSkinLabel(s.npSkin)), func() {
 			bd := btn.Bounds()
 			s.openNpSkinMenu(bd.X, bd.Y+bd.H+4)
 		})
@@ -408,7 +408,7 @@ func (s *Shell) npSkinSection(c *ui.Context, k *settingsKit) {
 func (s *Shell) openNpSkinMenu(x, y float32) {
 	items := make([]cloudyMenuItem, 0, len(npSkins))
 	for i, def := range npSkins {
-		idx, label := i, def.label
+		idx, label := i, s.tr(def.label)
 		if i == s.npSkinPick {
 			label = "✓ " + label
 		}

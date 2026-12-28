@@ -2,7 +2,7 @@ package ui
 
 // 播放页皮肤：决定 Now Playing「歌词」页签的整体排版（与只改配色的「歌词皮肤」
 // lyric_skin.go 是两件事）。经典/封面歌词/照片墙/KTV 对齐上游 EchoMusicNext 的
-// 视觉意图；米偌/回环/心象/群唱/时计移植自 Folia 0.8.6 对应 visualizer
+// 视觉意图；米偌/回环/心象/群唱/浮名/时计移植自 Folia 0.8.6 对应 visualizer
 // （AGPL-3.0，只读参考）；全部按 Cloudy 设计系统实现（见
 // docs/architecture/11-cloudy-only.md「UI 不再追求 QML 像素级对齐」）：
 //
@@ -16,6 +16,7 @@ package ui
 //   cadenza   心象：拼贴排版——当前句大字块居中偏置，前后句碎片块散落，
 //             封面色参与背景渐变（见 np_cadenza.go）。
 //   cappella  群唱：歌词排成聊天气泡消息流，当前句逐字显示，前后句弱化为历史消息。
+//   fume      浮名：整首歌排成多栏文章，镜头随当前句推移，几何背景与大小字块错落。
 //   pendolo   时计：Folia 钟表机芯（齿轮/摆轮/弧线歌词），高负载样式，小窗/减弱动效自动降级。
 //
 // 皮肤选择落 store.Preferences.NpSkin，经 ShellDeps.LoadNpSkin/SaveNpSkin 读写。
@@ -42,6 +43,7 @@ var npSkins = []npSkinDef{
 	{key: "claddagh", label: "回环"},
 	{key: "cadenza", label: "心象"},
 	{key: "cappella", label: "群唱"},
+	{key: "fume", label: "浮名"},
 	{key: "pendolo", label: "时计"},
 }
 
@@ -55,7 +57,7 @@ func normalizeNpSkin(key string) string {
 	return "classic"
 }
 
-// npSkinIndex 返回 key 在分段控件里的下标。
+// npSkinIndex 返回 key 在下拉菜单里的下标。
 func npSkinIndex(key string) int {
 	key = normalizeNpSkin(key)
 	for i, s := range npSkins {
@@ -74,7 +76,7 @@ func npSkinAt(i int) npSkinDef {
 	return npSkins[i]
 }
 
-// npSkinLabels 返回分段控件的标签。
+// npSkinLabels 返回下拉菜单的标签。
 func npSkinLabels() []string {
 	out := make([]string, len(npSkins))
 	for i, s := range npSkins {
@@ -132,6 +134,9 @@ func (s *Shell) npSkinPane(c *ui.Context, pos time.Duration, accent ui.Color, w,
 		return true
 	case "cappella":
 		s.npCappellaPane(c, pos, accent, w, h, white)
+		return true
+	case "fume":
+		s.npFumePane(c, pos, accent, w, h, white)
 		return true
 	case "pendolo":
 		s.npPendoloPane(c, pos, accent, w, h, white)

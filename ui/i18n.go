@@ -205,6 +205,17 @@ var enText = map[string]string{
 	"中文":      "中文",
 	"English": "English",
 
+	// 播放页皮肤名
+	"经典":   "Classic",
+	"封面歌词": "Cover Lyrics",
+	"照片墙":  "Photo Wall",
+	"KTV":  "KTV",
+	"米偌":   "Miro",
+	"回环":   "Claddagh",
+	"心象":   "Cadenza",
+	"群唱":   "Cappella",
+	"浮名":   "Fume",
+
 	// ---- 侧栏 ----
 	"为你推荐":  "For You",
 	"每日推荐":  "Daily Recommendations",

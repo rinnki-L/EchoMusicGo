@@ -15,6 +15,7 @@ func TestNpSkinNormalize(t *testing.T) {
 		"claddagh":  "claddagh",
 		"cadenza":   "cadenza",
 		"cappella":  "cappella",
+		"fume":      "fume",
 		"pendolo":   "pendolo",
 		"bogus":     "classic",
 		"PhotoWall": "classic", // 大小写敏感，未知回落
@@ -34,12 +35,11 @@ func TestNpSkinIndexAt(t *testing.T) {
 		npSkinIndex("claddagh") != 5 || npSkinIndex("cadenza") != 6 || npSkinIndex("cappella") != 7 {
 		t.Fatalf("cover/ktv/miro/claddagh/cadenza/cappella 下标应为 1/3/4/5/6/7")
 	}
+	if npSkinIndex("fume") != 8 || npSkinIndex("pendolo") != 9 {
+		t.Fatalf("fume/pendolo 下标应为 8/9")
+	}
 	if npSkinLabel("claddagh") != "回环" {
 		t.Fatalf("claddagh 标签 = %q", npSkinLabel("claddagh"))
-	}
-	// 时计排在群唱之后；后续皮肤可能插入，因此不写死当前下标。
-	if npSkinIndex("pendolo") <= npSkinIndex("cappella") {
-		t.Fatalf("pendolo 应排在 cappella 之后")
 	}
 	if npSkinAt(-1).key != "classic" || npSkinAt(99).key != "classic" {
 		t.Fatalf("越界应回落 classic")
@@ -49,6 +49,18 @@ func TestNpSkinIndexAt(t *testing.T) {
 	}
 	if npSkinLabel("pendolo") != "时计" {
 		t.Fatalf("pendolo 标签应为「时计」")
+	}
+}
+
+func TestNpSkinLabelsTranslate(t *testing.T) {
+	for zh, en := range map[string]string{
+		"经典": "Classic", "封面歌词": "Cover Lyrics", "照片墙": "Photo Wall",
+		"KTV": "KTV", "米偌": "Miro", "回环": "Claddagh", "心象": "Cadenza",
+		"群唱": "Cappella", "浮名": "Fume", "时计": "Pendolo",
+	} {
+		if got := translate("en", zh); got != en {
+			t.Fatalf("translate(%q) = %q，期望 %q", zh, got, en)
+		}
 	}
 }
 
