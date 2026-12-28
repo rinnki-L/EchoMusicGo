@@ -55,6 +55,28 @@ func TestAlbumIDAndFlagSemantics(t *testing.T) {
 		}
 	})
 
+	t.Run("leading_plus_accepted", func(t *testing.T) {
+		raw := []byte(`{"status":1,"error_code":0,"data":[{
+			"album_id":"+7","authors":[{"author_id":"+8","author_name":"A"}],
+			"heat":"+9","quality":"+10","exclusive":"+1"}]}`)
+		got, err := Convert(raw)
+		if err != nil || got == nil {
+			t.Fatalf("convert: %+v %v", got, err)
+		}
+		if got.ID == nil || *got.ID != 7 {
+			t.Fatalf("album id=%v，前导 + 应接受", got.ID)
+		}
+		if len(got.Artists) != 1 || got.Artists[0].ID == nil || *got.Artists[0].ID != 8 {
+			t.Fatalf("author id=%v，前导 + 应接受", got.Artists)
+		}
+		if got.Heat == nil || *got.Heat != 9 || got.Quality == nil || *got.Quality != 10 {
+			t.Fatalf("heat/quality=%v/%v，前导 + 应接受", got.Heat, got.Quality)
+		}
+		if got.Exclusive == nil || !*got.Exclusive {
+			t.Fatalf("exclusive=%v，\"+1\" 应为 Some(true)", got.Exclusive)
+		}
+	})
+
 	t.Run("negative_flag_is_none", func(t *testing.T) {
 		raw := []byte(`{"status":1,"error_code":0,"data":[{"album_id":"1","exclusive":"-1"}]}`)
 		got, err := Convert(raw)
