@@ -2,6 +2,8 @@ package player
 
 import (
 	"encoding/binary"
+	"errors"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -251,5 +253,94 @@ func TestParseImpulseStereoDownmix(t *testing.T) {
 	// 下混均值：(1000+3000)/2=2000 → 2000/32768。
 	if want := float32(2000.0 / 32768); math.Abs(float64(ir.Samples[0]-want)) > 1e-4 {
 		t.Fatalf("下混样本 %v want %v", ir.Samples[0], want)
+	}
+}
+
+// 长 IR（跨多个分区）在解码器 EOF 后必须冲出全部混响尾，且长度与逐样本
+// 都与朴素时域卷积一致。3000 样本 + 1500 抽头 IR 的期望长度是 4499。
+func TestImpulseDecoderLongIRTailMatchesDirect(t *testing.T) {
+	const sigLen, irLen = 3000, 1500
+	sig := make([]float32, sigLen)
+	ir := make([]float32, irLen)
+	for i := range sig {
+		sig[i] = float32(0.35 * math.Sin(float64(i)*0.037))
+	}
+	for i := range ir {
+		ir[i] = float32(0.12 * math.Exp(-float64(i)/float64(irLen)) * math.Cos(float64(i)*0.21))
+	}
+	id := newImpulseDecoder(&stubDecoder{data: sig, rate: 8000, ch: 1},
+		&ImpulseResponse{Samples: ir, SampleRate: 8000, Frames: irLen}, true, 1)
+	var got []float32
+	buf := make([]float32, 512)
+	for {
+		n, err := id.Read(buf)
+		if n > 0 {
+			got = append(got, buf[:n]...)
+		}
+		if err != nil {
+			if err == io.EOF {
+				break
+			}
+			t.Fatalf("Read: %v", err)
+		}
+		if n == 0 {
+			t.Fatal("Read 无进展（0, nil）")
+		}
+	}
+	want := directConv(sig, ir)
+	if len(got) != len(want) {
+		t.Fatalf("输出长度 %d，期望 %d（尾部丢失 %d）", len(got), len(want), len(want)-len(got))
+	}
+	var maxErr float64
+	for i := range want {
+		if d := math.Abs(float64(got[i] - want[i])); d > maxErr {
+			maxErr = d
+		}
+	}
+	if maxErr > 1e-3 {
+		t.Fatalf("长 IR 卷积最大误差 %v 过大", maxErr)
+	}
+}
+
+// failingDecoder 在数据读完后返回指定错误（而非 io.EOF）。
+type failingDecoder struct {
+	*stubDecoder
+	err error
+}
+
+func (d *failingDecoder) Read(buf []float32) (int, error) {
+	n, err := d.stubDecoder.Read(buf)
+	if err == io.EOF {
+		return 0, d.err
+	}
+	return n, err
+}
+
+// 上游解码/网络错误必须原样返回，不能伪装成 EOF。
+func TestImpulseDecoderPropagatesUpstreamError(t *testing.T) {
+	boom := errors.New("boom")
+	data := make([]float32, 500)
+	for i := range data {
+		data[i] = 0.1
+	}
+	d := &failingDecoder{stubDecoder: &stubDecoder{data: data, rate: 8000, ch: 1}, err: boom}
+	id := newImpulseDecoder(d, &ImpulseResponse{Samples: []float32{1}, SampleRate: 8000, Frames: 1}, true, 1)
+	buf := make([]float32, 256)
+	var read int
+	for {
+		n, err := id.Read(buf)
+		read += n
+		if err != nil {
+			if !errors.Is(err, boom) {
+				t.Fatalf("Read err=%v，期望 boom", err)
+			}
+			break
+		}
+		if n == 0 {
+			t.Fatal("Read 无进展（0, nil）")
+		}
+	}
+	if read < len(data) {
+		t.Fatalf("错误前应返回已解码样本，实际 %d < %d", read, len(data))
 	}
 }
