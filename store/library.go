@@ -12,13 +12,15 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"probe/domain"
 )
@@ -65,10 +67,11 @@ const memoryDSNSuffix = "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
 // OpenLibrary 打开（必要时创建并迁移）<dir>/library.db。
 // dir 为空时用 DefaultDir()。目录 0700，库文件 0600。重复打开幂等。
 //
-// 库文件损坏时（PRAGMA quick_check 非 ok 或无法读取），把原文件连同
-// -wal/-shm 改名隔离为 library.db.corrupt-<ts>，重建空库并继续，损坏不再
-// 让调用方启动失败。可展示的提示通过 OpenLibraryWithNotice 返回，或读
-// (*Library).Notice()。
+// 库文件确认损坏时（PRAGMA quick_check 返回非 ok 或 SQLITE_CORRUPT/NOTADB），
+// 把原文件连同 -wal/-shm 改名隔离为 library.db.corrupt-<ts>，重建空库并继续，
+// 损坏不再让调用方启动失败。打不开、被锁、IO/权限错误不隔离，按错误上抛
+// （services_setup 会降级到进程内空库）。可展示的提示通过 OpenLibraryWithNotice
+// 返回，或读 (*Library).Notice()。
 func OpenLibrary(dir string) (*Library, error) {
 	lib, _, err := OpenLibraryWithNotice(dir)
 	return lib, err
@@ -109,8 +112,15 @@ func openLibraryAt(path string) (*Library, string, error) {
 	db.SetMaxIdleConns(1)
 
 	notice := ""
-	if ok, _ := libraryHealthy(db); !ok {
-		// 损坏：先关连接（把可能残留的 WAL 落盘），再隔离文件、重建空库。
+	corrupt, healthErr := libraryHealthy(db)
+	if healthErr != nil {
+		// 打不开不一定是损坏：SQLITE_BUSY / IOERR / 权限错误等应原样上抛，
+		// 由调用方降级内存库，绝不能隔离一个仍然健康的资料库。
+		_ = db.Close()
+		return nil, "", libErr("store: 无法检查资料库完整性", healthErr)
+	}
+	if corrupt {
+		// 确认损坏：先关连接（把可能残留的 WAL 落盘），再隔离文件、重建空库。
 		_ = db.Close()
 		quarantined, qerr := quarantineLibrary(path)
 		if qerr != nil {
@@ -141,48 +151,115 @@ func openLibraryAt(path string) (*Library, string, error) {
 	return &Library{db: db, path: path, notice: notice}, notice, nil
 }
 
-// libraryHealthy 用 PRAGMA quick_check 探查库文件完整性。false 表示需要隔离
-// 重建：quick_check 报错、或返回任何非 "ok" 的行（含 "file is not a database"）。
-// 查询成功且每行都是 "ok"（含空库的一行 ok）返回 true。
-func libraryHealthy(db *sql.DB) (bool, string) {
+// libraryHealthy 用 PRAGMA quick_check 探查库文件完整性。第一个返回值表示
+// 是否确认需要隔离重建；第二个返回值是非损坏类错误（连接打不开、SQLITE_BUSY、
+// IO 错误、权限错误等），调用方应上抛而不是隔离。
+//
+// 只有明确的 SQLITE_CORRUPT / SQLITE_NOTADB 错误，或 quick_check 返回任何
+// 非 "ok" 行（含 "file is not a database"），才算损坏。
+func libraryHealthy(db *sql.DB) (corrupt bool, err error) {
 	rows, err := db.Query(`PRAGMA quick_check`)
 	if err != nil {
-		return false, err.Error()
+		if isCorruptionError(err) {
+			return true, nil
+		}
+		return false, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var result string
 		if err := rows.Scan(&result); err != nil {
-			return false, err.Error()
+			if isCorruptionError(err) {
+				return true, nil
+			}
+			return false, err
 		}
 		if result != "ok" {
-			return false, result
+			return true, nil
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return false, err.Error()
+		if isCorruptionError(err) {
+			return true, nil
+		}
+		return false, err
 	}
-	return true, ""
+	return false, nil
+}
+
+// isCorruptionError 只认 SQLite 的明确损坏码（含扩展码的主码），不把
+// SQLITE_BUSY / SQLITE_IOERR / SQLITE_READONLY / SQLITE_CANTOPEN 当损坏。
+func isCorruptionError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var se *sqlite.Error
+	if errors.As(err, &se) {
+		switch se.Code() & 0xff {
+		case sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB:
+			return true
+		}
+		return false
+	}
+	// database/sql 可能包装非 *sqlite.Error 的驱动错误；只匹配 SQLite 的固定
+	// 损坏文案，不匹配任何使用者/路径信息。
+	msg := err.Error()
+	return strings.Contains(msg, "database disk image is malformed") ||
+		strings.Contains(msg, "file is not a database")
 }
 
 // quarantineLibrary 把损坏的库文件与 -wal/-shm 改名隔离，返回主文件的新名。
 // 用时间戳后缀，重复时加序号，绝不覆盖已有隔离文件。
 func quarantineLibrary(path string) (string, error) {
+	return quarantineLibraryWith(path, os.Rename)
+}
+
+// quarantineLibraryWith 是 quarantineLibrary 的可注入 rename 版本，便于测试
+// sidecar 失败时的回滚。任一文件改名失败都会把已移动的文件按相反顺序移回，
+// 保证不会出现「主库已隔离、旧 WAL 留在新库旁」的半隔离状态。
+func quarantineLibraryWith(path string, rename func(oldpath, newpath string) error) (target string, err error) {
 	base := path + ".corrupt-" + time.Now().Format("20060102-150405")
-	target := base
-	for i := 1; ; i++ {
-		if _, err := os.Stat(target); os.IsNotExist(err) {
-			break
-		}
+	target = base
+	for i := 1; quarantineTargetExists(target); i++ {
 		target = base + "-" + strconv.Itoa(i)
 	}
-	if err := os.Rename(path, target); err != nil && !os.IsNotExist(err) {
-		return "", err
+	var moved []string
+	rollback := func(cause error) error {
+		var errs []error
+		errs = append(errs, cause)
+		for i := len(moved) - 1; i >= 0; i-- {
+			suffix := moved[i]
+			if rerr := rename(target+suffix, path+suffix); rerr != nil {
+				errs = append(errs, rerr)
+			}
+		}
+		return errors.Join(errs...)
 	}
-	for _, suffix := range []string{"-wal", "-shm"} {
-		_ = os.Rename(path+suffix, target+suffix)
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		src := path + suffix
+		if _, statErr := os.Lstat(src); statErr != nil {
+			if os.IsNotExist(statErr) {
+				continue
+			}
+			return "", rollback(statErr)
+		}
+		if renameErr := rename(src, target+suffix); renameErr != nil {
+			return "", rollback(renameErr)
+		}
+		moved = append(moved, suffix)
 	}
 	return target, nil
+}
+
+// quarantineTargetExists 检查隔离目标主文件与 sidecar 是否已存在，避免覆盖
+// 历史隔离文件（主文件不存在但同名 -wal 存在也算占用）。
+func quarantineTargetExists(target string) bool {
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if _, err := os.Lstat(target + suffix); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // NewInMemoryLibrary 打开一个进程内空资料库（:memory:），仅用于正式库文件
