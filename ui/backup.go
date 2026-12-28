@@ -7,11 +7,28 @@ package ui
 // 把失败原因（apierr 不含 URL/token）显示出来。
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
+
+// maxBackupImportFileBytes 是导入对话框读入内存前的文件大小上限。服务层
+// Import 还有同样的 768 MiB 信封校验；这里先按文件尺寸挡住超大文件，避免
+// os.ReadFile 直接把内存打爆。变量仅为单测注入小上限。
+var maxBackupImportFileBytes int64 = 768 << 20
+
+func readBackupImportFile(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > maxBackupImportFileBytes {
+		return nil, fmt.Errorf("备份文件过大（上限 %d MiB）", maxBackupImportFileBytes>>20)
+	}
+	return os.ReadFile(path)
+}
 
 func (s *Shell) backupSection(c *ui.Context, k *settingsKit) {
 	if s.deps.ExportBackup == nil && s.deps.ImportBackup == nil {
@@ -109,7 +126,7 @@ func (s *Shell) importBackup() {
 			cancelled = true
 		} else {
 			var data []byte
-			data, err = os.ReadFile(path[0])
+			data, err = readBackupImportFile(path[0])
 			if err == nil {
 				err = imp(data, pass)
 			}

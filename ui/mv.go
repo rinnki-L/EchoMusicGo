@@ -104,7 +104,9 @@ func (s *Shell) showMV(m domain.MvSummary, idStr string) {
 	s.mvCollectErr = ""
 	s.barragePanel = false
 	s.mvGen++
-	// 评论跟随 MV 关联歌曲：清空旧评论态，等详情回来后再加载。
+	// 评论跟随 MV 关联歌曲：清空旧评论态，等详情回来后再加载。代数必须递增，
+	// 否则上一支 MV/歌曲的评论迟到响应会套到新页面上。
+	s.commentGen++
 	s.comments = nil
 	s.commentsResourceID = ""
 	s.commentResource = ""
