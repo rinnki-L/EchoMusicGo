@@ -17,8 +17,8 @@ func TestDioramaSkinRenderReducedMotion(t *testing.T) {
 		{At: 5 * 1e9, Text: "从出生那年就飘着", Translation: "The little yellow flower"},
 		{At: 10 * 1e9, Text: "童年的荡秋千"},
 	}}
-	s.npSkin = "diorama"
-	s.npSkinPick = npSkinIndex("diorama")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("diorama")
 	s.motionLevel = motionOff
 	s.npOpen = true
 	tt := ui.NewTester(ShellView(s), 640, 480)
@@ -42,8 +42,8 @@ func TestDioramaSkinRenderReducedMotion(t *testing.T) {
 func TestDioramaSkinEmptyLyricsRender(t *testing.T) {
 	s, _ := npTestShell(t, ShellDeps{})
 	s.lyricDoc = &LyricDoc{}
-	s.npSkin = "diorama"
-	s.npSkinPick = npSkinIndex("diorama")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("diorama")
 	s.npOpen = true
 	tt := ui.NewTester(ShellView(s), 900, 620)
 	tt.Frame()
@@ -55,8 +55,8 @@ func TestDioramaSkinEmptyLyricsRender(t *testing.T) {
 // 换歌后镜台应重置粒子布景与文本测量缓存，不能沿用上一首的随机种子。
 func TestDioramaStateResetsPerSong(t *testing.T) {
 	s, _ := npTestShell(t, ShellDeps{})
-	s.npSkin = "diorama"
-	s.npSkinPick = npSkinIndex("diorama")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("diorama")
 	s.npOpen = true
 	tt := ui.NewTester(ShellView(s), 1000, 700)
 	tt.Frame()
@@ -71,8 +71,8 @@ func TestDioramaStateResetsPerSong(t *testing.T) {
 	tt2 := ui.NewTester(ShellView(s), 1000, 700)
 	tt2.Frame()
 	if s.npDiorama.song != s.nowPlaying.ID || s.npDiorama.seed == first {
-		t.Fatalf("换歌未重置镜台状态：skin=%q now=%q open=%v song=%q seed=%d first=%d",
-			s.npSkin, s.nowPlaying.ID, s.npOpen, s.npDiorama.song, s.npDiorama.seed, first)
+		t.Fatalf("换歌未重置镜台状态：style=%d now=%q open=%v song=%q seed=%d first=%d",
+			s.npStageStyle, s.nowPlaying.ID, s.npOpen, s.npDiorama.song, s.npDiorama.seed, first)
 	}
 	if len(s.npDiorama.planes) == 0 {
 		t.Fatal("换歌后字块布局为空")
@@ -95,8 +95,8 @@ func TestDioVerticalNoOverlapProduction(t *testing.T) {
 		{At: 10 * time.Second, Text: "next line one"},
 		{At: 15 * time.Second, Text: "next line two"},
 	}}
-	s.npSkin = "diorama"
-	s.npSkinPick = npSkinIndex("diorama")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("diorama")
 	s.npOpen = true
 	tt := ui.NewTester(ShellView(s), 640, 620)
 	tt.Frame()
@@ -165,10 +165,10 @@ func TestDioVerticalNoOverlapProduction(t *testing.T) {
 	}
 }
 
-func TestChooseNpSkinReleasesDiorama(t *testing.T) {
+func TestChooseNpRhythmReleasesDiorama(t *testing.T) {
 	s, _ := npTestShell(t, ShellDeps{})
-	s.npSkin = "diorama"
-	s.npSkinPick = npSkinIndex("diorama")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("diorama")
 	s.npDiorama.canvas = ui.NewCanvas(16, 16)
 	s.npDiorama.canvasW, s.npDiorama.canvasH = 16, 16
 	s.npDiorama.planes = []dioTextPlane{{Line: 0, Text: "旧字块"}}
@@ -176,7 +176,7 @@ func TestChooseNpSkinReleasesDiorama(t *testing.T) {
 	s.npDiorama.widths.m = map[dioTextKey]dioTextSize{
 		{Text: "旧字块", Size: 16, Weight: 700}: {W: 48, H: 20},
 	}
-	s.chooseNpSkin("classic")
+	s.chooseNpRhythm(0)
 	if s.npDiorama.canvas != nil || s.npDiorama.planes != nil ||
 		len(s.npDiorama.planeOrder) != 0 || len(s.npDiorama.widths.m) != 0 {
 		t.Fatalf("切走镜台未释放资源：canvas=%v planes=%d planeOrder=%d widths=%d",
@@ -206,8 +206,8 @@ func TestDioramaClickLyricSeeks(t *testing.T) {
 		{At: 5 * 1e9, Text: "第二句"},
 		{At: 10 * 1e9, Text: "第三句"},
 	}}
-	s.npSkin = "diorama"
-	s.npSkinPick = npSkinIndex("diorama")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("diorama")
 	s.npOpen = true
 	tt := ui.NewTester(ShellView(s), 1100, 720)
 	tt.Frame()

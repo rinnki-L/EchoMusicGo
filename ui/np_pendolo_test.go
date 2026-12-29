@@ -54,8 +54,8 @@ func TestPendoloClickAtSeeks(t *testing.T) {
 		{At: 10 * time.Second, Text: "第二句"},
 		{At: 20 * time.Second, Text: "第三句"},
 	}}
-	s.npSkin = "pendolo"
-	s.npSkinPick = npSkinIndex("pendolo")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("pendolo")
 	s.npOpen = true
 	tt := ui.NewTester(ShellView(s), 1100, 720)
 	tt.Frame()
@@ -92,8 +92,8 @@ func TestPendoloSeek(t *testing.T) {
 func TestPendoloEmptyStateRender(t *testing.T) {
 	s, _ := npTestShell(t, ShellDeps{})
 	s.lyricDoc = nil
-	s.npSkin = "pendolo"
-	s.npSkinPick = npSkinIndex("pendolo")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("pendolo")
 	s.npOpen = true
 	tt := ui.NewTester(ShellView(s), 900, 640)
 	tt.Frame()

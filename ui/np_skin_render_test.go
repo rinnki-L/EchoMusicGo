@@ -1,7 +1,7 @@
 package ui
 
-// 播放页皮肤渲染冒烟：十一款皮肤各出一帧，保证经典之外的新皮肤（封面歌词/照片墙/
-// KTV/米偌/回环/心象/群唱/浮名/时计/镜台）能构建、不 panic（静态回退路径；视频真机由 dev 手验）。
+// 律动效果渲染冒烟：十种律动效果各出一帧，保证流光/云阶/倾诉之外移植自 Folia 的
+// 米偌/回环/心象/群唱/浮名/时计/镜台都能构建、不 panic（静态回退路径）。
 
 import (
 	"strings"
@@ -11,9 +11,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestNowPlayingSkinsRender(t *testing.T) {
-	for _, skin := range []string{"classic", "cover", "photoWall", "ktv", "miro", "claddagh", "cadenza", "cappella", "fume", "pendolo", "diorama"} {
-		skin := skin
+func TestNowPlayingRhythmsRender(t *testing.T) {
+	for _, def := range npRhythms {
+		skin := def.key
 		t.Run(skin, func(t *testing.T) {
 			s, _ := npTestShell(t, ShellDeps{})
 			s.lyricsSongID = s.nowPlaying.ID
@@ -22,14 +22,14 @@ func TestNowPlayingSkinsRender(t *testing.T) {
 				{At: 5 * 1e9, Text: "从出生那年就飘着"},
 				{At: 10 * 1e9, Text: "童年的荡秋千"},
 			}}
-			s.npSkin = skin
-			s.npSkinPick = npSkinIndex(skin)
+			s.npTab = npTabStage
+			s.npStageStyle = npRhythmIndex(skin)
 			s.npOpen = true
 			tt := ui.NewTester(ShellView(s), 1100, 720)
 			tt.Frame()
 			img := tt.Image()
 			if img.Bounds().Dx() <= 0 || img.Bounds().Dy() <= 0 {
-				t.Fatalf("%s 皮肤帧为空", skin)
+				t.Fatalf("%s 律动效果帧为空", skin)
 			}
 		})
 	}
@@ -84,8 +84,8 @@ func TestCladdaghRenderStates(t *testing.T) {
 			s, _ := npTestShell(t, ShellDeps{})
 			s.lyricsSongID = s.nowPlaying.ID
 			s.lyricDoc = tc.doc
-			s.npSkin = "claddagh"
-			s.npSkinPick = npSkinIndex("claddagh")
+			s.npTab = npTabStage
+			s.npStageStyle = npRhythmIndex("claddagh")
 			s.npOpen = true
 			tt := ui.NewTester(ShellView(s), tc.w, tc.h)
 			tt.Frame()
@@ -154,8 +154,8 @@ func TestCladdaghFrameScheduling(t *testing.T) {
 				{At: 36 * 1e9, Text: "童年的荡秋千"},
 			}}
 			s.motionLevel = tc.motion
-			s.npSkin = "claddagh"
-			s.npSkinPick = npSkinIndex("claddagh")
+			s.npTab = npTabStage
+			s.npStageStyle = npRhythmIndex("claddagh")
 			s.npOpen = true
 			tt := ui.NewTesterWith(ShellView(s), tc.w, tc.h, ui.TesterOptions{
 				Preferences: ui.Preferences{ReduceMotion: true},
@@ -182,8 +182,8 @@ func TestPendoloSkinDegrades(t *testing.T) {
 		{At: 0, Text: "故事的小黄花", Translation: "The little yellow flowers", Romanization: "Gu Shi De Xiao Huang Hua"},
 		{At: 5 * 1e9, Text: "从出生那年就飘着"},
 	}}
-	s.npSkin = "pendolo"
-	s.npSkinPick = npSkinIndex("pendolo")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("pendolo")
 	s.npOpen = true
 	tt := ui.NewTester(ShellView(s), 640, 420)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -191,26 +191,4 @@ func TestPendoloSkinDegrades(t *testing.T) {
 	if img := tt.Image(); img.Bounds().Dx() <= 0 || img.Bounds().Dy() <= 0 {
 		t.Fatal("时计降级路径帧为空")
 	}
-}
-
-func TestPhotoWallMenusAndZoom(t *testing.T) {
-	s, _ := npTestShell(t, ShellDeps{})
-	s.npSkin = "photoWall"
-	s.npSkinPick = npSkinIndex("photoWall")
-	s.npOpen = true
-	// 直接调手势辅助：缩放收敛、漂移标签、卡片标签。
-	if got := clampF32(5, 0.6, 1.8); got != 1.8 {
-		t.Fatalf("clampF32 上限失败: %v", got)
-	}
-	if clampF32(-1, 0.6, 1.8) != 0.6 {
-		t.Fatalf("clampF32 下限失败")
-	}
-	if pwDriftLabel(true) != "自动漂移：开" || pwDriftLabel(false) != "自动漂移：关" {
-		t.Fatal("漂移标签不符")
-	}
-	if pwCardLabel(0) != "小" || pwCardLabel(1) != "中" || pwCardLabel(2) != "大" {
-		t.Fatal("卡片尺寸标签不符")
-	}
-	tt := ui.NewTester(ShellView(s), 1100, 720)
-	tt.Frame()
 }

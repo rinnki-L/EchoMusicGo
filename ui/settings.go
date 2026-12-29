@@ -95,7 +95,6 @@ func (s *Shell) settingsPage(c *ui.Context) {
 				s.playbackBehaviorSection(c, k)
 			})
 			k.group(c, "歌词", func() {
-				s.npSkinSection(c, k)
 				s.lyricSkinSection(c, k)
 				s.lyricSnapSection(c, k)
 				s.lyricConvertSection(c, k)
@@ -389,34 +388,6 @@ func (s *Shell) saveAppearance() {
 		log.Printf("ui: 保存外观偏好失败: %v", err)
 		s.notice = "保存外观设置失败：" + s.briefReason(err)
 	}
-}
-
-// npSkinSection 是播放页皮肤：决定「歌词」页签的整体排版，选中即保存。
-// 皮肤选项较多，分段控件会挤掉左侧标题列（实测标题被压成竖排、行高翻倍），
-// 与「默认音质」一样改用下拉。
-func (s *Shell) npSkinSection(c *ui.Context, k *settingsKit) {
-	k.row(c, "播放页皮肤", "决定播放页歌词页签的整体排版；时计、镜台为高负载样式，小窗或减弱动效时自动降级", func() {
-		var btn ui.Element
-		btn = settingChoose(c, s.tr(npSkinLabel(s.npSkin)), func() {
-			bd := btn.Bounds()
-			s.openNpSkinMenu(bd.X, bd.Y+bd.H+4)
-		})
-	})
-}
-
-// openNpSkinMenu 打开播放页皮肤选择菜单。
-func (s *Shell) openNpSkinMenu(x, y float32) {
-	items := make([]cloudyMenuItem, 0, len(npSkins))
-	for i, def := range npSkins {
-		idx, label := i, s.tr(def.label)
-		if i == s.npSkinPick {
-			label = "✓ " + label
-		}
-		items = append(items, cloudyMenuItem{Label: label, Do: func() {
-			s.chooseNpSkin(npSkins[idx].key)
-		}})
-	}
-	s.openCloudyMenu(x, y, items)
 }
 
 // lyricSkinSection 是歌词皮肤：只改歌词高亮与桌面歌词配色，选中即保存。

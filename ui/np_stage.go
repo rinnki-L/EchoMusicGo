@@ -113,6 +113,31 @@ func npStageWords(line LyricLine, nextAt time.Duration) []LyricWord {
 
 // npStage 是律动页。
 func (s *Shell) npStage(c *ui.Context, pos time.Duration, accent ui.Color, w, h float32, white ui.Color) {
+	// Folia 移植的七种效果是整首歌的满屏构图、自带底部控件，直接接管整个律动页。
+	switch npRhythmAt(s.npStageStyle).key {
+	case "miro":
+		s.npMiroPane(c, pos, accent, w, h, white)
+		return
+	case "claddagh":
+		s.npCladdaghPane(c, pos, accent, w, h, white)
+		return
+	case "cadenza":
+		s.npCadenzaPane(c, pos, accent, w, h, white)
+		return
+	case "cappella":
+		s.npCappellaPane(c, pos, accent, w, h, white)
+		return
+	case "fume":
+		s.npFumePane(c, pos, accent, w, h, white)
+		return
+	case "pendolo":
+		s.npPendoloPane(c, pos, accent, w, h, white)
+		return
+	case "diorama":
+		s.npDioramaPane(c, pos, accent, w, h, white)
+		return
+	}
+	// 流光 / 云阶 / 倾诉：逐句大字 + 底部细条。
 	s.ensureLyrics()
 	ui.Box(c).Absolute().Left(0).Top(0).FillWidth().Height(h-140).
 		Padding(40, max(float32(24), w*0.1)).Children(func() {

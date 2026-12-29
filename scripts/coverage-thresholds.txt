@@ -16,7 +16,6 @@ probe/api/song_exponent_rank 72.1
 probe/api/song_exponent_trend 76.4
 probe/api/album_audios 79.7
 probe/api/album_detail 71.3
-probe/api/album_dycover 80.4
 probe/api/album_songs 81.3
 probe/api/longaudio_album_detail 71.3
 probe/api/apivalidate 98.0
@@ -50,7 +49,6 @@ probe/api/images_audio 82.7
 probe/api/import_playlist 81.1
 probe/api/kmr_audio_mv 77.8
 probe/api/krm_audio 84.1
-probe/api/ktv_bg_video 61.7
 probe/api/listen_together_chat 65.6
 probe/api/listen_together_music 63.1
 probe/api/listen_together_room 65.7
@@ -151,7 +149,7 @@ probe/api/youth_classify_songs 68.7
 probe/api/youth_audio_extend 73.5
 probe/api/youth_audio_cover 62.3
 probe/apierr 82.2
-probe/apiutil 75.2
+probe/apiutil 76.5
 probe/audiooutput 68.7
 probe/cast 67.5
 probe/cast/airplay 66.4

@@ -203,15 +203,12 @@
 | 10.1.2 | 切换预设 / 恢复默认 | 各段回到预设值；「启用均衡器」关时旁通（声音不变） | 待真机 |
 | 10.1.3 | 调好后重启应用 | 设置持久化（生产接了设置服务）；播放中改 EQ 不爆音 | 待真机 |
 
-### 10.2 播放页视觉皮肤（t7 视觉）
+### 10.2 律动效果（t7 / Folia）
 
-Now Playing 皮肤切换：经典 / 封面歌词 / 照片墙 / KTV / 米偌 / 回环 / 心象 / 群唱（见 §10.28）/ 浮名（见 `docs/architecture/17-folia-fume.md`）/ 时计（Folia pendolo）/ 镜台；另有动态封面。设置页「播放页皮肤」「歌词皮肤」。
+Now Playing「律动」页签右上「律动效果」菜单可选：流光 / 云阶 / 倾诉（Cloudy ui_stage 逐句大字）+ 米偌 / 回环 / 心象 / 群唱（见 §10.28）/ 浮名（见 `docs/architecture/17-folia-fume.md`）/ 时计 / 镜台（移植自 Folia visualizer，选中即接管整个律动页区域）。选择落 `Preferences.NpStageStyle`。歌词配色另有设置页「歌词皮肤」。原先误放在「歌词」页签的「播放页皮肤」（封面歌词 / 照片墙 / KTV 三款及动态封面、KTV 背景视频端点）已整体移除。
 
 | # | 操作 | 期望 | 状态 |
 | --- | --- | --- | --- |
-| 10.2.1 | 切到「封面歌词」 | 封面 + 歌词同屏，歌词随播放推进；布局不溢出 | 待真机 |
-| 10.2.2 | 切到「照片墙」 | 任意方向拖动 / 滑行到边界、自动漂移开关、卡片尺寸滑杆、点封面切歌、当前曲高亮、「回到正在播放」 | 待真机（拖拽/甩动惯性需真机指针） |
-| 10.2.3 | 切到「KTV」 | 逐字高亮随时间推进；有背景视频时播放、无则纯色回退；不崩 | 待真机 |
 | 10.2.4 | 切到「米偌」 | 半透明纸面卡片、细线缓慢流动、歌词逐字错落写出（轻微旋转/位移/透明度）；当前句最重、前后句弱化、翻译行保留；空歌词/长句/窄窗不崩 | 待真机 |
 | 10.2.5 | 切到「回环」 | 歌词沿倾斜椭圆轨道推进，当前句在前方放大并带强调色光晕，前后句旋转渐隐；窄窗降级为纵向堆叠；空歌词不崩 | 待真机（环形动效与长句需真实窗口/歌词） |
 | 10.2.6 | 切到「心象」 | 当前句大字块、前后句小字块散落不重叠；长句自动换行、窄窗纵向堆叠；译文行显示；封面色进入背景渐变 | 待真机（字体/封面取色与窗口缩放需真机看） |
@@ -219,7 +216,6 @@ Now Playing 皮肤切换：经典 / 封面歌词 / 照片墙 / KTV / 米偌 / �
 | 10.2.8 | 切到「浮名」 | 整首歌排成多栏文章、镜头随当前句推移：当前句大卡片最亮、前后句错落渐隐；几何线框与封面色柔光可见；长句自动换行、窄窗纵向堆叠、译文行可读；点击其它句可跳转 | 待真机（需真实窗口/歌词看镜头手感与字体渲染） |
 | 10.2.9 | 切到「时计」 | 表盘/齿轮缓慢转动、换句擒纵步进；歌词沿弧线分布、当前句高亮可点击跳句；小窗或系统减弱动效时齿轮细节减少、刷新率降低 | 待真机（高负载样式；全屏 GPU 帧率与长时间稳定性） |
 | 10.2.10 | 切到「镜台」 | 3D 点云空间与镜头缓行；当前句最亮、前后句后退/虚化；点歌词跳转；窗口变小/ReduceMotion 时粒子数与帧率下降 | 待真机（GPU 帧率与长时间稳定性） |
-| 10.2.11 | 动态封面 | 播放时封面动图/视频播放，暂停定格；取址失败回退静态封面 | 待真机（依赖动态封面端点） |
 | 10.2.12 | 选皮肤后重启 | 皮肤选择持久化 | 待真机 |
 
 ### 10.3 MV / 视频（t7）
@@ -331,7 +327,7 @@ MV 详情 / 播放页（`ui/mv.go`，MyGo `ui/video`）。Linux 需 GStreamer 1.
 | 10.12.2 | 歌曲资料页音乐指数与趋势 | 指数值与趋势图正确渲染；无数据显示空态 | 待真机（需真网） |
 | 10.12.3 | 首页概念场景切换 / 换一批推荐 | 场景切换后推荐流刷新；「暂时没有新的推荐」等空态正确 | 待真机（需真网） |
 
-- 自动化已覆盖（非真机）代表位置：`ui/np_skin_render_test.go`、`ui/np_skin_test.go`、`ui/np_miro_test.go`、`ui/np_miro_render_test.go`、`ui/np_claddagh_test.go`、`ui/np_cadenza_layout_test.go`、`ui/np_cadenza_render_test.go`、`ui/np_cappella_test.go`、`ui/np_fume_layout_test.go`、`ui/np_fume_render_test.go`、`ui/np_pendolo_test.go`、`ui/np_pendolo_geometry_test.go`、`ui/np_diorama_test.go`、`ui/np_diorama_geom_test.go`（皮肤切换 / 照片墙 / KTV / 封面歌词 / 米偌 / 回环 / 心象 / 群唱 / 浮名 / 时计 / 镜台渲染冒烟与纯布局；回环环形与窄窗布局、心象拼贴不越界/不重叠/窄窗堆叠、群唱气泡分侧与四态、浮名文章布局/镜头/背景/命中、时计纯几何与降级路径、镜台投影/相机/命中/小窗降级）、`ui/mv_test.go`、`ui/effects_test.go`、`ui/cast_test.go`、`ui/audiomatch_test.go`、`ui/lisentogether_test.go`、`ui/tasks_test.go`、`ui/plugin_test.go`、`ui/social_test.go`、`ui/settings_eq_test.go`、`ui/cloudhistory_test.go`。t6b 的多账号切换 / 备份恢复 / 听歌偏好页面目前无独立帧测试（属 `probe/ui` 整体覆盖范围），需靠真机手验。以上只证明界面状态机，不等于真机出声 / 真网成功。
+- 自动化已覆盖（非真机）代表位置：`ui/np_skin_render_test.go`、`ui/np_skin_test.go`、`ui/np_miro_test.go`、`ui/np_miro_render_test.go`、`ui/np_claddagh_test.go`、`ui/np_cadenza_layout_test.go`、`ui/np_cadenza_render_test.go`、`ui/np_cappella_test.go`、`ui/np_fume_layout_test.go`、`ui/np_fume_render_test.go`、`ui/np_pendolo_test.go`、`ui/np_pendolo_geometry_test.go`、`ui/np_diorama_test.go`、`ui/np_diorama_geom_test.go`（律动效果切换 / 米偌 / 回环 / 心象 / 群唱 / 浮名 / 时计 / 镜台渲染冒烟与纯布局；回环环形与窄窗布局、心象拼贴不越界/不重叠/窄窗堆叠、群唱气泡分侧与四态、浮名文章布局/镜头/背景/命中、时计纯几何与降级路径、镜台投影/相机/命中/小窗降级）、`ui/mv_test.go`、`ui/effects_test.go`、`ui/cast_test.go`、`ui/audiomatch_test.go`、`ui/lisentogether_test.go`、`ui/tasks_test.go`、`ui/plugin_test.go`、`ui/social_test.go`、`ui/settings_eq_test.go`、`ui/cloudhistory_test.go`。t6b 的多账号切换 / 备份恢复 / 听歌偏好页面目前无独立帧测试（属 `probe/ui` 整体覆盖范围），需靠真机手验。以上只证明界面状态机，不等于真机出声 / 真网成功。
 
 ### 10.13 运行时/数据完整性修复（fix/w1-runtime）
 
@@ -569,9 +565,9 @@ AirPlay 1（RAOP）发送端：mDNS 发现 `_airplay._tcp`/`_raop._tcp`、RTSP �
 
 - 自动化已覆盖（非真机）：`plugin/render_test.go`（七种原语合法树、未知字段/组件、颜色/尺寸/文本/图片路径/动作引用、深度/节点/子节点上限、活动态聚合、资产解析越界与符号链接）、`ui/plugin_render_test.go`（侧栏导航、布局（Stack/Row）、按钮 command/builtin 动作、图片受控解析与占位、页面移除回落）、`plugin/example_test.go`（示例清单含 render 仍合法）。以上只证明 schema、布局与状态机，不等于真窗口观感与真实插件生态。
 
-### 10.28 Folia 播放页皮肤「群唱」（feat/folia-cappella）
+### 10.28 律动效果「群唱」（feat/folia-cappella）
 
-设置 → 播放页皮肤 → 群唱：歌词以聊天气泡消息流呈现，当前句最大并逐字点亮，历史句弱化；右侧头像用当前封面缩略图，左侧为确定性圆形渐变色块（不引入外部头像/表情资源）；译文/音译在气泡内作副行。布局按 (lyricDoc, 宽度) 缓存，宽度变化才重建。
+律动页 → 律动效果 → 群唱：歌词以聊天气泡消息流呈现，当前句最大并逐字点亮，历史句弱化；右侧头像用当前封面缩略图，左侧为确定性圆形渐变色块（不引入外部头像/表情资源）；译文/音译在气泡内作副行。布局按 (lyricDoc, 宽度) 缓存，宽度变化才重建。
 
 | # | 操作 | 期望 | 状态 |
 | --- | --- | --- | --- |
@@ -581,4 +577,4 @@ AirPlay 1（RAOP）发送端：mDNS 发现 `_airplay._tcp`/`_raop._tcp`、RTSP �
 | 10.28.4 | 空歌词 / 歌词加载中 / 加载失败 / 未接入 | 分别显示「暂无歌词」「歌词加载中…」「歌词加载失败」「未接入歌词服务」，不显示空白气泡或伪造歌词 | 待真机（四态渲染单测；真实网络失败待验） |
 | 10.28.5 | 点击历史气泡 | 跳到该句播放进度，该句成为当前句并重新逐字显示 | 待真机 |
 
-- 自动化已覆盖（非真机）：`ui/np_cappella_test.go`（正常/空/长句/窄窗/中英混排/翻译的纯布局、可见消息裁剪、逐字进度、布局缓存与文档清理、分侧确定性、窄窗翻译渲染、空/加载/失败/未接入四态渲染）、`ui/np_skin_test.go`（key 归一与下标）、`ui/np_skin_render_test.go`（十一皮肤渲染冒烟）。以上只证明布局与帧构建，不等于真窗口观感、真实封面下载与系统字体差异。
+- 自动化已覆盖（非真机）：`ui/np_cappella_test.go`（正常/空/长句/窄窗/中英混排/翻译的纯布局、可见消息裁剪、逐字进度、布局缓存与文档清理、分侧确定性、窄窗翻译渲染、空/加载/失败/未接入四态渲染）、`ui/np_skin_test.go`（律动下标与标签归一）、`ui/np_skin_render_test.go`（十种律动效果渲染冒烟）。以上只证明布局与帧构建，不等于真窗口观感、真实封面下载与系统字体差异。

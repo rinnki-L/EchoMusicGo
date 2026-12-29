@@ -70,8 +70,8 @@ func TestFumeSkinRendersStates(t *testing.T) {
 			s.lyricsState = c.state
 			s.lyricsErr = c.err
 			s.lyricDoc = c.doc
-			s.npSkin = "fume"
-			s.npSkinPick = npSkinIndex("fume")
+			s.npTab = npTabStage
+			s.npStageStyle = npRhythmIndex("fume")
 			s.npOpen = true
 			tt := ui.NewTester(ShellView(s), c.w, c.h)
 			tt.Frame()
@@ -92,8 +92,8 @@ func TestFumeLayoutCacheReused(t *testing.T) {
 	s.lyricsSongID = s.nowPlaying.ID
 	s.lyricsState = stateLoaded
 	s.lyricDoc = &LyricDoc{Lines: fumeTestLines(10)}
-	s.npSkin = "fume"
-	s.npSkinPick = npSkinIndex("fume")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("fume")
 	s.npOpen = true
 	tt := ui.NewTester(ShellView(s), 900, 600)
 	tt.Frame()
@@ -117,8 +117,8 @@ func TestFumeClickSeeksToBlock(t *testing.T) {
 	s.lyricsSongID = s.nowPlaying.ID
 	s.lyricsState = stateLoaded
 	s.lyricDoc = &LyricDoc{Lines: fumeTestLines(16)}
-	s.npSkin = "fume"
-	s.npSkinPick = npSkinIndex("fume")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("fume")
 	s.npOpen = true
 	tt := ui.NewTester(ShellView(s), 1100, 720)
 	tt.Frame()
@@ -162,8 +162,8 @@ func TestFumeSongChangeResetsCamera(t *testing.T) {
 	s.lyricsSongID = s.nowPlaying.ID
 	s.lyricsState = stateLoaded
 	s.lyricDoc = &LyricDoc{Lines: fumeTestLines(12)}
-	s.npSkin = "fume"
-	s.npSkinPick = npSkinIndex("fume")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("fume")
 	s.npOpen = true
 	tt := ui.NewTester(ShellView(s), 900, 600)
 	tt.Frame()
@@ -190,41 +190,31 @@ func TestFumeSongChangeResetsCamera(t *testing.T) {
 	}
 }
 
-// TestFumeFooterControlsMatchClassic 验证浮名页脚的播放/暂停与进度条点击和
-// 经典皮肤一样可达，不被文章点击层拦截。
-func TestFumeFooterControlsMatchClassic(t *testing.T) {
-	for _, skin := range []string{"classic", "fume"} {
-		skin := skin
-		t.Run(skin, func(t *testing.T) {
-			s, p := npTestShell(t, ShellDeps{})
-			s.lyricsSongID = s.nowPlaying.ID
-			s.lyricsState = stateLoaded
-			s.lyricDoc = &LyricDoc{Lines: fumeTestLines(10)}
-			s.npSkin = skin
-			s.npSkinPick = npSkinIndex(skin)
-			s.npOpen = true
-			tt := ui.NewTester(ShellView(s), 1100, 720)
-			tt.Frame()
-			if err := tt.Click("暂停"); err != nil {
-				t.Fatalf("点暂停失败：%v", err)
-			}
-			tt.Frame()
-			if p.playing {
-				t.Fatal("点暂停后仍在播放")
-			}
-			// 两个皮肤的进度条位置不同：经典在左列（约 y=568），浮名在
-			// 整页页脚（约 y=640）；取轨道右侧 3/4 处点击。
-			p.seeks, p.pos = 0, 32*time.Second
-			if skin == "classic" {
-				tt.ClickAt(300, 568)
-			} else {
-				tt.ClickAt(850, 640)
-			}
-			tt.Frame()
-			if p.seeks == 0 || p.pos == 32*time.Second {
-				t.Fatalf("%s 进度条点击未生效：seeks=%d pos=%v", skin, p.seeks, p.pos)
-			}
-		})
+// TestFumeFooterControlsReachable 验证浮名页脚的播放/暂停与进度条点击可达，
+// 不被文章点击层拦截。
+func TestFumeFooterControlsReachable(t *testing.T) {
+	s, p := npTestShell(t, ShellDeps{})
+	s.lyricsSongID = s.nowPlaying.ID
+	s.lyricsState = stateLoaded
+	s.lyricDoc = &LyricDoc{Lines: fumeTestLines(10)}
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("fume")
+	s.npOpen = true
+	tt := ui.NewTester(ShellView(s), 1100, 720)
+	tt.Frame()
+	if err := tt.Click("暂停"); err != nil {
+		t.Fatalf("点暂停失败：%v", err)
+	}
+	tt.Frame()
+	if p.playing {
+		t.Fatal("点暂停后仍在播放")
+	}
+	// 浮名进度条在整页页脚（约 y=640）；取轨道右侧 3/4 处点击。
+	p.seeks, p.pos = 0, 32*time.Second
+	tt.ClickAt(850, 640)
+	tt.Frame()
+	if p.seeks == 0 || p.pos == 32*time.Second {
+		t.Fatalf("浮名进度条点击未生效：seeks=%d pos=%v", p.seeks, p.pos)
 	}
 }
 
@@ -233,8 +223,8 @@ func TestFumeLimitedArticleHeader(t *testing.T) {
 	s.lyricsSongID = s.nowPlaying.ID
 	s.lyricsState = stateLoaded
 	s.lyricDoc = &LyricDoc{Lines: fumeTestLines(600)}
-	s.npSkin = "fume"
-	s.npSkinPick = npSkinIndex("fume")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("fume")
 	s.npOpen = true
 	tt := ui.NewTester(ShellView(s), 1100, 720)
 	tt.Frame()
@@ -252,8 +242,8 @@ func TestFumeErrorOnlyShowsReason(t *testing.T) {
 	s.lyricsState = stateError
 	s.lyricsErr = "歌词加载失败：服务超时"
 	s.lyricDoc = nil
-	s.npSkin = "fume"
-	s.npSkinPick = npSkinIndex("fume")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("fume")
 	s.npOpen = true
 	tt := ui.NewTester(ShellView(s), 1100, 720)
 	tt.Frame()

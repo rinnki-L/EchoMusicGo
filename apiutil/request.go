@@ -81,8 +81,7 @@ const (
 	OriginQrLogin         Origin = "qr_login"
 	OriginVip             Origin = "vip"
 	OriginLoginRetry      Origin = "login_retry"
-	OriginMcloud          Origin = "mcloud"      // = upstream McloudService，契约 §3 命名
-	OriginAlbumCover      Origin = "album_cover" // 动态专辑封面 CDN（album_dycover.rs:96-112）
+	OriginMcloud          Origin = "mcloud" // = upstream McloudService，契约 §3 命名
 	OriginSumComment      Origin = "sum_comment"
 	OriginVideoCollect    Origin = "video_collect"
 	// 自 t6a 数据线移植起新增（对齐上游 request.rs:119-130 Origin 枚举）：
@@ -111,8 +110,6 @@ func endpointHost(origin Origin, baseURL string) (string, bool) {
 		return "http://mobilecdngz.kugou.com", true
 	case OriginMcloud:
 		return "https://mcloudservice.kugou.com", true
-	case OriginAlbumCover:
-		return "https://kmrcdn.service.kugou.com", true
 	case OriginAudioExtend:
 		return "https://openapicdn.kugou.com", true
 	case OriginMiniYueku:

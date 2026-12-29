@@ -64,8 +64,8 @@ func TestMiroSkinRendersStates(t *testing.T) {
 			s.lyricsSongID = s.nowPlaying.ID
 			s.lyricsState = stateLoaded
 			s.lyricDoc = c.doc
-			s.npSkin = "miro"
-			s.npSkinPick = npSkinIndex("miro")
+			s.npTab = npTabStage
+			s.npStageStyle = npRhythmIndex("miro")
 			s.npOpen = true
 			tt := ui.NewTester(ShellView(s), c.w, c.h)
 			tt.Frame()
@@ -87,8 +87,8 @@ func TestMiroLayoutCacheReused(t *testing.T) {
 	s.lyricsState = stateLoaded
 	line := LyricLine{At: 0, Text: "缓存布局"}
 	s.lyricDoc = &LyricDoc{Lines: []LyricLine{line, {At: 20 * time.Second, Text: "下一句"}}}
-	s.npSkin = "miro"
-	s.npSkinPick = npSkinIndex("miro")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("miro")
 	s.npOpen = true
 	tt := ui.NewTester(ShellView(s), 900, 600)
 	tt.Frame()
@@ -145,8 +145,8 @@ func TestMiroLongAuxBoundary(t *testing.T) {
 			s.lyricsSongID = s.nowPlaying.ID
 			s.lyricsState = stateLoaded
 			s.lyricDoc = c.doc
-			s.npSkin = "miro"
-			s.npSkinPick = npSkinIndex("miro")
+			s.npTab = npTabStage
+			s.npStageStyle = npRhythmIndex("miro")
 			s.npOpen = true
 			tt := ui.NewTester(ShellView(s), c.w, c.h)
 			tt.Frame()

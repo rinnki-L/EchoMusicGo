@@ -28,7 +28,7 @@ func (s *Shell) nowPlayingView(c *ui.Context) {
 	if s.npBackground < 0 || s.npBackground > len(npSceneLabels) {
 		s.npBackground = 0
 	}
-	if s.npStageStyle < 0 || s.npStageStyle >= len(npStageStyles) {
+	if s.npStageStyle < 0 || s.npStageStyle >= len(npRhythms) {
 		s.npStageStyle = 0
 	}
 	pos := time.Duration(0)
@@ -46,7 +46,6 @@ func (s *Shell) nowPlayingView(c *ui.Context) {
 	if s.npClosing && !motionEnabled {
 		s.npOpen, s.npClosing = false, false
 		player.SetAnalyzing(false)
-		s.closeNpVideos()
 		return
 	}
 	open := s.npOpen && !s.npClosing
@@ -104,7 +103,6 @@ func (s *Shell) nowPlayingView(c *ui.Context) {
 		if s.npClosing && k <= 0.001 {
 			s.npOpen, s.npClosing = false, false
 			player.SetAnalyzing(false)
-			s.closeNpVideos()
 			return
 		}
 		hovering := root.Hovered()
@@ -305,7 +303,7 @@ func (s *Shell) npTabsBar(c *ui.Context, w float32, white ui.Color) {
 			Children(func() { s.npWallFindField(c, white) })
 	case npTabStage:
 		ui.Box(c).Absolute().Left(20).Top(58).Children(func() {
-			label := npStageStyles[s.npStageStyle]
+			label := s.tr(npRhythmAt(s.npStageStyle).label)
 			if s.npSparks {
 				label += " · 火花"
 			}
@@ -341,19 +339,16 @@ func (s *Shell) npTabsBar(c *ui.Context, w float32, white ui.Color) {
 	})
 }
 
-// npRhythmMenu 打开律动效果菜单：三风格 + 火花开关。
+// npRhythmMenu 打开律动效果菜单：全部律动效果 + 火花开关。
 func (s *Shell) npRhythmMenu(c *ui.Context, x, y float32) {
-	items := make([]cloudyMenuItem, 0, len(npStageStyles)+1)
-	for i, name := range npStageStyles {
-		label := name
+	items := make([]cloudyMenuItem, 0, len(npRhythms)+1)
+	for i, def := range npRhythms {
+		idx, label := i, s.tr(def.label)
 		if i == s.npStageStyle {
-			label = "· " + name
+			label = "· " + label
 		}
-		i := i
 		items = append(items, cloudyMenuItem{Label: label, Icon: iconNote, Do: func() {
-			s.npStageStyle = i
-			s.saveNpScene()
-			s.refresh()
+			s.chooseNpRhythm(idx)
 		}})
 	}
 	spark := "开启火花"

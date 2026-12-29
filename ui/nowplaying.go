@@ -32,9 +32,6 @@ const (
 // npTabs 是五个页签。
 var npTabs = []string{"歌词", "律动", "分析", "待播清单", "选歌"}
 
-// 律动页风格（0流光 1云阶 2倾诉）。
-var npStageStyles = []string{"流光", "云阶", "倾诉"}
-
 // npFallbackGradient 返回无 GPU 时的两段深色渐层（由封面色派生）。
 func npFallbackGradient(accent ui.Color) (top, foot ui.Color) {
 	h, s, _ := hsv(float64(accent.R)/255, float64(accent.G)/255, float64(accent.B)/255)
@@ -77,8 +74,6 @@ func (s *Shell) closeNowPlaying() {
 	}
 	s.barragePanel = false
 	s.barrageClearFlights()
-	// 收起播放页即释放动态封面/KTV 背景视频，避免后台继续解码循环。
-	s.closeNpVideos()
 	if motionEnabled {
 		s.npClosing = true
 		s.refresh()

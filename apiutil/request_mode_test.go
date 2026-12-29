@@ -122,23 +122,6 @@ func TestVideoCollectKeepsCredentialsWithoutSignature(t *testing.T) {
 	}
 }
 
-func TestAlbumCoverOrigin(t *testing.T) {
-	req := assembleForTest(t, testIdentity(), Endpoint{
-		Origin: OriginAlbumCover, Path: "/v2/album/audio",
-		Params: map[string]string{"data": "[]"},
-		Headers: map[string]string{
-			"dfid": "-", "mid": "undefined", "clienttime": "1700000000",
-		},
-	}, ModeDiscovery)
-	if req.Host != "https://kmrcdn.service.kugou.com" {
-		t.Fatalf("host=%s", req.Host)
-	}
-	if req.Headers.Get("dfid") != "-" || req.Headers.Get("mid") != "undefined" {
-		t.Fatalf("端点级身份头未生效: dfid=%q mid=%q",
-			req.Headers.Get("dfid"), req.Headers.Get("mid"))
-	}
-}
-
 func TestRegistrationQueryOrderUnchanged(t *testing.T) {
 	// 注册端点发送前已清空账号字段（register_dev.Execute 的匿名快照）。
 	anonymous := testIdentity()

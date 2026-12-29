@@ -15,8 +15,8 @@ import (
 func cadenzaTestShell(t *testing.T) *Shell {
 	t.Helper()
 	s, _ := npTestShell(t, ShellDeps{})
-	s.npSkin = "cadenza"
-	s.npSkinPick = npSkinIndex("cadenza")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("cadenza")
 	s.npOpen = true
 	s.lyricsSongID = s.nowPlaying.ID
 	s.lyricsState = stateLoaded
@@ -205,15 +205,15 @@ func TestCadenzaPlanCacheReuseAndInvalidate(t *testing.T) {
 	}
 }
 
-func TestNpSkinCadenzaRegistered(t *testing.T) {
-	if got := normalizeNpSkin("cadenza"); got != "cadenza" {
-		t.Fatalf("cadenza 未注册：normalize=%q", got)
+func TestNpRhythmCadenzaRegistered(t *testing.T) {
+	if got := npRhythmAt(npRhythmIndex("cadenza")).key; got != "cadenza" {
+		t.Fatalf("cadenza 未注册：key=%q", got)
 	}
-	// 集成顺序把米偌排在心象前；后续皮肤会在心象之后追加，不假定心象永远末尾。
-	if miro, cadenza := npSkinIndex("miro"), npSkinIndex("cadenza"); cadenza <= miro {
+	// 集成顺序把米偌排在心象前；后续效果会在心象之后追加，不假定心象永远末尾。
+	if miro, cadenza := npRhythmIndex("miro"), npRhythmIndex("cadenza"); cadenza <= miro {
 		t.Fatalf("cadenza 应排在米偌之后：miro=%d cadenza=%d", miro, cadenza)
 	}
-	if npSkinLabel("cadenza") != "心象" {
-		t.Fatalf("cadenza 标签 = %q", npSkinLabel("cadenza"))
+	if npRhythmLabel("cadenza") != "心象" {
+		t.Fatalf("cadenza 标签 = %q", npRhythmLabel("cadenza"))
 	}
 }

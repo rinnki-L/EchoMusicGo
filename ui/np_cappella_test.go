@@ -362,8 +362,8 @@ func TestCappellaSkinNarrowWithTranslationRenders(t *testing.T) {
 		},
 		{At: 10 * time.Second, Text: "下一句"},
 	}}
-	s.npSkin = "cappella"
-	s.npSkinPick = npSkinIndex("cappella")
+	s.npTab = npTabStage
+	s.npStageStyle = npRhythmIndex("cappella")
 	s.npOpen = true
 	tt := ui.NewTester(ShellView(s), 420, 720)
 	tt.Frame()
@@ -400,8 +400,8 @@ func TestCappellaSkinLyricStatesRender(t *testing.T) {
 			// 关键：先占住歌词曲目，否则 ensureLyrics 会把空态改写成 stateUnavailable。
 			s.lyricsSongID = s.nowPlaying.ID
 			s.lyricsState = tc.state
-			s.npSkin = "cappella"
-			s.npSkinPick = npSkinIndex("cappella")
+			s.npTab = npTabStage
+			s.npStageStyle = npRhythmIndex("cappella")
 			s.npOpen = true
 			tt := ui.NewTester(ShellView(s), 900, 640)
 			tt.Frame()

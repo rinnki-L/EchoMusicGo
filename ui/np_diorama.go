@@ -124,7 +124,7 @@ func (s *Shell) npDioramaPane(c *ui.Context, pos time.Duration, accent ui.Color,
 	// 顶部小标题与当前歌名。
 	ui.Row(c).Absolute().Left(24).Right(24).Top(16).Height(30).Gap(10).
 		AlignItems(ui.Center).PassThrough().Children(func() {
-		ui.Text(c, npSkinLabel(s.npSkin)).FontSize(12).FontWeight(700).TextColor(accent.Mix(white, 0.55).Alpha(0.85))
+		ui.Text(c, npRhythmLabel("diorama")).FontSize(12).FontWeight(700).TextColor(accent.Mix(white, 0.55).Alpha(0.85))
 		ui.Text(c, songTitle(s.nowPlaying)).FontSize(14).FontWeight(700).
 			TextColor(white).SingleLine().Shrink(1).MinWidth(0)
 		if artists := joinArtists(s.nowPlaying.Artists); artists != "" {

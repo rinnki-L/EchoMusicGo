@@ -47,7 +47,7 @@ const (
 	// L1-P1：保留的端点（operation 值对齐上游 lib.rs Request 枚举）。
 	// 概念卡片 3 + ai_recommend_song、评论读 6、弹幕 2 已随死代码清理删除，
 	// 见 03-api-catalog.md（W5 已按需重新接入歌曲/MV 弹幕四个 operation，
-	// 见文件末尾的弹幕常量）。歌曲长尾 5（album_dycover / images_audio /
+	// 见文件末尾的弹幕常量）。歌曲长尾 4（images_audio /
 	// privilege_lite / song_climax / song_ranking_filter）已按需重新移植。
 	OpTopSong                Operation = "top_song"
 	OpTopAlbum               Operation = "top_album"
@@ -187,11 +187,6 @@ const (
 	// 补齐：歌单封面上传 / 听歌上报（CSCC）。
 	OpPlaylistPicUpload Operation = "playlist_pic_upload"
 	OpUserListenReport  Operation = "user_listen_report"
-
-	// 播放页皮肤资源：动态专辑封面（固定公开 artwork origin）与 KTV 背景视频
-	// （网关 batch/audio_mv_play）。均为可选资源，缺失时 UI 回退静态封面。
-	OpAlbumDycover Operation = "album_dycover"
-	OpKtvBgVideo   Operation = "ktv_bg_video"
 
 	// MV / 视频（2026-12-27 重新接入）：详情 / 取址 / 权限 / 音频对应 MV /
 	// 收藏增删查。MV 弹幕（video_barrage*）已在 W5 接入，见下方弹幕常量。

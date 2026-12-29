@@ -41,7 +41,7 @@
 >   —— **W5 已重新移植并接线**：`api/song_barrage` / `api/song_barrage_send` +
 >   `api/video_barrage` / `api/video_barrage_send`（MV 弹幕同时接入），
 >   由播放页/MV 页弹幕层与面板消费，见 §3.3/§5。
-> - 歌曲长尾 5：`song_climax` / `song_ranking_filter` / `images_audio` / `album_dycover` / `privilege_lite`
+> - 歌曲长尾 4：`song_climax` / `song_ranking_filter` / `images_audio` / `privilege_lite`
 >
 > 附带删除的 0 调用服务/存储符号见对应提交说明。
 
@@ -102,7 +102,7 @@
 `AlbumDetail`✅ `AlbumSongs`✅ `ArtistDetail`✅ `ArtistSongs`✅*(module: `artist_audios_new`)*
 `ArtistAlbums`✅ `ArtistLists`✅
 `AlbumAudios`✅ `LongaudioAlbumDetail`✅（t6a 专辑资料增强）
-`AlbumDycover`✅（`api/album_dycover`，动态封面；`services/album.go`）`ImagesAudio`✅（`api/images_audio`，2026-12-27 W1 重新移植；歌曲资料/照片墙图源；`services/songextras.go`）
+`ImagesAudio`✅（`api/images_audio`，2026-12-27 W1 重新移植；歌曲资料图源；`services/songextras.go`）
 
 ### 3.3 评论与收藏（保留 2 + 评论排行/图片上传 3；读走共享包）
 `CommentCount`✅ `FavoriteCount`✅
@@ -120,8 +120,7 @@
 > MV/视频相关端点：`VideoDetail` `VideoUrl` `VideoPrivilege` `KmrAudioMv` `MvCollect`
 > `MvCollectDel` `UserVideoCollect` 已于 2026-12-27 重新接入（见 §5）。弹幕
 > （`VideoBarrage` / `VideoBarrageSend`）已在 W5 接入（`api/video_barrage` /
-> `api/video_barrage_send`，MV 页弹幕层与面板消费）。`KtvBgVideo` 已接
-> （`api/ktv_bg_video`，KTV 皮肤背景，`services/playback.go`）。
+> `api/video_barrage_send`，MV 页弹幕层与面板消费）。
 
 ### 3.4 搜索完善（4）
 `SearchHot`✅ `SearchDefault`✅ `SearchSuggest`✅ `SearchLyric`✅
@@ -142,7 +141,6 @@ Go 侧均已有对应包（按功能分组；数量以 `scripts/ci-stats.sh` 与
 - 歌曲指数：`SongExponent` `SongExponentRank` `SongExponentTrend`（`api/song_exponent*`）
 - 每日推荐：`EverydayHistory` `EverydayMore`（`api/everyday_history` / `api/everyday_more`）
 - 评论：`CommentMusicMain`（不单独建包，`api/comment.Fetch(..., ModeAll)`，§3.3）、`CommentRankTopliked` `CommentRankNewest` `CommentImageUpload`（§3.3）
-- KTV：`KtvBgVideo`（`api/ktv_bg_video`，KTV 皮肤背景）
 - 偏好 / 云端：`YouthAudioCover` `YouthAudioExtend` `YouthClassifySongs` `YouthClassifyVersion`（`api/youth_*`）、`YouthListenRank` `YouthListenRankTotal` `YouthPlayhistoryGet` `YouthPlayhistoryUpload`（`api/youth_*`）
 
 ---
@@ -305,7 +303,6 @@ Go 侧均已有对应包（按功能分组；数量以 `scripts/ci-stats.sh` 与
 | 90 | SearchSuggest | search_suggest |
 | 91 | SongClimax | song_climax |
 | 92 | ImagesAudio | images_audio |
-| 93 | AlbumDycover | album_dycover |
 | 94 | SongRanking | song_ranking |
 | 95 | SongRankingFilter | song_ranking_filter |
 | 96 | FavoriteCount | favorite_count |

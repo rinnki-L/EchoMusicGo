@@ -243,7 +243,7 @@ func (s *Shell) fumeHeader(c *ui.Context, pos time.Duration, article *fumeArticl
 					FontSize(9).FontWeight(500).TextColor(pal.muted.Alpha(0.62)).SingleLine()
 			}
 		}
-		ui.Text(c, s.tr(npSkinLabel("fume"))).FontSize(11).FontWeight(700).LetterSpacing(1).
+		ui.Text(c, s.tr(npRhythmLabel("fume"))).FontSize(11).FontWeight(700).LetterSpacing(1).
 			TextColor(pal.ink.Alpha(0.55)).SingleLine()
 		ui.Text(c, "FUME").FontSize(9.5).FontWeight(600).LetterSpacing(1.6).
 			TextColor(accent.Alpha(0.55)).SingleLine()

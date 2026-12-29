@@ -507,7 +507,7 @@ type shellQueue struct {
 // shellNowPlaying 收纳 Shell 中「Now Playing 全屏层：npBackground 取八景之一，npTab 为五个页签之一，」领域的字段（匿名嵌入，s.field 访问不变）。
 type shellNowPlaying struct {
 	// Now Playing 全屏层：npBackground 取八景之一，npTab 为五个页签之一，
-	// npStageStyle 是律动页风格（0流光 1云阶 2倾诉），npSparks 是火花开关，
+	// npStageStyle 是律动效果下标（见 np_rhythm.go），npSparks 是火花开关，
 	// npComments 是右侧评论抽屉。
 	npOpen       bool
 	npClosing    bool
@@ -534,26 +534,18 @@ type shellNowPlaying struct {
 	npBgAccent ui.Color
 	// 选歌封面墙：滚动/拖拽/过滤查询。
 	npWall wallState
-	// 播放页皮肤：npSkin 决定「歌词」页签的整体排版
-	// （classic/cover/photoWall/ktv/miro/claddagh/cadenza/cappella/fume/pendolo/diorama），npSkinPick 是设置页下拉的当前下标；
-	// npPhotoWall 是照片墙皮肤的手势/漂移状态，npMiro 是米偌排版缓存，
+	// 律动效果（npStageStyle 的下标，见 np_rhythm.go）的排版缓存：
+	// npMiro 是米偌排版缓存，
 	// npCladdagh 是回环皮肤的旋转与文本测量缓存，npCadenza 是心象皮肤的文本测量/落点缓存，
 	// npCappella 是群唱皮肤的布局缓存与当前句动画状态，npFume 是浮名文章布局/镜头缓存，
 	// npPendolo 是时计皮肤的机芯/歌词布局缓存，npDiorama 是镜台皮肤的粒子/画布/文本测量缓存。
-	npSkin      string
-	npSkinPick  int
-	npPhotoWall photoWallState
-	npMiro      miroState
-	npCladdagh  claddaghState
-	npCadenza   cadenzaState
-	npCappella  cappellaState
-	npFume      fumeState
-	npPendolo   pendoloState
-	npDiorama   dioDioramaState
-	// 可选视频资源（动态封面 / KTV 背景）与 KTV 歌词滚动。
-	npCoverVideo npVideoState
-	npKtvVideo   npVideoState
-	npKtvScroll  ui.ScrollState
+	npMiro     miroState
+	npCladdagh claddaghState
+	npCadenza  cadenzaState
+	npCappella cappellaState
+	npFume     fumeState
+	npPendolo  pendoloState
+	npDiorama  dioDioramaState
 	// 待播清单列表状态（与播放栏队列抽屉分开，避免同一帧两个 List 共用状态）。
 	npQueueList ui.ListState
 	// 歌词页右列滚动与当前行。

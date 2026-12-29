@@ -139,10 +139,6 @@ import (
 	_ "probe/api/youth_classify_songs"
 	_ "probe/api/youth_classify_version"
 
-	// 播放页皮肤资源：动态专辑封面 / KTV 背景视频。
-	_ "probe/api/album_dycover"
-	_ "probe/api/ktv_bg_video"
-
 	// MV / 视频（2026-12-27 重新接入：详情/取址/权限/音频MV/收藏增删查）
 	_ "probe/api/kmr_audio_mv"
 	_ "probe/api/mv_collect"
@@ -287,7 +283,6 @@ func TestLookupKnownOperations(t *testing.T) {
 		api.OpLoginQq, api.OpLoginOpenplat, api.OpLoginQqQrCreate, api.OpLoginQqQrCheck,
 		api.OpLoginWxCreate, api.OpLoginWxCheck,
 		api.OpPlaylistPicUpload, api.OpUserListenReport,
-		api.OpAlbumDycover, api.OpKtvBgVideo,
 		api.OpVideoDetail, api.OpVideoURL, api.OpVideoPrivilege, api.OpKmrAudioMv,
 		api.OpMvCollect, api.OpMvCollectDel, api.OpUserVideoCollect,
 		api.OpEffectsArtist, api.OpEffectsBrand, api.OpEffectsBrandDetail,

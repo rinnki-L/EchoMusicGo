@@ -623,18 +623,6 @@ type ShellDeps struct {
 	LoadNpScene func() (scene, stageStyle int, sparks bool, err error)
 	SaveNpScene func(scene, stageStyle int, sparks bool) error
 
-	// LoadNpSkin / SaveNpSkin 读写播放页皮肤（classic/cover/photoWall/ktv/miro/claddagh/cadenza/cappella/fume/pendolo/diorama）；
-	// nil 时相关设置只在本次运行生效，回落到 classic。
-	LoadNpSkin func() (string, error)
-	SaveNpSkin func(string) error
-
-	// LoadDynamicCover 拉当前曲目的动态专辑封面视频 URL（album_audio_id、album_id）；
-	// 无视频返回 nil。nil 或失败时 UI 只用静态封面。签名为 nil 表示未接入。
-	LoadDynamicCover func(ctx context.Context, audio, album uint64) ([]string, error)
-	// LoadKtvVideo 拉当前曲目的 KTV 静音背景视频 URL（album_audio_id）；
-	// nil 或失败时 KTV 皮肤回退静态封面。签名为 nil 表示未接入（多半未登录）。
-	LoadKtvVideo func(ctx context.Context, audio uint64) ([]string, error)
-
 	// LoadSidebarWidth / SaveSidebarWidth 读写拖宽后的侧栏像素宽；nil 时
 	// 拖动只在本次运行生效。
 	LoadSidebarWidth func() (int, error)
@@ -1228,13 +1216,6 @@ func NewShell(deps ShellDeps) *Shell {
 		}
 	}
 	s.lyricConvertPick = lyricConvertIndex(s.lyricConvert)
-	s.npSkin = "classic"
-	if deps.LoadNpSkin != nil {
-		if v, err := deps.LoadNpSkin(); err == nil {
-			s.npSkin = normalizeNpSkin(v)
-		}
-	}
-	s.npSkinPick = npSkinIndex(s.npSkin)
 	// 进度条歌词吸附默认开；读不到偏好也按开。
 	s.lyricSnap = true
 	if deps.LoadLyricSnap != nil {
