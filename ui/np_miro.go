@@ -74,8 +74,8 @@ func miroPaletteFor(t *ui.Theme, accent, cardShade ui.Color) miroPalette {
 		wave = accent.Mix(t.Text, 0.35).Alpha(0.18)
 	}
 	return miroPalette{
-		paper:  paper.Alpha(0.94),
-		edge:   edge.Alpha(0.92),
+		paper:  paper.Alpha(0.62),
+		edge:   edge.Alpha(0.58),
 		wave:   wave,
 		grain:  t.Text.Alpha(0.035),
 		ink:    t.Text,

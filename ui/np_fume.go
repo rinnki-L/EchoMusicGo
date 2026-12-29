@@ -304,16 +304,11 @@ func (s *Shell) fumeSchedule(c *ui.Context, pos time.Duration, cur int, moving, 
 	}
 }
 
-// fumePaintBase 画整页的底色渐变与两团柔光。所有颜色来自主题。
+// fumePaintBase 只画两团柔光，透出 Now Playing 自身的播放页背景。
 func fumePaintBase(p *ui.Painter, r ui.Rect, pal fumePalette, accent ui.Color) {
 	if r.W <= 1 || r.H <= 1 {
 		return
 	}
-	p.FillGradient(r, ui.LinearGradient{Angle: 158, Stops: []ui.GradientStop{
-		{Color: pal.base.Mix(accent, 0.17), At: 0},
-		{Color: pal.base, At: 0.58},
-		{Color: pal.base.Mix(ui.Hex("#000000"), 0.16), At: 1},
-	}}, 0)
 	p.FillRadialGradient(ui.Rect{X: r.X - r.W*0.22, Y: r.Y - r.H*0.30, W: r.W * 0.92, H: r.H * 0.92},
 		ui.RadialGradient{Center: ui.Point{X: 0.38, Y: 0.34}, Stops: []ui.GradientStop{
 			{Color: pal.accentSoft.Alpha(0.16), At: 0},

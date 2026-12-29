@@ -111,15 +111,9 @@ func (s *Shell) npCadenzaPane(c *ui.Context, pos time.Duration, accent ui.Color,
 	s.cadenzaSchedule(c, pos)
 }
 
-// cadenzaBackdrop 画封面主色参与的深色渐变与两团柔光。
+// cadenzaBackdrop 只画两团柔光，透出 Now Playing 自身的播放页背景。
 func cadenzaBackdrop(c *ui.Context, accent ui.Color) {
 	ui.Box(c).Fill().PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
-		deep := ui.Hex("#0b0b0d")
-		p.FillGradient(r, ui.LinearGradient{Angle: 155, Stops: []ui.GradientStop{
-			{Color: deep.Mix(accent, 0.26), At: 0},
-			{Color: deep.Mix(accent, 0.09), At: 0.52},
-			{Color: deep, At: 1},
-		}}, 0)
 		p.FillRadialGradient(ui.Rect{
 			X: r.X - r.W*0.10, Y: r.Y - r.H*0.22, W: r.W * 0.78, H: r.H * 0.82,
 		}, ui.RadialGradient{

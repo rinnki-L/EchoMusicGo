@@ -204,14 +204,7 @@ func (s *Shell) dioPaint(p *ui.Painter, r ui.Rect, fallbackPos time.Duration, ac
 // travel 把 z 循环成「从远处流向镜头」的窗口；相机横移/俯仰再叠在上面。
 func (s *Shell) dioPaintWorld(p *ui.Painter, r ui.Rect, cam dioCamera, t, travel float32,
 	accent, white ui.Color, q dioQuality) {
-	// 颜色全部从主题 token 派生：accent（封面/主题强调色）、white 与其暗部渐变。
-	top, foot := npFallbackGradient(accent)
-	dark := ui.RGBA(0, 0, 0, 1)
-	top = top.Mix(dark, 0.42)
-	foot = foot.Mix(dark, 0.58)
-	p.FillGradient(r, ui.LinearGradient{Angle: 160, Stops: []ui.GradientStop{
-		{Color: top, At: 0}, {Color: foot, At: 1},
-	}}, 0)
+	// 不画整页底色：Canvas 清成透明，点云与柔光叠在 Now Playing 自身背景之上。
 	halo := accent.Mix(white, 0.3)
 	p.FillRadialGradient(r, ui.RadialGradient{
 		Center: ui.Point{X: 0.5, Y: 0.46},

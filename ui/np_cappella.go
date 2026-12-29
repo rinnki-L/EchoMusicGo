@@ -78,13 +78,8 @@ func (s *Shell) npCappellaPane(c *ui.Context, pos time.Duration, accent ui.Color
 	s.ensureLyrics()
 	t := c.Theme()
 	ui.Box(c).Fill().Clip().Children(func() {
-		// 背景：深色底 + 封面色光晕，与其它皮肤保持同一套 Now Playing 底色。
+		// 背景：只留封面色光晕与底部压暗，透出 Now Playing 自身的播放页背景。
 		ui.Box(c).Fill().PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
-			top, foot := npFallbackGradient(accent)
-			p.FillGradient(r, ui.LinearGradient{Angle: 160, Stops: []ui.GradientStop{
-				{Color: top, At: 0},
-				{Color: foot, At: 1},
-			}}, 0)
 			p.FillGradient(r, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 				{Color: accent.Alpha(0.16), At: 0},
 				{Color: ui.Transparent, At: 0.55},
