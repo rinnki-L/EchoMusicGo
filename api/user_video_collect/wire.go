@@ -52,13 +52,6 @@ type wireRow struct {
 	Extension map[string]json.RawMessage `json:"-"`
 }
 
-// wireRelateSong 对齐 user_video_collect.rs:72-81。
-type wireRelateSong struct {
-	ID          string                     `json:"id"`
-	RelateSongs any                        `json:"relate_songs"`
-	Extension   map[string]json.RawMessage `json:"-"`
-}
-
 // wireRelatedSong 对齐 user_video_collect.rs:83-105。
 type wireRelatedSong struct {
 	AlbumAudioID   *uint64                    `json:"album_audio_id"`

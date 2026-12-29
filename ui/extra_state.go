@@ -33,9 +33,6 @@ type shellExtra struct {
 
 	// item6 评论排序（热门/最新）与图片
 	commentSortNewest bool
-	commentRankState  searchState
-	commentRankErr    string
-	commentRankGen    uint64
 
 	// item7 概念免费听场景
 	scenesState     searchState

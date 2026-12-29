@@ -101,19 +101,15 @@ var (
 	iconTasks = iconSVG(`<path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/>` +
 		`<path d="M3.5 6l1.2 1.2L7 4.9"/><path d="M3.5 12l1.2 1.2L7 10.9"/><path d="M3.5 18l1.2 1.2L7 16.9"/>`)
 	// iconShare 是分享（连接节点）；iconBag 是已购/购物袋；iconCopy 是复制；
-	// iconLink 是链接；iconListPlus 是加入歌单；iconUserPlus 是关注。
+	// iconListPlus 是加入歌单。
 	iconShare = iconSVG(`<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>` +
 		`<path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>`)
 	iconBag = iconSVG(`<path d="M6.3 8h11.4a2 2 0 0 1 2 2.3l-1.3 8.2A3 3 0 0 1 15.4 21H8.6a3 3 0 0 1-3-2.5L4.3 10.3A2 2 0 0 1 6.3 8z"/>` +
 		`<path d="M9 11V6a3 3 0 0 1 6 0v5"/>`)
 	iconCopy = iconSVG(`<rect x="9" y="9" width="12" height="12" rx="2"/>` +
 		`<path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>`)
-	iconLink = iconSVG(`<path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/>` +
-		`<path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/>`)
 	iconListPlus = iconSVG(`<path d="M3 6h12M3 12h8M3 18h8"/>` +
 		`<path d="M16 15v6M13 18h6"/>`)
-	iconUserPlus = iconSVG(`<circle cx="9" cy="8" r="4"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/>` +
-		`<path d="M18 8v6M15 11h6"/>`)
 )
 
 // 播放模式：顺序 / 列表循环 / 单曲循环 / 随机。

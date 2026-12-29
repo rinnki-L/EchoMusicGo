@@ -365,10 +365,8 @@ func (s *Shell) lyricSourceDialog(c *ui.Context) {
 					s.restoreAutoLyric()
 					s.closeLyricSource()
 				}
+				// 预览未就绪时按钮照常显示，但点击无效。
 				apply := primaryButton(c, "应用")
-				if s.lyricSel < 0 || s.lyricPreviewState != stateLoaded {
-					// 预览未就绪时禁用（不画处理，让用户看到但点了无效）。
-				}
 				if apply.Clicked() && s.lyricPreviewState == stateLoaded {
 					s.applySelectedLyric()
 				}

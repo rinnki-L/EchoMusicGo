@@ -17,12 +17,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// statsTopLimit 是每个榜单读取的条数。
-const statsTopLimit = 10
-
-// statsRecentLimit 是「最近活动」读取的历史窗口（去重前）。
-const statsRecentLimit = 30
-
 func (s *Shell) ensureStats() {
 	if s.statsState == stateIdle {
 		s.loadStats()

@@ -59,13 +59,6 @@ func (s *Shell) ensureAudioOutput() {
 	}()
 }
 
-// reloadAudioOutput 强制重新枚举（切换后或设备插拔时）。
-func (s *Shell) reloadAudioOutput() {
-	s.audioOutputLoaded = false
-	s.audioOutputErr = ""
-	s.ensureAudioOutput()
-}
-
 // switchAudioOutput 切换默认输出设备并持久化；失败保持原选择并提示原因。
 func (s *Shell) switchAudioOutput(id string) {
 	if s.audioOutputBusy || s.deps.AudioOutputSwitch == nil {

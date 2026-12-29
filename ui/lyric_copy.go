@@ -75,15 +75,6 @@ func (s *Shell) selectLyricRow(i int, mods ui.Modifiers) {
 	s.refresh()
 }
 
-// clearLyricSelection 清除选择区间。
-func (s *Shell) clearLyricSelection() {
-	if s.lyricSelAnchor != -1 || s.lyricSelEnd != -1 {
-		s.lyricSelAnchor = -1
-		s.lyricSelEnd = -1
-		s.refresh()
-	}
-}
-
 // copyText 把文本写进剪贴板；label 用于提示（如「当前行」）。
 func (s *Shell) copyText(text, label string) {
 	text = strings.TrimRight(text, "\n")

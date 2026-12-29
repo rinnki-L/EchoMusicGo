@@ -129,7 +129,7 @@ func TestThemeSurfaceOnlyTranslucentWithBackground(t *testing.T) {
 	}
 	s.themeBg = ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 2, 2)))
 	got := s.themeSurface(base)
-	if got.A >= 255 {
+	if got.A == 255 {
 		t.Fatalf("有背景时表面色应半透明，alpha=%d", got.A)
 	}
 }
