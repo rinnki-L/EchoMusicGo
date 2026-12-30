@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -41,7 +42,7 @@ func TestSearchAlbumTabLoadMore(t *testing.T) {
 	if err := tt.Click("加载更多"); err != nil {
 		t.Fatalf("点击加载更多失败: %v", err)
 	}
-	q.wait(t, 1)
+	q.waitUntil(t, 2*time.Second, func() bool { return len(s.albumSearch.rows) == 3 })
 	tt.Frame()
 	if len(s.albumSearch.rows) != 3 || s.albumSearch.hasMore() {
 		t.Fatalf("追加后：rows=%d hasMore=%v", len(s.albumSearch.rows), s.albumSearch.hasMore())

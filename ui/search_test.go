@@ -53,6 +53,23 @@ func (q *callbackQueue) wait(t *testing.T, n int) {
 	}
 }
 
+// waitUntil 持续消费回调，直到 cond() 为真或超时。用于「必须等到某个数据满足
+// 条件」的场景：封面加载的失败回调 cc.update(func(){}) 也走同一 channel，
+// wait(1) 可能先吞掉这些无关回调（TestSearchAlbumTabLoadMore 曾因此偶发
+// rows 未追加）。这里按目标条件等待，避免依赖回调到达顺序。
+func (q *callbackQueue) waitUntil(t *testing.T, timeout time.Duration, cond func() bool) {
+	t.Helper()
+	deadline := time.After(timeout)
+	for !cond() {
+		select {
+		case fn := <-q.ch:
+			fn()
+		case <-deadline:
+			t.Fatalf("等待回调条件超时（%s）", timeout)
+		}
+	}
+}
+
 // hotGroupsForTest 造两组热搜，关键词互不相同，便于点击定位。
 func hotGroupsForTest() []domain.HotSearchGroup {
 	return []domain.HotSearchGroup{
