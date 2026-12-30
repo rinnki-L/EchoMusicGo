@@ -208,6 +208,16 @@ type StatsOverview struct {
 // ShellDeps 是界面外壳的全部外部依赖。任何函数为 nil 时对应区块显示
 // 「未接入」，不 panic；这既方便 Tester，也让 main.go 可以分步接线。
 type ShellDeps struct {
+	// ─────────────────────────── 其他（启动提示等） ───────────────────────────
+	// StorageInfo 返回只读展示用的存储目录与资料库文件路径；可为 nil。
+	StorageInfo func() (dir string, library string)
+	// FetchCover 可选：测试注入假下载器；nil 用 HTTP 下载并缩放到 256px。
+	FetchCover func(ctx context.Context, url string) ([]byte, error)
+	// StartupNotice 是启动期要向用户提示的一行文本（如资料库损坏已自愈）；
+	// 非空时首帧作为 toast 弹出一次，之后清空，不参与页面状态。
+	StartupNotice string
+
+	// ─────────────────────────── 搜索（首页/联想/搜索历史） ───────────────────────────
 	// Search 搜索歌曲（仅首页）。SearchPage 非 nil 时优先走分页搜索。
 	Search func(ctx context.Context, keyword string) ([]domain.SearchSong, error)
 	// SearchPage 是带分页的搜索，优先于 Search。page 从 1 开始，返回本页结果、
@@ -220,53 +230,21 @@ type ShellDeps struct {
 	SearchPlaylists func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.PlaylistSummary], error)
 	SearchLyrics    func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.LyricHit], error)
 	SearchMvs       func(ctx context.Context, keyword string, page, pageSize uint32) (*domain.Page[domain.MvSummary], error)
+	// 搜索页顶部三个区块
+	// HotSearches 拉热搜分组；nil 时该区块显示「未接入」，搜索照常可用。
+	HotSearches func(ctx context.Context) ([]domain.HotSearchGroup, error)
+	// DefaultSearch 拉搜索框默认词（services.SearchService.DefaultWords 适配）。
+	// nil 时不显示推荐搜索区，也不改输入框占位文案。
+	DefaultSearch func(ctx context.Context) (*DefaultSearchWords, error)
+	// Suggest 拉输入联想（已按分组拍平成去重后的关键词）。
+	Suggest func(ctx context.Context, keyword string) ([]string, error)
+	// LoadSearchHistory / RecordSearch / ClearSearchHistory 是搜索历史的读写。
+	// 三者都为 nil 时历史区块显示「未接入」，不影响搜索。
+	LoadSearchHistory  func() ([]string, error)
+	RecordSearch       func(keyword string) ([]string, error)
+	ClearSearchHistory func() error
 
-	// MV 详情/播放（services.MvService 适配）。
-	// MvDetail 按视频 ID 拉详情（video_detail）；id 为空串时不请求，只用搜索摘要。
-	// MvStream 按 MV hash 取直链（video_url）。MvCollect 收藏/取消收藏（collect=true 为收藏）。
-	// 三者都为 nil 时 MV 页显示「未接入」，但仍展示搜索摘要。
-	MvDetail  func(ctx context.Context, id string) (*MvDetail, error)
-	MvStream  func(ctx context.Context, hash string) (*MvStream, error)
-	MvCollect func(ctx context.Context, id uint64, collect bool) error
-	// 弹幕（W5）：歌曲弹幕用于播放页，MV 弹幕用于 MV 页。
-	// BarrageSong/BarrageVideo 读第一页（服务层固定 1/100）；nil 时显示未接入。
-	// SendBarrageSong/SendBarrageVideo 单次提交，成功只代表平台已受理。
-	BarrageSong      func(ctx context.Context, hash string) (*BarrageData, error)
-	BarrageVideo     func(ctx context.Context, hash string) (*BarrageData, error)
-	SendBarrageSong  func(ctx context.Context, hash, name, content string) error
-	SendBarrageVideo func(ctx context.Context, hash, name, content string) error
-	// BarrageSelfUserID 返回当前登录用户 ID 字符串；nil/未登录返回空。本人
-	// 待飞弹幕也按 user_id+text 去重，与弹幕池使用同一口径。
-	BarrageSelfUserID func() string
-	// LoadBarrage / SaveBarrage 读写弹幕开关与外观参数；nil 时只在本次运行生效。
-	LoadBarrage func() (BarragePrefs, error)
-	SaveBarrage func(BarragePrefs) error
-	// Play 完成取址 + Open + Play + 播放历史；由服务层实现。
-	Play func(ctx context.Context, song domain.SearchSong) error
-	// PlayEffect 用指定音效重新取址并接着当前进度播放（伴奏/原唱切换）。
-	// nil 时播放页与播放栏不显示伴奏切换入口。
-	PlayEffect func(ctx context.Context, song domain.SearchSong, accompanied bool) error
-	// AudioOutputDevices 枚举可切换的输出设备（Linux PulseAudio/PipeWire）；
-	// nil 时设置页不显示「音频输出」区块。AudioOutputSwitch 切换默认设备并
-	// 持久化选择。没有后端时 Devices 返回 Available=false + 说明。
-	AudioOutputDevices func(ctx context.Context) (AudioOutputState, error)
-	AudioOutputSwitch  func(ctx context.Context, id string) error
-	// Preload 可选：播放成功后预取下一首（player.Preload 适配）。
-	Preload func(ctx context.Context, song domain.SearchSong) error
-	// Queue 播放队列；nil 时 Shell 用本地队列（不持久化）。
-	Queue Queue
-	// Player 播放栏控制；nil 时播放栏只显示状态。
-	Player PlayerControl
-	// Cast 投屏（DLNA/UPnP）；nil 时不显示投屏入口。
-	Cast *CastDeps
-
-	// 定时关闭（睡眠定时）。Start 以分钟为单位起计时；Cancel 取消；
-	// State 返回剩余/是否活动/是否在等曲末/动作(pause|quit)/是否播完当前曲。
-	// 三者都为 nil 时「更多」弹层的定时区块显示「未接入」。
-	SleepTimerStart  func(minutes int, action string, finishCurrent bool)
-	SleepTimerCancel func()
-	SleepTimerState  func() (remaining time.Duration, active, pending bool, action string, finishCurrent bool)
-
+	// ─────────────────────────── 发现页（榜单/每日/推荐歌单/新歌新碟） ───────────────────────────
 	// 发现页
 	Ranks          func(ctx context.Context) ([]domain.Rank, error)
 	DailyRecommend func(ctx context.Context) ([]domain.SearchSong, error)
@@ -299,7 +277,6 @@ type ShellDeps struct {
 	// EditorPlaylists 拉编辑精选歌单（services.DiscoveryService.EditorPlaylists 适配）。
 	// nil 时区块显示「未接入」。
 	EditorPlaylists func(ctx context.Context) ([]domain.PlaylistCard, error)
-
 	// 私人 FM（services.PersonalFMService 适配）。
 	// PersonalFMNext 取下一批 FM 歌曲（Action=play）；nil 时页面显示「未接入」。
 	PersonalFMNext func(ctx context.Context) ([]FMTrack, error)
@@ -307,37 +284,10 @@ type ShellDeps struct {
 	// playtimeMS 是当前播放位置毫秒，服务层换算成秒回传上游。
 	PersonalFMGarbage func(ctx context.Context, track FMTrack, playtimeMS uint64) error
 
-	// 搜索页顶部三个区块
-	// HotSearches 拉热搜分组；nil 时该区块显示「未接入」，搜索照常可用。
-	HotSearches func(ctx context.Context) ([]domain.HotSearchGroup, error)
-	// DefaultSearch 拉搜索框默认词（services.SearchService.DefaultWords 适配）。
-	// nil 时不显示推荐搜索区，也不改输入框占位文案。
-	DefaultSearch func(ctx context.Context) (*DefaultSearchWords, error)
-	// Suggest 拉输入联想（已按分组拍平成去重后的关键词）。
-	Suggest func(ctx context.Context, keyword string) ([]string, error)
-	// LoadSearchHistory / RecordSearch / ClearSearchHistory 是搜索历史的读写。
-	// 三者都为 nil 时历史区块显示「未接入」，不影响搜索。
-	LoadSearchHistory  func() ([]string, error)
-	RecordSearch       func(keyword string) ([]string, error)
-	ClearSearchHistory func() error
-
+	// ─────────────────────────── 资料库（歌单/收藏/最近播放/统计） ───────────────────────────
 	// 我的 / 歌单详情
 	MyPlaylists    func(ctx context.Context) ([]PlaylistRow, error)
 	PlaylistTracks func(ctx context.Context, cloudListID uint64) ([]domain.SearchSong, error)
-	// Account 拉「我的」页账号资料（services.AccountService.Overview 适配）。
-	// nil 时账号卡片显示「未接入账号资料服务」，歌单列表照常可用。
-	Account func(ctx context.Context) (*AccountInfo, error)
-	// Asset 拉「我的」页会员/资产（services.AssetService.Overview 适配）。
-	// nil 时资产区块显示「未接入会员资产服务」，歌单列表照常可用。
-	Asset func(ctx context.Context) (*AssetInfo, error)
-	// PurchasedSongs / PurchasedAlbums 拉已购音乐页的单曲列表与专辑网格（分页）。
-	// nil 时已购页显示「未接入已购音乐服务」。
-	PurchasedSongs  func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.SearchSong], error)
-	PurchasedAlbums func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.AlbumSummary], error)
-	// Social 是「我的主页」社交关系区（关注/粉丝/好友/访客/黑名单 + 私信）。
-	// nil 时社交区显示「未接入社交服务」。
-	Social *SocialDeps
-
 	// --- 歌单写操作（services.PlaylistWriteService 适配）---
 	// PlaylistTracksDetailed 读取曲目并附带 file_id 与 revision，供自建歌单的
 	// 移出/排序写操作使用；nil 时详情页退回 PlaylistTracks（只读）。
@@ -365,7 +315,6 @@ type ShellDeps struct {
 	SetFavoriteBatch func(ctx context.Context, songs []domain.SearchSong, liked bool) (changed int, err error)
 	// AddPlaylistTracks 把一批歌曲加入指定自建歌单（services.PlaylistWriteService.AddSongs 适配）。
 	AddPlaylistTracks func(ctx context.Context, cloudListID uint64, songs []domain.SearchSong) error
-
 	// --- B2：歌单分类标签 / 导入 / 歌单库排序（services.PlaylistWriteService 适配）---
 	// PlaylistTags 拉歌单分类标签（Tag 分组 + 子标签）。
 	PlaylistTags func(ctx context.Context) ([]PlaylistTagGroup, error)
@@ -377,19 +326,6 @@ type ShellDeps struct {
 	ImportPlaylistStatus func(ctx context.Context, taskIDs []uint64) ([]ImportTaskRow, error)
 	// SortLibrary 重排歌单库（services.PlaylistWriteService.SortLibrary 适配）。
 	SortLibrary func(ctx context.Context, targets []LibrarySortOrder) error
-
-	// --- 任务中心（services.TaskService 适配）---
-	// Tasks 返回当前后台任务快照；nil 时任务中心显示「未接入」。
-	Tasks func() []TaskRow
-	// StartImportTask 用分享链接创建歌单导入后台任务，返回任务 ID（0 表示失败）。
-	StartImportTask func(url string) uint64
-	// CancelTask 请求取消一个进行中的任务。
-	CancelTask func(id uint64)
-	// RetryTask 重试一个失败 / 已取消的任务。
-	RetryTask func(id uint64)
-	// RemoveTask 从列表移除一个已结束的任务。
-	RemoveTask func(id uint64)
-
 	// 最近播放：返回已按 SongID 去重、带歌曲元数据的记录。
 	// nil 时页面显示「未接入」。limit 是原始历史窗口大小。
 	RecentPlays func(ctx context.Context, limit int) ([]RecentPlayRow, error)
@@ -406,22 +342,34 @@ type ShellDeps struct {
 	// FavoriteVideos 拉一页收藏视频（user_video_collect 经 services 适配）。
 	// nil 时「我喜爱」的视频页签显示未接入。
 	FavoriteVideos func(ctx context.Context, page, pageSize uint32) (*domain.Page[FavoriteVideoRow], error)
-	// CloudHistory 拉一页云端播放历史（services.CloudHistoryService.Page 适配），
-	// cursor 为空表示首页。nil 时最近播放页的「云端」页签显示未接入。
-	CloudHistory func(ctx context.Context, cursor string) (*CloudHistoryPage, error)
-	// 听歌识曲（services.AudioMatchService 适配）。三者任一为 nil 时该入口不可用：
-	// AudioMatchCaptureAvailable 报告当前环境能否做系统音频采集；
-	// AudioMatchListen 采集一段音频并识别；AudioMatchRecognizeFile 识别音频文件；
-	// PickAudioFile 打开系统文件选择框挑音频（取消返回空串）。
-	AudioMatchCaptureAvailable func() bool
-	AudioMatchListen           func(ctx context.Context) (*AudioMatchResult, error)
-	AudioMatchRecognizeFile    func(ctx context.Context, path string) (*AudioMatchResult, error)
-	PickAudioFile              func() (string, error)
+	// --- 收藏（红心）/ 计数（S24）：默认收藏歌单 + 收藏数/评论数 ---
+	// ToggleFavorite 切换默认收藏歌单成员（services.FavoriteService.Toggle）；
+	// nil 时红心不可用。返回切换后的收藏态。
+	ToggleFavorite func(ctx context.Context, song domain.SearchSong) (bool, error)
+	// FavoriteState 读初始收藏态；known=false 表示歌单未就绪（仍按未收藏显示）。
+	FavoriteState func(ctx context.Context, song domain.SearchSong) (liked, known bool, err error)
+	// FavoriteCount 查收藏数（按 mixsongid）；nil 时不显示。
+	FavoriteCount    func(ctx context.Context, mixSongID uint64) (uint64, error)
+	FavoriteClassify func(ctx context.Context) (*FavoriteClassifyView, error)
+
+	// ─────────────────────────── 任务中心（歌单导入） ───────────────────────────
+	// --- 任务中心（services.TaskService 适配）---
+	// Tasks 返回当前后台任务快照；nil 时任务中心显示「未接入」。
+	Tasks func() []TaskRow
+	// StartImportTask 用分享链接创建歌单导入后台任务，返回任务 ID（0 表示失败）。
+	StartImportTask func(url string) uint64
+	// CancelTask 请求取消一个进行中的任务。
+	CancelTask func(id uint64)
+	// RetryTask 重试一个失败 / 已取消的任务。
+	RetryTask func(id uint64)
+	// RemoveTask 从列表移除一个已结束的任务。
+	RemoveTask func(id uint64)
+
+	// ─────────────────────────── 歌手·专辑 ───────────────────────────
 	// 专辑详情（services.AlbumService 适配）。Songs 返回分页结果，
 	// pageSize 传 0 由服务层归一化成与上游一致的默认值。
 	AlbumDetail func(ctx context.Context, albumID uint64) (*AlbumInfo, error)
 	AlbumSongs  func(ctx context.Context, albumID uint64, page, pageSize uint32) (*domain.Page[domain.SearchSong], error)
-
 	// 歌手详情（services.ArtistService 适配）。Albums 返回分页专辑摘要。
 	ArtistDetail func(ctx context.Context, artistID uint64) (*ArtistInfo, error)
 	ArtistSongs  func(ctx context.Context, artistID uint64, page, pageSize uint32) (*domain.Page[domain.SearchSong], error)
@@ -429,7 +377,29 @@ type ShellDeps struct {
 	// ArtistDirectory 拉歌手分类目录（services.ArtistDirectoryService.Directory 适配）。
 	// sex/category/musician 取上一页返回的 ArtistFilterRow 原值；nil 时「歌手」页显示未接入。
 	ArtistDirectory func(ctx context.Context, sex, category, musician uint32) (*ArtistDirectoryPage, error)
+	AlbumAudios     func(ctx context.Context, albumID uint64) (*AlbumExtraView, error)
+	AudiobookSearch func(ctx context.Context, keyword string, page, pageSize uint32) ([]AlbumExtraCard, error)
 
+	// ─────────────────────────── 歌曲长尾资料 ───────────────────────────
+	// SongInfo 拉歌曲资料 + 上榜记录（services.SongInfoService.Lookup 适配）。
+	// 入参是 MixSongID；nil 时「歌曲资料」页显示未接入。
+	SongInfo func(ctx context.Context, albumAudioID uint64) (*SongInfo, error)
+	// --- 歌曲长尾数据（services.SongExtrasService 适配）---
+	// SongQuality 查歌曲音质权限（privilege_lite），用于资料页音质徽标。
+	SongQuality func(ctx context.Context, hash string, albumID uint64) (*SongQualityView, error)
+	// SongClimax 查歌曲高潮段（song_climax），用于播放页高潮标记。
+	SongClimax func(ctx context.Context, hash string) (*SongClimaxView, error)
+	// SongRankingDetail 查歌曲上榜详情（song_ranking_filter），用于资料页上榜详情。
+	SongRankingDetail func(ctx context.Context, albumAudioID uint64) (*SongRankingDetailView, error)
+	// ArtistImages 查歌手图片（images_audio），用于照片墙/歌手头像图源。
+	ArtistImages func(ctx context.Context, hash string, albumAudioID uint64, count uint32) ([]string, error)
+	// --- t6a 资料与推荐 UI（歌曲听歌足迹 / 歌手资料增强 / 评论排行 / 概念场景 /
+	// 收藏智能分类 / 有声书）。全部 nil 时对应区块显示「未接入」。---
+	SongExponent       func(ctx context.Context, mixSongID uint64) (*SongExponentView, error)
+	ArtistProfileExtra func(ctx context.Context, artistID uint64) (*ArtistProfileExtra, error)
+	ArtistHotwordSongs func(ctx context.Context, artistID uint64, word string) ([]domain.SearchSong, error)
+
+	// ─────────────────────────── 歌词 ───────────────────────────
 	// Lyrics 可选：返回定时歌词文档（services.LyricsService 适配，见 LyricDoc）。
 	// 返回 nil 文档或空 Lines 都按「没有可用歌词」处理。
 	Lyrics func(ctx context.Context, song domain.SearchSong) (*LyricDoc, error)
@@ -449,36 +419,99 @@ type ShellDeps struct {
 	LoadLyricChoice  func(songID string) (sourceID, accessKey string, ok bool, err error)
 	SaveLyricChoice  func(songID, sourceID, accessKey string) error
 	ClearLyricChoice func(songID string) error
-	// CopyText 把文本写入系统剪贴板（接线层用 mygo.Clipboard）。nil 时复制提示失败。
-	CopyText func(text string) error
-	// CopyImage 把 PNG 图片写入系统剪贴板（接线层用 mygo.Clipboard）。
-	// nil 时「复制图片」提示未接入，但不影响保存 PNG / 复制文本。
-	CopyImage func(png []byte) error
-	// ShareCopy 生成分享文案并复制到剪贴板（services 分享服务适配）。nil 时分享提示未接入。
-	ShareCopy func(target ShareTarget, title string) error
-	// ParseShareTarget 从文本/剪贴板内容解析分享目标（services 分享服务适配）。
-	// Role nil 时「打开分享」入口不可用。
-	ParseShareTarget func(text string) (ShareTarget, bool)
-	// ReadClipboard 读取系统剪贴板文本（接线层用 mygo.Clipboard）。nil 时无法从剪贴板打开分享。
-	ReadClipboard func() (string, error)
 	// LoadLyricSnap / SaveLyricSnap 读写「进度条歌词吸附」开关（默认开）。
 	LoadLyricSnap func() (bool, error)
 	SaveLyricSnap func(bool) error
+	// LoadDesktopLyricSize / SaveDesktopLyricSize 读写桌面歌词主行字号。
+	LoadDesktopLyricSize func() (int, error)
+	SaveDesktopLyricSize func(int) error
+	// LoadDesktopLyricStyle / SaveDesktopLyricStyle 读写桌面歌词的下一行预览、
+	// 加粗与对齐方式。
+	LoadDesktopLyricStyle func() (nextLine, bold bool, align int, err error)
+	SaveDesktopLyricStyle func(nextLine, bold bool, align int) error
+	// LoadDesktopLyricLook / SaveDesktopLyricLook 读写桌面歌词背景样式与
+	// 「有翻译时也显示下一行」开关。
+	LoadDesktopLyricLook func() (look string, nextAlways bool, err error)
+	SaveDesktopLyricLook func(look string, nextAlways bool) error
+	// LoadLyricSkin / SaveLyricSkin 读写歌词皮肤（跟随封面/素白/暖金/青碧/樱粉）。
+	LoadLyricSkin func() (string, error)
+	SaveLyricSkin func(string) error
+	// 歌词简繁转换：LoadLyricConvert / SaveLyricConvert 读写档位（空串=关）；
+	// ConvertLyricText 走 services.ConvertText 做实际转换（ui 不 import services）。
+	LoadLyricConvert func() (string, error)
+	SaveLyricConvert func(string) error
+	ConvertLyricText func(text, profile string) string
 
-	// SongInfo 拉歌曲资料 + 上榜记录（services.SongInfoService.Lookup 适配）。
-	// 入参是 MixSongID；nil 时「歌曲资料」页显示未接入。
-	SongInfo func(ctx context.Context, albumAudioID uint64) (*SongInfo, error)
+	// ─────────────────────────── 桌面歌词窗 ───────────────────────────
+	ToggleDesktopLyrics func()
+	// ResizeDesktopLyrics 调整桌面歌词窗口尺寸；可为 nil（无窗口的测试视图）。
+	ResizeDesktopLyrics func(w, h int)
+	// DesktopLyricPosition / MoveDesktopLyrics 读写桌面歌词窗口左上角；
+	// 左/上边缩放需要边改位置边改尺寸。SaveDesktopLyricWindow 一起落盘
+	// 位置与尺寸；ResetDesktopLyricWindow 回到底部居中默认值。
+	DesktopLyricPosition    func() (int, int)
+	DesktopLyricSize        func() (int, int)
+	MoveDesktopLyrics       func(x, y int)
+	SaveDesktopLyricWindow  func(x, y, w, h int) error
+	ResetDesktopLyricWindow func() (int, int)
+	// SetDesktopLyricLock 应用锁定（鼠标穿透）并落盘。
+	SetDesktopLyricLock func(on bool) error
+	// SetDesktopLyricLockHotspot 在锁定按钮原位放独立小锁窗（显示/移动）；
+	// ClearDesktopLyricLockHotspot 销毁它并恢复整窗命中（解锁用）。
+	SetDesktopLyricLockHotspot   func(x, y, w, h int)
+	ClearDesktopLyricLockHotspot func()
 
-	// --- 歌曲长尾数据（services.SongExtrasService 适配）---
-	// SongQuality 查歌曲音质权限（privilege_lite），用于资料页音质徽标。
-	SongQuality func(ctx context.Context, hash string, albumID uint64) (*SongQualityView, error)
-	// SongClimax 查歌曲高潮段（song_climax），用于播放页高潮标记。
-	SongClimax func(ctx context.Context, hash string) (*SongClimaxView, error)
-	// SongRankingDetail 查歌曲上榜详情（song_ranking_filter），用于资料页上榜详情。
-	SongRankingDetail func(ctx context.Context, albumAudioID uint64) (*SongRankingDetailView, error)
-	// ArtistImages 查歌手图片（images_audio），用于照片墙/歌手头像图源。
-	ArtistImages func(ctx context.Context, hash string, albumAudioID uint64, count uint32) ([]string, error)
+	// ─────────────────────────── MV/视频 ───────────────────────────
+	// MV 详情/播放（services.MvService 适配）。
+	// MvDetail 按视频 ID 拉详情（video_detail）；id 为空串时不请求，只用搜索摘要。
+	// MvStream 按 MV hash 取直链（video_url）。MvCollect 收藏/取消收藏（collect=true 为收藏）。
+	// 三者都为 nil 时 MV 页显示「未接入」，但仍展示搜索摘要。
+	MvDetail  func(ctx context.Context, id string) (*MvDetail, error)
+	MvStream  func(ctx context.Context, hash string) (*MvStream, error)
+	MvCollect func(ctx context.Context, id uint64, collect bool) error
 
+	// ─────────────────────────── 弹幕 ───────────────────────────
+	// 弹幕（W5）：歌曲弹幕用于播放页，MV 弹幕用于 MV 页。
+	// BarrageSong/BarrageVideo 读第一页（服务层固定 1/100）；nil 时显示未接入。
+	// SendBarrageSong/SendBarrageVideo 单次提交，成功只代表平台已受理。
+	BarrageSong      func(ctx context.Context, hash string) (*BarrageData, error)
+	BarrageVideo     func(ctx context.Context, hash string) (*BarrageData, error)
+	SendBarrageSong  func(ctx context.Context, hash, name, content string) error
+	SendBarrageVideo func(ctx context.Context, hash, name, content string) error
+	// BarrageSelfUserID 返回当前登录用户 ID 字符串；nil/未登录返回空。本人
+	// 待飞弹幕也按 user_id+text 去重，与弹幕池使用同一口径。
+	BarrageSelfUserID func() string
+	// LoadBarrage / SaveBarrage 读写弹幕开关与外观参数；nil 时只在本次运行生效。
+	LoadBarrage func() (BarragePrefs, error)
+	SaveBarrage func(BarragePrefs) error
+
+	// ─────────────────────────── 播放/队列/投屏/定时 ───────────────────────────
+	// Play 完成取址 + Open + Play + 播放历史；由服务层实现。
+	Play func(ctx context.Context, song domain.SearchSong) error
+	// PlayEffect 用指定音效重新取址并接着当前进度播放（伴奏/原唱切换）。
+	// nil 时播放页与播放栏不显示伴奏切换入口。
+	PlayEffect func(ctx context.Context, song domain.SearchSong, accompanied bool) error
+	// AudioOutputDevices 枚举可切换的输出设备（Linux PulseAudio/PipeWire）；
+	// nil 时设置页不显示「音频输出」区块。AudioOutputSwitch 切换默认设备并
+	// 持久化选择。没有后端时 Devices 返回 Available=false + 说明。
+	AudioOutputDevices func(ctx context.Context) (AudioOutputState, error)
+	AudioOutputSwitch  func(ctx context.Context, id string) error
+	// Preload 可选：播放成功后预取下一首（player.Preload 适配）。
+	Preload func(ctx context.Context, song domain.SearchSong) error
+	// Queue 播放队列；nil 时 Shell 用本地队列（不持久化）。
+	Queue Queue
+	// Player 播放栏控制；nil 时播放栏只显示状态。
+	Player PlayerControl
+	// Cast 投屏（DLNA/UPnP）；nil 时不显示投屏入口。
+	Cast *CastDeps
+	// 定时关闭（睡眠定时）。Start 以分钟为单位起计时；Cancel 取消；
+	// State 返回剩余/是否活动/是否在等曲末/动作(pause|quit)/是否播完当前曲。
+	// 三者都为 nil 时「更多」弹层的定时区块显示「未接入」。
+	SleepTimerStart  func(minutes int, action string, finishCurrent bool)
+	SleepTimerCancel func()
+	SleepTimerState  func() (remaining time.Duration, active, pending bool, action string, finishCurrent bool)
+
+	// ─────────────────────────── 评论 ───────────────────────────
 	// --- 评论（B4）：读一页 + 发/回复/删除（services.CommentWriteService 适配）---
 	// Comments 读一页评论，返回评论行 + 资源 childrenid + 总数。hash 是当前歌曲
 	// hash，歌曲评论主路径用作 extdata；其它资源可传空。nil 时评论区显示未接入。
@@ -494,18 +527,58 @@ type ShellDeps struct {
 	ReplyComment func(ctx context.Context, resource, id, threadID, parentID, replyUserName, replyContent, name, content string) error
 	// DeleteComment 删除评论。
 	DeleteComment func(ctx context.Context, resource, id, commentID, threadID string) error
-
-	// --- 收藏（红心）/ 计数（S24）：默认收藏歌单 + 收藏数/评论数 ---
-	// ToggleFavorite 切换默认收藏歌单成员（services.FavoriteService.Toggle）；
-	// nil 时红心不可用。返回切换后的收藏态。
-	ToggleFavorite func(ctx context.Context, song domain.SearchSong) (bool, error)
-	// FavoriteState 读初始收藏态；known=false 表示歌单未就绪（仍按未收藏显示）。
-	FavoriteState func(ctx context.Context, song domain.SearchSong) (liked, known bool, err error)
-	// FavoriteCount 查收藏数（按 mixsongid）；nil 时不显示。
-	FavoriteCount func(ctx context.Context, mixSongID uint64) (uint64, error)
 	// CommentCount 查评论数（按 hash）；nil 时不显示。
 	CommentCount func(ctx context.Context, hash string) (uint64, error)
+	CommentsRank func(ctx context.Context, id, hash string, page, pageSize uint32, newest bool) ([]CommentRow, uint64, error)
 
+	// ─────────────────────────── 账号/社交/资料/备份 ───────────────────────────
+	// Account 拉「我的」页账号资料（services.AccountService.Overview 适配）。
+	// nil 时账号卡片显示「未接入账号资料服务」，歌单列表照常可用。
+	Account func(ctx context.Context) (*AccountInfo, error)
+	// Asset 拉「我的」页会员/资产（services.AssetService.Overview 适配）。
+	// nil 时资产区块显示「未接入会员资产服务」，歌单列表照常可用。
+	Asset func(ctx context.Context) (*AssetInfo, error)
+	// PurchasedSongs / PurchasedAlbums 拉已购音乐页的单曲列表与专辑网格（分页）。
+	// nil 时已购页显示「未接入已购音乐服务」。
+	PurchasedSongs  func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.SearchSong], error)
+	PurchasedAlbums func(ctx context.Context, page, pageSize uint32) (*domain.Page[domain.AlbumSummary], error)
+	// Social 是「我的主页」社交关系区（关注/粉丝/好友/访客/黑名单 + 私信）。
+	// nil 时社交区显示「未接入社交服务」。
+	Social *SocialDeps
+	// --- 设置：账号与安全（services.AccountSecurityService 适配）---
+	// DeviceSessions 拉登录设备列表；nil 时区块显示「未接入登录设备服务」。
+	DeviceSessions func(ctx context.Context) ([]DeviceSession, error)
+	// KickDevice 踢出一台非当前设备；nil 时不显示踢线按钮。
+	KickDevice func(ctx context.Context, device DeviceSession) error
+	// UpdateProfile 提交资料差分补丁；nil 时资料编辑入口不出现。
+	UpdateProfile func(ctx context.Context, patch ProfilePatch) error
+	// UploadAvatar 上传本地图片并返回服务端文件名；设置页头像入口已按用户
+	// 要求移除，字段保留供后续账号页复用。
+	UploadAvatar func(ctx context.Context, imagePath string) (string, error)
+	// UpdateAvatar 用已上传的文件名更新头像；nil 时该入口不出现。
+	UpdateAvatar func(ctx context.Context, fileName string) (AvatarUpdate, error)
+	// --- t6b 传输线 UI ---
+	// ListenRank 拉听歌排行（kind: 0=周 1=全部）。nil 时排行页显示未接入。
+	ListenRank func(ctx context.Context, kind uint32) (*ListenRankView, error)
+	// YouthPlayHistory 拉一页概念云历史（cursor 空=首页）。
+	YouthPlayHistory func(ctx context.Context, cursor string) (*YouthHistoryPage, error)
+	// LoadPreference / SavePreference 读写听歌偏好；nil 时偏好分组显示未接入。
+	LoadPreference func(ctx context.Context) (*PreferenceView, error)
+	SavePreference func(ctx context.Context, patch PreferencePatch) error
+	// Accounts / SwitchAccount / DeleteAccount 是多账号列表与切换；nil 时不显示。
+	Accounts      func() ([]AccountRow, error)
+	SwitchAccount func(userID uint64) error
+	DeleteAccount func(userID uint64) error
+	// ImportAccount 是「实验性」粘贴导入账号；nil 时不显示该入口。
+	ImportAccount func(text string) error
+	// ExportBackup / ImportBackup 备份导出/导入（字节级，文件对话框在 UI 侧）。
+	ExportBackup func(passphrase string) ([]byte, error)
+	ImportBackup func(data []byte, passphrase string) error
+
+	// ─────────────────────────── 云盘 ───────────────────────────
+	// CloudHistory 拉一页云端播放历史（services.CloudHistoryService.Page 适配），
+	// cursor 为空表示首页。nil 时最近播放页的「云端」页签显示未接入。
+	CloudHistory func(ctx context.Context, cursor string) (*CloudHistoryPage, error)
 	// --- 云盘（services.CloudService 适配）---
 	// CloudList 拉一页云盘文件（pageSize 传 0 由服务层归一化成默认值）。
 	CloudList func(ctx context.Context, page, pageSize uint32) (*CloudPage, error)
@@ -514,7 +587,29 @@ type ShellDeps struct {
 	PlayCloud func(ctx context.Context, track CloudTrack) error
 	// DeleteCloud 删除一个云盘文件（kv_id + album_audio_id）。nil 时不显示删除按钮。
 	DeleteCloud func(ctx context.Context, fileID, albumAudioID uint64) error
+	// CloudUploadSupported 报告云盘上传外部传输是否可用；nil/false 时按钮提示不可用。
+	CloudUploadSupported func() bool
+	// CloudUpload 上传一个本地音频文件到云盘（五阶段真传输），progress 由
+	// services 在后台 goroutine 回调。nil 时上传入口提示未接入。
+	CloudUpload func(ctx context.Context, path string, info CloudUploadFileInfo, progress func(CloudUploadProgress)) (*CloudUploadOutcome, error)
+	// PickCloudUploadFiles 打开系统文件选择框挑一个或多个音频文件（取消返回空）。
+	PickCloudUploadFiles func() ([]string, error)
 
+	// ─────────────────────────── 一起听 ───────────────────────────
+	// --- 一起听（扩展 P3）---
+	// 房间发现 / 创建 / 加入 / 房间综合视图 / 轮询（心跳+同步+重连）/ 离开 / 解散 /
+	// 聊天开关 / 发送聊天。nil 时对应区块显示「未接入」。
+	ListenTogetherRooms      func(ctx context.Context, page, pageSize uint32, tags string) (*LTDiscoverView, error)
+	ListenTogetherCreate     func(ctx context.Context, name string, privacy uint8, capacity uint32) (string, error)
+	ListenTogetherJoin       func(ctx context.Context, roomID string) error
+	ListenTogetherRoom       func(ctx context.Context, roomID string) (*LTRoomView, error)
+	ListenTogetherTick       func(ctx context.Context, roomID string, heartbeatSeconds uint64) (*LTTickView, error)
+	ListenTogetherLeave      func(ctx context.Context, roomID string) error
+	ListenTogetherDismiss    func(ctx context.Context, roomID string) error
+	ListenTogetherUpdateChat func(ctx context.Context, roomID string, enabled bool) error
+	ListenTogetherChatSend   func(ctx context.Context, roomID, text, nickname, avatarURL string) error
+
+	// ─────────────────────────── 音效广场 ───────────────────────────
 	// --- 音效广场（services.EffectsService 适配）---
 	// 三分类目录：歌手音效 / 耳机专属（品牌 + 型号 + 耳机匹配）/ 音效市场。
 	// 都是公开数据；nil 时对应区块显示「未接入」。
@@ -534,6 +629,25 @@ type ShellDeps struct {
 	EffectsApplyImpulse func(soundPath string, mix float64) error
 	EffectsClearImpulse func()
 
+	// ─────────────────────────── 听歌识曲 ───────────────────────────
+	// 听歌识曲（services.AudioMatchService 适配）。三者任一为 nil 时该入口不可用：
+	// AudioMatchCaptureAvailable 报告当前环境能否做系统音频采集；
+	// AudioMatchListen 采集一段音频并识别；AudioMatchRecognizeFile 识别音频文件；
+	// PickAudioFile 打开系统文件选择框挑音频（取消返回空串）。
+	AudioMatchCaptureAvailable func() bool
+	AudioMatchListen           func(ctx context.Context) (*AudioMatchResult, error)
+	AudioMatchRecognizeFile    func(ctx context.Context, path string) (*AudioMatchResult, error)
+	PickAudioFile              func() (string, error)
+
+	// ─────────────────────────── 免费听 / 概念推荐 ───────────────────────────
+	FreeListenScenes     func(ctx context.Context) ([]FreeListenScene, error)
+	FreeListenSceneSongs func(ctx context.Context, tagID int64) ([]domain.SearchSong, error)
+	// W3：免费听分页歌曲流（ai_recommend_song 无限滚动）与首页概念推荐卡
+	// （discovery_card_recommend 批处理）。nil 时对应页/区块显示「未接入」。
+	FreeListenSongPage func(ctx context.Context, page, pageSize uint32) (*FreeListenResult, error)
+	DiscoveryCards     func(ctx context.Context) ([]DiscoveryCardView, error)
+
+	// ─────────────────────────── 登录/用户协议 ───────────────────────────
 	// Login 登录编排。
 	Login LoginDeps
 	// LoginMethods 额外登录方式（密码 / 验证码 / QQ / 微信）编排；全部为 nil 时只保留酷狗二维码。
@@ -541,12 +655,98 @@ type ShellDeps struct {
 	// LoginVerification SSA 安全验证（挑战配置 / 短信回执 / 本机回环浏览器页）。
 	// 全部为 nil 时登录遇到 challenge 只显示错误，不伪造验证成功。
 	LoginVerification LoginVerificationDeps
+	// LoadUserAgreement / SaveUserAgreement 读写「用户协议已同意」标记（首次
+	// 启动弹协议对话框，同意后持久化）。nil 时不弹、视为已同意。
+	LoadUserAgreement func() (bool, error)
+	SaveUserAgreement func(bool) error
 
+	// ─────────────────────────── 设置（持久化/音质/淡变/EQ/归一化/快捷键） ───────────────────────────
 	// --- 设置 ---
 	// Quality 读默认音质（"standard"/"higher"/"flac"）；非法值回退 standard。
 	Quality func() (string, error)
 	// SetQuality 写默认音质；下一次取址生效。
 	SetQuality func(string) error
+	// 音量偏好（store.LoadPreferences / SavePreferences 的适配）。
+	LoadVolume func() (float64, error)
+	SaveVolume func(volume float64) error
+	// LoadLayout / SaveLayout 读写播放栏/侧栏布局自定义（顺序、隐藏、折叠）。
+	// nil 时用缺省布局，改动只在本次运行生效。
+	LoadLayout func() (UILayoutPrefs, error)
+	SaveLayout func(UILayoutPrefs) error
+	// LoadPlayMode / SavePlayMode 读写播放模式偏好（sequence/loop/single/shuffle）。
+	// nil 时按顺序播放，切模式只在本次运行生效。
+	LoadPlayMode func() (string, error)
+	SavePlayMode func(mode string) error
+	// LoadAppearance / SaveAppearance 读写「外观」：theme 取
+	// system / light / dark；accent 取 ""（网易云红）/ cover / system /
+	// #rrggbb。nil 时外观选择只在本次运行生效。
+	LoadAppearance func() (theme, accent string, err error)
+	SaveAppearance func(theme, accent string) error
+	// LoadThemeBackground / SaveThemeBackground 读写主题中心的自定义背景
+	// 图片路径（绝对路径；空串=无背景）。nil 时背景只在本次运行生效。
+	LoadThemeBackground func() (string, error)
+	SaveThemeBackground func(path string) error
+	// LoadLanguage / SaveLanguage 读写界面语言（zh/en）。nil 时只影响
+	// 本次运行，未覆盖文案回退中文。
+	LoadLanguage func() (string, error)
+	SaveLanguage func(lang string) error
+	// LoadNpScene / SaveNpScene 读写 Now Playing 背景场景下标（含律动风格/火花）；
+	// nil 时不持久化。
+	LoadNpScene func() (scene, stageStyle int, sparks bool, err error)
+	SaveNpScene func(scene, stageStyle int, sparks bool) error
+	// LoadSidebarWidth / SaveSidebarWidth 读写拖宽后的侧栏像素宽；nil 时
+	// 拖动只在本次运行生效。
+	LoadSidebarWidth func() (int, error)
+	SaveSidebarWidth func(int) error
+	// LoadUiPrefs / SaveUiPrefs 读写「液态玻璃 / 动效 / 字体族 / 歌单排序」
+	// 这组界面偏好；nil 时相关设置只在本次运行生效。
+	LoadUiPrefs func() (glassOff bool, motionLevel int, fontFamily string, playlistSort int, err error)
+	SaveUiPrefs func(glassOff bool, motionLevel int, fontFamily string, playlistSort int) error
+	// LoadGlassOpacity / SaveGlassOpacity 读写液态玻璃透明度 0..100；
+	// nil 时相关设置只在本次运行生效。
+	LoadGlassOpacity func() (int, error)
+	SaveGlassOpacity func(int) error
+	// 播放行为：启动恢复上次播放 / 切歌淡入淡出。
+	LoadPlaybackBehavior func() (resume, fade bool, err error)
+	SavePlaybackBehavior func(resume, fade bool) error
+	// SetPlaybackFade 把淡入淡出开关应用到播放内核；nil 时不生效。
+	SetPlaybackFade func(bool)
+	// 淡变细节：LoadCrossfade / SaveCrossfade 读写时长（毫秒）与曲线
+	// （"equalPower"/"linear"）；SetCrossfade 把开关+时长+曲线一起应用到内核。
+	// 任一为 nil 时对应能力降级（不持久化 / 不实时生效），设置页照常显示。
+	LoadCrossfade func() (durationMS int, curve string, err error)
+	SaveCrossfade func(durationMS int, curve string) error
+	SetCrossfade  func(enabled bool, durationMS int, curve string)
+	// 均衡器：LoadEQ / SaveEQ 读写偏好，ApplyEQ 把设置实时应用到播放内核。
+	// 任一为 nil 时对应能力降级（不持久化 / 不实时生效），设置页照常显示。
+	LoadEQ  func() (EQState, error)
+	SaveEQ  func(EQState) error
+	ApplyEQ func(EQState)
+	// 音量归一化（LUFS）：LoadNormalize / SaveNormalize 读写偏好，
+	// ApplyNormalize 把开关+基准+上限实时应用到播放内核。nil 时降级显示。
+	LoadNormalize  func() (enabled bool, targetLUFS, maxGainDB float64, err error)
+	SaveNormalize  func(enabled bool, targetLUFS, maxGainDB float64) error
+	ApplyNormalize func(enabled bool, targetLUFS, maxGainDB float64)
+	// 窗口快捷键自定义：动作名 → 编码后的按键（或旧版标签）。
+	LoadShortcutOverrides func() (map[string]string, error)
+	// 全局快捷键：启用开关 + 动作名 → MyGo 加速器；Apply 让 main 立即重注册。
+	LoadGlobalShortcuts  func() (bool, map[string]string, error)
+	SaveGlobalShortcuts  func(bool, map[string]string) error
+	ApplyGlobalShortcuts func(bool, map[string]string)
+
+	// ─────────────────────────── 开机自启 ───────────────────────────
+	// AutostartEnabled / SetAutostart 是 Linux 开机自启开关；nil（非 Linux）时不显示。
+	AutostartEnabled func() bool
+	SetAutostart     func(enabled bool) error
+
+	// ─────────────────────────── 网络增强（DoH/系统代理） ───────────────────────────
+	// DoH / 系统代理 网络增强开关；nil 时不显示。
+	DoHEnabled         func() bool
+	SetDoH             func(enabled bool) error
+	SystemProxyEnabled func() bool
+	SetSystemProxy     func(enabled bool) error
+
+	// ─────────────────────────── 更新 ───────────────────────────
 	// UpdateStatus 读更新状态（MyGo updater 插件适配）；nil 时设置页不显示更新项。
 	UpdateStatus func() UpdateStatus
 	// CheckUpdates 打开插件自己的更新窗（用户主动检查）。开发和包管理器
@@ -555,252 +755,50 @@ type ShellDeps struct {
 	// SetAutoUpdate / SetAutoDownload 写「自动检查」「自动下载」偏好。
 	SetAutoUpdate   func(bool) error
 	SetAutoDownload func(bool) error
-	// StorageInfo 返回只读展示用的存储目录与资料库文件路径；可为 nil。
-	StorageInfo func() (dir string, library string)
+	// Update 把状态变更送回 UI 线程（真实窗口传 win.Update）。
+	// nil 时直接执行，供无窗口 Tester 使用。
+	Update func(func())
+
+	// ─────────────────────────── 插件 ───────────────────────────
+	// 插件系统：一个聚合字段承载插件管理页与扩展点（页面/设置/播放栏）。
+	// 各子函数为 nil 时对应功能显示「未接入」，不影响其它页面。
+	Plugin PluginDeps
+
+	// ─────────────────────────── 窗口/托盘/关闭 ───────────────────────────
 	// GlobalShortcuts 返回已注册的全局快捷键及其冲突状态（设置页展示）；可为 nil。
 	GlobalShortcuts func() []ShortcutInfo
 	// About 返回版本/构建信息；可为空。
 	About func() string
-
 	// --- 窗口（多窗口由 main 负责，这里只暴露动作）---
-	ToggleMini          func()
-	ToggleDesktopLyrics func()
-	ShowMain            func()
+	ToggleMini func()
+	ShowMain   func()
 	// CloseChoice 是应用内首次关窗询问框的选择结果（true=最小化到托盘）。
 	CloseChoice func(minimize bool)
 	Quit        func()
-
 	// 自绘标题栏的窗口按钮（main.go 注入 *mygo.Window 的动作）。
 	// 三者都为 nil 时标题栏按钮仍渲染，但点击无效（无窗口 Tester）。
 	MinimizeWindow       func()
 	ToggleMaximizeWindow func()
 	CloseWindow          func()
-
 	// LoadCloseToTray / SaveCloseToTray 读写「关闭主窗口时最小化到托盘」。
 	// 关闭决策在 main.go（窗口生命周期），这里只负责偏好与展示。
-	LoadCloseToTray func() (bool, error)
-	SaveCloseToTray func(bool) error
-
-	// 音量偏好（store.LoadPreferences / SavePreferences 的适配）。
-	LoadVolume func() (float64, error)
-	SaveVolume func(volume float64) error
-
-	// LoadUserAgreement / SaveUserAgreement 读写「用户协议已同意」标记（首次
-	// 启动弹协议对话框，同意后持久化）。nil 时不弹、视为已同意。
-	LoadUserAgreement func() (bool, error)
-	SaveUserAgreement func(bool) error
-
-	// LoadLayout / SaveLayout 读写播放栏/侧栏布局自定义（顺序、隐藏、折叠）。
-	// nil 时用缺省布局，改动只在本次运行生效。
-	LoadLayout func() (UILayoutPrefs, error)
-	SaveLayout func(UILayoutPrefs) error
-
-	// LoadPlayMode / SavePlayMode 读写播放模式偏好（sequence/loop/single/shuffle）。
-	// nil 时按顺序播放，切模式只在本次运行生效。
-	LoadPlayMode func() (string, error)
-	SavePlayMode func(mode string) error
-
-	// LoadAppearance / SaveAppearance 读写「外观」：theme 取
-	// system / light / dark；accent 取 ""（网易云红）/ cover / system /
-	// #rrggbb。nil 时外观选择只在本次运行生效。
-	LoadAppearance func() (theme, accent string, err error)
-	SaveAppearance func(theme, accent string) error
-
-	// LoadThemeBackground / SaveThemeBackground 读写主题中心的自定义背景
-	// 图片路径（绝对路径；空串=无背景）。nil 时背景只在本次运行生效。
-	LoadThemeBackground func() (string, error)
-	SaveThemeBackground func(path string) error
-
-	// LoadLanguage / SaveLanguage 读写界面语言（zh/en）。nil 时只影响
-	// 本次运行，未覆盖文案回退中文。
-	LoadLanguage func() (string, error)
-	SaveLanguage func(lang string) error
-
-	// LoadNpScene / SaveNpScene 读写 Now Playing 背景场景下标（含律动风格/火花）；
-	// nil 时不持久化。
-	LoadNpScene func() (scene, stageStyle int, sparks bool, err error)
-	SaveNpScene func(scene, stageStyle int, sparks bool) error
-
-	// LoadSidebarWidth / SaveSidebarWidth 读写拖宽后的侧栏像素宽；nil 时
-	// 拖动只在本次运行生效。
-	LoadSidebarWidth func() (int, error)
-	SaveSidebarWidth func(int) error
-
-	// LoadUiPrefs / SaveUiPrefs 读写「液态玻璃 / 动效 / 字体族 / 歌单排序」
-	// 这组界面偏好；nil 时相关设置只在本次运行生效。
-	LoadUiPrefs func() (glassOff bool, motionLevel int, fontFamily string, playlistSort int, err error)
-	SaveUiPrefs func(glassOff bool, motionLevel int, fontFamily string, playlistSort int) error
-
-	// LoadGlassOpacity / SaveGlassOpacity 读写液态玻璃透明度 0..100；
-	// nil 时相关设置只在本次运行生效。
-	LoadGlassOpacity func() (int, error)
-	SaveGlassOpacity func(int) error
-
-	// LoadDesktopLyricSize / SaveDesktopLyricSize 读写桌面歌词主行字号。
-	LoadDesktopLyricSize func() (int, error)
-	SaveDesktopLyricSize func(int) error
-
-	// ResizeDesktopLyrics 调整桌面歌词窗口尺寸；可为 nil（无窗口的测试视图）。
-	ResizeDesktopLyrics func(w, h int)
-
-	// DesktopLyricPosition / MoveDesktopLyrics 读写桌面歌词窗口左上角；
-	// 左/上边缩放需要边改位置边改尺寸。SaveDesktopLyricWindow 一起落盘
-	// 位置与尺寸；ResetDesktopLyricWindow 回到底部居中默认值。
-	DesktopLyricPosition    func() (int, int)
-	DesktopLyricSize        func() (int, int)
-	MoveDesktopLyrics       func(x, y int)
-	SaveDesktopLyricWindow  func(x, y, w, h int) error
-	ResetDesktopLyricWindow func() (int, int)
-	// SetDesktopLyricLock 应用锁定（鼠标穿透）并落盘。
-	SetDesktopLyricLock func(on bool) error
-
-	// LoadDesktopLyricStyle / SaveDesktopLyricStyle 读写桌面歌词的下一行预览、
-	// 加粗与对齐方式。
-	LoadDesktopLyricStyle func() (nextLine, bold bool, align int, err error)
-	SaveDesktopLyricStyle func(nextLine, bold bool, align int) error
-
-	// LoadDesktopLyricLook / SaveDesktopLyricLook 读写桌面歌词背景样式与
-	// 「有翻译时也显示下一行」开关。
-	LoadDesktopLyricLook func() (look string, nextAlways bool, err error)
-	SaveDesktopLyricLook func(look string, nextAlways bool) error
-
-	// SetDesktopLyricLockHotspot 在锁定按钮原位放独立小锁窗（显示/移动）；
-	// ClearDesktopLyricLockHotspot 销毁它并恢复整窗命中（解锁用）。
-	SetDesktopLyricLockHotspot   func(x, y, w, h int)
-	ClearDesktopLyricLockHotspot func()
-
-	// LoadLyricSkin / SaveLyricSkin 读写歌词皮肤（跟随封面/素白/暖金/青碧/樱粉）。
-	LoadLyricSkin func() (string, error)
-	SaveLyricSkin func(string) error
-
-	// 歌词简繁转换：LoadLyricConvert / SaveLyricConvert 读写档位（空串=关）；
-	// ConvertLyricText 走 services.ConvertText 做实际转换（ui 不 import services）。
-	LoadLyricConvert func() (string, error)
-	SaveLyricConvert func(string) error
-	ConvertLyricText func(text, profile string) string
-
-	// 播放行为：启动恢复上次播放 / 切歌淡入淡出。
-	LoadPlaybackBehavior func() (resume, fade bool, err error)
-	SavePlaybackBehavior func(resume, fade bool) error
-	// SetPlaybackFade 把淡入淡出开关应用到播放内核；nil 时不生效。
-	SetPlaybackFade func(bool)
-
-	// 淡变细节：LoadCrossfade / SaveCrossfade 读写时长（毫秒）与曲线
-	// （"equalPower"/"linear"）；SetCrossfade 把开关+时长+曲线一起应用到内核。
-	// 任一为 nil 时对应能力降级（不持久化 / 不实时生效），设置页照常显示。
-	LoadCrossfade func() (durationMS int, curve string, err error)
-	SaveCrossfade func(durationMS int, curve string) error
-	SetCrossfade  func(enabled bool, durationMS int, curve string)
-
-	// 均衡器：LoadEQ / SaveEQ 读写偏好，ApplyEQ 把设置实时应用到播放内核。
-	// 任一为 nil 时对应能力降级（不持久化 / 不实时生效），设置页照常显示。
-	LoadEQ  func() (EQState, error)
-	SaveEQ  func(EQState) error
-	ApplyEQ func(EQState)
-
-	// 音量归一化（LUFS）：LoadNormalize / SaveNormalize 读写偏好，
-	// ApplyNormalize 把开关+基准+上限实时应用到播放内核。nil 时降级显示。
-	LoadNormalize  func() (enabled bool, targetLUFS, maxGainDB float64, err error)
-	SaveNormalize  func(enabled bool, targetLUFS, maxGainDB float64) error
-	ApplyNormalize func(enabled bool, targetLUFS, maxGainDB float64)
-
-	// 窗口快捷键自定义：动作名 → 编码后的按键（或旧版标签）。
-	LoadShortcutOverrides func() (map[string]string, error)
+	LoadCloseToTray       func() (bool, error)
+	SaveCloseToTray       func(bool) error
 	SaveShortcutOverrides func(map[string]string) error
-	// 全局快捷键：启用开关 + 动作名 → MyGo 加速器；Apply 让 main 立即重注册。
-	LoadGlobalShortcuts  func() (bool, map[string]string, error)
-	SaveGlobalShortcuts  func(bool, map[string]string) error
-	ApplyGlobalShortcuts func(bool, map[string]string)
 
-	// --- 设置：账号与安全（services.AccountSecurityService 适配）---
-	// DeviceSessions 拉登录设备列表；nil 时区块显示「未接入登录设备服务」。
-	DeviceSessions func(ctx context.Context) ([]DeviceSession, error)
-	// KickDevice 踢出一台非当前设备；nil 时不显示踢线按钮。
-	KickDevice func(ctx context.Context, device DeviceSession) error
-	// UpdateProfile 提交资料差分补丁；nil 时资料编辑入口不出现。
-	UpdateProfile func(ctx context.Context, patch ProfilePatch) error
-	// UploadAvatar 上传本地图片并返回服务端文件名；设置页头像入口已按用户
-	// 要求移除，字段保留供后续账号页复用。
-	UploadAvatar func(ctx context.Context, imagePath string) (string, error)
-	// UpdateAvatar 用已上传的文件名更新头像；nil 时该入口不出现。
-	UpdateAvatar func(ctx context.Context, fileName string) (AvatarUpdate, error)
-
-	// FetchCover 可选：测试注入假下载器；nil 用 HTTP 下载并缩放到 256px。
-	FetchCover func(ctx context.Context, url string) ([]byte, error)
-
-	// StartupNotice 是启动期要向用户提示的一行文本（如资料库损坏已自愈）；
-	// 非空时首帧作为 toast 弹出一次，之后清空，不参与页面状态。
-	StartupNotice string
-
-	// --- t6a 资料与推荐 UI（歌曲听歌足迹 / 歌手资料增强 / 评论排行 / 概念场景 /
-	// 收藏智能分类 / 有声书）。全部 nil 时对应区块显示「未接入」。---
-	SongExponent         func(ctx context.Context, mixSongID uint64) (*SongExponentView, error)
-	ArtistProfileExtra   func(ctx context.Context, artistID uint64) (*ArtistProfileExtra, error)
-	ArtistHotwordSongs   func(ctx context.Context, artistID uint64, word string) ([]domain.SearchSong, error)
-	CommentsRank         func(ctx context.Context, id, hash string, page, pageSize uint32, newest bool) ([]CommentRow, uint64, error)
-	FreeListenScenes     func(ctx context.Context) ([]FreeListenScene, error)
-	FreeListenSceneSongs func(ctx context.Context, tagID int64) ([]domain.SearchSong, error)
-	// W3：免费听分页歌曲流（ai_recommend_song 无限滚动）与首页概念推荐卡
-	// （discovery_card_recommend 批处理）。nil 时对应页/区块显示「未接入」。
-	FreeListenSongPage func(ctx context.Context, page, pageSize uint32) (*FreeListenResult, error)
-	DiscoveryCards     func(ctx context.Context) ([]DiscoveryCardView, error)
-	FavoriteClassify   func(ctx context.Context) (*FavoriteClassifyView, error)
-	AlbumAudios        func(ctx context.Context, albumID uint64) (*AlbumExtraView, error)
-	AudiobookSearch    func(ctx context.Context, keyword string, page, pageSize uint32) ([]AlbumExtraCard, error)
-
-	// --- t6b 传输线 UI ---
-	// ListenRank 拉听歌排行（kind: 0=周 1=全部）。nil 时排行页显示未接入。
-	ListenRank func(ctx context.Context, kind uint32) (*ListenRankView, error)
-	// YouthPlayHistory 拉一页概念云历史（cursor 空=首页）。
-	YouthPlayHistory func(ctx context.Context, cursor string) (*YouthHistoryPage, error)
-	// LoadPreference / SavePreference 读写听歌偏好；nil 时偏好分组显示未接入。
-	LoadPreference func(ctx context.Context) (*PreferenceView, error)
-	SavePreference func(ctx context.Context, patch PreferencePatch) error
-	// Accounts / SwitchAccount / DeleteAccount 是多账号列表与切换；nil 时不显示。
-	Accounts      func() ([]AccountRow, error)
-	SwitchAccount func(userID uint64) error
-	DeleteAccount func(userID uint64) error
-	// ImportAccount 是「实验性」粘贴导入账号；nil 时不显示该入口。
-	ImportAccount func(text string) error
-	// AutostartEnabled / SetAutostart 是 Linux 开机自启开关；nil（非 Linux）时不显示。
-	AutostartEnabled func() bool
-	SetAutostart     func(enabled bool) error
-	// DoH / 系统代理 网络增强开关；nil 时不显示。
-	DoHEnabled         func() bool
-	SetDoH             func(enabled bool) error
-	SystemProxyEnabled func() bool
-	SetSystemProxy     func(enabled bool) error
-	// ExportBackup / ImportBackup 备份导出/导入（字节级，文件对话框在 UI 侧）。
-	ExportBackup func(passphrase string) ([]byte, error)
-	ImportBackup func(data []byte, passphrase string) error
-	// CloudUploadSupported 报告云盘上传外部传输是否可用；nil/false 时按钮提示不可用。
-	CloudUploadSupported func() bool
-	// CloudUpload 上传一个本地音频文件到云盘（五阶段真传输），progress 由
-	// services 在后台 goroutine 回调。nil 时上传入口提示未接入。
-	CloudUpload func(ctx context.Context, path string, info CloudUploadFileInfo, progress func(CloudUploadProgress)) (*CloudUploadOutcome, error)
-	// PickCloudUploadFiles 打开系统文件选择框挑一个或多个音频文件（取消返回空）。
-	PickCloudUploadFiles func() ([]string, error)
-
-	// 插件系统：一个聚合字段承载插件管理页与扩展点（页面/设置/播放栏）。
-	// 各子函数为 nil 时对应功能显示「未接入」，不影响其它页面。
-	Plugin PluginDeps
-
-	// --- 一起听（扩展 P3）---
-	// 房间发现 / 创建 / 加入 / 房间综合视图 / 轮询（心跳+同步+重连）/ 离开 / 解散 /
-	// 聊天开关 / 发送聊天。nil 时对应区块显示「未接入」。
-	ListenTogetherRooms      func(ctx context.Context, page, pageSize uint32, tags string) (*LTDiscoverView, error)
-	ListenTogetherCreate     func(ctx context.Context, name string, privacy uint8, capacity uint32) (string, error)
-	ListenTogetherJoin       func(ctx context.Context, roomID string) error
-	ListenTogetherRoom       func(ctx context.Context, roomID string) (*LTRoomView, error)
-	ListenTogetherTick       func(ctx context.Context, roomID string, heartbeatSeconds uint64) (*LTTickView, error)
-	ListenTogetherLeave      func(ctx context.Context, roomID string) error
-	ListenTogetherDismiss    func(ctx context.Context, roomID string) error
-	ListenTogetherUpdateChat func(ctx context.Context, roomID string, enabled bool) error
-	ListenTogetherChatSend   func(ctx context.Context, roomID, text, nickname, avatarURL string) error
-
-	// Update 把状态变更送回 UI 线程（真实窗口传 win.Update）。
-	// nil 时直接执行，供无窗口 Tester 使用。
-	Update func(func())
+	// ─────────────────────────── 剪贴板/分享 ───────────────────────────
+	// CopyText 把文本写入系统剪贴板（接线层用 mygo.Clipboard）。nil 时复制提示失败。
+	CopyText func(text string) error
+	// CopyImage 把 PNG 图片写入系统剪贴板（接线层用 mygo.Clipboard）。
+	// nil 时「复制图片」提示未接入，但不影响保存 PNG / 复制文本。
+	CopyImage func(png []byte) error
+	// ShareCopy 生成分享文案并复制到剪贴板（services 分享服务适配）。nil 时分享提示未接入。
+	ShareCopy func(target ShareTarget, title string) error
+	// ParseShareTarget 从文本/剪贴板内容解析分享目标（services 分享服务适配）。
+	// Role nil 时「打开分享」入口不可用。
+	ParseShareTarget func(text string) (ShareTarget, bool)
+	// ReadClipboard 读取系统剪贴板文本（接线层用 mygo.Clipboard）。nil 时无法从剪贴板打开分享。
+	ReadClipboard func() (string, error)
 }
 
 type page int
