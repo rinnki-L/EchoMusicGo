@@ -117,29 +117,36 @@ func scanBuildShellDeps(t *testing.T) (consumed map[string]bool, assigned map[st
 		t.Fatalf("解析 wiredeps.go 失败: %v", err)
 	}
 
-	var fn *ast.FuncDecl
-	for _, decl := range file.Decls {
-		d, ok := decl.(*ast.FuncDecl)
-		if ok && d.Name.Name == "buildShellDeps" && d.Body != nil {
-			fn = d
-			break
-		}
-	}
-	if fn == nil {
-		t.Fatal("wiredeps.go 里找不到 buildShellDeps 函数体：机检失效，请同步更新本测试")
-	}
-
+	// buildShellDeps 已按域拆分成多个 wire<Group>Deps（同文件），handler 的读取
+	// 与落到 ShellDeps 的赋值都分散在这些函数里。这里扫描整个 wiredeps.go：
+	//   - consumed：任意 `h.<handler>` 取值；
+	//   - assigned：`d.<Field> = <expr>` 形式的装配（d 是 *appui.ShellDeps 形参）。
+	// 兼容旧的 appui.ShellDeps{...} 复合字面量写法（若以后又出现）。
 	consumed = make(map[string]bool)
 	assigned = make(map[string]ast.Expr)
 
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
+	ast.Inspect(file, func(n ast.Node) bool {
 		switch node := n.(type) {
 		case *ast.SelectorExpr:
 			if id, ok := node.X.(*ast.Ident); ok && id.Name == "h" {
 				consumed[node.Sel.Name] = true
 			}
+		case *ast.AssignStmt:
+			for i, lhs := range node.Lhs {
+				sel, ok := lhs.(*ast.SelectorExpr)
+				if !ok {
+					continue
+				}
+				recv, ok := sel.X.(*ast.Ident)
+				if !ok || (recv.Name != "d" && recv.Name != "deps") {
+					continue
+				}
+				if i < len(node.Rhs) && len(sel.Sel.Name) > 0 && sel.Sel.Name[0] >= 'A' {
+					assigned[sel.Sel.Name] = node.Rhs[i]
+				}
+			}
 		case *ast.CompositeLit:
-			// 只认 appui.ShellDeps{...}，不认里面嵌套的 DeviceSession 等字面量。
+			// 兼容：只认 appui.ShellDeps{...}，不认里面嵌套的 DeviceSession 等字面量。
 			if sel, ok := node.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "ShellDeps" {
 				for _, elt := range node.Elts {
 					if kv, ok := elt.(*ast.KeyValueExpr); ok {
@@ -190,20 +197,9 @@ func handlerLocals(t *testing.T) map[string]string {
 		t.Fatalf("解析 wiredeps.go 失败: %v", err)
 	}
 
-	var fn *ast.FuncDecl
-	for _, decl := range file.Decls {
-		d, ok := decl.(*ast.FuncDecl)
-		if ok && d.Name.Name == "buildShellDeps" && d.Body != nil {
-			fn = d
-			break
-		}
-	}
-	if fn == nil {
-		t.Fatal("wiredeps.go 里找不到 buildShellDeps 函数体：机检失效，请同步更新本测试")
-	}
-
+	// handler 别名 `foo := h.foo` 现在分散在各 wire<Group>Deps 里，扫描整个文件。
 	locals := make(map[string]string)
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
+	ast.Inspect(file, func(n ast.Node) bool {
 		as, ok := n.(*ast.AssignStmt)
 		if !ok || len(as.Lhs) != len(as.Rhs) {
 			return true
