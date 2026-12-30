@@ -152,11 +152,11 @@ func (s *Shell) npLyricColumn(c *ui.Context, pos time.Duration, accent ui.Color,
 	}
 	cur := s.lyricIndexAt(pos)
 	now := c.Now()
-	focus := lyricFocusStates[s]
+	focus := s.lyricFocusSt
 	focusChanged := false
 	if focus == nil || focus.index != cur || focus.song != s.nowPlaying.ID {
 		focus = &lyricFocusState{song: s.nowPlaying.ID, index: cur, start: now}
-		lyricFocusStates[s] = focus
+		s.lyricFocusSt = focus
 		focusChanged = true
 	}
 	if cur != s.npLyricAt {
@@ -303,7 +303,7 @@ type lyricFocusState struct {
 	start time.Time
 }
 
-var lyricFocusStates = map[*Shell]*lyricFocusState{}
+// 歌词当前行聚焦状态挂在 Shell 上（s.lyricFocusSt）。
 
 // lyricDimAt 返回距当前行 d 行时的目标透明度。
 func lyricDimAt(d int) float32 {

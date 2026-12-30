@@ -26,32 +26,32 @@ func TestNowPlayingMorphOpenClose(t *testing.T) {
 	s, _ := npTestShell(t, ShellDeps{})
 	tt := ui.NewTester(ShellView(s), 1100, 720)
 	tt.Frame()
-	if _, ok := npMorphStates[s]; !ok {
+	if s.npMorphSt == nil {
 		t.Fatal("首帧没有初始化播放页 morph")
 	}
 	s.toggleNowPlaying()
 	tt.Frame()
-	if k := npMorphStates[s].k; k != 0 {
+	if k := s.npMorphSt.k; k != 0 {
 		t.Fatalf("打开首帧应在播放栏胶囊，得到 k=%.2f", k)
 	}
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
-	if k := npMorphStates[s].k; k <= 0 || k >= 1 {
+	if k := s.npMorphSt.k; k <= 0 || k >= 1 {
 		t.Fatalf("打开 200ms 应停在半途，得到 k=%.2f", k)
 	}
 	tt.Advance(600 * time.Millisecond)
 	tt.Frame()
-	if k := npMorphStates[s].k; k != 1 {
+	if k := s.npMorphSt.k; k != 1 {
 		t.Fatalf("打开落定应为整窗，得到 k=%.2f", k)
 	}
 	s.closeNowPlaying()
 	tt.Frame()
-	if k := npMorphStates[s].k; k != 1 {
+	if k := s.npMorphSt.k; k != 1 {
 		t.Fatalf("关闭首帧应从整窗开始，得到 k=%.2f", k)
 	}
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
-	if k := npMorphStates[s].k; k <= 0 || k >= 1 {
+	if k := s.npMorphSt.k; k <= 0 || k >= 1 {
 		t.Fatalf("关闭 250ms 应停在半途，得到 k=%.2f", k)
 	}
 	tt.Advance(400 * time.Millisecond)

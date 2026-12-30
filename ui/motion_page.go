@@ -50,13 +50,11 @@ type entryState struct {
 	done  bool
 }
 
-var pageSlides = map[*Shell]*pageSlideState{}
-
 func (s *Shell) pageSlide() *pageSlideState {
-	st := pageSlides[s]
+	st := s.pageSlideSt
 	if st == nil {
 		st = &pageSlideState{}
-		pageSlides[s] = st
+		s.pageSlideSt = st
 	}
 	return st
 }

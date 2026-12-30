@@ -904,6 +904,14 @@ type Shell struct {
 	// c.Theme()，Shell 的侧栏/标题栏/播放栏用 pal 拿 bg/sidebar/cardShade。
 	pal palette
 
+	// 逐帧动画/焦点状态。原先放在包级 map[*Shell] 里（按 Shell 指针累积、
+	// 无锁、无清理），改为 Shell 字段：去掉全局可变状态，也不随测试进程里
+	// 反复建 Shell 而累积。nil 表示尚未初始化，由各自的访问器惰性创建。
+	cardMotionSt *cardMotionState // 卡片入场（motion_cards.go）
+	npMorphSt    *npMorphState    // 播放页 morph（motion_nowplaying.go）
+	pageSlideSt  *pageSlideState  // 页面推入（motion_page.go）
+	lyricFocusSt *lyricFocusState // 歌词当前行聚焦（nowplaying_lyrics.go）
+
 	shellSearch
 
 	shellDiscovery

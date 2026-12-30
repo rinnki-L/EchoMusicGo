@@ -38,14 +38,14 @@ type cardMotionState struct {
 	cards map[string]*cardEnterState
 }
 
-// cardMotions 按 Shell 分开：同一个测试进程会建很多 Shell，不能共用。
-var cardMotions = map[*Shell]*cardMotionState{}
+// cardMotions 状态挂在 Shell 上（s.cardMotionSt）；同一个测试进程会建很多
+// Shell，各自独立，不能共用。
 
 func (s *Shell) cardMotion() *cardMotionState {
-	st := cardMotions[s]
+	st := s.cardMotionSt
 	if st == nil {
 		st = &cardMotionState{cards: map[string]*cardEnterState{}}
-		cardMotions[s] = st
+		s.cardMotionSt = st
 	}
 	return st
 }

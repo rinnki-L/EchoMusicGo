@@ -27,30 +27,28 @@ type npMorphState struct {
 	inited bool
 }
 
-var npMorphStates = map[*Shell]*npMorphState{}
-
 // npMorphInit 在每帧 View 开头调用一次：首帧就打开播放页（测试/恢复）时
 // 直接落在整窗，只有之后用户真正切换才播动画。
 func (s *Shell) npMorphInit() {
-	if _, ok := npMorphStates[s]; ok {
+	if s.npMorphSt != nil {
 		return
 	}
 	st := &npMorphState{inited: true}
 	if s.npOpen && !s.npClosing {
 		st.k, st.open = 1, true
 	}
-	npMorphStates[s] = st
+	s.npMorphSt = st
 }
 
 // npMorphProgress 推进开/关进度并返回 0..1。
 func (s *Shell) npMorphProgress(c *ui.Context, open bool) float32 {
-	st := npMorphStates[s]
+	st := s.npMorphSt
 	if st == nil {
 		st = &npMorphState{inited: true}
 		if open {
 			st.k, st.open = 1, true
 		}
-		npMorphStates[s] = st
+		s.npMorphSt = st
 	}
 	if !motionEnabled {
 		if open {
