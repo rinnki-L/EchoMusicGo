@@ -7,19 +7,17 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"probe/api/playlistcard"
-	"probe/api/rankcatalog"
 	"probe/domain"
 )
 
 // ---------------- 曲目详情两个入口：榜单 / 推荐歌单 ----------------
 
-func rankOf(id uint64, title string) rankcatalog.Rank {
-	return rankcatalog.Rank{ID: &id, Title: title, UpdateFrequency: "每天更新"}
+func rankOf(id uint64, title string) domain.Rank {
+	return domain.Rank{ID: &id, Title: title, UpdateFrequency: "每天更新"}
 }
 
-func cardOf(id, title string) playlistcard.PlaylistCard {
-	return playlistcard.PlaylistCard{ID: id, Title: title, Creator: "编辑"}
+func cardOf(id, title string) domain.PlaylistCard {
+	return domain.PlaylistCard{ID: id, Title: title, Creator: "编辑"}
 }
 
 func TestOpenRankEntersLoadingThenLoaded(t *testing.T) {
@@ -52,7 +50,7 @@ func TestOpenRankEntersLoadingThenLoaded(t *testing.T) {
 func TestOpenRankSkipsNilID(t *testing.T) {
 	s := newTestShell(ShellDeps{})
 	s.page = pageHome
-	s.openRank(rankcatalog.Rank{Title: "没有 ID 的榜单"})
+	s.openRank(domain.Rank{Title: "没有 ID 的榜单"})
 	if s.page != pageHome {
 		t.Fatalf("nil ID 不应进详情页，page=%v", s.page)
 	}
@@ -65,7 +63,7 @@ func TestOpenRankSkipsNilID(t *testing.T) {
 
 	zero := uint64(0)
 	s.notice = ""
-	s.openRank(rankcatalog.Rank{ID: &zero, Title: "ID 为 0"})
+	s.openRank(domain.Rank{ID: &zero, Title: "ID 为 0"})
 	if s.page != pageHome || !strings.Contains(s.notice, "榜单 ID") {
 		t.Fatalf("ID=0 也不应进详情页: page=%v notice=%q", s.page, s.notice)
 	}
@@ -105,7 +103,7 @@ func TestOpenTopPlaylistUsesCardIDAndStates(t *testing.T) {
 
 func TestOpenTopPlaylistSkipsEmptyID(t *testing.T) {
 	s := newTestShell(ShellDeps{})
-	s.openTopPlaylist(playlistcard.PlaylistCard{ID: "   ", Title: "无 ID"})
+	s.openTopPlaylist(domain.PlaylistCard{ID: "   ", Title: "无 ID"})
 	if s.page != pageHome {
 		t.Fatalf("空 ID 不应进详情页，page=%v", s.page)
 	}

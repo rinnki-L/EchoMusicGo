@@ -10,12 +10,11 @@ package ui
 
 import (
 	"image"
+	"probe/domain"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-
-	"probe/api/rankcatalog"
 )
 
 // TestContentCardHoverLiftsCover：Cloudy 的卡片没有底色，hover 是封面上浮
@@ -61,7 +60,7 @@ func colorHex(c ui.Color) uint32 {
 func TestRanksRenderCoverAndOpen(t *testing.T) {
 	s := newTestShell(ShellDeps{})
 	id := uint64(42)
-	s.ranks = []rankcatalog.Rank{{
+	s.ranks = []domain.Rank{{
 		ID:              &id,
 		Title:           "榜单甲",
 		UpdateFrequency: "每天更新",

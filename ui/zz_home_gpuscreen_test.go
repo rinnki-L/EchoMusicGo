@@ -22,8 +22,6 @@ import (
 	mygo "github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"probe/api/playlistcard"
-	"probe/api/rankcatalog"
 	"probe/domain"
 )
 
@@ -84,16 +82,16 @@ func homeDemoShell() *Shell {
 	rankTitles := []string{"飙升榜", "新歌榜", "热歌榜", "原创榜", "说唱榜", "国风榜"}
 	for i, title := range rankTitles {
 		id := uint64(100 + i)
-		s.ranks = append(s.ranks, rankcatalog.Rank{ID: &id, Title: title, UpdateFrequency: "每日更新",
+		s.ranks = append(s.ranks, domain.Rank{ID: &id, Title: title, UpdateFrequency: "每日更新",
 			CoverURL: fmt.Sprintf("file:///tmp/opencode/home-covers/c%d.png", i%8+1)})
 	}
 	s.rankState = stateLoaded
 	for i := 0; i < 8; i++ {
 		count := uint64(23456 * (i + 1))
-		s.topCards = append(s.topCards, playlistcard.PlaylistCard{
+		s.topCards = append(s.topCards, domain.PlaylistCard{
 			ID: fmt.Sprintf("top-%d", i), Title: fmt.Sprintf("热歌推荐 %d", i), Creator: "小编",
 			CoverURL: fmt.Sprintf("file:///tmp/opencode/home-covers/c%d.png", i%8+1),
-			Metadata: playlistcard.PlaylistMetadata{PlayCount: &count},
+			Metadata: domain.PlaylistMetadata{PlayCount: &count},
 		})
 	}
 	s.topState = stateLoaded
@@ -111,7 +109,7 @@ func homeDemoShell() *Shell {
 		s.rankPreviewState[id] = stateLoaded
 	}
 	for i := 0; i < 30; i++ {
-		s.editorCards = append(s.editorCards, playlistcard.PlaylistCard{
+		s.editorCards = append(s.editorCards, domain.PlaylistCard{
 			ID: fmt.Sprintf("ed-%d", i), Title: fmt.Sprintf("编辑精选 %d", i), Creator: "编辑",
 			CoverURL: fmt.Sprintf("file:///tmp/opencode/home-covers/c%d.png", (i+3)%8+1),
 		})

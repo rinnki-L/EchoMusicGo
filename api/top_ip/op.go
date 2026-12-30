@@ -6,8 +6,8 @@ import (
 	"net/http"
 
 	"probe/api"
-	"probe/api/playlistcard"
 	"probe/apiutil"
+	"probe/domain"
 )
 
 func init() {
@@ -27,7 +27,7 @@ type Client interface {
 }
 
 // Execute 对齐 top_ip.rs:66-80：POST /v1/daily_recommend，router=musicadservice，body {"tags":{}}。
-func Execute(ctx context.Context, client Client, id apiutil.Identity) ([]playlistcard.PlaylistCard, error) {
+func Execute(ctx context.Context, client Client, id apiutil.Identity) ([]domain.PlaylistCard, error) {
 	ep := apiutil.Endpoint{
 		Origin: apiutil.OriginGateway, Path: "/v1/daily_recommend",
 		Router: "musicadservice.kugou.com", Method: http.MethodPost,

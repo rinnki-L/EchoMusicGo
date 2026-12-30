@@ -3,12 +3,11 @@ package ui
 import (
 	"context"
 	"errors"
+	"probe/domain"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"probe/api/playlistcard"
 )
 
 // ---------------- 歌单分类标签（playlist_tags）帧测试 ----------------
@@ -59,11 +58,11 @@ func TestPlaylistTagsLoadedAndSelectLoadsCards(t *testing.T) {
 		PlaylistTags: func(context.Context) ([]PlaylistTagGroup, error) {
 			return []PlaylistTagGroup{{ID: "1", Name: "语种", Children: []PlaylistTag{{ID: "11", Name: "华语"}}}}, nil
 		},
-		PlaylistsByCategory: func(_ context.Context, categoryID string) ([]playlistcard.PlaylistCard, error) {
+		PlaylistsByCategory: func(_ context.Context, categoryID string) ([]domain.PlaylistCard, error) {
 			if categoryID != "11" {
 				t.Fatalf("分类 id 不符: %q", categoryID)
 			}
-			return []playlistcard.PlaylistCard{{ID: "g1", Title: "华语热歌"}}, nil
+			return []domain.PlaylistCard{{ID: "g1", Title: "华语热歌"}}, nil
 		},
 		Update: func(fn func()) { updates <- fn },
 	})

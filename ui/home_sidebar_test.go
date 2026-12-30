@@ -15,8 +15,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"probe/api/playlistcard"
-	"probe/api/rankcatalog"
 	"probe/domain"
 )
 
@@ -263,7 +261,7 @@ func TestChartsPageStates(t *testing.T) {
 
 	s.rankState = stateLoaded
 	id := uint64(9)
-	s.ranks = []rankcatalog.Rank{
+	s.ranks = []domain.Rank{
 		{ID: &id, Title: "飙升榜", UpdateFrequency: "每日更新"},
 	}
 	tt.Frame()
@@ -346,15 +344,15 @@ func TestHomeLoadedRenders(t *testing.T) {
 	s.homeRows = mapRows([]domain.SearchSong{song("3", "稻香"), song("4", "七里香")})
 	s.homeState = stateLoaded
 	id := uint64(9)
-	s.ranks = []rankcatalog.Rank{
+	s.ranks = []domain.Rank{
 		{ID: &id, Title: "飙升榜", UpdateFrequency: "每日更新"},
 		{ID: &id, Title: "新歌榜", UpdateFrequency: "每日更新"},
 	}
 	s.rankState = stateLoaded
 	count := uint64(23456)
-	s.topCards = []playlistcard.PlaylistCard{{
+	s.topCards = []domain.PlaylistCard{{
 		ID: "home-1", Title: "推荐歌单X", Creator: "小编",
-		Metadata: playlistcard.PlaylistMetadata{PlayCount: &count},
+		Metadata: domain.PlaylistMetadata{PlayCount: &count},
 	}}
 	s.topState = stateLoaded
 	s.rankPreviewFor = s.rankGen
@@ -382,7 +380,7 @@ func TestChartsPageLoadedAll(t *testing.T) {
 	s.discoveryStarted = true
 	for i := 0; i < 7; i++ {
 		id := uint64(100 + i)
-		s.ranks = append(s.ranks, rankcatalog.Rank{ID: &id, Title: "榜单" + string(rune('A'+i)), UpdateFrequency: "每日更新"})
+		s.ranks = append(s.ranks, domain.Rank{ID: &id, Title: "榜单" + string(rune('A'+i)), UpdateFrequency: "每日更新"})
 	}
 	s.rankState = stateLoaded
 	tt := ui.NewTester(ShellView(s), 1200, 900)

@@ -17,10 +17,8 @@ import (
 
 	"probe/api/everyday_style_recommend"
 	"probe/api/home_discover"
-	"probe/api/playlistcard"
 	"probe/api/rank_list"
 	"probe/api/rank_top"
-	"probe/api/rankcatalog"
 	"probe/api/top_ip"
 	"probe/apierr"
 	"probe/domain"
@@ -128,16 +126,16 @@ func (d *DiscoveryService) StyleRecommendations(ctx context.Context, tagIDs []st
 }
 
 // EditorPlaylists 拉编辑精选歌单（top_ip，router=musicadservice），带 TTL 缓存。
-// 卡片 DTO 与 top_playlist 同构（playlistcard.PlaylistCard），界面复用地打开
+// 卡片 DTO 与 top_playlist 同构（domain.PlaylistCard），界面复用地打开
 // 公开歌单详情（PublicPlaylistTracks 的两跳链）。
-func (d *DiscoveryService) EditorPlaylists(ctx context.Context) ([]playlistcard.PlaylistCard, error) {
+func (d *DiscoveryService) EditorPlaylists(ctx context.Context) ([]domain.PlaylistCard, error) {
 	if err := d.ready(); err != nil {
 		return nil, err
 	}
 	const key = "top_ip"
 	if v, ok := d.get(key); ok {
-		if cards, ok := v.([]playlistcard.PlaylistCard); ok {
-			return append([]playlistcard.PlaylistCard(nil), cards...), nil
+		if cards, ok := v.([]domain.PlaylistCard); ok {
+			return append([]domain.PlaylistCard(nil), cards...), nil
 		}
 		return nil, fmt.Errorf("services: 编辑精选缓存类型异常")
 	}
@@ -150,7 +148,7 @@ func (d *DiscoveryService) EditorPlaylists(ctx context.Context) ([]playlistcard.
 		return nil, apiErr
 	}
 	d.put(key, cards)
-	return append([]playlistcard.PlaylistCard(nil), cards...), nil
+	return append([]domain.PlaylistCard(nil), cards...), nil
 }
 
 // MergedRanks 拉排行榜，按「推荐顺序」（rank_top）排列并用完整目录
@@ -162,14 +160,14 @@ func (d *DiscoveryService) EditorPlaylists(ctx context.Context) ([]playlistcard.
 //
 // rank_top 失败时退回 rank_list 目录（上游 failed() 同样保留目录可用，
 // 只是该 part 记为错误态）；rank_list 失败才向上报错，且不写缓存。
-func (d *DiscoveryService) MergedRanks(ctx context.Context) ([]rankcatalog.Rank, error) {
+func (d *DiscoveryService) MergedRanks(ctx context.Context) ([]domain.Rank, error) {
 	if err := d.ready(); err != nil {
 		return nil, err
 	}
 	const key = "rank_top+rank_list"
 	if v, ok := d.get(key); ok {
-		if ranks, ok := v.([]rankcatalog.Rank); ok {
-			return append([]rankcatalog.Rank(nil), ranks...), nil
+		if ranks, ok := v.([]domain.Rank); ok {
+			return append([]domain.Rank(nil), ranks...), nil
 		}
 		return nil, fmt.Errorf("services: 榜单缓存类型异常")
 	}
@@ -184,11 +182,11 @@ func (d *DiscoveryService) MergedRanks(ctx context.Context) ([]rankcatalog.Rank,
 	top, topErr := rank_top.Execute(ctx, d.client, id)
 	if topErr != nil {
 		// 降级：只给目录，不缓存，下次刷新会再试推荐顺序。
-		return append([]rankcatalog.Rank(nil), catalog...), nil
+		return append([]domain.Rank(nil), catalog...), nil
 	}
 	merged := mergeRanks(top, catalog)
 	d.put(key, merged)
-	return append([]rankcatalog.Rank(nil), merged...), nil
+	return append([]domain.Rank(nil), merged...), nil
 }
 
 // mergeRanks 合并推荐榜与完整目录；纯函数，便于表驱动测试。
@@ -197,10 +195,10 @@ func (d *DiscoveryService) MergedRanks(ctx context.Context) ([]rankcatalog.Rank,
 // rank_list 同 ID 条目补空字段（published_at 例外：目录给出非空值就覆盖）；
 // 再追加 rank_list 里未被推荐的榜单。没有 ID 的条目按原样保留、不参与去重
 // （上游只在 `rank["id"].isDouble()` 时去重）。
-func mergeRanks(top, catalog []rankcatalog.Rank) []rankcatalog.Rank {
-	out := make([]rankcatalog.Rank, 0, len(top)+len(catalog))
+func mergeRanks(top, catalog []domain.Rank) []domain.Rank {
+	out := make([]domain.Rank, 0, len(top)+len(catalog))
 	seen := make(map[uint64]struct{}, len(top))
-	byID := make(map[uint64]rankcatalog.Rank, len(catalog))
+	byID := make(map[uint64]domain.Rank, len(catalog))
 	for _, rank := range catalog {
 		if rank.ID != nil {
 			byID[*rank.ID] = rank
@@ -231,7 +229,7 @@ func mergeRanks(top, catalog []rankcatalog.Rank) []rankcatalog.Rank {
 }
 
 // fillRank 用目录明细补齐推荐条目里的空字段，目录自己的 published_at 非空即采用。
-func fillRank(rank, detail rankcatalog.Rank) rankcatalog.Rank {
+func fillRank(rank, detail domain.Rank) domain.Rank {
 	if rank.Title == "" {
 		rank.Title = detail.Title
 	}

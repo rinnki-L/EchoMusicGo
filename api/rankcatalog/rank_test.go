@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"probe/apierr"
+	"probe/domain"
 )
 
 func TestConvertListBasic(t *testing.T) {
@@ -211,7 +212,7 @@ func TestConvertListNumericText(t *testing.T) {
 }
 
 func TestRankJSONShape(t *testing.T) {
-	rank := Rank{Title: "t", CoverURL: "u"}
+	rank := domain.Rank{Title: "t", CoverURL: "u"}
 	// 可选字段 omitempty；必填字符串保留。
 	raw, err := json.Marshal(rank)
 	if err != nil {

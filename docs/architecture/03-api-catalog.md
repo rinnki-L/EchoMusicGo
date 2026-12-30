@@ -7,7 +7,7 @@
 > 或 `bash scripts/ci-stats.sh` 实测为准；本文不再写“已实现/剩余”快照。
 > `verify_user_info` 在上游 `470c938`/`b46fd2f` 均无独立 `Request` 枚举、按任务注册。
 > 另有共享 helper 包（`catalog`/`recommend`/`comment`/`apivalidate`/`rankcatalog`/
-> `playlistcard`/`playlistsong`/`loginkit`/`userkit`，以及本轮新增的 `aifree`/
+> `playlistsong`/`loginkit`/`userkit`，以及本轮新增的 `aifree`/
 > `discoverycards`/`songfacts`/`socialkit`/`listentogetherkit`/`youthkit`/`preferencekit`/
 > `videokit`）支撑端点复用，具体以 `api/` 目录为准。
 > 未实现的长尾按界面/产品需要逐批搬，不再整批推进；每个 operation 的当前状态以注册表和

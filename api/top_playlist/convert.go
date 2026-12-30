@@ -4,14 +4,13 @@ import (
 	"strconv"
 	"strings"
 
-	"probe/api/playlistcard"
 	"probe/apierr"
 	"probe/domain"
 	"probe/domain/jsonutil"
 )
 
 // Convert 是纯函数：原始响应 → []PlaylistCard。对齐 top_playlist.rs:95-124。
-func Convert(raw []byte) ([]playlistcard.PlaylistCard, error) {
+func Convert(raw []byte) ([]domain.PlaylistCard, error) {
 	var w wire
 	if err := jsonutil.Decode(raw, &w); err != nil {
 		return nil, apierr.Decode()
@@ -25,17 +24,17 @@ func Convert(raw []byte) ([]playlistcard.PlaylistCard, error) {
 			return nil, apierr.Decode()
 		}
 	}
-	out := make([]playlistcard.PlaylistCard, 0, len(d.SpecialList))
+	out := make([]domain.PlaylistCard, 0, len(d.SpecialList))
 	for _, pl := range d.SpecialList {
-		tags := make([]playlistcard.PlaylistTag, 0, len(pl.Tags))
+		tags := make([]domain.PlaylistTag, 0, len(pl.Tags))
 		for _, t := range pl.Tags {
 			id := ""
 			if t.TagID != nil {
 				id = strconv.FormatUint(*t.TagID, 10)
 			}
-			tags = append(tags, playlistcard.PlaylistTag{ID: id, Name: t.TagName})
+			tags = append(tags, domain.PlaylistTag{ID: id, Name: t.TagName})
 		}
-		md := playlistcard.PlaylistMetadata{
+		md := domain.PlaylistMetadata{
 			PublicID: pl.SpecialID, CreatorID: pl.SUID,
 			CreatorAvatarURL: someStrPtr(domain.CoverURL(pl.Pic)),
 			Description:      someStrPtr(pl.Intro), Tags: tags, PlayCount: pl.PlayCount,
@@ -47,7 +46,7 @@ func Convert(raw []byte) ([]playlistcard.PlaylistCard, error) {
 			// 即 Some（空串也保留 Some("")），不能折叠成 None。
 			md.AlternateCoverURL = someStrPtr(domain.CoverURL(*pl.FlexibleCover))
 		}
-		out = append(out, playlistcard.PlaylistCard{
+		out = append(out, domain.PlaylistCard{
 			ID: pl.GlobalCollectionID, Title: pl.SpecialName, Creator: pl.Nickname,
 			CoverURL: domain.CoverURL(pl.ImgURL), Metadata: md,
 		})

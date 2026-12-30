@@ -17,8 +17,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"probe/api/playlistcard"
-	"probe/api/rankcatalog"
 	"probe/domain"
 )
 
@@ -35,7 +33,7 @@ func deckTestShell() *Shell {
 	s.dailyState = stateLoaded
 	s.homeRows = mapRows([]domain.SearchSong{song("h1", "七里香"), song("h2", "告白气球")})
 	s.homeState = stateLoaded
-	s.ranks = []rankcatalog.Rank{
+	s.ranks = []domain.Rank{
 		{ID: u64Ptr(101), Title: "飙升榜", UpdateFrequency: "每日更新"},
 		{ID: u64Ptr(102), Title: "新歌榜", UpdateFrequency: "每日更新"},
 	}
@@ -49,9 +47,9 @@ func deckTestShell() *Shell {
 	s.topCards = nil
 	for i := 0; i < 20; i++ {
 		count := uint64(123456)
-		s.topCards = append(s.topCards, playlistcard.PlaylistCard{
+		s.topCards = append(s.topCards, domain.PlaylistCard{
 			ID: "top-" + string(rune('a'+i)), Title: "推荐歌单" + string(rune('A'+i)),
-			Creator: "小编", Metadata: playlistcard.PlaylistMetadata{PlayCount: &count},
+			Creator: "小编", Metadata: domain.PlaylistMetadata{PlayCount: &count},
 		})
 	}
 	s.topState = stateLoaded
@@ -178,8 +176,8 @@ func TestHomePlaylistGrid(t *testing.T) {
 // TestHomeChartPreviewStates 覆盖榜单试听四态、点行播放与卡面导航。
 func TestHomeChartPreviewStates(t *testing.T) {
 	s := deckTestShell()
-	s.ranks = append(s.ranks, rankcatalog.Rank{ID: u64Ptr(103), Title: "热歌榜"})
-	s.ranks = append(s.ranks, rankcatalog.Rank{ID: u64Ptr(104), Title: "国风榜"})
+	s.ranks = append(s.ranks, domain.Rank{ID: u64Ptr(103), Title: "热歌榜"})
+	s.ranks = append(s.ranks, domain.Rank{ID: u64Ptr(104), Title: "国风榜"})
 	s.rankPreview[101] = mapRows([]domain.SearchSong{song("p1", "试听一"), song("p2", "试听二")})
 	s.rankPreviewState[101] = stateLoaded
 	s.rankPreviewState[102] = stateEmpty
@@ -217,7 +215,7 @@ func TestHomeChartPreviewUnavailable(t *testing.T) {
 	s.page = pageHome
 	s.discoveryStarted = true
 	id := uint64(7)
-	s.ranks = []rankcatalog.Rank{{ID: &id, Title: "飙升榜"}}
+	s.ranks = []domain.Rank{{ID: &id, Title: "飙升榜"}}
 	s.rankState = stateLoaded
 	s.rankGen = 3
 	s.rankPreviewFor = 0
@@ -335,7 +333,7 @@ func TestHomeOfficialChartStates(t *testing.T) {
 func TestRankPreviewsLoad(t *testing.T) {
 	calls := make(chan func(), 4)
 	s := newTestShell(ShellDeps{})
-	s.ranks = []rankcatalog.Rank{
+	s.ranks = []domain.Rank{
 		{ID: u64Ptr(1), Title: "甲"},
 		{ID: u64Ptr(2), Title: "乙"},
 		{ID: u64Ptr(3), Title: "丙"},
@@ -382,7 +380,7 @@ func TestPlayRankPreviewLoadedPlays(t *testing.T) {
 	}
 	s.rankPreviewState = map[uint64]searchState{9: stateLoaded}
 	s.rankPreviewErr = make(map[uint64]string)
-	s.playRankPreview(rankcatalog.Rank{ID: u64Ptr(9), Title: "飙升榜"}, 1)
+	s.playRankPreview(domain.Rank{ID: u64Ptr(9), Title: "飙升榜"}, 1)
 	if s.nowPlaying.ID != "p2" {
 		t.Fatalf("nowPlaying=%q, want p2", s.nowPlaying.ID)
 	}

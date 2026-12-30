@@ -14,7 +14,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"probe/api/playlistcard"
 	"probe/domain"
 )
 
@@ -260,7 +259,7 @@ func (s *Shell) loadEditorPlaylists() {
 	}()
 }
 
-func (s *Shell) applyEditorPlaylists(gen uint64, cards []playlistcard.PlaylistCard, err error) {
+func (s *Shell) applyEditorPlaylists(gen uint64, cards []domain.PlaylistCard, err error) {
 	if gen != s.editorGen {
 		return
 	}

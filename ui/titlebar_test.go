@@ -7,11 +7,10 @@ package ui
 
 import (
 	"context"
+	"probe/domain"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"probe/api/rankcatalog"
 )
 
 // 标题栏搜索框在任意页面提交后都应切到搜索页并开始搜索。
@@ -185,7 +184,7 @@ func TestTitleBarRefreshDispatch(t *testing.T) {
 	var ranksCalls int
 	s := newTestShell(ShellDeps{
 		Update: q.update,
-		Ranks: func(ctx context.Context) ([]rankcatalog.Rank, error) {
+		Ranks: func(ctx context.Context) ([]domain.Rank, error) {
 			ranksCalls++
 			return nil, nil
 		},

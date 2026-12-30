@@ -6,8 +6,8 @@ import (
 	"net/http"
 
 	"probe/api"
-	"probe/api/rankcatalog"
 	"probe/apiutil"
+	"probe/domain"
 )
 
 func init() {
@@ -28,7 +28,7 @@ type Client interface {
 }
 
 // Execute 对齐 rank_list.rs:23-31：GET /ocean/v6/rank/list。
-func Execute(ctx context.Context, client Client, id apiutil.Identity) ([]rankcatalog.Rank, error) {
+func Execute(ctx context.Context, client Client, id apiutil.Identity) ([]domain.Rank, error) {
 	ep := apiutil.Endpoint{
 		Origin: apiutil.OriginGateway, Path: "/ocean/v6/rank/list", Method: http.MethodGet,
 	}

@@ -18,10 +18,8 @@ import (
 	"probe/api/everyday_recommend"
 	"probe/api/playlist_detail"
 	"probe/api/playlist_track_all"
-	"probe/api/playlistcard"
 	"probe/api/rank_audio"
 	"probe/api/rank_list"
-	"probe/api/rankcatalog"
 	"probe/api/top_playlist"
 	"probe/apierr"
 	"probe/domain"
@@ -101,14 +99,14 @@ func (d *DiscoveryService) put(key string, value any) {
 }
 
 // Ranks 拉取榜单目录（rank_list），带 TTL 缓存。
-func (d *DiscoveryService) Ranks(ctx context.Context) ([]rankcatalog.Rank, error) {
+func (d *DiscoveryService) Ranks(ctx context.Context) ([]domain.Rank, error) {
 	if err := d.ready(); err != nil {
 		return nil, err
 	}
 	const key = "rank_list"
 	if v, ok := d.get(key); ok {
-		if ranks, ok := v.([]rankcatalog.Rank); ok {
-			return append([]rankcatalog.Rank(nil), ranks...), nil
+		if ranks, ok := v.([]domain.Rank); ok {
+			return append([]domain.Rank(nil), ranks...), nil
 		}
 		return nil, fmt.Errorf("services: 榜单缓存类型异常")
 	}
@@ -121,19 +119,19 @@ func (d *DiscoveryService) Ranks(ctx context.Context) ([]rankcatalog.Rank, error
 		return nil, err
 	}
 	d.put(key, ranks)
-	return append([]rankcatalog.Rank(nil), ranks...), nil
+	return append([]domain.Rank(nil), ranks...), nil
 }
 
 // TopPlaylists 拉取指定分类的推荐歌单（top_playlist）。category_id 必须是
 // 十进制字符串，由 api 层校验；非法值原样返回 input 错误，不缓存。
-func (d *DiscoveryService) TopPlaylists(ctx context.Context, categoryID string) ([]playlistcard.PlaylistCard, error) {
+func (d *DiscoveryService) TopPlaylists(ctx context.Context, categoryID string) ([]domain.PlaylistCard, error) {
 	if err := d.ready(); err != nil {
 		return nil, err
 	}
 	key := "top_playlist:" + categoryID
 	if v, ok := d.get(key); ok {
-		if cards, ok := v.([]playlistcard.PlaylistCard); ok {
-			return append([]playlistcard.PlaylistCard(nil), cards...), nil
+		if cards, ok := v.([]domain.PlaylistCard); ok {
+			return append([]domain.PlaylistCard(nil), cards...), nil
 		}
 		return nil, fmt.Errorf("services: 推荐歌单缓存类型异常")
 	}
@@ -146,7 +144,7 @@ func (d *DiscoveryService) TopPlaylists(ctx context.Context, categoryID string) 
 		return nil, err
 	}
 	d.put(key, cards)
-	return append([]playlistcard.PlaylistCard(nil), cards...), nil
+	return append([]domain.PlaylistCard(nil), cards...), nil
 }
 
 // DailyRecommendations 拉取每日推荐（everyday_recommend），带 TTL 缓存。

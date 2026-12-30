@@ -8,8 +8,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"probe/api/playlistcard"
-	"probe/api/rankcatalog"
 	"probe/domain"
 )
 
@@ -38,7 +36,7 @@ func (s *Shell) beginTracks(kind, title, subtitle string) uint64 {
 
 // openRank 从榜单卡进入曲目列表。Rank.ID 可能为 nil（服务端残缺数据），
 // 此时不进详情页，只给一句可执行的提示，不 panic。
-func (s *Shell) openRank(rank rankcatalog.Rank) {
+func (s *Shell) openRank(rank domain.Rank) {
 	if rank.ID == nil || *rank.ID == 0 {
 		s.notice = "这个榜单没有可用的榜单 ID：换一个榜单，或点「刷新」重试"
 		return
@@ -64,7 +62,7 @@ func (s *Shell) openRank(rank rankcatalog.Rank) {
 // openTopPlaylist 从推荐歌单卡进入曲目列表。卡片 ID 是 global_collection_id，
 // 服务层两跳取曲目（playlist_detail → creator_global_id → playlist_track_all），
 // 与上游 PlaylistDetailContext.cpp:417-430 的 resolveSource 一致。
-func (s *Shell) openTopPlaylist(card playlistcard.PlaylistCard) {
+func (s *Shell) openTopPlaylist(card domain.PlaylistCard) {
 	if strings.TrimSpace(card.ID) == "" {
 		s.notice = "这个推荐歌单没有可用的歌单 ID：换一个歌单，或点「刷新」重试"
 		return

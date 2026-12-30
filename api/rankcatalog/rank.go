@@ -1,4 +1,5 @@
-// Package rankcatalog 承载排行榜端点的共享 DTO 与转换（对齐 util/rank_catalog.rs）。
+// Package rankcatalog 承载排行榜端点的共享 DTO 转换（对齐 util/rank_catalog.rs）。
+// Rank 类型已上移到 domain（见 domain/cards.go），使 ui 可不依赖 api 直接引用。
 package rankcatalog
 
 import (
@@ -7,17 +8,6 @@ import (
 	"probe/domain"
 	"probe/domain/jsonutil"
 )
-
-// Rank 对齐 rank_catalog.rs:26-35。
-type Rank struct {
-	ID              *uint64 `json:"id,omitempty"`
-	Title           string  `json:"title"`
-	CoverURL        string  `json:"cover_url"`
-	Description     string  `json:"description"`
-	UpdateFrequency string  `json:"update_frequency"`
-	PublishedAt     *string `json:"published_at,omitempty"`
-	Category        *uint32 `json:"category,omitempty"`
-}
 
 // WireRank 对齐 rank_catalog.rs:8-18（wire 私有字段）。
 type WireRank struct {
@@ -30,8 +20,8 @@ type WireRank struct {
 	RankIDPublishDate *string `json:"rank_id_publish_date"`
 }
 
-// ConvertList 把通用响应的 data 里指定键（list/info）的 WireRank 列表转成 []Rank。
-func ConvertList(raw []byte, key string) ([]Rank, error) {
+// ConvertList 把通用响应的 data 里指定键（list/info）的 WireRank 列表转成 []domain.Rank。
+func ConvertList(raw []byte, key string) ([]domain.Rank, error) {
 	var env struct {
 		Status  uint32          `json:"status"`
 		Errcode int64           `json:"errcode"`
@@ -55,9 +45,9 @@ func ConvertList(raw []byte, key string) ([]Rank, error) {
 			jsonutil.Decode(b, &items)
 		}
 	}
-	out := make([]Rank, 0, len(items))
+	out := make([]domain.Rank, 0, len(items))
 	for _, w := range items {
-		out = append(out, Rank{ID: w.RankID, Title: w.RankName,
+		out = append(out, domain.Rank{ID: w.RankID, Title: w.RankName,
 			CoverURL: domain.CoverURL(w.ImgURL), Description: w.Intro,
 			UpdateFrequency: w.UpdateFrequency, PublishedAt: w.RankIDPublishDate, Category: w.RankType})
 	}

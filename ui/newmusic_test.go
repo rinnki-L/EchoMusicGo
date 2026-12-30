@@ -13,8 +13,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"probe/api/playlistcard"
-	"probe/api/rankcatalog"
 	"probe/domain"
 )
 
@@ -299,8 +297,8 @@ func TestDiscoverBlocksFailIndependently(t *testing.T) {
 		TopNewAlbums: func(ctx context.Context) ([]NewAlbumRegionRow, error) {
 			return newAlbumRegionsOf(newAlbumCard(7, "华语新碟", "歌手甲")), nil
 		},
-		Ranks: func(ctx context.Context) ([]rankcatalog.Rank, error) {
-			return []rankcatalog.Rank{rankOf(1, "飙升榜")}, nil
+		Ranks: func(ctx context.Context) ([]domain.Rank, error) {
+			return []domain.Rank{rankOf(1, "飙升榜")}, nil
 		},
 	})
 	loadDiscover(s)
@@ -331,17 +329,17 @@ func TestDiscoverRefreshReloadsAllBlocks(t *testing.T) {
 	var ranks, daily, top, newSongs, newAlbums int
 	s := newTestShell(ShellDeps{
 		Update: up.send,
-		Ranks: func(ctx context.Context) ([]rankcatalog.Rank, error) {
+		Ranks: func(ctx context.Context) ([]domain.Rank, error) {
 			ranks++
-			return []rankcatalog.Rank{rankOf(1, "飙升榜")}, nil
+			return []domain.Rank{rankOf(1, "飙升榜")}, nil
 		},
 		DailyRecommend: func(ctx context.Context) ([]domain.SearchSong, error) {
 			daily++
 			return []domain.SearchSong{song("1", "每日")}, nil
 		},
-		TopPlaylists: func(ctx context.Context) ([]playlistcard.PlaylistCard, error) {
+		TopPlaylists: func(ctx context.Context) ([]domain.PlaylistCard, error) {
 			top++
-			return []playlistcard.PlaylistCard{cardOf("g-1", "推荐歌单")}, nil
+			return []domain.PlaylistCard{cardOf("g-1", "推荐歌单")}, nil
 		},
 		TopNewSongs: func(ctx context.Context) ([]domain.SearchSong, error) {
 			newSongs++

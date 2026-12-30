@@ -4,17 +4,17 @@ package ui
 // （playlist_sort）三块界面。全部沿用既有三态（stateView）与请求代号纪律：
 // 网络在 goroutine，结果经注入的 update 回主线程，迟到响应按 generation 丢弃。
 //
-// 依赖方向：ui 只依赖 api 的共享 DTO（playlistcard）与 domain，不 import services。
+// 依赖方向：ui 只依赖 domain（含共享 DTO，如 domain.PlaylistCard），不 import
+// services，也不直接 import api 子包。
 
 import (
 	"context"
 	"fmt"
 	"log"
+	"probe/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-
-	"probe/api/playlistcard"
 )
 
 // ---------------- view model ----------------
@@ -123,7 +123,7 @@ func (s *Shell) loadTagPlaylists(tagID string) {
 	}()
 }
 
-func (s *Shell) applyTagPlaylists(gen uint64, cards []playlistcard.PlaylistCard, err error) {
+func (s *Shell) applyTagPlaylists(gen uint64, cards []domain.PlaylistCard, err error) {
 	if gen != s.tagCardGen {
 		return
 	}

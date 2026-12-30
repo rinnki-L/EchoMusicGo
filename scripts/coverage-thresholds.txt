@@ -1,8 +1,8 @@
 # 按包覆盖率阈值（由改动前实测推导；协议 2pp / 业务 3pp / UI·装配 8pp 余量）
 # 重新生成：bash scripts/coverage-gate.sh --suggest <go test 输出>（人工确认后再提交）
 # 新增有测试的包必须登记；无测试文件的包见 docs/architecture/14-testing.md。
-# 2026-12-27 W4 核对：清理已删除包的历史条目与重复项（有效阈值未降），
-# playlistcard 有测试但 coverage: [no statements]，按 0.0 登记。
+# 2026-12-27 W4 核对：清理已删除包的历史条目与重复项（有效阈值未降）。
+# 2026-12-30 P4 解耦：api/playlistcard 类型上移 domain/cards.go，包已删除，条目一并移除。
 probe 0.0
 probe/api 74.0
 probe/api/audio_match 84.0
@@ -78,8 +78,6 @@ probe/api/playlist_detail 78.3
 probe/api/playlist_pic_upload 72.5
 probe/api/playlist_sort 78.0
 probe/api/playlist_tags 79.6
-# playlistcard 只有类型别名/常量（coverage: [no statements]），有测试但无可计语句
-probe/api/playlistcard 0.0
 probe/api/playlist_track_all 62.2
 probe/api/playlist_track_all_new 73.0
 probe/api/playlist_tracks_add 83.2

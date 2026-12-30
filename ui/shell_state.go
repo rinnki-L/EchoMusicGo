@@ -6,8 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"probe/api/playlistcard"
-	"probe/api/rankcatalog"
 	"probe/domain"
 	"probe/internal/diag"
 )
@@ -87,7 +85,7 @@ type shellSearch struct {
 type shellDiscovery struct {
 	// --- 发现 ---
 	discoveryStarted bool
-	ranks            []rankcatalog.Rank
+	ranks            []domain.Rank
 	rankState        searchState
 	rankErr          string
 	rankGen          uint64
@@ -104,7 +102,7 @@ type shellDiscovery struct {
 	dailyMoreErr    string
 	dailyMoreGen    uint64
 
-	topCards []playlistcard.PlaylistCard
+	topCards []domain.PlaylistCard
 	topState searchState
 	topErr   string
 	topGen   uint64
@@ -155,7 +153,7 @@ type shellDiscovery struct {
 	styleGen    uint64
 
 	// 编辑精选（top_ip）：推荐歌单同构的卡片网格。
-	editorCards []playlistcard.PlaylistCard
+	editorCards []domain.PlaylistCard
 	editorState searchState
 	editorErr   string
 	editorGen   uint64
@@ -228,7 +226,7 @@ type shellTags struct {
 	tagErr       string
 	tagGen       uint64
 	tagSelected  string // 当前选中的子标签 id
-	tagCards     []playlistcard.PlaylistCard
+	tagCards     []domain.PlaylistCard
 	tagCardState searchState
 	tagCardErr   string
 	tagCardGen   uint64

@@ -11,7 +11,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"probe/api/playlistcard"
 	"probe/domain"
 )
 
@@ -281,16 +280,16 @@ func TestStyleRecommendationsErrorAndUnavailable(t *testing.T) {
 
 // ---------------- 编辑精选（top_ip） ----------------
 
-func editorCardOf(id, title string) playlistcard.PlaylistCard {
-	return playlistcard.PlaylistCard{ID: id, Title: title, Creator: "编辑"}
+func editorCardOf(id, title string) domain.PlaylistCard {
+	return domain.PlaylistCard{ID: id, Title: title, Creator: "编辑"}
 }
 
 func TestEditorPlaylistsLoadsAndOpens(t *testing.T) {
 	up := newUpdates()
 	var opened string
 	s := newTestShell(ShellDeps{Update: up.send,
-		EditorPlaylists: func(ctx context.Context) ([]playlistcard.PlaylistCard, error) {
-			return []playlistcard.PlaylistCard{editorCardOf("g-9", "编辑精选一")}, nil
+		EditorPlaylists: func(ctx context.Context) ([]domain.PlaylistCard, error) {
+			return []domain.PlaylistCard{editorCardOf("g-9", "编辑精选一")}, nil
 		},
 		PublicPlaylistTracks: func(ctx context.Context, cardID string) ([]domain.SearchSong, error) {
 			opened = cardID
@@ -328,7 +327,7 @@ func TestEditorPlaylistsLoadsAndOpens(t *testing.T) {
 func TestEditorPlaylistsEmptyAndUnavailable(t *testing.T) {
 	up := newUpdates()
 	s := newTestShell(ShellDeps{Update: up.send,
-		EditorPlaylists: func(ctx context.Context) ([]playlistcard.PlaylistCard, error) {
+		EditorPlaylists: func(ctx context.Context) ([]domain.PlaylistCard, error) {
 			return nil, nil
 		},
 	})
@@ -367,8 +366,8 @@ func TestExtraDiscoveryBlocksFailIndependently(t *testing.T) {
 		StyleRecommendations: func(ctx context.Context, tagIDs []string) (*StylePage, error) {
 			return stylePageOf(song("31", "风格一")), nil
 		},
-		EditorPlaylists: func(ctx context.Context) ([]playlistcard.PlaylistCard, error) {
-			return []playlistcard.PlaylistCard{editorCardOf("g-9", "编辑精选一")}, nil
+		EditorPlaylists: func(ctx context.Context) ([]domain.PlaylistCard, error) {
+			return []domain.PlaylistCard{editorCardOf("g-9", "编辑精选一")}, nil
 		},
 	})
 	loadDiscover(s)
@@ -396,9 +395,9 @@ func TestDiscoverRefreshReloadsExtraBlocks(t *testing.T) {
 			style++
 			return stylePageOf(song("31", "风格一")), nil
 		},
-		EditorPlaylists: func(ctx context.Context) ([]playlistcard.PlaylistCard, error) {
+		EditorPlaylists: func(ctx context.Context) ([]domain.PlaylistCard, error) {
 			editor++
-			return []playlistcard.PlaylistCard{editorCardOf("g-9", "编辑精选一")}, nil
+			return []domain.PlaylistCard{editorCardOf("g-9", "编辑精选一")}, nil
 		},
 	})
 	loadDiscover(s)

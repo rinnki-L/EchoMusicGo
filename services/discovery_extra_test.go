@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"probe/api/rankcatalog"
 	"probe/apiutil"
+	"probe/domain"
 )
 
 // routeClient 按请求路径路由响应，供一个测试里调多个端点时使用。
@@ -328,11 +328,11 @@ func TestDiscoveryMergedRanksCatalogError(t *testing.T) {
 
 func TestMergeRanksKeepsIDlessEntries(t *testing.T) {
 	id := func(v uint64) *uint64 { return &v }
-	top := []rankcatalog.Rank{
+	top := []domain.Rank{
 		{Title: "没有 ID 的推荐"},
 		{ID: id(2), Title: "新歌榜"},
 	}
-	catalog := []rankcatalog.Rank{
+	catalog := []domain.Rank{
 		{ID: id(2), Title: "目录新歌榜", UpdateFrequency: "每天"},
 		{Title: "没有 ID 的目录"},
 	}

@@ -7,8 +7,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"probe/api/playlistcard"
-	"probe/api/rankcatalog"
 	"probe/domain"
 )
 
@@ -31,7 +29,7 @@ func (s *Shell) loadRanks() {
 	}()
 }
 
-func (s *Shell) applyRanks(gen uint64, ranks []rankcatalog.Rank, err error) {
+func (s *Shell) applyRanks(gen uint64, ranks []domain.Rank, err error) {
 	if gen != s.rankGen {
 		return
 	}
@@ -215,7 +213,7 @@ func (s *Shell) loadTopPlaylists() {
 	}()
 }
 
-func (s *Shell) applyTopPlaylists(gen uint64, cards []playlistcard.PlaylistCard, err error) {
+func (s *Shell) applyTopPlaylists(gen uint64, cards []domain.PlaylistCard, err error) {
 	if gen != s.topGen {
 		return
 	}

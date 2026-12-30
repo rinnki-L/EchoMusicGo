@@ -26,7 +26,6 @@ import (
 	"probe/api/images_audio"
 	"probe/api/playlist_sort"
 	"probe/api/playlist_update"
-	"probe/api/playlistcard"
 	"probe/api/privilege_lite"
 	"probe/api/search_lyric"
 	"probe/api/user_preference"
@@ -599,7 +598,7 @@ func buildShellDeps(s *appServices, h shellHandlers) appui.ShellDeps {
 		},
 		DailyHistorySongs: discovery.DailyHistorySongs,
 		DailyMore:         discovery.DailyMore,
-		TopPlaylists: func(ctx context.Context) ([]playlistcard.PlaylistCard, error) {
+		TopPlaylists: func(ctx context.Context) ([]domain.PlaylistCard, error) {
 			// 660 是「推荐」分类；分类值非法时 api 层会返回 input 错误。
 			return discovery.TopPlaylists(ctx, "660")
 		},

@@ -31,7 +31,6 @@ import (
 	"probe/api/playlist_detail"
 	"probe/api/playlist_track_all_new"
 	"probe/api/rank_list"
-	"probe/api/rankcatalog"
 	"probe/api/search"
 	"probe/api/search_lyric"
 	"probe/api/user_detail"
@@ -394,7 +393,7 @@ func runSmoke(ctx context.Context, client *apiutil.Client, id apiutil.Identity, 
 		})
 	})
 
-	var ranks []rankcatalog.Rank
+	var ranks []domain.Rank
 	run("rank_list", func(ctx context.Context) (string, error) {
 		return withTimeout(ctx, func(ctx context.Context) (string, error) {
 			list, err := rank_list.Execute(ctx, client, id)

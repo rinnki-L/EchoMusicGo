@@ -22,8 +22,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"probe/api/playlistcard"
-	"probe/api/rankcatalog"
 	"probe/domain"
 )
 
@@ -270,7 +268,7 @@ type ShellDeps struct {
 	SleepTimerState  func() (remaining time.Duration, active, pending bool, action string, finishCurrent bool)
 
 	// 发现页
-	Ranks          func(ctx context.Context) ([]rankcatalog.Rank, error)
+	Ranks          func(ctx context.Context) ([]domain.Rank, error)
 	DailyRecommend func(ctx context.Context) ([]domain.SearchSong, error)
 	// DailyHistory 拉每日推荐历史日期目录（services.DiscoveryService.DailyHistory 适配）。
 	// nil 时不显示历史日期选择器，只保留今天的推荐。
@@ -280,7 +278,7 @@ type ShellDeps struct {
 	// DailyMore 追加一批当日推荐（services.DiscoveryService.DailyMore 适配）。
 	// nil 时不显示「追加 30」按钮。
 	DailyMore    func(ctx context.Context) ([]domain.SearchSong, error)
-	TopPlaylists func(ctx context.Context) ([]playlistcard.PlaylistCard, error)
+	TopPlaylists func(ctx context.Context) ([]domain.PlaylistCard, error)
 	// RankSongs 拉榜单曲目（services.DiscoveryService.RankSongs 适配）。
 	RankSongs func(ctx context.Context, rankID uint64) ([]domain.SearchSong, error)
 	// PublicPlaylistTracks 拉推荐歌单曲目（services.DiscoveryService.PublicPlaylistTracks 适配）。
@@ -300,7 +298,7 @@ type ShellDeps struct {
 	StyleRecommendations func(ctx context.Context, tagIDs []string) (*StylePage, error)
 	// EditorPlaylists 拉编辑精选歌单（services.DiscoveryService.EditorPlaylists 适配）。
 	// nil 时区块显示「未接入」。
-	EditorPlaylists func(ctx context.Context) ([]playlistcard.PlaylistCard, error)
+	EditorPlaylists func(ctx context.Context) ([]domain.PlaylistCard, error)
 
 	// 私人 FM（services.PersonalFMService 适配）。
 	// PersonalFMNext 取下一批 FM 歌曲（Action=play）；nil 时页面显示「未接入」。
@@ -372,7 +370,7 @@ type ShellDeps struct {
 	// PlaylistTags 拉歌单分类标签（Tag 分组 + 子标签）。
 	PlaylistTags func(ctx context.Context) ([]PlaylistTagGroup, error)
 	// PlaylistsByCategory 按标签 id 拉推荐歌单（services.DiscoveryService.TopPlaylists 适配）。
-	PlaylistsByCategory func(ctx context.Context, categoryID string) ([]playlistcard.PlaylistCard, error)
+	PlaylistsByCategory func(ctx context.Context, categoryID string) ([]domain.PlaylistCard, error)
 	// ImportPlaylist 用分享链接发起导入（services.PlaylistWriteService.ImportLink 适配）。
 	ImportPlaylist func(ctx context.Context, url string) (*ImportTaskRow, error)
 	// ImportPlaylistStatus 查询导入任务状态（services.PlaylistWriteService.ImportStatus 适配）。

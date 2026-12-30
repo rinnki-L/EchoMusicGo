@@ -18,7 +18,6 @@ import (
 	"probe/api/krm_audio"
 	"probe/api/personal_fm"
 	"probe/api/rank_audio"
-	"probe/api/rankcatalog"
 	"probe/api/top_album"
 	"probe/api/top_song"
 	"probe/api/user_cloud"
@@ -31,7 +30,7 @@ import (
 // s4Samples 是搜索/榜单阶段拿到的样本，供后续端点复用。
 type s4Samples struct {
 	song   *domain.SearchSong
-	ranks  []rankcatalog.Rank
+	ranks  []domain.Rank
 	logged bool
 }
 
@@ -218,7 +217,7 @@ func runS4(run stepRunner, client *apiutil.Client, id apiutil.Identity, s s4Samp
 	})
 }
 
-func firstRankID(ranks []rankcatalog.Rank) (uint64, bool) {
+func firstRankID(ranks []domain.Rank) (uint64, bool) {
 	for _, rank := range ranks {
 		if rank.ID != nil && *rank.ID != 0 {
 			return *rank.ID, true

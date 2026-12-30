@@ -3,12 +3,11 @@ package ui
 import (
 	"fmt"
 	"math"
+	"probe/domain"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-
-	"probe/api/rankcatalog"
 )
 
 // ---------------- 每日推荐页 ----------------
@@ -621,7 +620,7 @@ func weekdayCN(t time.Time) string {
 }
 
 // rankKey 把榜单 ID 变成稳定的元素 key。
-func rankKey(r rankcatalog.Rank) string {
+func rankKey(r domain.Rank) string {
 	if r.ID == nil {
 		return "0"
 	}

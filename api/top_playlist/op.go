@@ -10,9 +10,9 @@ import (
 
 	"probe/api"
 	"probe/api/apivalidate"
-	"probe/api/playlistcard"
 	"probe/apierr"
 	"probe/apiutil"
+	"probe/domain"
 )
 
 func init() {
@@ -37,7 +37,7 @@ type Client interface {
 }
 
 // Execute 对齐 top_playlist.rs:153-167：校验 category_id 十进制，POST /v2/special_recommend。
-func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) ([]playlistcard.PlaylistCard, error) {
+func Execute(ctx context.Context, client Client, id apiutil.Identity, q Query) ([]domain.PlaylistCard, error) {
 	if !apivalidate.DecimalID(q.CategoryID) {
 		return nil, apierr.New(apierr.KindInput, "推荐歌单分类无效")
 	}

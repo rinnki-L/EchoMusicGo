@@ -19,8 +19,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"probe/api/playlistcard"
-	"probe/api/rankcatalog"
 	"probe/domain"
 )
 
@@ -107,7 +105,7 @@ func (s *Shell) applyRankPreview(gen, id uint64, songs []domain.SearchSong, err 
 }
 
 // rankID 取可空 ID 的值。
-func rankID(r rankcatalog.Rank) uint64 {
+func rankID(r domain.Rank) uint64 {
 	if r.ID == nil {
 		return 0
 	}
@@ -141,7 +139,7 @@ func (s *Shell) officialChartsSection(c *ui.Context, t *ui.Theme) {
 }
 
 // chartCard 是一张榜单卡：84×84 封面 + 榜单名/更新频率 + 前 3 首试听。
-func (s *Shell) chartCard(c *ui.Context, t *ui.Theme, rank rankcatalog.Rank, width float32, at int) {
+func (s *Shell) chartCard(c *ui.Context, t *ui.Theme, rank domain.Rank, width float32, at int) {
 	card := ui.ButtonBase(c.Key(fmt.Sprintf("chart-%s-%d", rankKey(rank), at))).Width(width).Height(108).
 		Padding(12).Gap(14).Radius(CardRadius).AlignItems(ui.Center).
 		FocusRing(false).Label(rank.Title)
@@ -187,7 +185,7 @@ func (s *Shell) chartCard(c *ui.Context, t *ui.Theme, rank rankcatalog.Rank, wid
 // rankPreviewLines 画榜单前三首，按试听的三态显示：
 // loading 用骨架条，empty/error/unavailable 各给一行原因，loaded 显示
 // 「序号 + 歌名 + 歌手」，点一行从这首开始试听（队列就是这三首）。
-func (s *Shell) rankPreviewLines(c *ui.Context, t *ui.Theme, rank rankcatalog.Rank, at int) {
+func (s *Shell) rankPreviewLines(c *ui.Context, t *ui.Theme, rank domain.Rank, at int) {
 	id := rankID(rank)
 	if id == 0 {
 		ui.Text(c, "这个榜单没有可用的榜单 ID").FontSize(12).TextColor(t.TextMuted).SingleLine()
@@ -242,7 +240,7 @@ func (s *Shell) rankPreviewLines(c *ui.Context, t *ui.Theme, rank rankcatalog.Ra
 }
 
 // playRankPreview 试听榜单：已有前三首就直接播；没有就先拉一次。
-func (s *Shell) playRankPreview(rank rankcatalog.Rank, i int) {
+func (s *Shell) playRankPreview(rank domain.Rank, i int) {
 	id := rankID(rank)
 	if id == 0 {
 		s.notice = "这个榜单没有可用的榜单 ID：换一个榜单，或点「刷新」重试"
@@ -305,7 +303,7 @@ func (s *Shell) homeTodayPlaylists(c *ui.Context, t *ui.Theme) {
 
 // homePlaylistCard 是 Cloudy 的 playlistCard / coverCard 形态：封面 + 右上角
 // 播放数 + 名字（两行）+ 一行副文本；悬停封面抬起并出现播放按钮。
-func (s *Shell) homePlaylistCard(c *ui.Context, t *ui.Theme, card playlistcard.PlaylistCard, width float32) {
+func (s *Shell) homePlaylistCard(c *ui.Context, t *ui.Theme, card domain.PlaylistCard, width float32) {
 	title := strings.TrimSpace(card.Title)
 	if title == "" {
 		title = "未知歌单"
@@ -356,7 +354,7 @@ func (s *Shell) homePlaylistCard(c *ui.Context, t *ui.Theme, card playlistcard.P
 }
 
 // homePlayButton 是歌单卡悬停时出现的 accent 播放按钮（Cloudy coverPlay）。
-func (s *Shell) homePlayButton(c *ui.Context, t *ui.Theme, card playlistcard.PlaylistCard, shown bool) {
+func (s *Shell) homePlayButton(c *ui.Context, t *ui.Theme, card domain.PlaylistCard, shown bool) {
 	b := ui.ButtonBase(c.Key("home-play-"+card.ID)).Size(38, 38).Radius(999).Center().
 		TextColor(t.AccentText).Label("播放 " + card.Title).FocusRing(false).
 		Absolute().Bottom(10).Right(10)
@@ -379,7 +377,7 @@ func (s *Shell) homePlayButton(c *ui.Context, t *ui.Theme, card playlistcard.Pla
 }
 
 // playTopPlaylist 从推荐歌单卡直接播放：取曲目（既有两跳服务）后整体入队。
-func (s *Shell) playTopPlaylist(card playlistcard.PlaylistCard) {
+func (s *Shell) playTopPlaylist(card domain.PlaylistCard) {
 	if strings.TrimSpace(card.ID) == "" {
 		s.notice = "这个推荐歌单没有可用的歌单 ID：换一个歌单，或点「刷新」重试"
 		return

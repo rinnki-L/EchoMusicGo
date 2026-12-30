@@ -1,4 +1,4 @@
-package playlistcard
+package domain
 
 import (
 	"encoding/json"
